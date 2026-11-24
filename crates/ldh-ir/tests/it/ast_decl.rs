@@ -341,6 +341,37 @@ fn every_other_declaration_and_setting_prints() {
     assert_eq!(Printer::new(&p).program(), EXTRAS);
 }
 
+/// A `shade` pin's printer reads ldh-ir's one gray-name list: a list of its
+/// own would keep printing a name `GRAY_NAMES` no longer has (review
+/// rv231 F3). Both lists hold the same four names today, so this pins the
+/// output rather than failing on the second list.
+#[test]
+fn a_shade_pin_prints_its_shade_by_gray_names() {
+    let mut p = program();
+    for shade in 0..4u8 {
+        p.assets.push(AssetDecl {
+            name: String::new(),
+            origin: at(),
+            kind: AssetKind::Shade,
+            path: None,
+            members: Vec::new(),
+            anims: Vec::new(),
+            parts: Vec::new(),
+            data: AssetData::ShadePin {
+                color: [0xaa, 0xaa, 0xaa],
+                shade,
+            },
+        });
+    }
+    let out = Printer::new(&p).program();
+    for name in GRAY_NAMES {
+        assert!(
+            out.contains(&format!("pins #aaaaaa to {name}\n")),
+            "no pin printed to {name}:\n{out}"
+        );
+    }
+}
+
 #[test]
 fn an_unnamed_row_a_recycled_pool_and_other_raster_targets() {
     let mut p = program();

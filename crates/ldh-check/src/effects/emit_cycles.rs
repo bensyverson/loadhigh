@@ -264,7 +264,8 @@ pub(crate) fn check(ctx: &Context<'_, '_>) -> Vec<Diagnostic> {
             BodyKind::Handler => body.event.map(Key::Event),
             BodyKind::Fn | BodyKind::Proc | BodyKind::Task => Some(Key::Callable(body.name)),
             BodyKind::Default => Some(Key::Default(b)),
-            BodyKind::Script => None,
+            // A test is never in `bodies` (body.rs ▸ tests).
+            BodyKind::Script | BodyKind::Test => None,
         };
         let Some(from) = from else { continue };
         for hit in prefix(ctx, b) {

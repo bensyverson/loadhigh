@@ -50,6 +50,10 @@ impl<'a> Walker<'_, 'a> {
         let cond_from = match n.kind() {
             N::WhileStmt | N::Arm => Some(0),
             N::WaitStmt if n.tokens().any(|t| t.text(n.source) == "until") => Some(0),
+            // A test's `expect within N: E` and `hold b until E within N`
+            // test `E` each tick until it holds (callables.rs ▸
+            // check_tests).
+            N::TestStmt if n.has_word("within") || n.has_word("until") => Some(0),
             N::IfExpr => Some(1),
             N::BinExpr if n.has_token(TokenKind::AmpAmp) || n.has_token(TokenKind::PipePipe) => {
                 Some(1)

@@ -2,7 +2,9 @@
 //! (03 ▸ Inference; rulings ▸ Thirty-third round 1, for an array rule in
 //! one), so its initializer may not read run-time state: a `var`, a field,
 //! a built-in the runtime keeps ([`RUN_TIME_BUILTINS`]), what a device
-//! holds, or a proc's or task's result. A `fn` it calls is judged by the
+//! holds (a built-in call that reads one, `ink_at` or `has_save`, as its
+//! effects name it: effects/facts.rs ▸ builtin_reads), or a proc's or
+//! task's result. A `fn` it calls is judged by the
 //! reads its effect facts give, which is why this runs after the effect
 //! analysis, and by the run-time built-ins its body reads, its callees'
 //! included, which the effect facts leave out since none changes within a
@@ -104,10 +106,68 @@ pub(crate) fn check<'a>(
             } else {
                 d
             };
-            out.push(d);
+            out.push(as_var(program, file, &item, &b, d));
         }
     }
     out
+}
+
+/// `d` with the suggestion that makes the `let` of `item` a `var`, with
+/// the initializer's type written where the `let` names none and the type
+/// is one a declaration spells (diagnostics audit ▸ Part 1): the value is
+/// then computed at power-on, so a suggestion.
+fn as_var(
+    program: &CheckedProgram<'_>,
+    file: usize,
+    item: &ldh_syntax::ast::Item<'_>,
+    b: &ldh_syntax::ast::Binding<'_>,
+    d: Diagnostic,
+) -> Diagnostic {
+    let parse = &program.files[file];
+    let Some(word) = item.item_words().into_iter().find(|w| w.text == "let") else {
+        return d;
+    };
+    let (Some(name), Some(init)) = (b.name(), b.init()) else {
+        return d;
+    };
+    let ty = if b.ty().is_some() {
+        None
+    } else {
+        match program.expr_types.get(&NodeKey::of(file, init.syntax())) {
+            Some(t) if spelled(t) => Some(t.to_string()),
+            _ => return d,
+        }
+    };
+    let at = word.token.start;
+    let Ok(mut out) = d
+        .clone()
+        .with_suggestion(parse.span(at, at + 3), "let", "var")
+    else {
+        return d;
+    };
+    if let Some(ty) = ty {
+        let end = name.token.end();
+        match out
+            .clone()
+            .with_suggestion(parse.span(end, end), "", format!(": {ty}"))
+        {
+            Ok(o) => out = o,
+            Err(_) => return d,
+        }
+    }
+    out
+}
+
+/// Whether a declaration can write `t` as `Display` spells it.
+fn spelled(t: &Ty) -> bool {
+    match t {
+        Ty::Bool | Ty::Int(_) | Ty::Fx | Ty::FixedLit | Ty::Px | Ty::V2 | Ty::Vel2 | Ty::Text => {
+            true
+        }
+        Ty::Enum(_) | Ty::Union(_) | Ty::Record(_) => true,
+        Ty::Optional(t) => spelled(t),
+        _ => false,
+    }
 }
 
 /// D-TABLE-NOT-CONSTANT at each table with a row whose columns leave out

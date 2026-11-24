@@ -31,6 +31,12 @@ pub enum AssetData {
     Picture {
         tiles: Size,
     },
+    /// A canvas's declared size in pixels (`canvas pad 128x96` is 128 by
+    /// 96, 16 by 12 tiles) and whether it is `saved` (04 §7 ▸ Canvases).
+    Canvas {
+        size: Size,
+        saved: bool,
+    },
     /// A font's width, `fixed` or `variable`.
     Font {
         width: FontWidth,
@@ -52,6 +58,37 @@ pub enum AssetData {
     Palette {
         colors: [PaletteColor; 4],
     },
+    /// A `shade` item's one pin (question 993): the color as written (`#rgb`
+    /// doubles each digit, as a palette color's does) and the shade, 0 to
+    /// 3, its gray names. The pin reaches the host ahead of every
+    /// automatic rule; until then it is carried and read by no run.
+    ShadePin {
+        color: [u8; 3],
+        shade: u8,
+    },
+}
+
+/// The four grays a palette may write and a `shade` item names, in shade
+/// order: white 0 to black 3 (04 §7 ▸ The background's palette). One
+/// definition, read here, by the checker's color rules (palette_colors.rs),
+/// the typed AST's printer and `ldh build`'s shade listing; the grammar's
+/// error sentence (ldh-syntax) spells the same four.
+pub const GRAY_NAMES: [&str; 4] = ["white", "lightgray", "darkgray", "black"];
+
+/// Whether `name` is a palette name (09 ▸ Names and paths gbcli refuses):
+/// lowercase letters, digits and `_`, starting with a letter (gbcli's
+/// `[a-z][a-z0-9_]*`, leaf `ZouqXa`), and never `dmg`, the name gbcli
+/// keeps for the DMG's own grays.
+///
+/// One definition, read by D-PALETTE-NAME (ldh-check's palette_names.rs)
+/// and by ldh-assets' plan, which sends no palette under a name gbcli
+/// refuses, since one would stop the whole conversion (09 Revision 1254;
+/// its colors go under a stand-in, Revision 1379).
+pub fn is_palette_name(name: &str) -> bool {
+    let mut bytes = name.bytes();
+    name != "dmg"
+        && bytes.next().is_some_and(|b| b.is_ascii_lowercase())
+        && bytes.all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
 }
 
 /// One color of a `palette` (rulings ▸ Forty-sixth round 4, question 192).
@@ -62,6 +99,49 @@ pub enum PaletteColor {
     Gray(u8),
     /// A hex color as `#rrggbb` writes it (`#rgb` doubles each digit).
     Rgb([u8; 3]),
+}
+
+/// The grays as the assets pipeline sends them (09 ▸ Palettes): gbcli's
+/// known gray palette, `#ffffff #aaaaaa #555555 #000000`, whose shades
+/// its rules map to 0 to 3 when no art stretches them. One definition,
+/// read by the checker (W-PALETTE-COLORS-MERGE) and ldh-assets's plan
+/// (crates/ldh-assets/src/plan.rs ▸ `rgb555`).
+const GRAY_RGB: [u8; 4] = [0xff, 0xaa, 0x55, 0x00];
+
+impl PaletteColor {
+    /// One palette color as written (09 ▸ Palettes): a gray's name, or
+    /// `#rgb` or `#rrggbb`. None for any other name or digit count,
+    /// which the checker refuses by another code.
+    pub fn parse(text: &str) -> Option<Self> {
+        if let Some(shade) = GRAY_NAMES.iter().position(|g| *g == text) {
+            return Some(Self::Gray(shade as u8));
+        }
+        let digits = text.strip_prefix('#')?;
+        let hex = match digits.len() {
+            3 => digits.chars().flat_map(|c| [c, c]).collect(),
+            6 => digits.to_owned(),
+            _ => return None,
+        };
+        let channel = |i: usize| u8::from_str_radix(hex.get(2 * i..2 * i + 2)?, 16).ok();
+        Some(Self::Rgb([channel(0)?, channel(1)?, channel(2)?]))
+    }
+
+    /// The color's channels as the assets pipeline sends it (09 ▸
+    /// Palettes): a gray as [`GRAY_RGB`] gives it, a hex color as
+    /// written.
+    pub fn rgb888(&self) -> [u8; 3] {
+        match *self {
+            Self::Gray(s) => [GRAY_RGB[usize::from(s.min(3))]; 3],
+            Self::Rgb(rgb) => rgb,
+        }
+    }
+
+    /// The color's channels truncated to RGB555, which two spellings of
+    /// one color share (08 ▸ W-PALETTE-COLORS-MERGE): each channel's
+    /// top 5 bits.
+    pub fn rgb555(&self) -> [u8; 3] {
+        self.rgb888().map(|c| c >> 3)
+    }
 }
 
 /// `tone E6 to A6 for 4`: the note it starts on and the note it glides

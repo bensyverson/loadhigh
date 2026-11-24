@@ -16,6 +16,14 @@ fn a_use_path_finds_its_module_and_no_other() {
     assert_eq!(Module::from_path("std.hw.gb.reg"), Some(Module::Reg));
     assert_eq!(Module::Reg.name(), "reg");
     assert_eq!(Module::from_path("std.shmup"), Some(Module::Shmup));
+    assert_eq!(Module::from_path("std.framing"), Some(Module::Framing));
+    assert_eq!(Module::from_path("std.draw"), Some(Module::Draw));
+    assert_eq!(Module::Draw.name(), "draw");
+    assert_eq!(Module::from_path("std.wipes"), Some(Module::Wipes));
+    assert_eq!(Module::Wipes.name(), "wipes");
+    assert_eq!(Module::from_path("std.bigsprite"), Some(Module::Bigsprite));
+    assert_eq!(Module::Bigsprite.name(), "bigsprite");
+    assert_eq!(Module::from_path("std.battle"), None);
     assert_eq!(Module::from_path("std.topdown"), None);
     assert_eq!(Module::from_path("platformer"), None);
     assert_eq!(Module::from_path("grid"), None);
@@ -26,6 +34,8 @@ fn a_use_path_finds_its_module_and_no_other() {
 fn a_path_05_names_but_this_crate_does_not_embed_is_listed_and_no_module() {
     assert!(UNEMBEDDED.contains(&"std.topdown"));
     assert!(UNEMBEDDED.contains(&"std.ui"));
+    // Retired by the kernel audit (B1 (b)): the RPG's own code is the reference.
+    assert!(!UNEMBEDDED.contains(&"std.battle"));
     for path in UNEMBEDDED {
         assert_eq!(Module::from_path(path), None, "{path}");
     }

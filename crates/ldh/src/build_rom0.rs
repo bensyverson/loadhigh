@@ -19,7 +19,7 @@ use ldh_diag::Code;
 use ldh_gb::{FIXED_BYTES, Rom0Overflow, Rom0Size, RomUse};
 use ldh_gbcli::{BuildError, HarnessError};
 use ldh_help::ErrorCode;
-use ldh_ir::lir::RomLayout;
+use ldh_ir::lir::{AsmSource, RomLayout};
 
 use crate::error::CliError;
 use crate::measure::thousands;
@@ -45,10 +45,11 @@ struct Measured {
 }
 
 /// The measuring build of `measuring` (an assembly ldh-gb rewrote for
-/// it) in `work`.
-fn measure(gbcli: &Path, work: &Path, measuring: &str) -> Measured {
+/// it) in `work`, with `sources` beside it (a song's, hUGEDriver's), so
+/// the size it measures is the game's whole.
+fn measure(gbcli: &Path, work: &Path, measuring: &str, sources: &[AsmSource]) -> Measured {
     let rom = work.join("measure.gb");
-    let made = ldh_gbcli::build_asm(gbcli, work, measuring, &rom);
+    let made = ldh_gbcli::build_asm_with(gbcli, work, measuring, sources, &rom);
     let none = Measured {
         size: None,
         by_class: None,
@@ -81,15 +82,16 @@ fn measure(gbcli: &Path, work: &Path, measuring: &str) -> Measured {
 /// manifest, `file:line:col`, or the first file's start.
 pub(crate) struct ManifestAt(pub String);
 
-/// The refusal of the game at `path`, whose assembly `asm` overflowed ROM0
-/// as `o` says, for cartridge `layout` declared at `at`; the measuring
-/// build, if one is needed, runs in `work`.
+/// The refusal of the game at `path`, whose assembly `asm` (with
+/// `sources` beside it) overflowed ROM0 as `o` says, for cartridge
+/// `layout` declared at `at`; the measuring build, if one is needed, runs
+/// in `work`.
 pub(crate) fn refusal(
     path: &str,
     (layout, at): (RomLayout, &ManifestAt),
     gbcli: &Path,
     work: &Path,
-    asm: &str,
+    (asm, sources): (&str, &[AsmSource]),
     o: &Rom0Overflow,
 ) -> CliError {
     let section = match o {
@@ -106,7 +108,7 @@ pub(crate) fn refusal(
         Rom0Overflow::Bank { bytes, .. } => {
             if layout != RomLayout::Plain32k {
                 // ROMX banks hold no more than ROM0, so this one links flat.
-                let flat = measure(gbcli, work, &ldh_gb::flat_measuring_asm(asm));
+                let flat = measure(gbcli, work, &ldh_gb::flat_measuring_asm(asm), sources);
                 return bank_refusal(path, section.as_ref(), *bytes, &flat);
             }
             // A `rom: 32k` game's assembly is already flat (it names no
@@ -125,7 +127,9 @@ pub(crate) fn refusal(
             ];
             return cartridge_full(&place, Code::Rom32kOverflow.also_templates()[1], &args);
         }
-        Rom0Overflow::Placement { .. } => measure(gbcli, work, &ldh_gb::measuring_asm(asm)),
+        Rom0Overflow::Placement { .. } => {
+            measure(gbcli, work, &ldh_gb::measuring_asm(asm), sources)
+        }
     };
     let limit = thousands(u64::from(FIXED_BYTES));
     let size = ldh_gb::rom0_size(measured.size);
@@ -158,6 +162,24 @@ pub(crate) fn refusal(
         }
     }
     backend_refusal(path, section.as_ref(), size, measured.by_class, o)
+}
+
+/// Song `song`'s refusal, its data of `bytes` past one bank
+/// ([`ldh_gb::hugedriver::oversized_song`]), `build_failed` (exit 4) as
+/// every other song file's problem is (shot.rs ▸ asset_error), whatever
+/// the cartridge: banking splits no section (review rv245 F5).
+pub(crate) fn song_too_big(song: &str, bytes: u32) -> CliError {
+    CliError::new(
+        ErrorCode::BuildFailed,
+        format!(
+            "song {song}: its data takes {} bytes, past the {} one bank holds",
+            thousands(u64::from(bytes)),
+            thousands(u64::from(ldh_gb::ROM0_BYTES))
+        ),
+        format!(
+            "shorten song {song}: fewer distinct patterns (each is 64 rows), or play a pattern again from the orders, until the song fits one 16 KB bank"
+        ),
+    )
 }
 
 /// D-ROM-32K-OVERFLOW at `place`, its message `template` filled with
@@ -245,6 +267,10 @@ fn backend_refusal(
         ),
         Rom0Size::AtLeast(n) => format!(
             "{at}this code takes at least {} bytes, past the {bank} one bank holds: {tail}",
+            thousands(u64::from(n))
+        ),
+        Rom0Size::PastBank(n) => format!(
+            "{at}this section takes {} bytes, past the {bank} one bank holds: {tail}",
             thousands(u64::from(n))
         ),
         Rom0Size::Within(n) => format!(

@@ -177,9 +177,18 @@ impl Lower<'_> {
                 self.variant_parts(e, *variant, payload)
             }
             ExprKind::Record { fields, .. } => {
+                // A marked record's text fields are wide (question 996
+                // (a)): their values are built at a wide staging value,
+                // so a store of the record copies every place's bytes
+                // alike. A nested record's own marking decides below it.
+                let wide = crate::composite::is_wide(&e.ty);
                 let mut out = Vec::new();
                 for f in fields {
-                    out.extend(self.parts(f)?);
+                    if wide && f.ty == ast::Type::Text {
+                        out.extend(self.text_parts_wide(f)?);
+                    } else {
+                        out.extend(self.parts(f)?);
+                    }
                 }
                 Ok(out)
             }
@@ -275,6 +284,37 @@ impl Lower<'_> {
             Some(c) => self.call_ret(o, c)?,
             None => self.parts(value)?,
         };
+        // A value whose leaves hold a wide text's run cannot fit a place
+        // laid out narrower: refuse it rather than cut it to its
+        // descriptor. The reach is the value's leaves, not its type, so a
+        // record built with a saved text's value — 131 leaves over a record
+        // laid out as 2 — is refused too (review rv226 F9, rv230 F1).
+        if src.len() > dst.len() {
+            return Err(self.unsupported(crate::composite::NARROW_TEXT, o));
+        }
+        // A text stored between places of different widths (question 996
+        // (a)): a wide place's 129 copy bytes hold a glyph run's room, and
+        // the value's own bytes are its head, copied as they are — the
+        // place's descriptor decides how it is read, its own or the
+        // glyphs descriptor a restore sets. Into a narrow place from a
+        // wide one, whose run cannot fit, the store is refused above.
+        if place.ty == ast::Type::Text && dst.len() != src.len() {
+            if self.wide_text_place(place) {
+                for (d, s) in dst.iter().zip(&src) {
+                    if d != s {
+                        self.op(
+                            o,
+                            Op::Copy {
+                                dst: d.clone(),
+                                src: s.clone(),
+                            },
+                        );
+                    }
+                }
+                return Ok(());
+            }
+            return Err(self.unsupported(crate::composite::NARROW_TEXT, o));
+        }
         if dst.len() != src.len() {
             return Err(LowerError::Internal(format!(
                 "a copy of {} leaves into {}",
@@ -305,6 +345,27 @@ impl Lower<'_> {
         Ok(())
     }
 
+    /// Whether the text place `p`'s leaves are wide (question 996 (a)):
+    /// a field of a record or union a saved var's type reaches, or a
+    /// `saved` var's own place.
+    pub(crate) fn wide_text_place(&self, p: &ast::Place) -> bool {
+        match p.segs.last() {
+            Some(ast::PlaceSeg::Field { base_ty, .. }) => crate::composite::is_wide(base_ty),
+            // An element of a bare text array: no saved var holds one
+            // (the format refuses it), so it is narrow.
+            Some(_) => false,
+            None => match &p.base {
+                ast::PlaceBase::Name(Name::Global(g)) => {
+                    let d = &self.m.p.globals[g.index()];
+                    d.saved
+                        && d.mutability == ast::Mutability::Var
+                        && crate::composite::holds_text(self.m.p, &d.ty)
+                }
+                _ => false,
+            },
+        }
+    }
+
     /// `let x = value` for a record or vector: each leaf copied into a
     /// temporary, so a later store to the source does not change `x`; a
     /// constant leaf stays a constant only where nothing writes `x`
@@ -318,6 +379,15 @@ impl Lower<'_> {
     ) -> Result<(), LowerError> {
         let mark = self.next_temp;
         let src = self.parts(value)?;
+        // Every later read of the local takes its field ranges from the
+        // binder's type, so a value wider than that type's layout — one
+        // holding a wide text's run, which only a place laid out wide
+        // holds — cannot bind it: refuse it by name (review rv230 F1).
+        if let Some(lays) = crate::composite::leaves(self.m.p, &value.ty, self.m.refs)
+            && src.len() > lays.len()
+        {
+            return Err(self.unsupported(crate::composite::NARROW_TEXT, o));
+        }
         let written = self.written.contains(&slot.0);
         let mut held = Vec::new();
         for s in src {

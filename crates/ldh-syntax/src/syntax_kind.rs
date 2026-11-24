@@ -39,6 +39,9 @@ pub enum NodeKind {
     Animtiles,
     Animframes,
     Picture,
+    /// `canvas pad 128x96 saved`, a rectangle of pixels in RAM (02
+    /// Revision 1541).
+    Canvas,
     Font,
     Sfx,
     /// `tone E6 to A6 for 4`, an `sfx` declared inline (rulings ▸
@@ -46,6 +49,9 @@ pub enum NodeKind {
     SfxTone,
     Song,
     Palette,
+    /// `shade #346856 darkgray`, a color pinned to a DMG shade (question
+    /// 993).
+    Shade,
     Tilepal,
     Tileprops,
     Prop,

@@ -14,8 +14,15 @@ use crate::waits;
 /// Where `break` and `continue` go from an enclosing loop's body.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum LoopExits {
-    /// A `loop`, `while` or `repeat`: its head and its exit.
-    Plain { head: BlockId, exit: BlockId },
+    /// A `loop`, `while` or `repeat`: its head and its exit, and whether a
+    /// `break` or `continue` in the body jumped to either (repeats.rs ▸
+    /// repeat_stmt reads it, a `repeat` whose count and body say its exit
+    /// can never be reached).
+    Plain {
+        head: BlockId,
+        exit: BlockId,
+        jumped: bool,
+    },
     /// One slot group's loop of a `for` walk (F1): `continue` steps to
     /// the group's next slot; `break` restores the saved base and leaves
     /// the whole walk, past every group of a protocol's, by a jump
@@ -42,6 +49,13 @@ impl Lower<'_> {
         } else {
             join
         };
+        // A narrowing of a `P?` whose protocol no kind conforms to never
+        // holds, so the clauses after it and the `then` block are
+        // unreachable and are not lowered; the `else` path runs (03 ▸
+        // Protocols, Revision 1368). A union variant's pattern is a tag
+        // test, which can pass whatever its payload's type, so it is not
+        // one of these (protocols.rs ▸ pattern_cannot_match).
+        let mut holds = true;
         for (i, c) in clauses.iter().enumerate() {
             let next = if i + 1 == clauses.len() {
                 t
@@ -52,27 +66,44 @@ impl Lower<'_> {
                 ast::Clause::Test(e) => self.branch(e, next, f)?,
                 ast::Clause::Let { pattern, value } => {
                     self.if_let(o, pattern, value, next, f)?;
+                    if crate::protocols::never_live(self.m, &value.ty) {
+                        holds = false;
+                        break;
+                    }
                 }
             }
             self.enter(next);
         }
         let before = self.turn;
-        self.enter(t);
-        self.block(then)?;
-        let after_then = self.turn;
-        if self.is_open() {
-            self.finish(o, Term::Goto(join));
+        let mut after_then = before;
+        // With no `else`, its path is the join itself.
+        let mut reaches = otherwise.is_none();
+        if holds {
+            self.enter(t);
+            self.block(then)?;
+            after_then = self.turn;
+            if self.reached() {
+                self.finish(o, Term::Goto(join));
+                reaches = true;
+            }
         }
         self.turn = before;
         if let Some(other) = otherwise {
             self.enter(f);
             self.block(other)?;
-            if self.is_open() {
+            if self.reached() {
                 self.finish(o, Term::Goto(join));
+                reaches = true;
             }
         }
         self.turn = self.turn.join(after_then);
-        self.enter(join);
+        // An `if` whose every branch has ended enters no join: nothing
+        // reaches what follows it (Revision 1368). A `guard let`'s `else`
+        // that leaves in every branch is then closed, as the interpreter
+        // reads it.
+        if reaches {
+            self.enter(join);
+        }
         Ok(())
     }
 
@@ -170,10 +201,14 @@ impl Lower<'_> {
         let exit = self.new_block(o);
         self.enter(head);
         self.branch(cond, b, exit)?;
-        self.loops.push(LoopExits::Plain { head, exit });
+        self.loops.push(LoopExits::Plain {
+            head,
+            exit,
+            jumped: false,
+        });
         self.enter(b);
         self.block(body)?;
-        if self.is_open() {
+        if self.reached() {
             self.finish(o, Term::Goto(head));
         }
         self.loops.pop();
@@ -382,7 +417,7 @@ impl Lower<'_> {
         self.loops.pop();
         self.walk_park = outer_park;
         lowered?;
-        if self.is_open() {
+        if self.reached() {
             self.finish(
                 o,
                 Term::ForNext {
@@ -430,6 +465,9 @@ impl Lower<'_> {
         let Some(&inner) = self.loops.last() else {
             return Err(self.unsupported("`break` outside a loop", o));
         };
+        if let Some(LoopExits::Plain { jumped, .. }) = self.loops.last_mut() {
+            *jumped = true;
+        }
         // The races and pars inside the loop are left first, their
         // `finally` bodies run, and the jump runs at the turn of the
         // trail around the outermost (finals.rs).
@@ -465,7 +503,7 @@ impl Lower<'_> {
 
     fn jump_out(&mut self, o: &Origin, inner: LoopExits, is_break: bool) -> Result<(), LowerError> {
         match inner {
-            LoopExits::Plain { head, exit } => {
+            LoopExits::Plain { head, exit, .. } => {
                 self.finish(o, Term::Goto(if is_break { exit } else { head }))
             }
             LoopExits::For { group, body, done } if !is_break => {

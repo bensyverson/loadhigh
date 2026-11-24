@@ -362,6 +362,7 @@ pub fn start_scene<'a>(model: &Model<'a>, world: &mut World<'a>, index: usize) -
     // so a default cannot read the old scene's fields.
     world.scene = start_state(def, Vec::new());
     world.scene_index = index;
+    crate::canvas::scene_start(model, world, index);
     // A `ram` map's shadow is the showing scene's, loaded again at every
     // start (04 §7 ▸ A scene resets itself at every start).
     world.maps = vec![None; model.typed.assets.len()];
@@ -464,6 +465,10 @@ pub fn phase5<'a>(model: &Model<'a>, world: &mut World<'a>) -> R<()> {
     crate::change::phase5(world);
     if let Some((scene, seamless)) = world.goto.take() {
         goto_now(model, world, scene, seamless)?;
+        // The new scene's canvases first trickle in its first tick, not in
+        // this one's phase 6 (04 §7 ▸ Canvases; review rv263 F2). A cut
+        // body's `goto` runs between ticks, so its next tick is the first.
+        world.canvas_held = true;
     }
     Ok(())
 }

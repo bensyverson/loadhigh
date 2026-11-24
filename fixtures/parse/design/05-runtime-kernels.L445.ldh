@@ -1,0 +1,39 @@
+// std.grid, edition 1. Maps are `cell 16`; cells are i8, pixels px.
+protocol Gridded { cell: Cell }                  // anything that stands on a cell
+protocol Pushable { cell: Cell }                 // a Gridded thing a mover may shove
+protocol Blocking { cell: Cell }                 // a Gridded thing that stops a move and cannot be shoved
+record Cell { x: i8, y: i8 }
+
+let CELL_SHIFT: u8 = 4                       // 16 px cells (GG-5)
+
+// ---- moves -------------------------------------------------------------------
+
+// Steps the mover a cell in `dir` and shoves a Pushable there on; returns the crate shoved, or
+// none. Whether the mover moved is its cell against its cell before: `let from = h.cell`,
+// `grid.push(h, d, level)`, then `if h.cell != from { … }`.
+proc push(mover: Gridded, dir: Dir, level: map) -> Pushable? {
+  let to = ahead(mover.cell, dir)            // the mover's cell: one of its two dynamic-kind accesses
+  if blocked(level, to) || blocking_at(to) { return none }   // a wall, or an actor that cannot be shoved (GG-6)
+  for p in Pushable {                        // kinds in declaration order, slots in index order
+    if p.cell == to {                        // the first Pushable on the target (record ==, G-2)
+      let beyond = ahead(to, dir)
+      if blocked(level, beyond) || pushable_at(beyond) || blocking_at(beyond) { return none }
+      p.cell = beyond                        // its cell moves now; `slide` moves its pos beside the mover's (GG-3)
+      mover.cell = to
+      return p
+    }
+  }
+  mover.cell = to                            // the map's own tileprops decide `solid` (GG-1)
+  return none
+}
+
+proc place(mover: Gridded, to: Cell) {       // a teleport, for undo; pos moves with cell (GG-7)
+  let from = mover.cell
+  mover.pos.x += cell_px((to.x as i16) - (from.x as i16)) as px
+  mover.pos.y += cell_px((to.y as i16) - (from.y as i16)) as px
+  mover.cell = to
+}
+
+proc face(mover: Gridded, dir: Dir) {
+  mover.flip = dir == Dir.left               // the one facing fact a kernel can set: frames are the sprite's (G25)
+}

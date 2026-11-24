@@ -65,6 +65,70 @@ fn a_targets_list_lacking_a_field_is_reported_once_beside_another_error() {
     assert_eq!(spans(&src, "D-TYPE-MISMATCH"), ["true"]);
 }
 
+/// Leaf XaABxe: 04 §9 defines `menu targets` over an array of records
+/// only, and a list of any other type was not judged, so a pool passed
+/// `ldh check` and the lowering refused it. Each is the rule's second
+/// wording, at the list as written, with its own remedy.
+const NOT_RECORDS: &str = "actor Bat 8x8 { hp: u8 = 3 }\npool bats: Bat[2]\nvar n: u8 = 0\nvar xs: u8[3]\nvar rs: Bat?[2]\n";
+
+fn not_records(list: &str) -> String {
+    format!("{NOT_RECORDS}task t() {{\n  let c = await menu targets {list}\n}}\n")
+}
+
+#[test]
+fn a_targets_list_that_is_no_array_of_records_is_refused_by_name() {
+    for (list, message) in [
+        (
+            "bats",
+            "menu targets bats: bats is a pool of Bat, not an array of records",
+        ),
+        (
+            "n",
+            "menu targets n: n is of type u8, not an array of records",
+        ),
+        (
+            "xs",
+            "menu targets xs: xs is an array of u8, not an array of records",
+        ),
+        (
+            "rs",
+            "menu targets rs: rs is an array of Bat?, not an array of records",
+        ),
+        (
+            "(bats)",
+            "menu targets (bats): (bats) is a pool of Bat, not an array of records",
+        ),
+    ] {
+        let src = not_records(list);
+        assert_eq!(messages(&src, "D-TARGETS-SHAPE"), [message], "{list}");
+        assert_eq!(spans(&src, "D-TARGETS-SHAPE"), [list], "{list}");
+        assert_eq!(codes(&src), ["D-TARGETS-SHAPE"], "{list}: one report alone");
+        let remedies: Vec<_> = diags(&src).into_iter().filter_map(|d| d.remedy).collect();
+        assert_eq!(
+            remedies,
+            [
+                "make it an array of records with name: text and hp: u8, or build the menu from texts"
+            ],
+            "{list}"
+        );
+    }
+}
+
+#[test]
+fn a_pool_as_a_targets_list_is_reported_once_beside_another_error() {
+    let src = format!("{NOT_RECORDS}{OTHER}task t() {{\n  let c = await menu targets bats\n}}\n");
+    assert_eq!(spans(&src, "D-TARGETS-SHAPE"), ["bats"]);
+    assert_eq!(spans(&src, "D-TYPE-MISMATCH"), ["true"]);
+}
+
+/// What must still check clean: an array of records with both fields, a
+/// top-level one and a task parameter's.
+#[test]
+fn an_array_of_records_with_both_fields_is_still_a_targets_list() {
+    let src = "record Foe { name: text, hp: u8 }\nvar foes: Foe[3]\ntask t() {\n  let c = await menu targets foes\n}\ntask u(fs: Foe[2]) {\n  let c = await menu targets fs\n}\n";
+    assert_eq!(codes(src), Vec::<&str>::new());
+}
+
 #[test]
 fn a_targets_list_nothing_declares_is_only_unknown() {
     let src = "task t() {\n  let c = await menu targets nosuch\n}\n";

@@ -104,6 +104,9 @@ pub(crate) struct Statics {
     /// The `var`s as fields at their absolute addresses.
     pub var_fields: Vec<Field>,
     pub union_start: u16,
+    /// The 16-byte boundary at or after the statics' end: the union's
+    /// start under [`UnionAlign::Owner`], whatever `align` this pass took.
+    pub owner_start: u16,
     /// Per kind, by field index.
     kind_fields: Vec<Vec<Slot>>,
     pub kind_lir_fields: Vec<Vec<Field>>,
@@ -140,6 +143,9 @@ pub(crate) struct Statics {
     /// Each walk's copy in a trail's code, by its binder's origin
     /// (snapshots.rs).
     pub snapshots: HashMap<ast::Origin, Slot>,
+    /// The canvases in declaration order, each not one scene's placed
+    /// here (canvases.rs).
+    pub canvases: Vec<crate::canvases::Entry>,
 }
 
 /// What `*at` holds once a placement ran past the address space: WRAM
@@ -195,11 +201,13 @@ pub(crate) fn place(at: &mut u16, bytes: u16, pages: Pages) -> u16 {
     u16::try_from(a).unwrap_or(PAST_END)
 }
 
-/// [`place`] for an item whose bytes the caller addresses by an offset
-/// from its start (a frame's slots, a spill area's temporaries): `None`
-/// when any byte would fall past $FFFF, or `*at` is already
-/// [`PAST_END`], so no offset added in u16 overflows. `*at` is then
-/// [`PAST_END`], and the program is refused as an [`overrun`].
+/// [`place`] for an item whose bytes the caller names as offsets from its
+/// start, each added to the base once it is placed: a frame's slots and a
+/// spill area's temporaries are `Abs` addresses, so their extent may cross
+/// a page and the sum stays a 16-bit address. `None` when any byte would
+/// fall past $FFFF, or `*at` is already [`PAST_END`], so no offset added
+/// in u16 overflows. `*at` is then [`PAST_END`], and the program is
+/// refused as an [`overrun`].
 pub fn place_whole(at: &mut u16, bytes: u16, pages: Pages) -> Option<u16> {
     if *at == PAST_END {
         return None;
@@ -223,8 +231,24 @@ pub(crate) fn overrun() -> LowerError {
     }
 }
 
+/// Where the scene union starts: on the 16-byte boundary at or after the
+/// statics' end, or on the page boundary where the biggest arm would
+/// cross a page from there (06 ▸ Memory layout ▸ Placement inside the
+/// scene union; program.rs ▸ `lower` learns which).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum UnionAlign {
+    #[default]
+    Owner,
+    Page,
+}
+
 impl Statics {
-    pub fn new(m: &Model<'_>, page: u16, wram: ldh_target::Region) -> Result<Self, LowerError> {
+    pub fn new(
+        m: &Model<'_>,
+        page: u16,
+        wram: ldh_target::Region,
+        align: UnionAlign,
+    ) -> Result<Self, LowerError> {
         let p = m.p;
         let page = Pages::of(page, wram);
         let unsupported = |what: &str, o: &ast::Origin| LowerError::Unsupported {
@@ -264,6 +288,14 @@ impl Statics {
         };
         let leaves_of = |t: &ast::Type, what: &str, o: &ast::Origin| {
             leaves(p, t, m.refs).ok_or_else(|| {
+                let what = format!("{what} holding {}", crate::naming::unlaid(p, t, m.refs));
+                unsupported(&what, o)
+            })
+        };
+        // [`leaves_of`] for a `saved` var's own place, its text leaves
+        // wide (question 996 (a)).
+        let leaves_of_saved = |t: &ast::Type, what: &str, o: &ast::Origin| {
+            crate::composite::leaves_saved(p, t, m.refs).ok_or_else(|| {
                 let what = format!("{what} holding {}", crate::naming::unlaid(p, t, m.refs));
                 unsupported(&what, o)
             })
@@ -395,7 +427,14 @@ impl Statics {
         let power_on = crate::power_on::PowerOn::of(m);
         for &g in &m.vars {
             let d = &p.globals[g.index()];
-            let leaves = leaves_of(&d.ty, "a `var`", &d.origin)?;
+            // A `saved` var's own place holds a restored text's run whole
+            // (question 996 (a)), so its text leaves are wide however its
+            // type names them.
+            let leaves = if d.saved {
+                leaves_of_saved(&d.ty, "a `var`", &d.origin)?
+            } else {
+                leaves_of(&d.ty, "a `var`", &d.origin)?
+            };
             let offset = word(format!("wVar_{}", d.name), size(&leaves), &mut at);
             if at == PAST_END {
                 return Err(overrun());
@@ -434,8 +473,8 @@ impl Statics {
                 word(crate::indexed::CURSOR_VALUE.to_owned(), 2, &mut at),
             )
         });
-        if crate::text_store::staged() {
-            let bytes = crate::text_store::STAGES * crate::text_store::text_bytes();
+        if crate::text_store::stages() > 0 {
+            let bytes = crate::text_store::stages() * crate::text_store::text_bytes();
             word(crate::text_store::STAGE.to_owned(), bytes, &mut at);
         }
         let frames = crate::frames::frames(m, &mut at, page, &mut words);
@@ -446,10 +485,28 @@ impl Statics {
         crate::recycles::place_orders(m, &mut groups, &mut at, page, &mut words);
         crate::played::place(m, &mut at, page, &mut words);
         crate::sprite_looks::place(m, &mut at, page, &mut words);
+        let mut canvases = crate::canvases::of(m);
+        crate::canvases::place_statics(&mut canvases, &mut |name, bytes| {
+            let address = place(&mut at, bytes, page);
+            words.push(Symbol {
+                name,
+                address,
+                bytes,
+            });
+            address
+        });
         if at == PAST_END {
             return Err(overrun());
         }
-        let union_start = u16::try_from(u32::from(at).div_ceil(16) * 16).map_err(|_| overrun())?;
+        let ceil = |step: u16| {
+            let step = u32::from(step);
+            u16::try_from(u32::from(at).div_ceil(step) * step).map_err(|_| overrun())
+        };
+        let owner_start = ceil(crate::memory::OWNER_ALIGN)?;
+        let union_start = match align {
+            UnionAlign::Owner => owner_start,
+            UnionAlign::Page => ceil(page.size)?,
+        };
 
         // The blocks of an owner's trails, whose `repeat`s keep counters.
         let mut kind_fields = Vec::new();
@@ -555,6 +612,7 @@ impl Statics {
             power_on,
             var_fields,
             union_start,
+            owner_start,
             kind_fields,
             kind_lir_fields,
             scene_fields,
@@ -573,6 +631,7 @@ impl Statics {
             named_suspends,
             raster,
             snapshots,
+            canvases,
         })
     }
 

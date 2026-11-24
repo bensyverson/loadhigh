@@ -15,6 +15,13 @@ pub enum LowerError {
         what: String,
         at: String,
     },
+    /// A construct the checker accepts and neither executor runs yet: the
+    /// interpreter stops it too, so `ldh run` is no remedy. (A canvas was
+    /// one until the interpreter ran it; nothing is one now.)
+    Unbuilt {
+        what: String,
+        at: String,
+    },
     Internal(String),
 }
 
@@ -26,7 +33,7 @@ impl fmt::Display for LowerError {
             LowerError::Unsupported { what, at } if at.is_empty() => {
                 write!(f, "the backend does not lower {what} yet")
             }
-            LowerError::Unsupported { what, at } => {
+            LowerError::Unsupported { what, at } | LowerError::Unbuilt { what, at } => {
                 write!(f, "{at}: the backend does not lower {what} yet")
             }
             LowerError::Internal(why) => write!(f, "internal lowering error: {why}"),

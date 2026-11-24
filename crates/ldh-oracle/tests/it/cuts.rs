@@ -21,6 +21,10 @@ pub(crate) fn lowered(name: &str, source: &str) -> Program {
 /// None with no gbcli or RGBDS. Record k is read where tick k's
 /// `wTicks` write ends it (it shows what tick k wrote), before
 /// that tick's frame is taken, so the register holds tick k − 1's frame.
+/// A cut's window is the exception: the armed tick's frame-take is the
+/// window's FlushPublished, which runs the body first, so the register
+/// at the next stop already holds the body's write with no VBlank of
+/// lag (rv220_probes.rs ▸ `a_write_inside_a_cut_body_agrees`).
 pub(crate) fn register_trace(name: &str, lir: &Program, at: u16, n: u32) -> Option<Vec<i64>> {
     use ldh_ir::{Address, FieldSpec, FieldType, LayoutItem};
     use ldh_oracle::gbcli::{Plan, Serve, Symbols, run_rom};
@@ -261,7 +265,8 @@ start S
 /// tick, more lines than the write queue holds (review rv149: StreamStep
 /// queued them whole with the LCD still on, where QReserve cannot land a
 /// full queue; now the armed tick is budgeted and CutBetween lands what
-/// it leaves due before the body).
+/// it leaves due before the body). After 5 ticks and after 26 the ROM's
+/// map is read before each body, past those lines (leaf 8zxx6Z).
 const RESPAWN: &str = r#"var n: u8 = 0
 actor Hero 8x8 {
   wait 3
@@ -291,11 +296,32 @@ fn cut_respawn_moves_the_camera_over_a_streamed_map() {
         "cut-respawn",
         &src,
         44,
-        &crate::streamer::every(5, 44, &[4, 9, 25]),
+        &crate::streamer::every(5, 44, &[4, 9, 25, 26]),
     );
 }
 
 #[test]
 fn cut_in_a_program_with_sound_agrees() {
     must_agree("cut-sound", SOUND, &ticks(16));
+}
+
+/// A bare cut reached in the scene's first tick, which runs with the
+/// display off: its body, which jumps the camera eight columns, runs
+/// right after that tick's `wTicks` write (patterns.md Errata 87), so
+/// the ROM's map is read before it to hold what the interpreter's does
+/// after one tick (leaf 8zxx6Z).
+const FIRST_TICK_CUT: &str = r#"var n: u8 = 0
+scene Level {
+  map big
+  cut { camera = (64, 0) }
+  n = 1
+  wait 9999
+}
+start Level
+"#;
+
+#[test]
+fn a_cut_in_a_scenes_first_tick_streams_as_the_interpreter() {
+    let src = crate::streamer::program(64, 64, "", FIRST_TICK_CUT);
+    crate::streamer::streams_as_the_interpreter("cut-first", &src, 6, &[1, 2, 3]);
 }

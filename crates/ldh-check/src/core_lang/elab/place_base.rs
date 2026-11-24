@@ -83,6 +83,15 @@ impl<'a> Elab<'a, '_> {
                         ("ty", &ty),
                     ],
                 );
+                let d = match crate::inout_suggestion::edits(self.files, &callable, name) {
+                    Some(edits) => edits
+                        .into_iter()
+                        .try_fold(d.clone(), |d, (f, at, text)| {
+                            d.with_suggestion(self.files[f].span(at, at), "", text)
+                        })
+                        .unwrap_or(d),
+                    None => d,
+                };
                 Err(self.report(d))
             }
         }
@@ -315,6 +324,16 @@ impl<'a> Elab<'a, '_> {
                     skip: 1,
                     ..base(ty, field, Guard::None)
                 }
+            }
+            // `pad.width = 1`: a canvas's fields are read-only
+            // (canvas_members.rs).
+            Res::Item(Def::Asset(crate::ty::AssetKind::Canvas)) if n > 0 => {
+                return match p.segs.first() {
+                    Some(Seg::Field(f)) => Err(self.canvas_place(p, *f)),
+                    _ => {
+                        Err(self.defect(p.origin, format!("not yet elaborated: the place {name}")))
+                    }
+                };
             }
             // `lead.hat`: the base is the sprite's part (sprite_parts.rs).
             Res::Item(Def::Asset(crate::ty::AssetKind::Sprite | crate::ty::AssetKind::Map))

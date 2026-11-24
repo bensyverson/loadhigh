@@ -205,8 +205,34 @@ impl<'a> Exec<'_, 'a> {
         let Val::Asset(id) = self.value(s, env, base)? else {
             return Err(crate::error::Unsupported::new(crate::value::MISTYPED, at).into());
         };
+        if id == crate::value::NO_ASSET {
+            return Ok(crate::exec::Flow::Next);
+        }
         self.world.played.push(id);
         crate::effects::start(self.model, self.world, id);
+        Ok(crate::exec::Flow::Next)
+    }
+
+    /// `music NAME`, `pause`, `rewind` or `stop` (music.rs): the song a
+    /// `music` names may be a handle's value.
+    pub(crate) fn music_stmt(
+        &mut self,
+        m: &'a ldh_ir::ast::Music,
+        env: &mut Env,
+        base: usize,
+        at: &str,
+    ) -> R<crate::exec::Flow<'a>> {
+        let song = match m {
+            ldh_ir::ast::Music::Play(e) => match self.value(e, env, base)? {
+                Val::Asset(id) if id == crate::value::NO_ASSET => {
+                    return Ok(crate::exec::Flow::Next);
+                }
+                Val::Asset(id) => Some(id),
+                _ => return Err(crate::error::Unsupported::new(crate::value::MISTYPED, at).into()),
+            },
+            _ => None,
+        };
+        crate::music::statement(self.world, m, song);
         Ok(crate::exec::Flow::Next)
     }
 
@@ -223,7 +249,9 @@ impl<'a> Exec<'_, 'a> {
             return Err(crate::error::Unsupported::new(crate::value::MISTYPED, at).into());
         };
         let is = self.world.played.contains(&id);
-        crate::observe::played(self.model, self.world, id, is);
+        if id != crate::value::NO_ASSET {
+            crate::observe::played(self.model, self.world, id, is);
+        }
         Ok(Val::Num(Value::bool(is)))
     }
 }

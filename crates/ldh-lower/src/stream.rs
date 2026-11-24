@@ -4,11 +4,16 @@
 //! interpreter's stream_lines.rs runs on, so the ROM's ring and due list
 //! (ldh-gb stream.asm) restate no number. The interpreter's twin of
 //! [`ringed`] is ldh-interp stream.rs ▸ ring_needed.
+//!
+//! A map's own grid is in cells, each a [`CellTiles`] tiles a side
+//! (Revision 1368): the ring, the due list and every write are the map
+//! cells' on either map, and a `cell 16` map's 32 × 32 hardware ring holds
+//! 16 cells a side.
 
 use ldh_ir::ast::{AssetData, MapCells, MapData};
 use ldh_ir::lir;
 use ldh_target::Profile;
-use ldh_target::stream::{Axis, RING_BEHIND};
+use ldh_target::stream::{Axis, CellTiles, RING_BEHIND};
 
 use crate::model::Model;
 
@@ -26,11 +31,19 @@ fn tiles(d: &MapData) -> (u16, u16) {
     )
 }
 
+/// Map `d`'s size in its own cells, columns then rows.
+fn cells(d: &MapData) -> (u16, u16) {
+    (
+        u16::try_from(d.rows.first().map_or(0, Vec::len)).unwrap_or(u16::MAX),
+        u16::try_from(d.rows.len()).unwrap_or(u16::MAX),
+    )
+}
+
 /// Whether map `d` is held as a ring: true for one longer than the
 /// hardware map on an axis that the streamer runs, false for one the
 /// hardware map holds whole, and what is not built for one past the
 /// hardware map it does not run (a `ram` map, drawn from its shadow by
-/// question 80 (4); a `double` or `cell 16` one).
+/// question 80 (4); a `double` one; a `cell 16` one with an `edits` log).
 pub(crate) fn ringed(profile: &Profile, d: &MapData) -> Result<bool, &'static str> {
     let (cols, rows) = tiles(d);
     if !profile.ringed(Axis::X, cols) && !profile.ringed(Axis::Y, rows) {
@@ -42,8 +55,8 @@ pub(crate) fn ringed(profile: &Profile, d: &MapData) -> Result<bool, &'static st
         )
     } else if d.storage.double {
         Err("a `double` map larger than the hardware's tile map (the camera streamer's)")
-    } else if d.cell != 8 {
-        Err("a `cell 16` map larger than the hardware's tile map (the camera streamer's)")
+    } else if matches!(d.storage.cells, MapCells::Edits(_)) && d.cell != 8 {
+        Err("a `cell 16` `edits` map larger than the hardware's tile map (the camera streamer's)")
     } else {
         Ok(true)
     }
@@ -75,28 +88,49 @@ pub(crate) fn any(m: &Model<'_>) -> bool {
     !streamed(m).is_empty()
 }
 
-/// The due list's capacity: the ring's length on each axis some streamed
-/// map is ringed along, since a due line is one the ring holds and is due
-/// once.
+/// The due list's capacity: the most cell lines some streamed map's ring
+/// holds across its ringed axes, since a due line is one the ring holds
+/// and is due once. 64 for a `cell 8` map ringed on both axes, 32 for a
+/// `cell 16` one, so a mixed program keeps the larger.
 fn due(m: &Model<'_>) -> u8 {
     let p = m.profile();
-    let maps = streamed(m);
-    let len = |axis: Axis| {
-        let on = maps.iter().any(|(_, d)| {
-            let (c, r) = tiles(d);
-            p.ringed(axis, if axis == Axis::X { c } else { r })
-        });
-        if on { p.ring_len(axis) } else { 0 }
-    };
-    // Two rings of 32 at most.
-    (len(Axis::X) + len(Axis::Y)) as u8
+    let mut cap = 0u16;
+    for (_, d) in streamed(m) {
+        let (cols, rows) = tiles(d);
+        let cell = CellTiles::new(u16::from(d.cell));
+        let mut n = 0;
+        if p.ringed(Axis::X, cols) {
+            n += p.ring_cells(Axis::X, cell);
+        }
+        if p.ringed(Axis::Y, rows) {
+            n += p.ring_cells(Axis::Y, cell);
+        }
+        cap = cap.max(n);
+    }
+    // Two `cell 8` rings of 32 at most.
+    u8::try_from(cap).unwrap_or(u8::MAX)
+}
+
+/// The line buffer's bytes: a hardware row's tiles for the widest cell
+/// among the streamed maps, so a `cell 8` program keeps its 32.
+fn buffer(m: &Model<'_>) -> u16 {
+    let p = m.profile();
+    let t = streamed(m)
+        .iter()
+        .map(|(_, d)| CellTiles::new(u16::from(d.cell)).count())
+        .max()
+        .unwrap_or(1);
+    p.ring_len(Axis::X) * t
 }
 
 /// The streamer's program words, after the camera's: its state.
 pub(crate) fn words(m: &Model<'_>) -> Vec<(String, u16)> {
     if any(m) {
         let ring = m.profile().ring_len(Axis::X) as u8;
-        vec![(STREAM.to_owned(), lir::Stream::bytes(due(m), ring))]
+        vec![(
+            STREAM.to_owned(),
+            lir::Stream::bytes(due(m), ring, buffer(m)),
+        )]
     } else {
         Vec::new()
     }
@@ -116,15 +150,19 @@ pub(crate) fn stream(m: &Model<'_>) -> Option<lir::Stream> {
             .count();
     let mut by_handle = vec![None; count];
     for (a, d) in &maps {
-        let (cols, rows) = tiles(d);
+        let (cols, rows) = cells(d);
+        let cell = CellTiles::new(u16::from(d.cell));
         let last = |axis: Axis, len: u16| {
-            // The ring's first line with the camera past the map's end: its
-            // last, within 0 to 223 (a lowered map is at most 255 cells).
-            p.ringed(axis, len)
-                .then(|| p.ring_start(axis, i64::MAX / 2, len) as u8)
+            // The ring's first cell with the camera past the map's end: its
+            // last, within 0 to 239 (a lowered map is at most 255 cells).
+            p.ringed(axis, len * cell.count())
+                .then(|| p.ring_start(axis, i64::MAX / 2, len, cell) as u8)
         };
         if let Some(h) = crate::maps::handle(m.p, *a) {
-            by_handle[h] = Some([last(Axis::X, cols), last(Axis::Y, rows)]);
+            by_handle[h] = Some(lir::StreamMap {
+                last: [last(Axis::X, cols), last(Axis::Y, rows)],
+                cell: cell.count() as u8,
+            });
         }
     }
     Some(lir::Stream {

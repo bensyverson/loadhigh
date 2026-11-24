@@ -4,7 +4,9 @@
 //! options, its rows (runs of one kind as `kind*n`) and its legend spawns,
 //! and an inline `sfx`'s tone (its notes in semitones above C1).
 
-use super::super::asset::{AnimTiles, AssetData, FontWidth, MapCells, MapData, PaletteColor};
+use super::super::asset::{
+    AnimTiles, AssetData, FontWidth, GRAY_NAMES, MapCells, MapData, PaletteColor,
+};
 use super::super::call::{Spawn, SpawnTarget, Spawned};
 use super::super::decl::AssetDecl;
 use super::{Printer, nth};
@@ -57,6 +59,11 @@ impl Printer<'_> {
                 let text = format!("size {}x{} tiles", tiles.width, tiles.height);
                 self.line(out, 1, &text, None);
             }
+            AssetData::Canvas { size, saved } => {
+                let saved = if *saved { " saved" } else { "" };
+                let text = format!("size {}x{}{saved}", size.width, size.height);
+                self.line(out, 1, &text, None);
+            }
             AssetData::Font { width } => {
                 let width = match width {
                     FontWidth::Fixed => "fixed",
@@ -70,7 +77,7 @@ impl Printer<'_> {
                 let words: Vec<String> = colors
                     .iter()
                     .map(|c| match c {
-                        PaletteColor::Gray(s) => ["white", "lightgray", "darkgray", "black"]
+                        PaletteColor::Gray(s) => GRAY_NAMES
                             .get(usize::from(*s))
                             .map_or_else(|| format!("gray {s}"), |g| (*g).to_owned()),
                         PaletteColor::Rgb([r, g, b]) => format!("#{r:02x}{g:02x}{b:02x}"),
@@ -80,6 +87,12 @@ impl Printer<'_> {
             }
             AssetData::Tone(t) => {
                 let text = format!("tone {} to {} for {}", t.from, t.to, t.ticks);
+                self.line(out, 1, &text, None);
+            }
+            AssetData::ShadePin { color, shade } => {
+                let gray = GRAY_NAMES.get(usize::from(*shade)).copied().unwrap_or("?");
+                let [r, g, b] = color;
+                let text = format!("pins #{r:02x}{g:02x}{b:02x} to {gray}");
                 self.line(out, 1, &text, None);
             }
         }

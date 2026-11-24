@@ -133,7 +133,7 @@ pub enum TypeShape<'a> {
     /// A path, `u8`, `Hero?`, `foes.Index`, `level_tiles.Tile`.
     Named { path: Vec<Name<'a>>, optional: bool },
     /// A keyword type: `text`, `map`, `sprite`, `tiles`, `palette`, `sfx`,
-    /// `song`, `picture`, `font`.
+    /// `song`, `picture`, `font`, `canvas`.
     Keyword(Name<'a>),
     /// `T[N]`; `len` is None when the length does not read as a number.
     Array { elem: TypeRef<'a>, len: Option<u32> },

@@ -67,6 +67,21 @@ impl Lower<'_> {
                     args.push((at_x, x));
                     args.push((at_y, y));
                 }
+                (_, _) if a.value.ty == ast::Type::Text => {
+                    // A text field's slot is its descriptor and its copies:
+                    // one leaf only while the program stores no template,
+                    // so the arm is keyed on the value's own type. A value
+                    // holding a wide text's run cannot fit that slot and is
+                    // refused by the width's name at the copy's site
+                    // (review rv230 F1); a narrow text spawn argument is
+                    // not built either, and is refused by name.
+                    let slot = self.statics.kind_slot(kind, a.field)?.clone();
+                    let parts = self.parts(&a.value)?;
+                    if parts.len() > slot.leaves.len() {
+                        return Err(self.unsupported(crate::composite::NARROW_TEXT, o));
+                    }
+                    return Err(self.unsupported("a text spawn argument", o));
+                }
                 (_, Some(_)) => {
                     let v = self.expr(&a.value)?;
                     args.push((offset, v));

@@ -467,7 +467,7 @@ impl Lower<'_> {
                 let src = self.resolve(parts, &segs, &indexes, Cursor::Value, o)?;
                 let root_p = self.place_root(place)?;
                 let dst = self.resolve(root_p, &segs_p, &indexes_p, Cursor::Place, o)?;
-                self.copy_leaves(o, dst, src)?;
+                self.copy_leaves(o, place, dst, src)?;
                 self.next_temp = mark;
                 return Ok(());
             }
@@ -488,7 +488,7 @@ impl Lower<'_> {
         };
         let root_p = self.place_root(place)?;
         let dst = self.resolve(root_p, &segs_p, &indexes_p, Cursor::Place, o)?;
-        self.copy_leaves(o, dst, src)?;
+        self.copy_leaves(o, place, dst, src)?;
         self.next_temp = mark;
         Ok(())
     }
@@ -518,10 +518,28 @@ impl Lower<'_> {
     fn copy_leaves(
         &mut self,
         o: &Origin,
+        place: &ast::Place,
         dst: Vec<Operand>,
         src: Vec<Operand>,
     ) -> Result<(), LowerError> {
+        // A value whose leaves hold a wide text's run cannot fit a place
+        // laid out narrower: refuse it rather than cut it (review rv226 F9,
+        // rv230 F1).
+        if src.len() > dst.len() {
+            return Err(self.unsupported(crate::composite::NARROW_TEXT, o));
+        }
         if dst.len() != src.len() {
+            // A wide text place takes a narrow value's head, as a constant
+            // index's store does (question 996 (a); parts.rs ▸
+            // assign_parts).
+            if place.ty == ast::Type::Text && self.wide_text_place(place) {
+                for (d, s) in dst.into_iter().zip(src) {
+                    if d != s {
+                        self.op(o, Op::Copy { dst: d, src: s });
+                    }
+                }
+                return Ok(());
+            }
             return Err(LowerError::Internal(format!(
                 "a copy of {} leaves into {}",
                 src.len(),

@@ -178,6 +178,12 @@ pub enum AssetKind {
     Map,
     Picture,
     Font,
+    /// A canvas, `canvas pad 128x96` (03 ▸ A canvas): a handle to a buffer
+    /// in RAM, passed and stored as a picture's is.
+    Canvas,
+    /// A `shade` item (question 993): no handle, no type names it — the
+    /// item declares no name — so no checked program's `Type` holds this.
+    Shade,
 }
 
 impl AssetKind {
@@ -192,6 +198,8 @@ impl AssetKind {
             AssetKind::Map => "map",
             AssetKind::Picture => "picture",
             AssetKind::Font => "font",
+            AssetKind::Canvas => "canvas",
+            AssetKind::Shade => "shade",
         }
     }
 }

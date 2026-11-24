@@ -1,0 +1,17 @@
+// std.wipes. A veil is a u8 the author owns: 0 is open, 255 is shut.
+// A pattern is a table of thresholds: its line is blank once the veil has passed its entry.
+let OPEN: u8 = 0
+let SHUT: u8 = 255
+
+// By tile row (index with line >> 3). Every entry is under 255, so a shut veil hides every line.
+let ROLL: u8[18] = [0, 14, 28, 42, 56, 70, 84, 98, 112, 126, 140, 154, 168, 182, 196, 210, 224, 238]
+let SHUTTER: u8[18] = [0, 30, 60, 90, 120, 150, 180, 210, 240, 240, 210, 180, 150, 120, 90, 60, 30, 0]
+let SCATTER: u8[18] = [98, 224, 28, 154, 70, 196, 0, 126, 238, 56, 182, 14, 140, 84, 210, 42, 168, 112]
+
+// By line within a tile row (index with line & 7): venetian blinds, eight lines to a slat.
+let BLINDS: u8[8] = [0, 36, 72, 108, 144, 180, 216, 252]
+
+// The step that shuts or opens a veil in `over` ticks: 255 / over, rounded up.
+fn pace(over: u8) -> u8 {
+  return ((254 + (over as u16)) / (over as u16)) as u8
+}

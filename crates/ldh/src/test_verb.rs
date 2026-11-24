@@ -398,6 +398,18 @@ fn verdict_exit(run: &TestRun, guard: &WallGuard, on: On) -> Result<ExitCode, Cl
     }
 }
 
+/// A test's `sav "path"` file (07 ▸ `ldh test`): `path` from the
+/// directory of `file`, the source file the statement is written in (as
+/// the checker names it, from where `ldh` runs), as an asset's path is
+/// read from its game's folder; or why not, naming the path tried.
+pub fn read_sav(file: &str, path: &str) -> Result<Vec<u8>, String> {
+    let dir = std::path::Path::new(file)
+        .parent()
+        .unwrap_or(std::path::Path::new(""));
+    let tried = dir.join(path);
+    std::fs::read(&tried).map_err(|e| format!("cannot read {}: {e}", tried.display()))
+}
+
 /// `ldh test`.
 pub fn test_verb(a: &TestArgs) -> Result<Output, CliError> {
     let path = a.path.as_deref().unwrap_or(".");
@@ -410,7 +422,11 @@ pub fn test_verb(a: &TestArgs) -> Result<Output, CliError> {
     let guard = WallGuard::new(a.wall_guard);
     // A parted sprite's part changes stream by its slots' tiles, which the
     // interpreter reads from the placement, ROM or not (question 803 (a)).
-    let placement = crate::shot::placement_for(path, &checked, None)?;
+    let mut placement = crate::shot::placement_for(path, &checked, None)?;
+    // The glyphs the game's texts show, so a test's restore maps a saved
+    // text's codes back through them, a named glyph as itself: `ldh run`
+    // hands the same walk (`ldh_ir::sav::save_glyphs`); 05 ▸ Save/SRAM.
+    placement.save_glyphs = checked.runnable().map(ldh_ir::sav::save_glyphs);
     let mut rom = match a.on {
         On::Interp => None,
         On::Rom | On::Both => Some(crate::test_rom::build_for_tests(path, &game, &checked)?),
@@ -420,6 +436,7 @@ pub fn test_verb(a: &TestArgs) -> Result<Output, CliError> {
         &checked,
         &options,
         &placement,
+        &read_sav,
         &mut || guard.control(),
         companion.map(|c| c as &mut dyn Companion),
     )

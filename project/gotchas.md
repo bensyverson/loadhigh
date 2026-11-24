@@ -76,7 +76,7 @@ A round of rulings can sit in the rulings log for a day before a leaf applies it
 
 ## 2026-11-10 — Reserved and built-in words bite natural names; `ldh check`'s module blind spots
 
-`none`, `cut`, `song`, `on`, `start` and `back` are reserved (D-RESERVED-NAME) and `line` and `ticks` are built-ins (D-SHADOWS-BUILTIN, parameters included), which rules out the obvious names in a tracker or sequencer (`05-kernel-sequencer.md` uses `idle`, `chop`, `piece`, `hushed`, `begin`, `ago`). `use std.<m>` is D-UNKNOWN-NAME until ldh-std embeds `m`, after which `ldh check` is silent on every member of it, so check a new kernel's example concatenated with its kernel; `ldh check DIR` does not resolve a sibling file as a module by `use name`; `actor X: racer.Rival` is a syntax error (write `use std.racer { Rival }`). A local array `var` needs an initializer; a top-level one does not (and what it starts as is unstated, TG-2).
+`none`, `cut`, `song`, `on`, `start`, `back` and `pool` are reserved (D-RESERVED-NAME; pools are declared at the top level, so a `pool` line inside a scene body reads as the reserved word) and `line` and `ticks` are built-ins (D-SHADOWS-BUILTIN, parameters included), which rules out the obvious names in a tracker or sequencer (`05-kernel-sequencer.md` uses `idle`, `chop`, `piece`, `hushed`, `begin`, `ago`). `use std.<m>` is D-UNKNOWN-NAME until ldh-std embeds `m` (once embedded, its members' calls are checked: kern83 saw D-ARG-COUNT on a bad `platformer.step(3)`, 2026-11-22); `ldh check DIR` does not resolve a sibling file as a module by `use name`; `actor X: racer.Rival` is a syntax error (write `use std.racer { Rival }`). A local array `var` needs an initializer; a top-level one does not (and what it starts as is unstated, TG-2).
 
 ## 2026-11-10 — mockups/music-app.umbra drifts from the script that first made it
 
@@ -88,7 +88,7 @@ A commit that followed a one-line change in `crates/ldh-diag` ran past the Bash 
 
 ## 2026-11-10 — ldh-help: a new page touches several files, and renders examples after the prose
 
-A code page under `crates/ldh-help/text/codes/` is exactly one `ldh failing L:C` block and one `ldh fixed` block and no prose (`code_page.rs` ▸ `examples()`), must be listed in `code_page.rs` ▸ `EXAMPLES` and counted in `tests/it/examples_check.rs`; any new code, with a page or not, adds a row to `tests/golden/codes.txt` (`ldh help codes > crates/ldh-help/tests/golden/codes.txt`; leaf `PWjDxd`); and `every_page_fits_its_layer_line_budget` allows about 13 code lines across both blocks (20 rendered lines, seven of overhead). New recipes touch `src/recipe.rs`, `tests/it/routing.rs` and four goldens; give one agent all of `crates/ldh-help` or name these files in both briefs. A topic or recipe renders as title, every prose line, then every code block, then `Run:`/`Codes:`/`See also:`, wherever the block sits in the `.md`, so put the block after the prose; a recipe with no prose may hold 20 lines of code.
+A code page under `crates/ldh-help/text/codes/` is exactly one `ldh failing L:C` block and one `ldh fixed` block and no prose (`code_page.rs` ▸ `examples()`), must be listed in `code_page.rs` ▸ `EXAMPLES` and counted in `tests/it/examples_check.rs`; any new code, with a page or not, adds a row to `tests/golden/codes.txt` (`ldh help codes > crates/ldh-help/tests/golden/codes.txt`; leaf `PWjDxd`); and `every_page_fits_its_layer_line_budget` allows about 13 code lines across both blocks (20 rendered lines, seven of overhead), and caps a topic at 80 rendered lines, so a paragraph added to `text/topics/*.md` costs a line elsewhere (leaf `vHDTxj`). New recipes touch `src/recipe.rs`, `tests/it/routing.rs` and four goldens; give one agent all of `crates/ldh-help` or name these files in both briefs. A topic or recipe renders as title, every prose line, then every code block, then `Run:`/`Codes:`/`See also:`, wherever the block sits in the `.md`, so put the block after the prose; a recipe with no prose may hold 20 lines of code.
 
 ## 2026-11-10 — `Ty::Ring`'s length 0 still means "unknown"
 
@@ -236,7 +236,7 @@ A lowering error in a std body prints `<std>:0` (Model::position knows no std fi
 
 ## 2026-11-16 — Any change to the hardware layer's asm moves `measure_display_off`'s goldens
 
-`crates/ldh/tests/it/measure_display_off.rs` holds `ldh measure`'s exact output for `fixtures/programs/plat.ldh` with `--passes none`, tick by tick, and those figures move with every change to the hardware layer, so a change to `crates/ldh-gb/src/*.asm` — even one that only makes it cheaper — fails the warm suite there, and the fix is to re-run `ldh measure` and update both the JSON asserts and the text golden. It read as a behavioral break the first time (leaf `tsDkvT`). Lines behind an `IF DEF` the platformer does not define (`CAMERA`, `EDITS`) do not move them (leaf `hvUY9C`).
+`crates/ldh/tests/it/measure_display_off.rs` holds `ldh measure`'s exact output for `fixtures/programs/plat.ldh` with `--passes none`, tick by tick, and those figures move with every change to the hardware layer, so a change to `crates/ldh-gb/src/*.asm` — even one that only makes it cheaper — fails the warm suite there, and the fix is to re-run `ldh measure` and update both the JSON asserts and the text golden. It read as a behavioral break the first time (leaf `tsDkvT`). Lines behind an `IF DEF` the platformer does not define (`CAMERA`, `EDITS`) do not move them (leaf `hvUY9C`). A change to std.platformer's bodies, or to `fixtures/programs/plat.ldh`, moves them too, since both are in the measured ROM (leaf `PvAxmT`: +184 and +192 M for the kernel audit's `pad()` and hazard flag).
 
 ## 2026-11-16 — The scroller's tests run on a jump schedule pinned to the level
 
@@ -250,7 +250,7 @@ A lowering error in a std body prints `<std>:0` (Model::position knows no std fi
 
 ## 2026-11-19 — A long cut body fails ldh-oracle's boundary as a hang
 
-ldh-oracle gives each tick boundary 10 frames (crates/ldh-oracle/src/gbcli/plan.rs ▸ BOUNDARY_FRAMES), and a `cut` keeps the LCD off for as long as its body and the landing take, which 04 §7 allows. A body whose camera move makes the streamer catch up 16 columns of a 32-row ring kept the LCD off about 7 frames, so with the blank frame after LCD-on the boundary failed as `budget_exhausted … never held`, which reads like a hang; the ROM was in MainSleep, running (leaf `qSWJH8`). Read `wTicks` and LCDC frame by frame with `gbcli run --frames 1` before hunting a loop, and keep a cut test's body small.
+ldh-oracle gives each tick boundary 10 frames (crates/ldh-oracle/src/gbcli/plan.rs ▸ BOUNDARY_FRAMES), and a `cut` keeps the LCD off for as long as its body and the landing take, which 04 §7 allows. A body whose camera move makes the streamer catch up 16 columns of a 32-row ring kept the LCD off about 7 frames, so with the blank frame after LCD-on the boundary failed as `budget_exhausted … never held`, which reads like a hang; the ROM was in MainSleep, running (leaf `qSWJH8`). Read `wTicks` and LCDC frame by frame with `gbcli run --frames 1` before hunting a loop, and keep a cut test's body small. A scene's first tick (and a cut's body) no longer pays for the camera's catch-up this way: since 06 Revision 1450 (leaf `Vv0pGY`) a display-off tick writes its due lines straight to the hardware map, and a first-tick jump across the whole ring on both axes needs 8 frames; before it, 13 ring cells of a `cell 16` jump failed the boundary (leaf `rpg77`), and the RPG's Overworld after a battle failed it. A cut body's own work is still unbounded.
 
 ## 2026-11-19 — gbcli counts two frames for the tick after a display-off tick
 
@@ -308,6 +308,10 @@ ldh-oracle stops a run at the `wTicks` write, but a short tick ends in VBlank, a
 ## 2026-11-20 — The plan's Pong has no tests; the gate's Pong is examples/pong/pong.ldh
 
 The edition-1 plan and the testrom leaf name `fixtures/programs/pong.ldh` for Pong, but that copy has no `test` blocks, so `ldh test --on both` on it passes with "0 tests" (exit 0, a warning). The copy with tests is `examples/pong/pong.ldh` (7). The music app is `crates/ldh-interp/tests/it/music_app/music.ldh`, not under `examples/` (`examples/music/` holds only its art). `scripts/r7_figures.py` takes a WORKDIR argument and LDH_GBCLI; given `--help` it treats it as the WORKDIR and writes a `--help/` folder into the repo root.
+
+## 2026-11-21 — gbcli's CLI `power-cycle` hangs the boot ROM; the oracle's `Op::PowerCycle` does not
+
+After `gbcli power-cycle` from the CLI, a `run` never leaves the DMG boot ROM: the pc loops at `$00BE`–`00C0`, the boot's wait for LY `$91`, so the machine never hands off to the cart and every read says uninitialized — which reads exactly like the ROM's boot being broken. The same power cycle through the JSON protocol (`Op::PowerCycle` over `Serve`, what ldh-oracle's `run_rom` drives) boots fine, every oracle save test proving it. Debug a ROM's reboot through the oracle's `Serve`, never the CLI `power-cycle`; a `run --to MainLoop` after one does not help.
 
 ## 2026-11-20 — Reformatting an example game reaches design blocks and frozen copies; a few parses read spaces
 
@@ -372,3 +376,47 @@ S22's ROM0 is full: a 100-byte addition made the linker fail on the smallest sec
 ## 2026-11-23 — A DIV reset with the timer still on can tick it early: a replay's stream started 16 T off and played silence
 
 `include/halt.asm`'s stream starts its timer with `xor a; ldh [rDIV], a`. If TAC is still enabled from the previous play, that reset can fire an extra TIMA tick (when the divider's selected bit is high), so the first overflow, and so every write, came 16 T (128 gbcli ticks) early: the first play after a bake (TAC off) sounded and every replay was silent, with the same data written. It looked like a trigger-parity problem (NR34's tick mod 16 was 8 for the plays that sounded and 0 for the silent ones), and a HALT sync on the timer, extra `nop`s and a VBlank HALT all failed to separate them: the parity only tracked which code path ran. What found it: diffing the two plays' write logs from `--audio-log --json` (the replay's first write was 2944 ticks after the trigger, the bake's play 3072). Fix: `PROLOGUE` turns TAC off before the trigger. Check: `ui_check.py` step 9. rule: when two runs of the same stream sound different, diff their write timestamps relative to the trigger before theorizing about phase.
+
+## 2026-11-21 — A test sees a text's glyphs through `shown`; a run only through `--shot`
+
+`shown(t)` is test-only (`ldh-check builtins.rs ▸ TEST_ONLY`) and compares the screen's cells to `t`'s glyphs, so `expect shown("Q")` in a `test` block is the one way to assert which glyph a restored text draws without gbcli (crates/ldh/tests/it/save_glyphs.rs; the test must name its scene `in S` to read the scene's fields, else D-UNKNOWN-NAME). `ldh run` has no such read, and its `frame` is drawn only when `--shot` is asked for, through art gbcli converts — so a run's glyph behavior is observable only `--shot` plus a declared font's `.yaff`, and a game with no declared font has no glyph art at all (ldh-std ships none). A trace record carries no text (`ldh-interp trace.rs ▸ flatten` leaves text out, and `scene_fields`/`vars` hold numbers only).
+
+## 2026-11-21 — A proc's blocks are in `Program::routines`, not `Program::scripts`
+
+A lowering test that scans `lir::Program::scripts` for an op misses every store in a `proc` or `fn`: `scripts` holds the scenes' and kinds' trails, and a callable's body is a `Program::routines[i].blocks` (a leaf's `stores` helper asserted a proc's store absent and read as "the body was skipped"). Chain both: `p.scripts.iter().map(|s| &s.blocks).chain(p.routines.iter().map(|r| &r.blocks))`.
+
+## 2026-11-21 — Some blocks have no LIR edge: a fork's entries, a trail's abort entry, a `when` handler's track block
+
+`Lower`'s reachability (code.rs ▸ `live`, `reached`) learns of an edge from `finish` and of a jump from `op`, so a block the runtime enters from a table is reached by nothing and its code reads as dead: `Op::Fork`'s branch entries, a trail's abort entry (`lower_trail`'s `abort`) and a busy `when` handler's `track` block. Missing one is silent in the lowered LIR — the dead block keeps its default `Term::Return` where it had `End`/`Goto` — and only a ROM-versus-interpreter test shows it (53 race and task `finally` probes failed when the fork's entries were missed).
+
+## 2026-11-21 — `ldh build`'s default passes inline a routine of up to 16 ops
+
+The lowering makes a `proc` with a parameter and no `goto`/`spawn`/`emit`/`kill`/`suspend` a K1 routine (`lir::Program::routines`), but `ldh build` then runs `ldh_opt::optimize`, whose inline pass expands a routine of at most `INLINE_OPS` (16) into every caller and drops one no call is left to (`ldh-opt/src/inline.rs`). So a test that needs an op in `Program::routines` must build with `--passes none` (or write a proc over 16 ops), and must assert the op's place in the LIR it just lowered: a probe of `shade_listing`'s routine walk stayed green under a mutant that ignored routines, because the write had been inlined into the scene's script (review rv241).
+
+## 2026-11-22 — When gbcli's shared binary speaks another protocol, build the pinned rev from cargo's checkout
+
+Mid-session `/Users/ben/git/gbcli/target/debug/gbcli` moved to protocol 12 while ldh pins 11, so every oracle test failed at build with "gbcli speaks protocol 12, and this ldh was built against protocol 11" (as in the 2026-11-21 entry, from another branch's build). Without touching gbcli's checkout, build the rev ldh's Cargo.toml pins from cargo's own copy into the worktree's `target/`: `cargo build --locked --manifest-path ~/.cargo/git/checkouts/gbcli-*/<rev>/Cargo.toml -p gbcli --bin gbcli --target-dir <worktree>/target/<name>-gbcli` (16 s), and point `LDH_GBCLI` at it (leaf `FNLNGa`).
+
+## 2026-11-22 — The `gbcli` on PATH speaks an old protocol; set `LDH_GBCLI` on every call
+
+Without `LDH_GBCLI`, ldh's build, budget and ROM tests find the `gbcli` on PATH, which speaks protocol 9, and fail with "gbcli speaks protocol 9"; a before/after comparison made that way compares two identical errors and proves nothing (walk83, session 83). A shell `export` does not survive between Bash calls, so prefix each command: `LDH_GBCLI=/Users/ben/git/gbcli/target/debug/gbcli cargo run -q -p ldh -- budget examples/rpg --rom`.
+
+## 2026-11-22 — rule: removing a reviewer's worktree loses the probes not yet copied out
+
+`git worktree remove --force` deletes untracked files, and a reviewer's probes are all untracked. It lost rv246's two interpreter probes in session 82, and rv251's eleven ldh-fix probes in session 83, removed while another agent was told to copy them from there. Before removing a reviewer's worktree, copy every probe it lists into main (or into the fixer's worktree) and check the copies exist; delegation.md's step 8 ("remove the worktrees") should say so.
+
+## 2026-11-22 — Any change to a std module moves the `ldh help std` goldens
+
+`ldh help std <module>` is generated from `crates/ldh-std/std/*.ldh`, so adding a member, editing a trailing comment, or adding a module (which also needs `crates/ldh-help/text/std/<name>.md`: a title line, prose and exactly one checked example) fails `crates/ldh-help/tests/it/std_pages.rs` until `scripts/help_std_goldens.sh` is run and its diff read (leaf `wDrNPQ`).
+
+## 2026-11-22 — A tick boundary's hardware map is not the interpreter's after that many ticks
+
+ldh-oracle's boundary k stops at tick k's `wTicks` write, but the ROM writes VRAM directly between that stop and the one before: a cut's body (CutBetween), and a display-off tick's streamed lines (StreamDirect), which the interpreter lands a tick later. Reading the tile map at boundary k disagreed by exactly the body's lines (rv251 F2, leaf `8zxx6Z`), and would have at any goto's first tick. Read VRAM through streamer.rs ▸ `hardware_maps`, which stops past tick k - 1 at `MainLoop.begin` or `CutBetween.body`; not at `QTickBegin`, which CutBetween calls before it lands the armed tick's due lines.
+
+## 2026-11-22 — Design revision numbers are one counter across every part
+
+A "Revision N" is unique across all of project/design/*.md, not per file: 07's highest was 1366 while 1367 was already taken in five other parts, and handoffs' "free in 06 from 1451" read as per-file led three of session 84's agents to collide (kern84's 1464 with 08's, help84's 07 Revision 1367). Find the next free number with `grep -rhoE 'Revision [0-9]+' project/design | sort -t' ' -k2 -n | tail -1`, and give parallel agents disjoint ranges in their briefs.
+
+## 2026-11-23 — A gbcli worktree under loadhigh's `.claude/worktrees/` lints with loadhigh's clippy.toml
+
+clippy finds its configuration by walking up from the crate, and gbcli has no `clippy.toml`, so in a gbcli worktree placed under this repo `cargo clippy` applies loadhigh's (`disallowed_methods`: "core crates do no I/O") and fails on gbcli's build scripts. Lint it with `CLIPPY_CONF_DIR` pointing at a directory holding an empty `clippy.toml` (leaf `Z6QWCB`). Such a worktree also lacks gbcli's fetched corpus: symlink `tests/corpus/fetched` to the main checkout's (it is gitignored).

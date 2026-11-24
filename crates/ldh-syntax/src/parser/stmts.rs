@@ -133,7 +133,7 @@ pub(super) fn stmt(p: &mut Parser) {
         }),
         "music" => node(p, N::MusicStmt, |p| {
             p.bump();
-            if !p.eat_word("stop") && !p.eat_word("pause") {
+            if !p.eat_word("stop") && !p.eat_word("pause") && !p.eat_word("rewind") {
                 p.name();
             }
         }),

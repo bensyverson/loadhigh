@@ -124,6 +124,12 @@ impl Lower<'_> {
         };
         let src = self.kept_leaves(src, o)?;
         let dst = self.place_parts(place)?;
+        // A value whose leaves hold a wide text's run cannot fit a place
+        // laid out narrower: refuse it rather than cut it (review rv226 F9,
+        // rv230 F1).
+        if src.len() > dst.len() {
+            return Err(self.unsupported(crate::composite::NARROW_TEXT, o));
+        }
         if dst.len() != src.len() {
             return Err(LowerError::Internal(format!(
                 "a copy of {} leaves into {}",

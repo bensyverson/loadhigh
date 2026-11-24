@@ -10,9 +10,11 @@
 //! the backend's.
 
 mod camera;
+mod canvases;
 mod cartridge;
 mod code;
 mod fonts;
+mod hole_shape;
 mod kernel_words;
 mod maps;
 mod palettes;
@@ -20,6 +22,7 @@ mod pictures;
 mod raster;
 mod saves;
 mod scalar;
+mod songs;
 mod sound;
 mod sprite_cycle;
 mod sprite_parts;
@@ -33,28 +36,32 @@ use serde::{Deserialize, Serialize};
 
 use crate::input::Button;
 
-pub use camera::{Camera, Stream};
+pub use camera::{Camera, Stream, StreamMap};
+pub use canvases::{Canvas, CanvasDraw, CanvasRead};
 pub use cartridge::{Cartridge, RomLayout};
 pub use code::{
-    Arith, ArrayAt, Block, BlockId, Compare, Cond, EmitVia, Fading, FixedShow, Op, Operand, Ring,
-    TextCol, TextPiece, TextRun,
+    Arith, ArrayAt, BlitPicture, Block, BlockId, Compare, Cond, EmitVia, Fading, FixedShow, Op,
+    Operand, Ring, TextCol, TextPiece, TextRun,
 };
 pub use fonts::{FontArt, FontArtGlyph, FontRun, OwnedTiles, VarGlyphs};
+pub use hole_shape::{DIR_NAMES, HoleRefusal, HoleShape, hole_shape, named_members};
 pub use kernel_words::{Kernel, is_wide};
 pub use maps::{EditLog, LegendSpawn, Map, Point, Points, SceneMap, ShownMap};
 pub use palettes::{Palette, PaletteArt};
 pub use pictures::{Picture, PictureArt};
 pub use raster::{Axis, Raster, Source, Stretch};
-pub use saves::{SAVE_WORDS, SAVE_WORDS_BYTES, SavedVar, Saves};
+pub use saves::{SAV_TEXT, SAV_TEXT_BYTES, SAVE_WORDS, SAVE_WORDS_BYTES, SavedVar, Saves, VarSeg};
+pub use songs::{AsmSource, MusicOp, Song, SongArt};
 pub use sound::Sound;
 pub use sprite_cycle::{SpriteCycle, cycle_step};
 pub use sprite_parts::{Look, LookPart, PartSlot, PartsArt, SlotObject, SpriteParts, UNIT_BYTES};
 pub use sprites::{Anim, ArtObject, Object, Sheet, SheetArt, Sprites};
 pub use term::{EndAction, Seamless, Term};
-pub use text_store::{DescPiece, ElemAt, ElemBase, ElemIndex, GLYPH_COPY, TextDesc};
+pub use text_store::{DescPiece, ElemAt, ElemBase, ElemIndex, GLYPH_COPY, HOLE_GLYPHS, TextDesc};
 pub use text_waits::{
-    DYN_HEAD, DynSay, MenuWait, SayWait, StoredSay, TEXT_WAIT_STATE, TextWait, TextWaitRun,
-    VAR_STEP_LETTERS, VAR_TYPE_BYTES, VarSayWait,
+    CURSOR_GLYPH, DYN_HEAD, DynSay, MORE_GLYPH, MenuWait, SayWait, StoredSay, TARGET_LIT,
+    TEXT_WAIT_STATE, Targets, TextWait, TextWaitRun, VAR_STEP_LETTERS, VAR_TYPE_BYTES, VarSayWait,
+    var_type_address,
 };
 
 /// The tile a background map cell never written shows: kept blank (all
@@ -143,6 +150,10 @@ pub struct Program {
     /// The pictures a `blit` draws, [`Op::Blit`]'s index.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pictures: Vec<Picture>,
+    /// The canvases in declaration order, a canvas value's index (04 §7 ▸
+    /// Canvases).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub canvases: Vec<Canvas>,
     /// Every declared palette, in the typed AST's order, when code sets
     /// `bg.pal`; [`Op::BgPal`]'s index. Empty otherwise.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -196,6 +207,10 @@ pub struct Program {
     /// places its parts' bytes.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub looks: Vec<Look>,
+    /// The songs the program declares, in declaration order; hUGEDriver is
+    /// linked only when there is one (04 §7a ▸ Music).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub songs: Vec<Song>,
 }
 
 /// An owner's computed field defaults: [`Program::field_defaults`].
@@ -213,6 +228,26 @@ impl Program {
             .iter()
             .find(|d| d.owner == owner)
             .map(|d| d.routine)
+    }
+
+    /// Whether the program's code saves, restores or asks for a save: the
+    /// fact the save record's constants, its table and its glyph table are
+    /// emitted for (ldh-gb saves.rs), and so the one a program's colliding
+    /// glyph codes are refused under (ldh-lower program.rs, review rv230
+    /// F2). A program that declares `saved` vars and never saves builds
+    /// none of them.
+    pub fn saves_code(&self) -> bool {
+        let blocks = self
+            .scripts
+            .iter()
+            .flat_map(|s| &s.blocks)
+            .chain(self.routines.iter().flat_map(|r| &r.blocks));
+        blocks.flat_map(|b| &b.ops).any(|op| {
+            matches!(
+                op,
+                Op::Save { .. } | Op::Restore { .. } | Op::HasSave { .. }
+            )
+        })
     }
 }
 

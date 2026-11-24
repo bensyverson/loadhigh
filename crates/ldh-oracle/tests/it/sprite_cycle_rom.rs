@@ -122,6 +122,7 @@ fn interp_art() -> Art {
         data: vec![0x55; cols as usize * 32],
     };
     Art {
+        shades: Vec::new(),
         palettes: Default::default(),
         images: SHEETS
             .iter()

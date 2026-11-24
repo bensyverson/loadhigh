@@ -65,6 +65,7 @@ pub(crate) fn parse_tokens(
         term_used: false,
         type_closer: None,
         panicking: false,
+        in_test: false,
         arm_if: false,
         cond_end: None,
         step_closer: None,
@@ -107,6 +108,9 @@ pub(crate) struct Parser<'a> {
     /// The `sig` index of a `>` that closed a `ring<…>` type.
     type_closer: Option<usize>,
     panicking: bool,
+    /// The parser is inside a test's block, where no `await` can be
+    /// written (D-TEST-WAITS), so D-WAIT-WITHOUT-AWAIT offers no fix.
+    in_test: bool,
     /// The expression about to be parsed is a match arm's body that starts
     /// with `if`; taken by that if expression (conditional.rs ▸ if_expr).
     arm_if: bool,

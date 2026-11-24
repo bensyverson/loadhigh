@@ -262,6 +262,66 @@ pub(crate) fn memberless_remedy(ty: &str, member: &str) -> String {
     format!("{ty} has no members: write a value of {ty} in place of .{member}")
 }
 
+/// `d` with the suggestion that writes the one candidate nearest `name`
+/// over `span` (which holds `name`), where exactly one is nearest: never a
+/// default fix, since the near miss may be another real name whose target
+/// went away (rulings ▸ Hundred-twenty-first round 1).
+pub(crate) fn with_nearest<'n>(
+    d: Diagnostic,
+    span: ldh_diag::Span,
+    name: &str,
+    candidates: impl Iterator<Item = &'n str>,
+) -> Diagnostic {
+    match closest(name, candidates).as_slice() {
+        [one] => d.clone().with_suggestion(span, name, *one).unwrap_or(d),
+        _ => d,
+    }
+}
+
+/// D-UNKNOWN-NAME's nearest name as a suggestion (rulings ▸
+/// Hundred-twenty-first round 1), for every report of either checker that
+/// names exactly one nearest name and carries no edit yet: its message,
+/// 08's first wording, names the one name, and the edit writes it over the
+/// span where the span holds the unknown name, or its last segment where
+/// the span holds that alone (a member, `s.hpp`).
+pub(crate) fn nearest_suggestions(files: &[ldh_syntax::Parse], diags: &mut [Diagnostic]) {
+    for d in diags.iter_mut() {
+        if d.code != Code::UnknownName || !d.fixes.is_empty() || !d.suggestions.is_empty() {
+            continue;
+        }
+        let Some((name, nearest)) = d
+            .message
+            .split_once(" is not declared; nearest: ")
+            .filter(|(_, n)| !n.contains(", "))
+        else {
+            continue;
+        };
+        let Some(parse) = files.iter().find(|p| p.file_name() == d.primary.file) else {
+            continue;
+        };
+        let Some(written) = parse.source().get(d.primary.start..d.primary.end) else {
+            continue;
+        };
+        let head = |s: &str| s.rsplit_once('.').map(|(h, _)| h.to_owned());
+        let last = |s: &str| s.rsplit('.').next().unwrap_or(s).to_owned();
+        let new = if written == name {
+            nearest.to_owned()
+        } else if written == last(name) && head(nearest).is_none_or(|h| head(name) == Some(h)) {
+            last(nearest)
+        } else {
+            continue;
+        };
+        if new == written {
+            continue;
+        }
+        let span = d.primary.clone();
+        let old = written.to_owned();
+        if let Ok(with) = d.clone().with_suggestion(span, old, new) {
+            *d = with;
+        }
+    }
+}
+
 /// The candidates within two edits of `name`, the closest ones only, sorted.
 pub(crate) fn closest<'n>(name: &str, candidates: impl Iterator<Item = &'n str>) -> Vec<&'n str> {
     let mut best: Vec<(usize, &str)> = candidates

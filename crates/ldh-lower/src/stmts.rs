@@ -75,7 +75,7 @@ impl Lower<'_> {
         );
         self.enter(full);
         self.block(otherwise)?;
-        if self.is_open() {
+        if self.reached() {
             self.finish(o, Term::Goto(made));
         }
         self.enter(made);
@@ -95,6 +95,13 @@ impl Lower<'_> {
         let [Clause::Let { pattern, value }] = clauses else {
             return Err(self.unsupported("a `guard` other than one `let` clause", o));
         };
+        // A narrowing of a `P?` whose protocol no kind conforms to never
+        // holds, so only the `else` runs and what follows is unreachable
+        // (03 ▸ Protocols, Revision 1368). A union variant's pattern is a
+        // tag test, which can pass (protocols.rs ▸ pattern_cannot_match).
+        if crate::protocols::never_live(self.m, &value.ty) {
+            return self.guard_never(pattern, value, otherwise);
+        }
         if crate::unions::is_union(&value.ty) {
             return self.guard_variant(o, pattern, value, otherwise);
         }
@@ -166,6 +173,8 @@ impl Lower<'_> {
             Callee::Builtin(ast::Builtin::Clear(layer)) => self.clear_stmt(o, layer),
             Callee::Builtin(ast::Builtin::Blit) => self.blit_stmt(o, c),
             Callee::Builtin(ast::Builtin::Save | ast::Builtin::Restore) => self.save_stmt(o, c),
+            Callee::Builtin(ast::Builtin::Reseed(stream)) => self.reseed(o, stream, c),
+            Callee::Builtin(ast::Builtin::Canvas(op)) if op.draws() => self.canvas_draw(o, op, c),
             _ => {
                 let what = format!(
                     "a call of {} as a statement",

@@ -60,6 +60,7 @@ impl Builtin {
             Builtin::Cos => "cos",
             Builtin::Aim => "aim",
             Builtin::Rand(_) => "rand",
+            Builtin::Reseed(_) => "reseed",
             Builtin::Len => "len",
             Builtin::Any => "any",
             Builtin::All => "all",
@@ -81,6 +82,7 @@ impl Builtin {
             Builtin::AngleOf => "angle_of",
             Builtin::ScrollXAt => "scroll_x_at",
             Builtin::ScrollYAt => "scroll_y_at",
+            Builtin::Canvas(op) => op.word(),
         }
     }
 }

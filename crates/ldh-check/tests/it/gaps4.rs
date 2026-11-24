@@ -107,11 +107,15 @@ fn a_bare_unknown_frame_where_a_frame_is_expected_is_d_unknown_frame() {
 }
 
 #[test]
-fn its_one_nearest_name_is_the_fix() {
+fn its_one_nearest_name_is_a_suggestion() {
+    // Rulings ▸ Hundred-twenty-first round 1: a near miss can be another
+    // real name whose target went away, so the edit was a default fix and
+    // is now a suggestion, applied only by `ldh fix --all`.
     let d = checked(&in_hero("    frame = jmup"));
     assert_eq!(d.len(), 1, "{d:#?}");
-    assert_eq!(d[0].fixes.len(), 1, "{d:#?}");
-    assert_eq!(d[0].fixes[0].replacement, "jump");
+    assert!(d[0].fixes.is_empty(), "{d:#?}");
+    assert_eq!(d[0].suggestions.len(), 1, "{d:#?}");
+    assert_eq!(d[0].suggestions[0].replacement, "jump");
 }
 
 #[test]

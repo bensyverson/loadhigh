@@ -24,7 +24,9 @@ the same art as fixtures/programs/assets/. Sokoban
 three frames its `sprite hero 16x16 (down, up, side)` takes, crate.png (16x16:
 box) and tiles/cells.png (24x8: wall, floor, target). 01's Pong with its tests
 (examples/pong/pong.ldh): sprites/paddle.png (8x24: bar) and ball.png (8x8:
-dot). So `ldh build` and `ldh test --on rom` build each.
+dot). The RPG (examples/rpg/rpg.ldh): sprites/hero.png (six frames),
+tiles/world_tiles.png (seven tiles) and bg/slime.png, bat.png and golem.png
+(48x48 portraits). So `ldh build` and `ldh test --on rom` build each.
 """
 
 import os
@@ -105,6 +107,11 @@ TILE_LOOKS = {
     "water4": (WHITE, LIGHT),
     "floor": (WHITE, WHITE),
     "target": (LIGHT, WHITE),
+    "water": (LIGHT, DARK),
+    "grass": (WHITE, DARK),
+    "inn": (DARK, LIGHT),
+    "save_crystal": (BLACK, LIGHT),
+    "town_floor": (WHITE, LIGHT),
 }
 PLAT_TILES = ("empty", "wall", "ledge", "spike", "coin", "door", "door_open")
 SCROLLER_TILES = ("empty", "wall", "ledge", "spike", "coin", "door",
@@ -125,6 +132,38 @@ def tiles(kinds=PLAT_TILES, assets=ASSETS, name="level_tiles.png"):
             pixels.append(a if (x + y) % 2 == 0 else b)
     os.makedirs(os.path.join(assets, "tiles"), exist_ok=True)
     png(os.path.join(assets, "tiles", name), w, 8, pixels)
+
+RPG_TILES = ("wall", "water", "floor", "grass", "inn", "save_crystal", "town_floor")
+RPG_PICTURES = ("slime", "bat", "golem")
+
+
+def picture(name, index, out, size=48):
+    """An opaque size x size portrait: a dark rim, light inside and a black block
+    whose place is the picture's index, so no two portraits are alike."""
+    px = []
+    for y in range(size):
+        for x in range(size):
+            if x in (0, size - 1) or y in (0, size - 1):
+                px.append(DARK)
+            elif 8 + 8 * index <= x < 16 + 8 * index and 16 <= y < 32:
+                px.append(BLACK)
+            else:
+                px.append(LIGHT)
+    png(os.path.join(out, name), size, size, px)
+
+
+def rpg_art(assets=os.path.join(EXAMPLES, "rpg", "assets")):
+    """examples/rpg/rpg.ldh: sprites/hero.png (96x16), tiles/world_tiles.png (56x8)
+    and bg/<foe>.png, three 48x48 portraits. Its `palette` lines are declared in
+    the program and its sfx and songs need no PNG."""
+    out = os.path.join(assets, "sprites")
+    os.makedirs(out, exist_ok=True)
+    sheet("hero.png", 6, out=out)
+    tiles(RPG_TILES, assets, "world_tiles.png")
+    bg = os.path.join(assets, "bg")
+    os.makedirs(bg, exist_ok=True)
+    for i, foe in enumerate(RPG_PICTURES):
+        picture(foe + ".png", i, bg)
 
 
 def platformer_art(assets=ASSETS):
@@ -166,3 +205,4 @@ if __name__ == "__main__":
     scroller_art()
     sokoban_art()
     pong_art()
+    rpg_art()

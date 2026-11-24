@@ -7,15 +7,21 @@
 //! routines, constant tables and maps' rows and cells are its movable
 //! units, each a section of its own (a script's or routine's ends with
 //! the descriptors of the text waits it steps, text_waits.rs ▸
-//! body_data); everything else stays in ROM0 with
-//! the hardware layer, the
+//! body_data), and so is each scene's walk (patterns.md Errata 431);
+//! everything else stays in ROM0 with the hardware layer, the actors'
 //! walks and the trampolines. Each scene has a bank, switched in by its
 //! scene start and kept mapped while it is current, holding the scripts
-//! that run in it alone; scenes that share a script share a bank, unless
-//! the script fits ROM0, where it goes first. Routines go to ROM0 while it
-//! has room and are otherwise called through a ROM0 trampoline that saves
-//! and restores the bank byte; constant tables first-fit into the bank of
-//! the scenes that read them, else any bank, and are read through
+//! that run in it alone and its walk, which `TickScene` enters only
+//! while the scene is current; scenes that share a script share a bank,
+//! unless the script fits the ROM0 the routines leave, where it then
+//! goes. hUGEDriver's code and every song's data, sources beside the
+//! assembly, share one bank where they fit one, since the driver runs
+//! only with a song's bank mapped; else the code stays in ROM0, which
+//! the plan reads from the measuring build's `.map`.
+//! The routines a tick calls most go to ROM0 while it has room
+//! (bank_plan.rs) and are otherwise called through a ROM0 trampoline that
+//! saves and restores the bank byte; constant tables first-fit into the
+//! bank of the scenes that read them, else any bank, and are read through
 //! `FarRead`, which switches the table's bank in around the read; every
 //! map read switches the map's bank in by its handle (maps.asm ▸
 //! MapBankIn; question 753 (a)). No
@@ -68,6 +74,14 @@ pub enum Unit {
     /// units; its descriptor and tables stay in ROM0 (patterns.md Errata
     /// 178, 204).
     PartsStore(usize),
+    /// Scene `si`'s walk, `Tick_<si>` with its phases 3 and 4, which
+    /// `TickScene` enters only while the scene is current and its bank
+    /// mapped (patterns.md Errata 431).
+    Walk(usize),
+    /// hUGEDriver's code ([`crate::hugedriver::CODE_SECTION`]) and every
+    /// song's data, sources beside the assembly, which share one bank
+    /// when they fit one (patterns.md Errata 431).
+    Music,
 }
 
 /// Where a movable section goes.
@@ -124,15 +138,40 @@ pub struct RomOverflow {
 
 /// Every ROM section's bytes an rgblink `.map` lists, by name.
 pub fn section_sizes(map: &str) -> HashMap<String, u32> {
-    let mut out = HashMap::new();
-    let mut in_rom = false;
+    rom_sections(map)
+        .into_iter()
+        .map(|(_, name, bytes)| (name, bytes))
+        .collect()
+}
+
+/// The sections an rgblink `.map` lists in ROM0, with their bytes, in
+/// its order.
+pub(crate) fn rom0_sections(map: &str) -> Vec<(String, u32)> {
+    rom_sections(map)
+        .into_iter()
+        .filter(|(rom0, _, _)| *rom0)
+        .map(|(_, name, bytes)| (name, bytes))
+        .collect()
+}
+
+/// Every ROM section an rgblink `.map` lists, in its order: whether it is
+/// in ROM0, its name and its bytes.
+fn rom_sections(map: &str) -> Vec<(bool, String, u32)> {
+    let mut out = Vec::new();
+    let mut bank = None;
     for line in map.lines() {
         let line = line.trim();
         if line.ends_with(':') && line.contains(" bank #") {
-            in_rom = line.starts_with("ROM0 ") || line.starts_with("ROMX ");
+            bank = if line.starts_with("ROM0 ") {
+                Some(true)
+            } else if line.starts_with("ROMX ") {
+                Some(false)
+            } else {
+                None
+            };
             continue;
         }
-        let Some(rest) = line.strip_prefix("SECTION: ").filter(|_| in_rom) else {
+        let (Some(rom0), Some(rest)) = (bank, line.strip_prefix("SECTION: ")) else {
             continue;
         };
         let bytes = rest
@@ -140,7 +179,7 @@ pub fn section_sizes(map: &str) -> HashMap<String, u32> {
             .and_then(|(_, r)| r.split_once(' '))
             .and_then(|(hex, _)| u32::from_str_radix(hex, 16).ok());
         if let (Some(bytes), Some(name)) = (bytes, rest.split('"').nth(1)) {
-            out.insert(name.to_owned(), bytes);
+            out.push((rom0, name.to_owned(), bytes));
         }
     }
     out

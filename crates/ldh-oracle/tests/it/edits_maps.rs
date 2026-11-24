@@ -293,6 +293,46 @@ fn an_edits_map_no_scene_shows_agrees() {
     must_agree("editsunshown", UNSHOWN, &ticks(6));
 }
 
+/// A `cell 16` `edits` map is refused by both executors, by the same name
+/// (05 ▸ Camera and streaming, Revision 1372; leaf x8HiA1): the backend
+/// writes a log entry as a `cell 8` cell, so neither draws one, whether or
+/// not a scene shows it. A `cell 8` `edits` map beside it still runs.
+#[test]
+fn a_cell_16_edits_map_is_refused_by_both() {
+    let cells = |cell: &str| {
+        format!(
+            "game P {{ target: dmg, edition: 1 }}
+tiles ts (e, w)
+map m {cell} edits 4 legend {{ '.': e, '#': w }} \"\"\"
+....
+.###
+\"\"\"
+scene S {{
+  map m
+  settile(m, 1, 0, ts.w)
+  loop {{ yield }}
+}}
+start S
+"
+        )
+    };
+    let parses = vec![ldh_syntax::check("p.ldh", &cells("cell 16"))];
+    let checked = ldh_check::check(&parses);
+    let e = ldh_lower::lower(&checked).expect_err("the lowering refuses it");
+    assert!(e.to_string().contains("a `cell 16` `edits` map"), "{e}");
+    let interp = match ldh_interp::Interp::new(&checked) {
+        Err(e) => e.to_string(),
+        Ok(_) => panic!("the interpreter starts it"),
+    };
+    assert!(interp.contains("a `cell 16` `edits` map"), "{interp}");
+
+    // The near miss: the same map and scene at `cell 8`.
+    let parses = vec![ldh_syntax::check("p.ldh", &cells("cell 8"))];
+    let checked = ldh_check::check(&parses);
+    ldh_lower::lower(&checked).expect("a `cell 8` `edits` map lowers");
+    ldh_interp::Interp::new(&checked).expect("the interpreter starts it");
+}
+
 /// A shown `edits` map wider than the hardware map is the camera
 /// streamer's, which the backend builds now (leaf PScoJV; streamer.rs
 /// compares it with the interpreter): it lowers, the map streamed along x
@@ -319,7 +359,13 @@ start Level
     let checked = ldh_check::check(&parses);
     let lir = ldh_lower::lower(&checked).expect("lowers");
     let stream = lir.camera.and_then(|c| c.stream).expect("a streamer");
-    assert_eq!(stream.maps, vec![Some([Some(40 - 32), None])]);
+    assert_eq!(
+        stream.maps,
+        vec![Some(ldh_ir::lir::StreamMap {
+            last: [Some(40 - 32), None],
+            cell: 1,
+        })]
+    );
     assert_eq!(stream.due, 32, "one ring of 32 columns");
 }
 

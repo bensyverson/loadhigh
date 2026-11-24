@@ -354,6 +354,7 @@ fn is_second_wording(span: &str) -> bool {
         " starts ",
         " formats ",
         " passes ",
+        " build ",
     ];
     let padded = format!(" {span} ");
     VERBS.iter().any(|v| padded.contains(v))

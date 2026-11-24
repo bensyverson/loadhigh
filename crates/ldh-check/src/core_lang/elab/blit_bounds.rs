@@ -1,5 +1,5 @@
 //! D-BLIT-OUTSIDE-MAP (rulings ▸ Eighty-ninth round 5, question 573 (a)):
-//! a `blit(picture, col, row)` the checker can see runs past the hardware
+//! a `blit(picture, col, row)`, or a canvas's (08 Revision 1598), the checker can see runs past the hardware
 //! map's right or bottom edge. Each queue entry is one tile row, so a row
 //! that crosses the map's last column would run on into the next map row,
 //! and rows past the last row into the next map or out of video memory.
@@ -44,8 +44,20 @@ impl Elab<'_, '_> {
             return Ok(());
         };
         let name = self.decls.assets.name(id.0);
-        let Some(tiles) = self.decls.picture_tiles.get(name).copied() else {
-            return Ok(());
+        // A canvas is blitted as a picture is (03 ▸ A canvas): its sides
+        // are whole tiles, or D-CANVAS-SIZE refuses it.
+        let canvas = self
+            .decls
+            .canvas_sizes
+            .get(name)
+            .map(|px| ldh_ir::ast::Size {
+                width: px.width / 8,
+                height: px.height / 8,
+            });
+        let (kind, tiles) = match (self.decls.picture_tiles.get(name), canvas) {
+            (Some(t), _) => ("picture", *t),
+            (None, Some(t)) => ("canvas", t),
+            (None, None) => return Ok(()),
         };
         let maps = &crate::check_sources::DEFAULT_TARGET.profile().maps;
         for (axis, n, size, at) in [
@@ -54,7 +66,7 @@ impl Elab<'_, '_> {
         ] {
             let (n, size) = (u32::from(n), u32::from(size));
             if n > size {
-                return Err(self.larger_than_map(p.origin, name, axis, n, size));
+                return Err(self.larger_than_map(p.origin, (kind, name), axis, n, size));
             }
             let Some(v) = self.constant_value(at).and_then(|v| u32::try_from(v).ok()) else {
                 continue;
@@ -64,6 +76,7 @@ impl Elab<'_, '_> {
                     Code::BlitOutsideMap,
                     at.origin,
                     &[
+                        ("kind", kind),
                         ("name", name),
                         ("n", &n.to_string()),
                         ("extent", axis.extent()),
@@ -74,17 +87,24 @@ impl Elab<'_, '_> {
                         ("max", &(size - n).to_string()),
                     ],
                 );
+                // The last start that fits, where the coordinate is written
+                // as a literal: the picture moves, so a suggestion.
+                let d = match crate::expr::parse_int(self.text(at.origin)) {
+                    Some(_) => self.suggesting(d, at.origin, &(size - n).to_string()),
+                    None => d,
+                };
                 return Err(self.report(d));
             }
         }
         Ok(())
     }
 
-    /// A picture `n` tiles along `axis`, more than the map's `size`.
+    /// A picture (or a canvas, `kind`) `n` tiles along `axis`, more than
+    /// the map's `size`.
     fn larger_than_map(
         &mut self,
         at: Origin,
-        name: &str,
+        (kind, name): (&str, &str),
         axis: Axis,
         n: u32,
         size: u32,
@@ -93,6 +113,7 @@ impl Elab<'_, '_> {
             Code::BlitOutsideMap,
             at,
             &[
+                ("kind", kind),
                 ("name", name),
                 ("n", &n.to_string()),
                 ("extent", axis.extent()),

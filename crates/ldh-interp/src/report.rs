@@ -6,7 +6,7 @@ use std::fmt;
 
 use ldh_tables::{Scalar, Value};
 
-use crate::error::{DebugCheck, Limit, OverflowOp, RunError};
+use crate::error::{DebugCheck, Limit, OverflowOp, RunError, SavProblem};
 
 /// A raw value of type `ty` as the source writes it: `1.5` for an `fx` of
 /// raw 384, `true` for a `bool` of 1.
@@ -42,6 +42,7 @@ impl DebugCheck {
             DebugCheck::Narrowing(_) => "narrowing",
             DebugCheck::EnumRange { .. } => "enum_range",
             DebugCheck::DivisionByZero => "division_by_zero",
+            DebugCheck::SeedZero => "seed_zero",
             DebugCheck::Overflow { .. } => "overflow",
             DebugCheck::AbsOverflow(_) => "abs_overflow",
             DebugCheck::Bounds { .. } => "bounds",
@@ -66,6 +67,8 @@ impl DebugCheck {
             DebugCheck::SceneNotCurrent => "scene_not_current",
             DebugCheck::VoiceNotOwned { .. } => "voice_not_owned",
             DebugCheck::MapEditsOverflow { .. } => "map_edits_overflow",
+            DebugCheck::CanvasInk { .. } => "canvas_ink",
+            DebugCheck::CanvasStep { .. } => "canvas_step",
             DebugCheck::CameraTooFast { .. } => "camera_too_fast",
         }
     }
@@ -86,6 +89,9 @@ impl fmt::Display for DebugCheck {
                 "{value} names no member of an enum of {members}, so the `as` stops"
             ),
             DebugCheck::DivisionByZero => f.write_str("division by zero"),
+            DebugCheck::SeedZero => {
+                f.write_str("`reseed` with a seed of 0, which would keep the stream at 0")
+            }
             DebugCheck::Overflow {
                 op,
                 ty,
@@ -186,6 +192,12 @@ impl fmt::Display for DebugCheck {
                 voice_name(voice)
             ),
             // 08's D-MAP-EDITS-OVERFLOW wording.
+            DebugCheck::CanvasInk { ink } => {
+                write!(f, "ink {ink} is not one of a canvas's inks, 0 to 3")
+            }
+            DebugCheck::CanvasStep { step } => {
+                write!(f, "`extent`'s step is {step}, not 1 or -1")
+            }
             DebugCheck::MapEditsOverflow { ref map, capacity } => write!(
                 f,
                 "map {map} recorded {} edits; capacity {capacity}",
@@ -282,6 +294,22 @@ impl fmt::Display for RunError {
                 "no scene `{given}`; the game's scenes: {}",
                 scenes.join(", ")
             ),
+            RunError::Sav { path, problem } => {
+                let stmt = format!("`sav {path:?}`");
+                match problem {
+                    SavProblem::Unreadable(why) => write!(f, "{stmt} loads no save: {why}"),
+                    SavProblem::Size { bytes, sram } => write!(
+                        f,
+                        "{stmt} holds {bytes} bytes, but the game's save RAM is {sram} \
+                         (`game {{ sram: {sram} }}`)"
+                    ),
+                    SavProblem::NoSaveRam => write!(
+                        f,
+                        "{stmt} loads a save, but the game declares no save RAM \
+                         (`game {{ sram: … }}`)"
+                    ),
+                }
+            }
         }
     }
 }

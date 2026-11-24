@@ -89,7 +89,7 @@ pub(crate) fn code(
             l.stops.zero = zeroed_below(statics, owner, fi);
             l.block(&vec![stmt.clone()])?;
         }
-        if l.is_open() {
+        if l.reached() {
             l.finish(&o, Term::Return);
         }
         out.push((owner, l.finish_script(entry)));

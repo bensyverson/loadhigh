@@ -8,7 +8,10 @@
 //! one target a value on the same line are D-RASTER-TARGET-TWICE: the
 //! picture would depend on which setting came first. One band named twice
 //! is the same code in its second wording, whatever its lines (review rv12
-//! L2).
+//! L2). A scene whose map is `double` may not show a `show` band,
+//! D-SHOW-BESIDE-DOUBLE (04 §7 ▸ The `show` target; rulings ▸
+//! Hundred-twenty-eighth round 3): a flip owns LCDC's map bit, which a
+//! blank line's write would have to carry.
 
 use std::collections::HashMap;
 
@@ -17,6 +20,7 @@ use ldh_syntax::ast::{ItemKind, Node};
 use ldh_syntax::{NodeKind, Parse, TokenKind};
 
 use crate::expr::parse_int;
+use crate::map_types::{MapLets, Shown};
 use crate::nearest::closest;
 use crate::program::CheckedProgram;
 use crate::ty::{IntTy, Ty};
@@ -60,11 +64,13 @@ pub(crate) fn indexed_holes<'s>(name: &'s str, written: &'s str) -> [(&'static s
 /// The raster diagnostics of every band and scene in the program.
 pub(crate) fn check(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
     let bands = bands(program.files);
+    let lets = MapLets::collect(program.files);
     let mut out = targets(program.files);
     for parse in program.files {
         for scene in parse.file().items().filter(|i| i.kind == ItemKind::Scene) {
             let scene_name = scene.name().map_or("", |n| n.text);
             let label = format!("scene {scene_name}");
+            let double = double_map(program, &lets, &scene);
             // Each setting that names a band: its name and line.
             let mut shown: Vec<(&str, u32)> = Vec::new();
             for setting in scene.raster_settings() {
@@ -83,6 +89,16 @@ pub(crate) fn check(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
                     continue;
                 }
                 let band = &bands[name.text];
+                if let (Some(map), "show") = (double, band.target.as_str()) {
+                    let d = Diagnostic::from_catalog(
+                        Code::ShowBesideDouble,
+                        span.clone(),
+                        &[("scene", scene_name), ("band", name.text), ("map", map)],
+                    )
+                    .expect("08's template, filled with its holes")
+                    .with_item(label.clone());
+                    out.push(d);
+                }
                 let clash = shown.iter().find_map(|(earlier, at)| {
                     let other = &bands[earlier];
                     (other.target == band.target)
@@ -115,6 +131,20 @@ pub(crate) fn check(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
     out
 }
 
+/// The first `double` map scene `scene` can show: its `map NAME`, or an
+/// element of its `map NAME[i]`, where `NAME` is a map or reaches one
+/// through top-level `let`s (map_types.rs ▸ [`MapLets`]). None where it
+/// shows none.
+fn double_map<'a>(
+    program: &CheckedProgram<'a>,
+    lets: &MapLets<'a>,
+    scene: &ldh_syntax::ast::Item<'a>,
+) -> Option<&'a str> {
+    let doubles = &program.symbols.double_maps;
+    let (Shown::Map(name) | Shown::Element(name)) = crate::map_types::scene_shows(scene)?;
+    lets.reaches(name).into_iter().find(|m| doubles.contains(m))
+}
+
 /// D-RASTER-TARGET for each band whose target is not one a band may move
 /// (04 §7 ▸ Raster bands); a band whose target is missing is a syntax error
 /// already.
@@ -132,14 +162,23 @@ fn targets(files: &[Parse]) -> Vec<Diagnostic> {
                 continue;
             }
             let (start, end) = Node::new(path, source).range();
+            let span = parse.span(start, end);
             let d = Diagnostic::from_catalog(
                 Code::RasterTarget,
-                parse.span(start, end),
+                span.clone(),
                 &[("raster", name.text), ("target", &target)],
             )
             .expect("08's template for D-RASTER-TARGET")
             .with_item(format!("raster {}", name.text));
-            out.push(d);
+            // The written text, which may hold blanks the target's
+            // tokens do not (`scroll . z`), is the edit's old text.
+            let written = &source[start..end];
+            let targets = ["scroll.x", "scroll.y", "show"].into_iter();
+            out.push(if written == target {
+                crate::nearest::with_nearest(d, span, written, targets)
+            } else {
+                d
+            });
         }
     }
     out

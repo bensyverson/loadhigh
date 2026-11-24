@@ -29,10 +29,12 @@ mod bg_pal;
 mod budget;
 mod calls;
 mod camera;
+mod canvases;
 mod cartridge;
 mod chain;
 mod code;
 mod cond;
+mod copy_runs;
 mod cut_timers;
 mod cuts;
 mod dispatch;
@@ -42,18 +44,22 @@ mod flow;
 mod fonts;
 mod for_pool;
 mod hud;
+pub mod hugedriver;
 mod kernel_words;
 mod lifecycle;
 mod map_data;
 mod maps;
 mod math32;
+pub mod music;
 mod pictures;
 mod raster;
 
 mod parts;
 mod peep;
+mod plan_cost;
 mod points;
 mod races;
+mod rand_spans;
 mod rand_streams;
 mod recycle;
 mod rings;
@@ -67,6 +73,7 @@ mod sound;
 mod sprites;
 mod stream;
 mod switches;
+mod targets;
 mod text;
 mod text_store;
 mod text_waits;
@@ -78,7 +85,7 @@ mod wram;
 
 use std::fmt;
 
-use ldh_ir::lir::{Program, Raise, ScriptOwner};
+use ldh_ir::lir::{Program, Raise, ScriptOwner, Song};
 
 use crate::asm::{Asm, hex};
 
@@ -205,11 +212,27 @@ pub fn section_source(message: &str) -> Option<SectionSource> {
 #[doc(hidden)]
 pub use track::run as track_code;
 
+/// The run of copies a block's ops start with that ldh-gb emits as one
+/// loop, as (ops, bytes) (copy_runs.rs), for its tests.
+#[doc(hidden)]
+pub use copy_runs::run as copy_run;
+
 /// The program's assembly: one RGBDS source holding its state's labels,
 /// the hardware layer and its code, in ROM0 and bank 1, switching no bank
 /// (patterns.md Errata 44).
 pub fn emit(p: &Program) -> Result<String, EmitError> {
     Ok(emit_with(p, banks::Mode::Off)?.0)
+}
+
+/// [`emit`]'s assembly with an `; @op SID BID I` comment before each
+/// script and routine op and an `; @term SID BID` before each block's
+/// terminator, for measuring a script's bytes by op
+/// (crates/ldh/examples/script_bytes.rs). The comments stand between
+/// lines the peephole pass would join (the register tracker reads past
+/// them), so this code may be a few bytes bigger than [`emit`]'s.
+#[doc(hidden)]
+pub fn emit_marked(p: &Program) -> Result<String, EmitError> {
+    Ok(emit_from(p, banks::Mode::Off, true)?.0)
 }
 
 /// The program banked for its measuring build (06 ▸ Banking; patterns.md
@@ -234,10 +257,20 @@ pub fn emit_banked(p: &Program, plan: &BankPlan) -> Result<String, EmitError> {
 
 /// The program's assembly as `mode` banks it, and its movable sections.
 fn emit_with(p: &Program, mode: banks::Mode) -> Result<(String, Vec<(String, Unit)>), EmitError> {
+    emit_from(p, mode, false)
+}
+
+/// [`emit_with`], with each op marked when `marks` is set.
+fn emit_from(
+    p: &Program,
+    mode: banks::Mode,
+    marks: bool,
+) -> Result<(String, Vec<(String, Unit)>), EmitError> {
     temporaries_fit(p)?;
     kernel_words::check(p)?;
     let mut a = Asm::default();
     a.bank = mode;
+    a.marks = marks;
     a.crossing = p.crossing.iter().copied().collect();
     let file = p
         .scripts
@@ -263,11 +296,13 @@ fn emit_with(p: &Program, mode: banks::Mode) -> Result<(String, Vec<(String, Uni
     }
     anims::constants(&mut a, p);
     sound::constants(&mut a, p);
+    music::constants(&mut a, p);
     cartridge::constants(&mut a, p)?;
     camera::constants(&mut a, p);
     cuts::constants(&mut a, p)?;
     seamless::constants(&mut a, p)?;
     bg_pal::constants(&mut a, p);
+    canvases::constants(&mut a, p)?;
     shadows::constants(&mut a, p)?;
     stream::constants(&mut a, p)?;
     points::constants(&mut a, p);
@@ -292,6 +327,9 @@ fn emit_with(p: &Program, mode: banks::Mode) -> Result<(String, Vec<(String, Uni
     }
     if text_waits::any(p) {
         embed(&mut a, text_waits::TEXTWAIT);
+        if targets::any(p) {
+            embed(&mut a, targets::TARGETS);
+        }
     }
     if text_waits::types_var(p) {
         embed(&mut a, text_waits::TEXTVAR);
@@ -332,6 +370,11 @@ fn emit_with(p: &Program, mode: banks::Mode) -> Result<(String, Vec<(String, Uni
     if bg_pal::any(p) {
         embed(&mut a, bg_pal::BG_PAL);
     }
+    if canvases::any(p) {
+        for file in canvases::CANVAS {
+            embed(&mut a, file);
+        }
+    }
     if sound::timed(p) {
         embed(&mut a, sound::TIMER);
     }
@@ -353,6 +396,9 @@ fn emit_with(p: &Program, mode: banks::Mode) -> Result<(String, Vec<(String, Uni
     if rand_streams::any(p) {
         embed(&mut a, rand_streams::RAND_STREAMS);
     }
+    if rand_spans::any(p) {
+        embed(&mut a, rand_spans::RAND_SPANS);
+    }
     if arith::multiplies(p) {
         embed(&mut a, arith::MUL);
     }
@@ -369,6 +415,7 @@ fn emit_with(p: &Program, mode: banks::Mode) -> Result<(String, Vec<(String, Uni
     a.text.push_str(&track::run(&peep::run(&code_text)));
     arrays::data(&mut a, p, &file);
     sound::code(&mut a, p, &file);
+    music::code(&mut a, p, &file);
     rings::data(&mut a, p, &file)?;
     saves::data(&mut a, p, &file)?;
     camera::data(&mut a, p, &file);
@@ -386,6 +433,7 @@ fn emit_with(p: &Program, mode: banks::Mode) -> Result<(String, Vec<(String, Uni
     text_waits::data(&mut a, p, &file);
     sprites::data(&mut a, p, &file)?;
     pictures::data(&mut a, p, &file);
+    canvases::data(&mut a, p, &file);
     parts::data(&mut a, p, &file)?;
     sprites::phase6(&mut a, p, &file);
     Ok((a.text, a.units))
@@ -416,7 +464,8 @@ pub(crate) fn embed(a: &mut Asm, file: &str) {
 /// switched nothing changes for a call or a resume (patterns.md Errata
 /// 44); ROM0 keeps the hardware layer and the generated walks. A banked
 /// program emits them here too, so the register tracker reads the same
-/// sections, and then moves each to its planned place (banks.rs ▸ place).
+/// sections, and then moves each to its planned place (banks.rs ▸ place),
+/// each scene's walk to its scene's bank (Errata 431).
 const SCRIPT_BANK: &str = rom0::BANK1;
 
 /// The first byte of WRAMX: without rgblink's `-w`, WRAM0 is `$C000–$CFFF`
@@ -425,7 +474,7 @@ pub(crate) const WRAMX: u16 = 0xD000;
 
 /// A WRAM section's type at `at`, which the caller keeps on one side of
 /// [`WRAMX`].
-fn wram(at: u16) -> String {
+pub(crate) fn wram(at: u16) -> String {
     if at < WRAMX {
         format!("WRAM0[{}]", hex(at))
     } else {
@@ -484,8 +533,13 @@ fn memory(a: &mut Asm, p: &Program, file: &str) -> Result<(), EmitError> {
         a.op(format!("ds {}", s.bytes));
     }
     // The hardware layer's bytes past the union (the write queue), each
-    // in a section of its own at its address.
-    for s in m.symbols.iter().filter(|s| s.address >= union_end) {
+    // in a section of its own at its address. hUGEDriver's reserve is no
+    // label: the driver's own section is pinned there (hugedriver.rs).
+    for s in m
+        .symbols
+        .iter()
+        .filter(|s| s.address >= union_end && s.name != Song::DRIVER_WRAM)
+    {
         a.section(
             file,
             1,
@@ -509,7 +563,13 @@ fn code(a: &mut Asm, p: &Program, file: &str) -> Result<(), EmitError> {
     lifecycle::program_init(a, p);
     for (si, s) in p.scenes.iter().enumerate() {
         let (f, line) = owner_origin(ScriptOwner::Scene(si));
-        a.section(&f, line, &format!("{} walk", s.name), "ROM0");
+        // A banked game's walk goes to its scene's bank (Errata 431):
+        // `TickScene` enters it only while the scene is current.
+        a.unit_section(
+            (&f, line, &format!("{} walk", s.name)),
+            "ROM0",
+            Unit::Walk(si),
+        );
         lifecycle::tick(a, p, si);
         walk::scene_walks(a, p, si)?;
         lifecycle::phase4(a, p, si)?;

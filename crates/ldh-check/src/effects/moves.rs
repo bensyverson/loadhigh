@@ -126,7 +126,7 @@ fn call_access<'e>(
             }
             None => unknown,
         },
-        Callee::Builtin if call.name == "rand" => Access {
+        Callee::Builtin if matches!(call.name, "rand" | crate::effects::facts::RESEED) => Access {
             writes: vec![Key::Target(&RANDOM)],
             ..Access::default()
         },
@@ -153,7 +153,7 @@ fn has_access<'e>(
         Callee::User(_) | Callee::Default(_) => callable(call).is_none_or(|e| {
             !e.complete || e.closed.writes_beyond_params() || e.closed.reads_beyond_params()
         }),
-        Callee::Builtin => call.name == "rand",
+        Callee::Builtin => matches!(call.name, "rand" | crate::effects::facts::RESEED),
         Callee::Ring => false,
         Callee::Unknown => true,
     }

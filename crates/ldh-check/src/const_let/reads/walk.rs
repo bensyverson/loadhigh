@@ -23,6 +23,7 @@ use ldh_syntax::ast::Node;
 
 use super::{Body, Event, Reads};
 use crate::const_let::{RUN_TIME_BUILTINS, fn_reads, stream_rand};
+use crate::effects::{Target, builtin_reads};
 use crate::program::{NodeKey, Resolution};
 use crate::symbols::Def;
 
@@ -114,7 +115,8 @@ impl<'a> Reads<'_, 'a> {
     }
 
     /// What call `n` reads by what it calls: a proc, a task, a `fn` by
-    /// its effect facts or else its body, `rand` on any stream.
+    /// its effect facts or else its body, `rand` on any stream, a built-in
+    /// that reads run-time state.
     fn call(&self, file: usize, n: Node<'a>) -> Option<Event<'a>> {
         let program = self.program;
         let head = n.children().next()?;
@@ -134,6 +136,13 @@ impl<'a> Reads<'_, 'a> {
                 }
                 _ if text == "rand" && program.symbols.def(text).is_none() => {
                     return reads("proc rand".into());
+                }
+                // A built-in that reads run-time state, named as the
+                // effect facts name it through a `fn` (review rv262 F3).
+                Some(Resolution::Builtin) => {
+                    if let Some(&d) = builtin_reads(text).first() {
+                        return reads(Target::Device(d).to_string());
+                    }
                 }
                 _ => {}
             }

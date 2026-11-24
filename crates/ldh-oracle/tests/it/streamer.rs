@@ -8,7 +8,7 @@
 //! stream_lines.rs) twice: by trace, and by the hardware tile map's bytes,
 //! cell by cell, at chosen ticks.
 
-use gbcli_protocol::Op;
+use gbcli_protocol::{Op, RunArgs};
 use ldh_ir::Input;
 use ldh_oracle::gbcli::{Plan, Serve, Symbols};
 
@@ -42,22 +42,32 @@ pub(crate) fn program(cols: usize, rows: usize, storage: &str, rest: &str) -> St
     )
 }
 
-/// The interpreter's hardware tile map after `n` ticks: each cell's kind,
-/// None where no map tile has landed.
-fn interp_map(source: &str, n: u32) -> Vec<Option<u16>> {
+/// The interpreter's hardware tile map after each tick count of `at`: each
+/// cell's kind, None where no map tile has landed, in `at`'s order. One run
+/// of the interpreter, read where each count falls.
+fn interp_maps(source: &str, at: &[u32]) -> Vec<Vec<Option<u16>>> {
     let parses = vec![ldh_syntax::check("stream.ldh", source)];
     let checked = ldh_check::check(&parses);
     let mut run = ldh_interp::Interp::new(&checked).expect("starts");
-    for _ in 0..n {
-        run.tick(&[]).expect("ticks");
+    let mut counts: Vec<u32> = at.to_vec();
+    counts.sort_unstable();
+    counts.dedup();
+    let mut maps = std::collections::BTreeMap::new();
+    let mut done = 0;
+    for k in counts {
+        for _ in done..k {
+            run.tick(&[]).expect("ticks");
+        }
+        done = k;
+        let map: Vec<Option<u16>> = (0..1024).map(|i| run.tile_kind_at(MAP0 + i)).collect();
+        maps.insert(k, map);
     }
-    (0..1024).map(|i| run.tile_kind_at(MAP0 + i)).collect()
+    at.iter().map(|k| maps[k].clone()).collect()
 }
 
-/// The ROM's hardware tile map at each of `at`'s boundaries, run for
-/// `input`: boundary k stops after tick k, before the drain of its frame,
-/// so it holds what the interpreter's screen holds after k ticks. Each
-/// map with the first tile of the map's kinds; None with no gbcli.
+/// The ROM's hardware tile map after each tick count of `at`, run for
+/// `input` ([`hardware_maps`]), with the first tile of the map's kinds;
+/// None with no gbcli.
 fn rom_maps(name: &str, source: &str, input: &Input, at: &[u32]) -> Option<(Vec<Vec<u8>>, u8)> {
     let bin = gbcli().or_else(|| {
         eprintln!("skipped {name}: no gbcli (set LDH_GBCLI)");
@@ -75,31 +85,106 @@ fn rom_maps(name: &str, source: &str, input: &Input, at: &[u32]) -> Option<(Vec<
     let plan = Plan::new(&layout, &Symbols::parse(&sym)).unwrap();
     let mut serve = Serve::start(&bin, &work, Some((name, &rom))).unwrap();
     serve.call(Op::Run(plan.ready())).unwrap();
+    assert!(
+        at.iter().all(|&k| k <= input.ticks),
+        "{name}: a tick past the input"
+    );
+    Some((hardware_maps(&mut serve, &plan, &sym, at), first))
+}
+
+/// Where the ROM reaches what the interpreter holds after k ticks, from
+/// the stop after tick k - 1: tick k's start in MainLoop, past the frame's
+/// drain and a new scene's picture; or a cut's body, past CutBetween's
+/// landing of the armed tick's frame and of the lines it left due, which
+/// the interpreter's armed tick flushes. Whichever comes first.
+const TICK_STARTS: [&str; 2] = ["MainLoop.begin", "CutBetween.body"];
+
+/// The frames from the stop after tick k - 1 to [`TICK_STARTS`]: the
+/// VBlank that takes the tick's frame, and with the display off its flush,
+/// a new scene's picture, or the lines a cut's armed tick left due.
+const START_FRAMES: u64 = 10;
+
+/// The first hardware tile map (1,024 bytes) of the ROM `serve` runs from
+/// its ready stop, as the interpreter's screen holds it after each tick
+/// count k of `at` (each at least 1), in `at`'s order.
+///
+/// The interpreter's k ticks end with tick k - 1's drain, a goto's scene
+/// picture landed in its phase 5 (lifecycle.rs ▸ goto_now); a cut body
+/// between ticks k - 1 and k runs at the start of its next tick (cut.rs ▸
+/// between). So the ROM is read past the stop after tick k - 1 (its
+/// `wTicks` write) and past the frame's drain (the VBlank's, or with the
+/// display off FlushPublished's, then ScenePicture's, or CutBetween's
+/// landing of what the armed tick left due), but before the cut body and
+/// before any write of tick k: a display-off tick writes its
+/// streamed lines straight to the map (06 ▸ Budgets, Revision 1450). The
+/// stop after tick k, the reading before, already held tick k's direct
+/// writes and a body's (leaf 8zxx6Z).
+pub(crate) fn hardware_maps(serve: &mut Serve, plan: &Plan, sym: &str, at: &[u32]) -> Vec<Vec<u8>> {
+    assert!(
+        at.iter().all(|&k| k >= 1),
+        "no tick begins before power-on's"
+    );
+    let until = tick_start(sym);
     let words: Vec<String> = (0..512)
         .map(|i| format!("u16[${:04X}]", MAP0 + 2 * i))
         .collect();
-    let mut maps = Vec::new();
-    for tick in 0..input.ticks {
-        let mut args = plan.boundary(tick, Vec::new(), &[]).unwrap();
-        let want = at.contains(&tick);
-        if want {
-            args.read.extend(words.iter().cloned());
+    let last = at.iter().copied().max().unwrap_or(0);
+    let mut maps = std::collections::BTreeMap::new();
+    for tick in 0..last {
+        serve
+            .call(Op::Run(plan.boundary(tick, Vec::new(), &[]).unwrap()))
+            .unwrap();
+        if !at.contains(&(tick + 1)) {
+            continue;
         }
+        let args = RunArgs {
+            until: Some(until.clone()),
+            frames: Some(START_FRAMES),
+            read: words.clone(),
+            ..RunArgs::default()
+        };
         let body = serve.call(Op::Run(args)).unwrap();
-        if want {
-            let reads = body.reads.unwrap();
-            let tail = &reads[reads.len() - 512..];
-            maps.push(
-                tail.iter()
-                    .flat_map(|r| {
-                        let w = r.value.expect("a word") as u16;
-                        [w as u8, (w >> 8) as u8]
-                    })
-                    .collect(),
-            );
-        }
+        // A miss would read the map wherever the frames ran out, inside
+        // tick k, and compare the wrong picture (review rv256 F1).
+        let stopped = body.stop.as_ref().map(|s| &s.reason);
+        assert!(
+            matches!(stopped, Some(gbcli_protocol::StopReason::Predicate { .. })),
+            "the map read before tick {} did not reach {TICK_STARTS:?}: {stopped:?}",
+            tick + 1
+        );
+        let reads = body.reads.unwrap();
+        let map: Vec<u8> = reads
+            .iter()
+            .flat_map(|r| {
+                let w = r.value.expect("a word") as u16;
+                [w as u8, (w >> 8) as u8]
+            })
+            .collect();
+        maps.insert(tick + 1, map);
     }
-    Some((maps, first))
+    at.iter().map(|k| maps[k].clone()).collect()
+}
+
+/// The `until` that holds at [`TICK_STARTS`]' first instruction, each a
+/// ROM0 label, so `pc` names it whatever bank is mapped; CutBetween only
+/// in a program with a cut (cut.asm).
+fn tick_start(sym: &str) -> String {
+    let address = |name: &str| {
+        let at = sym.lines().find_map(|l| {
+            let (at, n) = l.split_once(' ')?;
+            (n.trim() == name).then(|| at.to_owned())
+        })?;
+        let (bank, addr) = at.split_once(':').expect("a `BB:AAAA` address");
+        let addr = u16::from_str_radix(addr, 16).expect("a hex address");
+        assert!(bank == "00" && addr < 0x4000, "{name} is not in ROM0: {at}");
+        Some(format!("pc == ${addr:04X}"))
+    };
+    let [begin, cut] = TICK_STARTS;
+    let begin = address(begin).expect("a streamed program has a write queue: MainLoop.begin");
+    match address(cut) {
+        Some(c) => format!("{begin} || {c}"),
+        None => begin,
+    }
 }
 
 /// `source` agrees with the interpreter by trace for `n` ticks, and its
@@ -113,8 +198,7 @@ pub(crate) fn streams_as_the_interpreter(name: &str, source: &str, n: u32, at: &
         return;
     };
     let mut wrong = Vec::new();
-    for (&k, rom) in at.iter().zip(&maps) {
-        let want = interp_map(source, k);
+    for ((&k, rom), want) in at.iter().zip(&maps).zip(interp_maps(source, at)) {
         let drawn = want.iter().filter(|w| w.is_some()).count();
         assert!(drawn > 0, "{name}: no map tile after {k} ticks");
         for (i, w) in want.iter().enumerate() {
@@ -358,6 +442,17 @@ fn a_goto_into_a_wide_map_draws_it_whole_as_the_interpreter() {
     streams_as_the_interpreter("goto", &src, 90, &every(6, 90, &[5, 6, 7, 8, 40, 41, 42]));
 }
 
+/// GOTO read at the new scene's first tick, 4, which runs with the
+/// display off and writes the 200 px jump's columns straight to the
+/// hardware map: after 4 ticks the interpreter holds the scene's picture
+/// alone, so the ROM's is read before tick 4 begins, not at its end (leaf
+/// 8zxx6Z).
+#[test]
+fn a_goto_into_a_wide_map_agrees_at_the_new_scenes_first_tick() {
+    let src = program(64, 18, "", GOTO);
+    streams_as_the_interpreter("goto-first", &src, 8, &[4, 5, 6]);
+}
+
 /// A 64 × 64 map whose columns, 32 rows each (192 charged, past the
 /// room), split across ticks at 6 px a tick, then a jump of the camera
 /// down that gains seven rows at once, each wrapping the hardware row,
@@ -399,4 +494,31 @@ fn a_camera_over_a_ram_map_past_the_hardware_map_is_refused() {
     let checked = ldh_check::check(&parses);
     let e = ldh_lower::lower(&checked).expect_err("refused").to_string();
     assert!(e.contains("`ram` map"), "{e}");
+}
+
+/// A `cell 8` map's far corner placed in the start body: the jump passes
+/// the whole ring on both axes, so the display-off tick draws all 32
+/// columns and all 32 rows, the most a first tick can bring in, inside
+/// the boundary's 10 frames, since a display-off tick writes its lines
+/// straight to the hardware map (06 ▸ Budgets, Revision 1450).
+const CORNER: &str = "var t: u16 = 0
+scene Level {
+  map big
+  camera = (352, 368)
+  every frame {
+    t += 1
+    if t <= 20 {
+      camera.x -= 3
+      camera.y -= 2
+    }
+  }
+  wait 9999
+}
+start Level
+";
+
+#[test]
+fn a_scene_that_places_the_camera_in_the_far_corner_in_its_first_tick_agrees() {
+    let src = program(64, 64, "", CORNER);
+    streams_as_the_interpreter("corner", &src, 25, &every(5, 25, &[1, 2, 3, 21, 24]));
 }

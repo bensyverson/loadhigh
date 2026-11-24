@@ -1,28 +1,32 @@
-//! D-SAVED-TAG-CLASH (review rv165 F3; 05 ▸ Save/SRAM): two `saved` vars
-//! whose save tags are the same. A slot's records are found by tag, so
-//! the interpreter restored each var of the tag from the last record of
-//! it, and the ROM build failed (ldh-lower saves.rs); refused here, both
-//! executors refuse it. The tag is ldh-ir's own (`sav::tag` over the
-//! name and `sav::type_form`), read from the typed AST, since a var with
-//! no written type has its type only there: so this runs after the
-//! elaborator, on its tree, and reports at the second var's name, the
-//! files in order and each top to bottom. A type that holds itself has
-//! no form (D-TYPE-HOLDS-ITSELF refuses it), so its var has no tag here.
+//! D-SAVED-TAG-CLASH (review rv165 F3; 05 ▸ Save/SRAM): two `saved` vars,
+//! two `saved` canvases, or one of each, whose save tags are the same. A
+//! slot's records are found by tag, so the interpreter restored each var
+//! of the tag from the last record of it (and a canvas from the first of
+//! its length, review rv263 F3), and the ROM build failed (ldh-lower
+//! saves.rs); refused here, both executors refuse it. The tags are
+//! ldh-ir's own (`sav::tag` over a var's name and `sav::type_form`, and
+//! `canvas::save_tag` over a canvas's name and size), read from the typed
+//! AST, since a var with no written type has its type only there: so this
+//! runs after the elaborator, on its tree, and reports at the second
+//! one's name, the files in order and each top to bottom, vars and
+//! canvases in one order. A type that holds itself has no form
+//! (D-TYPE-HOLDS-ITSELF refuses it), so its var has no tag here, nor does
+//! a canvas whose sides are no canvas's (D-CANVAS-SIZE).
 
 use std::collections::HashMap;
 
 use ldh_diag::{Code, Diagnostic};
-use ldh_ir::ast::{Mutability, Program, RecordId, Type};
-use ldh_ir::sav;
+use ldh_ir::ast::{AssetData, AssetId, Mutability, Program, RecordId, Type};
+use ldh_ir::{canvas, sav};
 use ldh_syntax::ast::ItemKind;
 
 use crate::program::CheckedProgram;
 
-/// The first var of each tag: its name, its file and its line.
+/// The first holder of each tag: its name, its file and its line.
 type First<'a> = (&'a str, usize, u32);
 
 pub(crate) fn check(program: &CheckedProgram<'_>, typed: &Program) -> Vec<Diagnostic> {
-    let tags: HashMap<&str, u16> = typed
+    let vars: HashMap<&str, u16> = typed
         .globals
         .iter()
         .filter(|g| g.saved && g.mutability == Mutability::Var)
@@ -34,17 +38,38 @@ pub(crate) fn check(program: &CheckedProgram<'_>, typed: &Program) -> Vec<Diagno
             )
         })
         .collect();
+    let canvases: HashMap<&str, u16> = (typed.assets.iter().enumerate())
+        .filter_map(|(i, a)| match a.data {
+            AssetData::Canvas { size, saved: true } => {
+                let c = canvas::Canvas {
+                    asset: AssetId(i as u32),
+                    cols: u8::try_from(size.width / 8).ok()?,
+                    rows: u8::try_from(size.height / 8).ok()?,
+                    saved: true,
+                    scene: None,
+                };
+                Some((a.name.as_str(), canvas::save_tag(&a.name, &c)))
+            }
+            _ => None,
+        })
+        .collect();
     let mut out = Vec::new();
     let mut seen: HashMap<u16, First<'_>> = HashMap::new();
     for (i, parse) in program.files.iter().enumerate() {
         for item in parse.file().items() {
-            if item.kind != ItemKind::Var || program.symbols.refused(&item) {
+            let (tags, what) = match item.kind {
+                ItemKind::Var => (&vars, "var"),
+                ItemKind::Canvas => (&canvases, "canvas"),
+                _ => continue,
+            };
+            if program.symbols.refused(&item) {
                 continue;
             }
-            let Some(binding) = item.binding() else {
-                continue;
+            let name = match item.kind {
+                ItemKind::Var => item.binding().and_then(|b| b.name()),
+                _ => item.name(),
             };
-            let Some(name) = binding.name() else {
+            let Some(name) = name else {
                 continue;
             };
             let Some(&tag) = tags.get(name.text) else {
@@ -61,18 +86,20 @@ pub(crate) fn check(program: &CheckedProgram<'_>, typed: &Program) -> Vec<Diagno
                 format!("{}:{line}", program.files[file].file_name())
             };
             let tag = format!("0x{tag:04X}");
-            let d = Diagnostic::from_catalog(
-                Code::SavedTagClash,
-                at,
-                &[
-                    ("name", name.text),
-                    ("other", other),
-                    ("at", &place),
-                    ("tag", &tag),
-                ],
-            )
+            let args = [
+                ("name", name.text),
+                ("other", other),
+                ("at", place.as_str()),
+                ("tag", tag.as_str()),
+            ];
+            let d = match item.kind {
+                ItemKind::Canvas => {
+                    Diagnostic::from_catalog_alternative(Code::SavedTagClash, 0, at, &args)
+                }
+                _ => Diagnostic::from_catalog(Code::SavedTagClash, at, &args),
+            }
             .expect("08's template, filled with its holes")
-            .with_item(format!("var {}", name.text));
+            .with_item(format!("{what} {}", name.text));
             out.push(d);
         }
     }

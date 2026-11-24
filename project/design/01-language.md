@@ -194,13 +194,17 @@ actor Hero 16x16 hitbox 12x15 sprite hero {
   vel: vel2 = (0, 0)
   respawn: v2 = (16, 96)
   body: platformer.State = platformer.State()
+  hurt: bool = false
   on hit Checkpoint as c { respawn = c.pos }
   on press a when body.grounded { vel.y = -4; play jump }
-  every frame { platformer.step(&self.pos, &vel, &body, HERO_BODY, level) }
+  every frame {
+    let hit = platformer.step(&self.pos, &vel, &body, HERO_BODY, level)
+    if hit.hazard { hurt = true }
+  }
   loop {
-    wait until body.hurt
+    wait until hurt
     await die()
-    cut fade 16 { pos = respawn; vel = (0, 0) }
+    cut fade 16 { pos = respawn; vel = (0, 0); hurt = false }
   }
 }
 
@@ -211,7 +215,9 @@ scene Boss allow tear {
 }
 ```
 
-**Statements.** `let x: T = e`, a constant (type optional when inferable), `var x: T = e`, a mutable local, `let p = e else { … }`, `x = e`, `x += e` (and `-= *= /= %= &= |= ^= <<= >>= +|= -|=`), `if … else if … else`, `if let p = e` (`e` may be a spawn, `if let k = spawn K in ks { … } else { … }`; **Revision 9 (2026-11-09, fourteenth round 1)**), `match`, `while c [max N]`, `loop`, `repeat n`, `for i in a..b` / `a..=b`, `for s in shots` (live slots only), `for (i, s) in …`, `break`, `continue`, `return e`, `spawn K(…) [in pool] [else { … }]`, `kill [a]`, `goto Scene`, `emit Event(args)`, `play sfx`, `music song | stop | pause`, `anim name | none` (a different `anim` restarts at its first frame, the same one is a no-op; rulings ▸ Twelfth round 18), `text e at (c, r) [on bg | fixed]` (**Revision 4 (2026-11-08, twelfth round 20, R4):** was `on bg | win`; `win` read as winning beside `wait until won`), `wait …`, `yield`, `await …`, `race`/`par` with `finally`, `suspend others { }` / `suspend pool { }`, `cut [fade n] { }`, and any `proc` call.
+> **Revision 1474 (2026-11-22, the kernel audit's P2 (a), [project/2026-11-22-kernel-audit-platformer.md](../2026-11-22-kernel-audit-platformer.md), leaf `PvAxmT`).** The block waited on `body.hurt`, which std.platformer latched in its `State`; a hazard is now reported in `Hit.hazard` and the hero keeps its own flag (05 ▸ std.platformer, Revision 1477).
+
+**Statements.** `let x: T = e`, a constant (type optional when inferable), `var x: T = e`, a mutable local, `let p = e else { … }`, `x = e`, `x += e` (and `-= *= /= %= &= |= ^= <<= >>= +|= -|=`), `if … else if … else`, `if let p = e` (`e` may be a spawn, `if let k = spawn K in ks { … } else { … }`; **Revision 9 (2026-11-09, fourteenth round 1)**), `match`, `while c [max N]`, `loop`, `repeat n`, `for i in a..b` / `a..=b`, `for s in shots` (live slots only), `for (i, s) in …`, `break`, `continue`, `return e`, `spawn K(…) [in pool] [else { … }]`, `kill [a]`, `goto Scene`, `emit Event(args)`, `play sfx`, `music song | stop | pause | rewind` (`rewind` new 2026-11-22; 04 §7a Revision 1369), `anim name | none` (a different `anim` restarts at its first frame, the same one is a no-op; rulings ▸ Twelfth round 18), `text e at (c, r) [on bg | fixed]` (**Revision 4 (2026-11-08, twelfth round 20, R4):** was `on bg | win`; `win` read as winning beside `wait until won`), `wait …`, `yield`, `await …`, `race`/`par` with `finally`, `suspend others { }` / `suspend pool { }`, `cut [fade n] { }`, and any `proc` call.
 
 **Handlers** (actor or scene level): `on press b`, `on release b`, `on hit Kind [as x]`, `on Event(args)`, `every N`, `every frame`, `when c`, each optionally guarded by `when c` (a guard is a level test at the handler's turn; the `when c` *trigger* is an edge; 04-semantics §3). A handler body is a script; a handler that is still running ignores its trigger (04-semantics §2).
 
@@ -272,6 +278,8 @@ scene Race {
 ```
 
 A scene shows a band by naming it, `raster curve`, beside `map` and `hud`; it may name several, and two that move one target on the same line are refused (D-RASTER-TARGET-TWICE). **A raster's name is an ordinary top-level name, and a band holds no values, so it cannot be indexed:** a per-line value comes from a table indexed by `line`, and `road[line]` with `road` a raster is D-TYPE-MISMATCH (`expected an array in an index, found raster road (road)`). (**Revision 18 (2026-11-13, rulings ▸ Seventy-ninth round 1, leaf `zjJiLv`):** the example's band was `raster road`, and its last line `road[line]` read the band itself, which today's checker accepted silently and the elaborator could not type; the band is now `curve`, and `road` a table, declared with `sky_x` so the example checks.)
+
+**A third target, `show`, blanks lines** (**Revision 1551 (2026-11-22, rulings ▸ Thirty-fourth round 2, [question 79](11-answered-questions.md), leaf `ETnBkt`):** new). Its value is a `bool` per line, and a line whose value is false shows the blank color a `cut` shows, with no background, fixed layer or sprites: `raster curtain show { lines 8..144: wipes.SHUTTER[line >> 3] >= veil }` is a wipe, the author's `veil` a `u8` a script moves a step a tick ([05-kernel-rogue.md](05-kernel-rogue.md) ▸ Wipes). The same target gives letterbox bars and a picture revealed row by row.
 
 **Asm escape hatch** (06-compilation ▸ Asm): an `asm fn`/`asm proc` with declared reads, writes and a LoadHigh `model` body the interpreter runs and the oracle checks against the assembly. The raw body is tagged by its target (`gb """…"""`), so the item says which machine it is for and a later target adds its own body beside it (ruled, rulings ▸ Twelfth round 20, R2).
 

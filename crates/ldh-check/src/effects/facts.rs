@@ -67,6 +67,32 @@ pub enum Device {
     Save,
     /// The camera.
     Camera,
+    /// A canvas's pixels: its drawing built-ins write them, `ink_at` and
+    /// `extent` read them (03 ▸ A canvas). One target for every canvas,
+    /// since a handle passed in names whichever canvas its caller chose.
+    Canvas,
+}
+
+/// A named stream's `bag.reseed(n)`, which sets its state: a built-in that
+/// writes the random device, as `rand` does, and is no global name (04 ▸
+/// 6, `rand` streams, Revision 1554).
+pub(crate) const RESEED: &str = "reseed";
+
+/// The state built-in `name` reads whatever its arguments, in the order
+/// its effects record them (local_calls.rs ▸ builtin). One list, so a
+/// top-level `let` that calls the built-in itself is judged as one that
+/// calls a `fn` that does (const_let/reads/walk.rs; review rv262 F3).
+/// `save`'s reads of the saved state depend on the program and are left
+/// to its effects.
+pub fn builtin_reads(name: &str) -> &'static [Device] {
+    match name {
+        // A line's scroll is what the screen shows there.
+        "tile_at" | "props_at" | "shown" | "scroll_x_at" | "scroll_y_at" => &[Device::Background],
+        "played" => &[Device::Sound, Device::Music],
+        "has_save" | "restore" => &[Device::Save],
+        n if crate::builtins::CANVAS_READS.contains(&n) => &[Device::Canvas],
+        _ => &[],
+    }
 }
 
 /// A place a body writes or reads beyond its own locals, spelled one way
@@ -110,6 +136,7 @@ impl std::fmt::Display for Target {
                 Device::Random => "random stream",
                 Device::Save => "save slots",
                 Device::Camera => "camera",
+                Device::Canvas => "canvas",
             }),
         }
     }
@@ -140,6 +167,12 @@ pub struct Effects {
     pub(crate) through: Vec<(String, Closed)>,
     /// An upper bound (the module's contract), complete or not.
     pub waits: Waits,
+    /// Whether every wait behind `waits` is a variable-font `text`'s, its
+    /// own or reached through a call: such a wait is
+    /// D-VARIABLE-FONT-NO-WAIT's where it stands, so a caller's
+    /// D-PROC-WAITS does not report it again (review rv233 F3). True when
+    /// `waits` is `Never`.
+    pub waits_by_text: bool,
     /// False when a callee's facts are unknown (a member of a `std` module
     /// ldh-std does not embed, or a name the checker does not type yet),
     /// the body reads or writes a
@@ -236,6 +269,7 @@ impl PartialEq for Effects {
                     && self.reads_through(p).eq(other.reads_through(p))
             });
         self.waits == other.waits
+            && self.waits_by_text == other.waits_by_text
             && self.complete == other.complete
             && self.param_writes == other.param_writes
             && self.writes().eq(other.writes())
@@ -254,6 +288,7 @@ impl std::fmt::Debug for Effects {
             .field("writes", &self.writes().collect::<Vec<_>>())
             .field("reads", &self.reads().collect::<Vec<_>>())
             .field("waits", &self.waits)
+            .field("waits_by_text", &self.waits_by_text)
             .field("complete", &self.complete)
             .field("param_writes", &self.param_writes)
             .finish()

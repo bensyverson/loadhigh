@@ -53,6 +53,9 @@ pub fn drain(model: &Model<'_>, world: &mut World<'_>) -> R<()> {
     // The camera streamer's lines, then tile streaming, each in the room
     // what came before leaves (stream_lines.rs; question 729 (b)).
     crate::stream_lines::catch_up(model, world, world.flushed());
+    // The canvases' trickle, in the room the camera's lines leave, ahead
+    // of the seamless stream set (canvas.rs).
+    crate::canvas::trickle(model, world);
     crate::change::before_drain(model, world);
     // An append's error (a blocked drain's tear, a full queue) stops the
     // run at this drain, whichever way the tick lands.

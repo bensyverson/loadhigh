@@ -9,10 +9,12 @@ use ldh_syntax::NodeKind;
 use ldh_syntax::ast::Node;
 
 use super::body::{Body, BodyKind};
-use super::calls::{Call, Callee, call_waits};
+use super::callable_waits::{Waiter, callable_waits};
+use super::calls::{Call, Callee};
 use super::facts::{Effects, Target, Waits};
 use super::local::Local;
 use super::site::CallPos;
+use super::strays;
 use crate::symbols::Def;
 
 pub(crate) struct Context<'c, 'a> {
@@ -31,6 +33,23 @@ pub(crate) struct Context<'c, 'a> {
     pub unknown_callees: HashSet<&'a str>,
     /// The fns that write a place the facts cannot name (reach.rs).
     pub unplaced_fns: HashSet<&'a str>,
+    /// Each declared callable's calls that stand in no body — a raster
+    /// band, a top-level `var`'s or `let`'s start, a test, a scene's map
+    /// index, a legend spawn's argument or a scene's field default — with
+    /// each shape once (strays.rs). The call list below holds no body's
+    /// only, so a rule that needs every call of a callable reads these too.
+    pub strays: HashMap<&'a str, Vec<strays::Stray>>,
+    /// The bodies of the parameters' defaults, by key (starts.rs ▸
+    /// param_defaults).
+    pub param_defaults: HashSet<crate::program::NodeKey>,
+    /// Each test's statements as a body, and their walk (body.rs ▸ tests),
+    /// which no rule but `check_tests` and the task conversion reads.
+    pub tests: &'c [Body<'a>],
+    pub test_locals: &'c [Local<'a>],
+    /// Each task call in a record's or payload's default that a start
+    /// outside every trail reaches, by file and range, with that start
+    /// (decl_calls/start_tasks.rs), which no body shows.
+    pub start_calls: HashMap<(usize, (usize, usize)), String>,
 }
 
 /// Every call of a declared callable, by callee, from one pass over the
@@ -99,6 +118,21 @@ impl<'a> Context<'_, 'a> {
             .flatten()
             .map(|&(b, i)| (&self.bodies[b], &self.locals[b].calls[i]))
     }
+
+    /// Every call of callable `name` in a test, with its test.
+    pub(super) fn test_calls_of(&self, name: &str) -> impl Iterator<Item = (&Body<'a>, &Call<'a>)> {
+        self.tests
+            .iter()
+            .zip(self.test_locals)
+            .flat_map(move |(b, l)| l.calls.iter().map(move |c| (b, c)))
+            .filter(move |(_, c)| c.name == name && matches!(c.callee, Callee::User(_)))
+    }
+
+    /// Where each call of callable `name` that stands in no body is
+    /// (strays.rs), which `calls_of` cannot see.
+    pub(super) fn strays_of(&self, name: &str) -> impl Iterator<Item = strays::Stray> {
+        self.strays.get(name).into_iter().flatten().copied()
+    }
 }
 
 pub(crate) fn check(ctx: &Context<'_, '_>, cycles: &[(usize, usize)]) -> Vec<Diagnostic> {
@@ -113,10 +147,13 @@ pub(crate) fn check(ctx: &Context<'_, '_>, cycles: &[(usize, usize)]) -> Vec<Dia
         let local = &ctx.locals[i];
         match body.kind {
             BodyKind::Task if ctx.never_waits(body.name) => {
-                out.push(task_never_waits(ctx, body));
+                out.push(super::never_waits::task_never_waits(ctx, body));
             }
-            BodyKind::Proc => out.extend(proc_waits(ctx, body, local)),
-            BodyKind::Fn => out.extend(fn_impure(ctx, body, local)),
+            BodyKind::Proc => out.extend(callable_waits(ctx, body, local, Waiter::Proc)),
+            BodyKind::Fn => {
+                out.extend(fn_impure(ctx, body, local));
+                out.extend(callable_waits(ctx, body, local, Waiter::Fn));
+            }
             _ => {}
         }
         for (ci, call) in local.calls.iter().enumerate() {
@@ -126,6 +163,7 @@ pub(crate) fn check(ctx: &Context<'_, '_>, cycles: &[(usize, usize)]) -> Vec<Dia
             }
         }
     }
+    out.extend(check_tests(ctx, &mut hoists));
     let mut reported = Vec::new();
     for &(caller, callee) in cycles {
         if reported.contains(&callee) {
@@ -167,6 +205,31 @@ pub(crate) fn check(ctx: &Context<'_, '_>, cycles: &[(usize, usize)]) -> Vec<Dia
     out
 }
 
+/// D-TEST-WAITS at each test's waits (test_waits.rs), and
+/// D-PROC-IN-EXPRESSION, D-AWAIT-NOT-TASK and D-TASK-WITHOUT-AWAIT at
+/// each test's calls: 03 ▸ Where a proc may be called holds a test to its
+/// rule as a body, and an `await` names a task there too (review rv242 F1
+/// and F3), so a task is called with one (leaf `V8LV44`). The test's
+/// statements are walked as a body's (body.rs ▸ tests), so the hoist and
+/// its guards are a body's: a line comes before each statement of a test.
+fn check_tests<'c, 'a>(
+    ctx: &'c Context<'c, 'a>,
+    hoists: &mut super::hoist::Hoists<'c, 'a>,
+) -> Vec<Diagnostic> {
+    let mut out = Vec::new();
+    for (t, (body, local)) in ctx.tests.iter().zip(ctx.test_locals).enumerate() {
+        out.extend(super::test_waits::check(ctx, body, local));
+        for (ci, call) in local.calls.iter().enumerate() {
+            out.extend(test_call_kind(ctx, body, call));
+            if proc_in_expression(ctx, body.file, call) {
+                let bi = ctx.bodies.len() + t;
+                out.push(hoists.proc_in_expression(bi, body, local, ci));
+            }
+        }
+    }
+    out
+}
+
 /// The range of a callable's name: the item's second word.
 fn name_range(b: &Body<'_>) -> (usize, usize) {
     let src = b.parse.source();
@@ -180,87 +243,9 @@ fn name_range(b: &Body<'_>) -> (usize, usize) {
     (start, start + len)
 }
 
-fn task_never_waits(ctx: &Context<'_, '_>, body: &Body<'_>) -> Diagnostic {
-    let (start, end) = body.head;
-    let mut d = body.diagnostic(Code::TaskNeverWaits, start, end, &[("task", body.name)]);
-    d = d
-        .with_fix(body.parse.span(start, end), "task", "proc")
-        .expect("a task keyword");
-    for (b, call) in ctx.calls_of(body.name) {
-        if let Some((kw, _)) = call.await_kw {
-            let to = callee_start(call.node);
-            let old = &b.parse.source()[kw..to];
-            d = d
-                .with_fix(b.parse.span(kw, to), old, "")
-                .expect("an await before its callee");
-        }
-    }
-    d
-}
-
 /// Where a call's callee starts.
-fn callee_start(n: Node<'_>) -> usize {
+pub(super) fn callee_start(n: Node<'_>) -> usize {
     n.children().next().map_or(n.range().0, |c| c.range().0)
-}
-
-fn proc_waits(ctx: &Context<'_, '_>, body: &Body<'_>, local: &Local<'_>) -> Option<Diagnostic> {
-    // An await is reported from its keyword.
-    let from = |n: Node<'_>| {
-        let (start, end) = n.range();
-        let src = body.parse.source();
-        let before = src[..start].trim_end();
-        let start = before.strip_suffix("await").map_or(start, |b| b.len());
-        (start, end)
-    };
-    // Text in a variable font is D-VARIABLE-FONT-NO-WAIT (fontwait.rs).
-    // A wait of its own is named as written, its `await` too; a call by
-    // its callee (diagnostics audit ▸ Part 1).
-    let wait = local
-        .waits
-        .iter()
-        .find(|w| w.node.kind() != NodeKind::TextStmt)
-        .map(|w| {
-            let (start, end) = from(w.node);
-            ((start, end), head(&body.parse.source()[start..end]), false)
-        });
-    let awaited = local.calls.iter().find_map(|c| {
-        let waits = call_waits(c, ctx.effects_of(c).map(|e| e.waits));
-        (c.await_kw.is_some() && waits != Waits::Never)
-            .then(|| (from(c.node), c.name.to_owned(), true))
-    });
-    let ((start, end), via, through_call) = [wait, awaited]
-        .into_iter()
-        .flatten()
-        .min_by_key(|((s, _), ..)| *s)?;
-    let line = body.line(start).to_string();
-    let call = format!("{}({})", body.name, body.params.join(", "));
-    let d = if through_call {
-        Diagnostic::from_catalog_also(
-            Code::ProcWaits,
-            body.parse.span(start, end),
-            &[
-                ("proc", body.name),
-                ("line", &line),
-                ("callee", &via),
-                ("call", &call),
-            ],
-        )
-        .expect("08's second wording for D-PROC-WAITS")
-        .with_item(body.label.clone())
-    } else {
-        body.diagnostic(
-            Code::ProcWaits,
-            start,
-            end,
-            &[
-                ("proc", body.name),
-                ("line", &line),
-                ("via", &via),
-                ("call", &call),
-            ],
-        )
-    };
-    Some(super::proc_task::proc_to_task(ctx, body, d))
 }
 
 /// A statement's text up to its first block or line break.
@@ -353,6 +338,25 @@ fn fn_impure(ctx: &Context<'_, '_>, body: &Body<'_>, local: &Local<'_>) -> Optio
     let inner = ctx
         .calls_of(body.name)
         .find(|(_, c)| !c.pos.proc_may_stand());
+    // A call no body holds (strays.rs) stands where a proc cannot: a band,
+    // a top-level start, a map index or a legend argument, or an
+    // expression in a test or a scene's field default. The conversion is
+    // withheld and the remedy asks for the move (leaf `yBwCvW`; review
+    // rv240 F1 and F3).
+    if let Some(stray) = ctx.strays_of(body.name).find(|s| !s.proc_may_stand()) {
+        d.message.push_str(&format!(
+            "; not fixable: {0}() is called in {1}",
+            body.name,
+            stray.place()
+        ));
+        let mut remedy = format!("move the call {}", stray.out_of());
+        if !body.returns {
+            remedy.push_str(", then make it a proc; it has no result, so call it as a statement");
+        } else {
+            remedy.push_str(", then make it a proc");
+        }
+        return Some(d.with_remedy(remedy));
+    }
     match inner {
         Some((b, c)) => {
             let at = b.line(c.node.range().0);
@@ -439,7 +443,8 @@ fn bare_value(ctx: &Context<'_, '_>, file: usize, c: &Call<'_>) -> bool {
 }
 
 pub(crate) fn is_proc_call(c: &Call<'_>) -> bool {
-    matches!(c.callee, Callee::User(Def::Proc)) || (c.callee == Callee::Builtin && c.name == "rand")
+    matches!(c.callee, Callee::User(Def::Proc))
+        || (c.callee == Callee::Builtin && matches!(c.name, "rand" | crate::effects::facts::RESEED))
 }
 
 /// D-TASK-WITHOUT-AWAIT and D-AWAIT-NOT-TASK.
@@ -484,17 +489,48 @@ fn call_kind(ctx: &Context<'_, '_>, body: &Body<'_>, call: &Call<'_>) -> Option<
                     .expect("an insertion"),
             )
         }
-        // A built-in awaited by name never waits: the built-ins that do,
-        // `say`, `dialog`, `menu` and `fade`, are wait forms, not calls.
-        (Callee::User(Def::Proc | Def::Fn) | Callee::Builtin, Some((kw, _))) => {
-            let to = callee_start(call.node);
-            let d = body.diagnostic(Code::AwaitNotTask, kw, to, &[("call", text)]);
-            let old = &body.parse.source()[kw..to];
-            Some(
-                d.with_fix(body.parse.span(kw, to), old, "")
-                    .expect("an await before its callee"),
-            )
-        }
+        (_, Some(_)) => await_not_task(body, call),
         _ => None,
     }
+}
+
+/// [`call_kind`] at a test's call: a task called without `await` is
+/// D-TASK-WITHOUT-AWAIT as in a body, but a test does not wait (its
+/// statements run between ticks, outside every trail: D-TEST-WAITS,
+/// test_waits.rs), so no
+/// `await` is inserted and the remedy names the move, as D-PROC-WAITS's
+/// does for a call in a test (strays.rs ▸ `out_of`).
+fn test_call_kind(ctx: &Context<'_, '_>, body: &Body<'_>, call: &Call<'_>) -> Option<Diagnostic> {
+    let d = call_kind(ctx, body, call)?;
+    if d.code != Code::TaskWithoutAwait {
+        return Some(d);
+    }
+    let d = body.at(
+        Code::TaskWithoutAwait,
+        call.node,
+        &[("task", call.name), ("call", call.node.text())],
+    );
+    Some(d.with_remedy(format!(
+        "move the call out of the test, or make {} a proc",
+        call.name
+    )))
+}
+
+/// D-AWAIT-NOT-TASK at call `call` of `body` when it awaits a proc, a fn
+/// or a built-in, with the fix that drops the `await`. A built-in awaited
+/// by name never waits: the built-ins that do, `say`, `dialog`, `menu` and
+/// `fade`, are wait forms, not calls.
+fn await_not_task(body: &Body<'_>, call: &Call<'_>) -> Option<Diagnostic> {
+    let (Callee::User(Def::Proc | Def::Fn) | Callee::Builtin, Some((kw, _))) =
+        (call.callee, call.await_kw)
+    else {
+        return None;
+    };
+    let to = callee_start(call.node);
+    let d = body.diagnostic(Code::AwaitNotTask, kw, to, &[("call", call.node.text())]);
+    let old = &body.parse.source()[kw..to];
+    Some(
+        d.with_fix(body.parse.span(kw, to), old, "")
+            .expect("an await before its callee"),
+    )
 }

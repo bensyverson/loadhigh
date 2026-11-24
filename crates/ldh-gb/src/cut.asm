@@ -45,6 +45,7 @@ IF DEF(STREAM)
 	call FlushPublished
 	call QTickBegin
 ENDC
+.body                   ; the armed tick's frame and due lines landed: the oracle's map read (ldh-oracle streamer.rs)
 	ld a, [wCutBase]
 	ld e, a
 	ld a, [wCutBase + 1]
@@ -59,6 +60,9 @@ ENDC
 	rst RST_JPHL            ; the body, which ends at its trail's next wait
 IF DEF(STREAM)
 	call StreamStep
+ENDC
+IF DEF(CANVASES)
+	call CanvasCutEnd       ; every dirty canvas tile, the display off (canvas_trickle.asm)
 ENDC
 	call Publish
 	call FlushPublished

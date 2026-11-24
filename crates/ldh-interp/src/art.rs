@@ -6,7 +6,7 @@
 
 use std::collections::BTreeMap;
 
-use gbcli_protocol::{Flip, FontAsset, ImageAsset, ObjectSize};
+use gbcli_protocol::{ColorShade, Flip, FontAsset, ImageAsset, ObjectSize};
 
 /// The program's converted images and fonts, by their declarations' names.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -15,9 +15,15 @@ pub struct Art {
     pub images: BTreeMap<String, ConvertedImage>,
     /// Each `font` declaration's glyphs.
     pub fonts: BTreeMap<String, FontAsset>,
-    /// Each `palette` declaration's BGP byte, as gbcli answers it by the
-    /// project's shade rule (`ImagesMade::dmg_palettes`; 09 ▸ Palettes).
+    /// Each `palette` declaration's BGP byte, entry i in bits 2i and 2i+1:
+    /// a gray entry's shade, or its color's shade as the host's shading
+    /// decided it (09 ▸ Palettes), so both executors read one byte.
     pub palettes: BTreeMap<String, u8>,
+    /// Every color the host's shading decided, and what decided it, as
+    /// gbcli answered it (`ImagesMade::color_shades`; the shade table ▸
+    /// 3): art colors and palette colors alike, pinned ones marked. The
+    /// framebuffer draws none of it; `ldh build`'s listing reads it.
+    pub shades: Vec<ColorShade>,
 }
 
 /// One converted image: gbcli's account of it and its tile data, the

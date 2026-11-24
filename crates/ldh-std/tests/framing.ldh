@@ -1,0 +1,87 @@
+// std.framing, the camera's pure functions (project/2026-11-22-kernel-audit-platformer.md,
+// P3 (b)): each returns where the camera should be, and the program assigns `camera` itself.
+game Frame { target: dmg, edition: 1 }
+
+use std.framing
+
+let WIDE: v2 = (640, 640)                    // a map 40 cells of 16 px each way
+let STRIP: v2 = (1024, 144)                  // a map 128 cells of 8 px wide and one screen tall
+let ZONE = framing.Zone(left: 64, right: 96, top: 40, bottom: 104)
+
+tiles t from "../../../fixtures/programs/assets/tiles/level_tiles.png" (empty, wall, ledge, spike, coin, door, door_open)
+map strip cell 8 legend { '.': empty } """
+{.*128}
+{.*128}
+{.*128}
+{.*128}
+{.*128}
+{.*128}
+{.*128}
+{.*128}
+{.*128}
+{.*128}
+{.*128}
+{.*128}
+{.*128}
+{.*128}
+{.*128}
+{.*128}
+{.*128}
+{.*128}
+"""
+
+var spot: v2 = (0, 0)                        // where the target is; a test sets it
+
+scene Main {
+  map strip
+  every frame { camera = framing.trailed(camera, spot, ZONE, STRIP) }
+  loop { yield }
+}
+
+start Main
+
+test C1 "centered puts the target in the middle of the screen" in Main {
+  expect framing.centered((300, 300), WIDE) == (220, 228)
+}
+
+test C2 "centered stops at the map's edges" in Main {
+  expect framing.centered((10, 10), WIDE) == (0, 0)
+  expect framing.centered((630, 630), WIDE) == (480, 496)
+  expect framing.centered((500, 50), STRIP) == (420, 0)
+}
+
+test C3 "a map no bigger than the screen keeps the camera at its corner" in Main {
+  expect framing.centered((50, 50), (100, 100)) == (0, 0)
+  expect framing.clamped((30, -5), (160, 144)) == (0, 0)
+}
+
+test C4 "trailed holds while the target is inside the zone" in Main {
+  expect framing.trailed((100, 0), (180, 72), ZONE, WIDE) == (100, 0)
+}
+
+test C5 "trailed follows past the zone's right and bottom, just far enough" in Main {
+  expect framing.trailed((100, 0), (200, 120), ZONE, WIDE) == (104, 16)
+}
+
+test C6 "trailed follows past the zone's left and top" in Main {
+  expect framing.trailed((100, 100), (150, 120), ZONE, WIDE) == (86, 80)
+}
+
+test C7 "trailed stops at the map's edges" in Main {
+  expect framing.trailed((0, 0), (10, 10), ZONE, WIDE) == (0, 0)
+  expect framing.trailed((480, 496), (639, 639), ZONE, WIDE) == (480, 496)
+}
+
+test C8 "a scene that assigns camera from trailed scrolls with the target" in Main {
+  tick 1
+  expect camera == (0, 0)
+  set spot = (110, 72)
+  tick 1
+  expect camera == (14, 0)
+  set spot = (100, 72)
+  tick 1
+  expect camera == (14, 0)
+  set spot = (70, 72)
+  tick 1
+  expect camera == (6, 0)
+}

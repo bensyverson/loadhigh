@@ -1,9 +1,12 @@
 //! `ldh budget`'s WRAM contributors (question 768 (b); 06 ▸ Budgets): the
-//! LIR's memory symbols, each with its bytes, from `Program::memory`, a
-//! pool's slots taken together. Every WRAM byte the backend links is one
-//! of these symbols (lib.rs ▸ memory lays out nothing else), so with the
-//! scene union's bytes as linked and the state's alignment gaps they sum
-//! to the `.map`'s WRAM figure.
+//! LIR's memory symbols, each with its bytes, from `Program::memory`, and
+//! a pool's slots taken together. hUGEDriver's section in a program with
+//! a song is one of them, its reserve `hUGEDriver`
+//! (`lir::Song::DRIVER_WRAM`), where hugedriver.rs pins the section. Every WRAM byte
+//! the backend links is one of these (lib.rs ▸ memory lays out nothing
+//! else), so with the scene union's bytes as
+//! linked and the state's alignment gaps they sum to the `.map`'s WRAM
+//! figure.
 
 use std::collections::HashMap;
 

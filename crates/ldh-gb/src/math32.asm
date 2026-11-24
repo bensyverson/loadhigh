@@ -13,28 +13,51 @@
 ; The operands are WRAM's, on one page (Div32 steps through wM32A and
 ; wM32R by their low byte), which ldh-lower places (ldh-ir
 ; lir::Kernel::Math32; patterns.md Errata 402): HRAM's 127 bytes did not
-; hold every kernel's words. In order: wM32A (4) the multiplicand or
-; dividend, then the result; wM32R (4) the remainder, just above wM32A, so
-; one shift moves both; wM32B (4) the multiplier or divisor. The loop
-; count stays HRAM's, read and written at every bit.
+; hold every kernel's words. In order: wM32A (4) a dividend, a
+; multiplicand's low half, then the result; wM32R (4) the remainder, just
+; above wM32A, so one shift moves both; wM32B (4) the multiplier or
+; divisor. The multiplicand's high half and the loop count stay HRAM's,
+; the per-bit loop's reads: the emitted caller stores that half with the
+; operand (math32.rs ▸ bin), never into wM32A's bytes 2 and 3, and
+; Mul32S negates it in place with the low half, so a copy inside Mul32
+; never pays — the music app's four multipliers a tick hold 0 to 2 set
+; bits each, and a 14 M copy would cost them more than the reads it
+; saves (review rv219 F1).
 
-SECTION "math32.asm:@LINE@:loop count", HRAM
+SECTION "math32.asm:@LINE@:math32 words", HRAM
 hM32T:: db              ; a multiplier byte, then the bits left
+hM32H:: ds 2            ; the multiplicand's high half, stored with the
+                        ; operand and negated in place by Mul32S
 
 SECTION "math32.asm:@LINE@:four-byte arithmetic", ROM0
 
-; wM32A = wM32A × wM32B mod 2^32, signed: the magnitudes' product, negated
+; Signed: wM32A = wM32A × wM32B mod 2^32, the magnitudes' product, negated
 ; when the signs differ (exact mod 2^32: -2^31's magnitude is $80000000).
-; DE kept.
+; The multiplicand's sign is hM32H + 1's, and a negative magnitude is
+; negated in place, its low half in WRAM and its high in HRAM. DE kept.
 Mul32S::
-	ld a, [wM32A + 3]
-	ld b, a
+	ldh a, [hM32H + 1]
+	ld b, a                 ; B bit 7 = the multiplicand's sign
 	ld a, [wM32B + 3]
 	xor b
 	push af                 ; A bit 7 = the product's sign
 	bit 7, b
-	ld hl, wM32A
-	call nz, Neg32
+	jr z, .multiplier
+	ld hl, wM32A            ; the magnitude: the borrow carried across the
+	xor a                   ; low half in WRAM into the high half in HRAM
+	sub [hl]
+	ld [hl+], a
+	ld a, 0
+	sbc [hl]
+	ld [hl], a
+	ld hl, hM32H
+	ld a, 0
+	sbc [hl]
+	ld [hl+], a
+	ld a, 0
+	sbc [hl]
+	ld [hl], a
+.multiplier
 	ld a, [wM32B + 3]
 	bit 7, a
 	ld hl, wM32B
@@ -47,8 +70,9 @@ Mul32S::
 	jp Neg32
 
 ; wM32A = wM32A × wM32B mod 2^32: shift and add, DEHL the product, BC the
-; multiplicand's low half, a multiplier byte at a time from its top; a
-; zero byte only moves the product up a byte. DE kept.
+; multiplicand's low half (hM32H its high, the caller's store), a
+; multiplier byte at a time from its top; a zero byte only moves the
+; product up a byte. DE kept.
 Mul32::
 	push de
 	ld a, [wM32A]
@@ -98,10 +122,10 @@ Mul32::
 	ldh [hM32T], a
 	jr nc, .next
 	add hl, bc
-	ld a, [wM32A + 2]
+	ldh a, [hM32H]
 	adc e
 	ld e, a
-	ld a, [wM32A + 3]
+	ldh a, [hM32H + 1]
 	adc d
 	ld d, a
 .next

@@ -197,10 +197,22 @@ fn rv211_random_texts_at_speed_2_agree() {
 /// A scene say and an actor's say at max in one box: VtOwn redraws.
 #[test]
 fn rv211_two_says_interleaving_at_max_agree() {
+    two_says_interleaving(&[(0, " speed max")]);
+}
+
+/// The same at speeds 1 and 2: the slow path takes the rest of the time
+/// (each variant builds its own ROM, about 1.4 s).
+#[test]
+#[ignore = "pre-release: about 3 s; rv211_two_says_interleaving_at_max_agree stays warm at max, and rv209_a_picked_say_in_an_actor_beside_a_scene_say_agrees covers an actor's say beside a scene's at speed 1 and max"]
+fn prerelease_rv211_two_says_interleaving_at_speeds_1_and_2_agree() {
+    two_says_interleaving(&[(1, " speed 1"), (2, " speed 2")]);
+}
+
+fn two_says_interleaving(speeds: &[(usize, &str)]) {
     let mut r = Rng(11);
     let a = text(&mut r, ALPHA, 70);
     let b = text(&mut r, ALPHA, 70);
-    for (i, speed) in [" speed max", " speed 1", " speed 2"].iter().enumerate() {
+    for &(i, speed) in speeds {
         let body = format!(
             "actor Talker 8x8 {{
   await say \"{a}\"{speed}

@@ -11,12 +11,12 @@
 
 use ldh_ir::ast::{self, ExprKind, FieldIx, Name, Origin, TableId};
 use ldh_ir::lir::{Op, Operand};
-use ldh_tables::Value;
+use ldh_tables::{Scalar, Value};
 
 use crate::LowerError;
 use crate::arrays::Held;
 use crate::code::Lower;
-use crate::composite::{fold_leaves_in, leaves, start_leaves};
+use crate::composite::{field_range, fold_leaves_in, leaves, start_leaves};
 use crate::indexed::{Cursor, Seg};
 use crate::refs::RefForm;
 
@@ -40,10 +40,26 @@ pub(crate) fn table_values(p: &ast::Program, t: TableId, refs: RefForm) -> Optio
                 .iter()
                 .position(|c| c.index() == fi)
                 .and_then(|j| row.cells.get(j));
-            match cell.or(f.default.as_ref()) {
-                Some(e) => out.extend(fold_leaves_in(p, e, refs)?),
-                None => out.extend(start_leaves(p, &f.ty, refs)?),
+            let mut v = match cell.or(f.default.as_ref()) {
+                Some(e) => fold_leaves_in(p, e, refs)?,
+                None => start_leaves(p, &f.ty, refs)?,
+            };
+            // A wide text leaf (a saved var's record reached this one, so
+            // the row's cell holds a glyph run's room): the fold gives its
+            // narrow head, and the rest of the run's bytes is zeros.
+            let range = field_range(
+                p,
+                &ast::Type::Record(d.record),
+                ast::FieldIx(fi as u32),
+                refs,
+            )?;
+            if f.ty == ast::Type::Text && v.len() < range.len() {
+                v.resize(range.len(), Value::new(0, Scalar::U8));
             }
+            if v.len() != range.len() {
+                return None;
+            }
+            out.extend(v);
         }
     }
     Some(out)

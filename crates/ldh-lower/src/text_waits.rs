@@ -16,16 +16,14 @@
 //! ([`Lower::fixed_cell`]).
 
 use ldh_ir::ast::{self, ExprKind, Glyph, Layer, Origin, SceneSetting, TemplatePart};
-use ldh_ir::lir::{
-    Cond, Op, Operand, ScriptOwner, StoredSay, Symbol, TEXT_WAIT_STATE, Term, TextWait, TextWaitRun,
-};
+use ldh_ir::lir::{Cond, Op, Operand, ScriptOwner, Term, TextWait, TextWaitRun};
 use ldh_tables::Scalar;
-use ldh_target::Profile;
 
 use crate::LowerError;
 use crate::code::Lower;
 use crate::fold::fold;
 use crate::text::MAX_TEXT;
+use crate::wait_slots::WaitKey;
 
 /// The glyphs a box row holds, from [`TEXT_COL`] (ldh-interp say.rs).
 pub(crate) const ROW_GLYPHS: u32 = 18;
@@ -34,84 +32,14 @@ pub(crate) const TEXT_COL: i64 = 1;
 pub(crate) const MORE_COL: i64 = 19;
 /// A box row blanked, from column 0.
 pub(crate) const BOX_COLS: usize = 20;
-pub(crate) const MORE: char = '\u{25BC}';
-pub(crate) const CURSOR: char = '\u{25B6}';
+pub(crate) const MORE: char = ldh_ir::lir::MORE_GLYPH;
+pub(crate) const CURSOR: char = ldh_ir::lir::CURSOR_GLYPH;
 /// Ticks a letter when a `say` names no speed (ldh-interp say.rs).
 pub(crate) const DEFAULT_TICKS: u8 = 2;
-/// The bytes past the sites' states: the step's own copy of the state it
-/// runs and its pointers (ldh-gb textwait.asm ▸ the scratch block).
-const SCRATCH: u16 = 40;
 
 /// Whether `value` is a built-in wait's result, a `Choice`, kept.
 pub(crate) fn kept_choice(value: &ast::Expr) -> bool {
     matches!(&value.kind, ExprKind::Await(w) if !matches!(**w, ast::Wait::Task(_)))
-}
-
-/// Places each site's state, and the step's scratch block before them, as
-/// one symbol `wTextWaits` from `end`; returns the new end.
-pub(crate) fn place(
-    waits: &mut [TextWait],
-    profile: &Profile,
-    symbols: &mut Vec<Symbol>,
-    end: u16,
-) -> Result<u16, LowerError> {
-    if waits.is_empty() {
-        return Ok(end);
-    }
-    let latches = waits.iter().filter(|w| stored_say(w).is_some()).count() as u16;
-    let trails = crate::dyn_says::trails(waits);
-    let dyn_bytes: u16 = trails.iter().map(|t| t.bytes()).sum();
-    // A say in a variable font types through one line buffer (ldh-gb
-    // textvar.asm ▸ wVarType), the block's last bytes.
-    let var_bytes = if waits
-        .iter()
-        .any(|w| matches!(w.run, TextWaitRun::VarSay(_)))
-    {
-        ldh_ir::lir::VAR_TYPE_BYTES
-    } else {
-        0
-    };
-    let bytes =
-        SCRATCH + TEXT_WAIT_STATE * waits.len() as u16 + 2 * latches + dyn_bytes + var_bytes;
-    // One side of WRAM's second 4 KB, as the queue keeps (glyphs.rs).
-    let half = profile.wram.start() + profile.wram.len() / 2;
-    let at = crate::statics::off_half(u32::from(end), u32::from(bytes), half);
-    let new_end = at + u32::from(bytes);
-    if new_end + u32::from(profile.stack_bytes) > u32::from(profile.wram.end()) + 1 {
-        return Err(LowerError::Unsupported {
-            what: "a program whose state, write queue and text waits overrun WRAM".into(),
-            at: String::new(),
-        });
-    }
-    let at = at as u16;
-    symbols.push(Symbol {
-        name: "wTextWaits".into(),
-        address: at,
-        bytes,
-    });
-    let mut latch = at + SCRATCH + TEXT_WAIT_STATE * waits.len() as u16;
-    let dynamic = latch + 2 * latches;
-    let placed = crate::dyn_says::place_trails(&trails, dynamic);
-    for (i, w) in waits.iter_mut().enumerate() {
-        w.state = at + SCRATCH + TEXT_WAIT_STATE * i as u16;
-        if let TextWaitRun::Say(say) = &mut w.run {
-            if let Some(st) = &mut say.stored {
-                st.latch = latch;
-                latch += 2;
-            }
-            if let Some(d) = &mut say.dynamic {
-                crate::dyn_says::assign(d, &trails, &placed)?;
-            }
-        }
-    }
-    Ok(new_end as u16)
-}
-
-fn stored_say(w: &TextWait) -> Option<&StoredSay> {
-    match &w.run {
-        TextWaitRun::Say(s) => s.stored.as_ref(),
-        TextWaitRun::Menu(_) | TextWaitRun::VarSay(_) => None,
-    }
 }
 
 /// A menu's or a box's run of glyphs before it is a literal: from a cell
@@ -157,8 +85,9 @@ impl Lower<'_> {
             return Ok(None);
         }
         let (pick, start) = (self.picker(o, w), self.run_time_start(w));
-        if pick.is_some() || start.is_some() {
-            return self.await_picked(o, w, pick, start, keep);
+        let disabled = self.run_time_disabled(w);
+        if pick.is_some() || start.is_some() || disabled.is_some() {
+            return self.await_picked(o, w, pick, start, disabled, keep);
         }
         let site = self.wait_site(o, w)?;
         self.wait_steps(o, site)?;
@@ -210,6 +139,11 @@ impl Lower<'_> {
             state: 0,
             allow_tear,
             run,
+        });
+        self.literals.wait_keys.push(WaitKey {
+            owner: self.owner,
+            trail: self.cur_trail,
+            origin: *o,
         });
         if let Some(pieces) = format {
             self.op(o, Op::TextWaitFormat { site, pieces });

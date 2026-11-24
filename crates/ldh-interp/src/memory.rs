@@ -236,6 +236,8 @@ pub struct World<'a> {
     pub sound_step: ldh_target::sound::SoundStep,
     /// The sound step's writes for the tick just run, the record's `sound`.
     pub sound: Vec<(u16, u8)>,
+    /// The current song and its state (music.rs).
+    pub music: crate::music::Current,
     /// The inline tone sounding, if one is (effects.rs).
     pub effect: Option<crate::effects::Playing>,
     /// The seamless change in progress, if one is (change.rs).
@@ -279,6 +281,13 @@ pub struct World<'a> {
     /// The scene's `sprites cycle` state and its last order (cycle.rs),
     /// reset at each scene start. Never traced yet.
     pub cycling: crate::cycle::Cycling,
+    /// Each canvas's pixels, dirty marks and trickle cursor, as the
+    /// model's list orders them (canvas.rs).
+    pub canvases: Vec<crate::canvas::Pixels>,
+    /// A `goto` started the scene in this tick's phase 5, so this tick's
+    /// phase 6 holds its canvases back: they first trickle in its first
+    /// tick (canvas.rs). Set and taken within one tick, so never traced.
+    pub canvas_held: bool,
 }
 
 impl<'a> World<'a> {

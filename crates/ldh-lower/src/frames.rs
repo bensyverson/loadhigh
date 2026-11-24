@@ -12,6 +12,14 @@
 //! frame for every activation of that call site, which holds while the
 //! awaiting owner has one instance (a scene, or a kind with a single
 //! slot; code.rs refuses a pooled one).
+//!
+//! A frame wider than a page is placed page-aligned and may cross one
+//! (Ben's ruling, 2026-11-21; 06 ▸ Frames, Revision 1305): its slots are
+//! named by their full 16-bit `Abs` addresses, a scalar's bytes step by
+//! `inc hl` where they cross (ldh-gb's `step_hl`), and every pointer that
+//! holds the address of a place in one is named in `Program::crossing`
+//! so `rarg` carries into the high byte (crossing.rs). A frame that fits
+//! a page emits exactly as before.
 
 use std::collections::HashMap;
 
@@ -62,6 +70,10 @@ pub(crate) struct Frame {
     /// A task's counters of its `repeat`s that can wait and ends of its
     /// range `for`s that can wait, at their addresses (repeats.rs).
     pub repeats: crate::repeats::Counters,
+    /// A shared task's return index (shares.rs): which `await` of the
+    /// trail its exit goes back to, 1 on, stored by each before it jumps
+    /// in. None for a copied task's frame, a `proc`'s or a `fn`'s.
+    pub back: Option<u16>,
 }
 
 /// Whether calls of `c` run its body in place (a `proc` with no
@@ -98,7 +110,7 @@ pub(crate) fn frames(
                 if inlined(c) {
                     return Err("an inlined proc".into());
                 }
-                frame(m, c, at, page, words, frame_symbol(i, &c.name))
+                frame(m, c, at, page, words, frame_symbol(i, &c.name), false)
             })
             .collect();
     // The effect player's state, a static frame of its own that every
@@ -162,12 +174,14 @@ pub(crate) fn task_frames(
         for (o, id) in found {
             let mut p = path.clone();
             p.push(o);
+            // A shared pair's later sites are its first's (shares.rs).
+            let p = m.canon.of(&p);
             if out.contains_key(&p) || p.len() > TASK_DEPTH {
                 continue;
             }
             let c = &m.p.callables[id.index()];
             let name = format!("wTask{}_{}", out.len(), c.name);
-            let f = frame(m, c, at, page, words, name);
+            let f = frame(m, c, at, page, words, name, m.canon.is_shared(&p));
             out.insert(p.clone(), f);
             work.push((p, &c.body.block));
         }
@@ -191,6 +205,7 @@ fn frame(
     page: crate::statics::Pages,
     words: &mut Vec<Symbol>,
     name: String,
+    shared: bool,
 ) -> Result<Frame, String> {
     // Offsets from the frame's start first; addresses once it is placed.
     let mut next: u16 = 0;
@@ -257,10 +272,12 @@ fn frame(
     } else {
         crate::repeats::Counters::new()
     };
+    let back = shared.then(|| {
+        let o = next;
+        next += 1;
+        o
+    });
     let bytes = next.max(1);
-    if bytes > page.size {
-        return Err("a callable whose frame passes one page".into());
-    }
     let base = crate::statics::place_whole(at, bytes, page)
         .ok_or_else(|| crate::statics::OVERRUN.to_owned())?;
     words.push(Symbol {
@@ -292,5 +309,6 @@ fn frame(
             .collect(),
         ret: ret.map(|(o, lv)| slot(o, lv)),
         repeats: repeats.shifted(base),
+        back: back.map(|o| base + o),
     })
 }

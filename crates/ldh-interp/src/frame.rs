@@ -22,7 +22,8 @@
 //! palette); a glyph's ink is index 3 and its paper 0; an object's index
 //! is its shade (OBP `$E4`, question 886 (a)); and an `await fade`'s shift
 //! lightens every shade toward white (04 §7 ▸ Scene start). A cell never
-//! written is index 0.
+//! written is index 0, and so, for now, is every pixel of a canvas's
+//! cell: the screen keeps no canvas pixels, so a canvas draws blank.
 
 use gbcli_protocol::FontAsset;
 use ldh_target::ObjectPriority;
@@ -236,6 +237,11 @@ fn cell_index(model: &Model<'_>, art: &Art, font: Option<&FontAsset>, c: Cell, u
         }
         // Drawn from the screen's owned tiles (render).
         Cell::Owned(_) => 0,
+        // Not built: the screen keeps no canvas pixels (canvas.rs), so a
+        // canvas is drawn blank, shade 0, in every frame and `--shot`
+        // (review rv263 F7; `ldh run --help` and `ldh help std draw` say
+        // so). `ink_at` reads the pixels the run keeps.
+        Cell::Canvas { .. } => 0,
         // A picture's image is its tile map, one entry a tile.
         Cell::Picture { picture, col, row } => art
             .images

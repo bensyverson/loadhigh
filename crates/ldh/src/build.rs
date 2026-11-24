@@ -17,7 +17,7 @@ use serde::Serialize;
 
 use crate::args::UsageError;
 use crate::error::CliError;
-use crate::{Output, envelope, game};
+use crate::{Output, envelope, game, shade_listing};
 
 /// `ldh build`'s arguments.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -84,6 +84,11 @@ struct Built<'a> {
     rom: String,
     sym: String,
     layout: String,
+    /// Every color the project's shading decided that a `shade` pin can
+    /// move in the ROM (the shade table ▸ 4): the art's, and each hex
+    /// entry of a palette some `bg.pal` write names, pinned colors marked,
+    /// so an agent can always read the shades its ROM draws.
+    shades: Vec<crate::shade_listing::ShadeRow>,
 }
 
 /// The gbcli `ldh` runs: `LDH_GBCLI`, else `gbcli` on PATH. Its one lookup:
@@ -124,8 +129,8 @@ pub(crate) fn build_into(
     checked: &Checked<'_>,
     rom: &Path,
     passes: &ldh_opt::Passes,
-) -> Result<Layout, CliError> {
-    build_rom(path, g, checked, rom, passes, None).map(|b| b.layout)
+) -> Result<BuiltRom, CliError> {
+    build_rom(path, g, checked, rom, passes, None)
 }
 
 /// [`build_into`], powering on in scene `start` where it names one
@@ -142,12 +147,15 @@ pub(crate) fn build_lir_into(
     build_rom(path, g, checked, rom, passes, start).map(|b| (b.layout, b.lir))
 }
 
-/// What [`build_rom`] built: the layout map, the LIR, and the assembly
-/// the ROM was built from (the placed one, for a banked game).
+/// What [`build_rom`] built: the layout map, the LIR, the assembly
+/// the ROM was built from (the placed one, for a banked game), and the
+/// colors the conversion's shading decided, which `ldh build`'s listing
+/// reads.
 pub(crate) struct BuiltRom {
     pub layout: Layout,
     pub lir: ldh_ir::lir::Program,
     pub asm: String,
+    pub shades: Vec<gbcli_protocol::ColorShade>,
 }
 
 /// [`build_lir_into`], keeping the assembly too, which `ldh budget`
@@ -161,7 +169,8 @@ pub(crate) fn build_rom(
     start: Option<&str>,
 ) -> Result<BuiltRom, CliError> {
     remove_outputs(rom)?;
-    let (lir, mut asm) = lower_and_emit_from(&gbcli(), path, checked, passes, start)?;
+    let lowered = lower_and_emit_from(&gbcli(), path, checked, passes, start)?;
+    let (lir, mut asm, sources) = (lowered.lir, lowered.asm, lowered.sources);
     if let Some(dir) = rom.parent() {
         std::fs::create_dir_all(dir).map_err(|e| io_error(dir, &e))?;
     }
@@ -169,14 +178,29 @@ pub(crate) fn build_rom(
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_nanos());
     let work = std::env::temp_dir().join(format!("ldh-build-{}-{nanos}", std::process::id()));
-    let mut made = ldh_gbcli::build_asm(&gbcli(), &work, &asm, rom);
+    let mut made = ldh_gbcli::build_asm_with(&gbcli(), &work, &asm, &sources, rom);
     let mut refused = None;
+    // A song bigger than a bank is its own problem on either layout, and
+    // no banking places it.
+    if let Some(o) = crate::build_rom0::overflow(&made)
+        && let Some((song, bytes)) = ldh_gb::hugedriver::oversized_song(&lir, &o)
+    {
+        let _ = std::fs::remove_dir_all(&work);
+        return Err(crate::build_rom0::song_too_big(song, bytes));
+    }
     if let Some(o) = crate::build_rom0::overflow(&made) {
         let at = manifest_at(g, checked);
         // An MBC5 game past ROM0 and bank 1 is built banked (06 ▸
         // Banking); a `rom: 32k` one has no banks to spill into.
         let banked = if lir.cartridge.layout.has_mapper() {
-            crate::build_banks::build(path, &lir, &gbcli(), &work.join("banks"), rom, &at)
+            crate::build_banks::build(
+                path,
+                &lir,
+                (&gbcli(), &sources),
+                &work.join("banks"),
+                rom,
+                &at,
+            )
         } else {
             Ok(crate::build_banks::Banked::Unmeasured)
         };
@@ -192,7 +216,7 @@ pub(crate) fn build_rom(
                     (lir.cartridge.layout, &at),
                     &gbcli(),
                     &work.join("measure"),
-                    &asm,
+                    (&asm, &sources),
                     &o,
                 ));
             }
@@ -206,7 +230,12 @@ pub(crate) fn build_rom(
     let layout = ldh_lower::layout_map(&lir);
     let file = rom.with_extension("layout.json");
     std::fs::write(&file, layout.to_json()).map_err(|e| io_error(&file, &e))?;
-    Ok(BuiltRom { layout, lir, asm })
+    Ok(BuiltRom {
+        layout,
+        lir,
+        asm,
+        shades: lowered.shades,
+    })
 }
 
 /// Where game `g`'s manifest stands, `file:line:col`, which a diagnostic
@@ -228,6 +257,19 @@ fn manifest_at(g: &game::Game, checked: &Checked<'_>) -> crate::build_rom0::Mani
     crate::build_rom0::ManifestAt(at.unwrap_or_else(first))
 }
 
+/// What [`lower_and_emit_from`] made: the LIR, its assembly, the sources
+/// the build links beside it (each song's and hUGEDriver's, ldh-gb
+/// hugedriver.rs; none without a `song`), and the colors the art
+/// conversion's shading decided, with what decided them, which `ldh
+/// build`'s listing filters to the ones a pin can move (the shade table ▸
+/// 4).
+pub struct Lowered {
+    pub lir: ldh_ir::lir::Program,
+    pub asm: String,
+    pub sources: Vec<ldh_ir::lir::AsmSource>,
+    pub shades: Vec<gbcli_protocol::ColorShade>,
+}
+
 /// The game at `path`, checked as `checked`, lowered, rewritten by `passes` and
 /// emitted: its LIR and the RGBDS assembly ldh-gb wrote for it, which
 /// `crates/ldh/examples/emit_asm.rs` prints.
@@ -237,7 +279,8 @@ pub fn lower_and_emit(
     checked: &Checked<'_>,
     passes: &ldh_opt::Passes,
 ) -> Result<(ldh_ir::lir::Program, String), CliError> {
-    lower_and_emit_from(gbcli, path, checked, passes, None)
+    let lowered = lower_and_emit_from(gbcli, path, checked, passes, None)?;
+    Ok((lowered.lir, lowered.asm))
 }
 
 /// [`lower_and_emit`], powering on in scene `start` where it names one:
@@ -249,7 +292,7 @@ pub fn lower_and_emit_from(
     checked: &Checked<'_>,
     passes: &ldh_opt::Passes,
     start: Option<&str>,
-) -> Result<(ldh_ir::lir::Program, String), CliError> {
+) -> Result<Lowered, CliError> {
     // A game the backend refuses is refused before its art is converted,
     // which needs gbcli and the art's files.
     let lir = ldh_lower::lower(checked).map_err(|e| crate::ir::lower_error(path, e))?;
@@ -259,6 +302,10 @@ pub fn lower_and_emit_from(
     // assets/sprites/<name>.png, and a missing file stops the build).
     let art = crate::shot::art_for(gbcli, path, checked, "ldh build")?;
     let parts = crate::shot::parts_for(checked.runnable(), &art, "ldh build")?;
+    // Each song's RGBDS source, converted by gbcli's `song` op (the song
+    // path ▸ Decisions 1); a song with no file, of neither form or wanting
+    // the timer stops the build here, naming it.
+    let songs = crate::shot::songs_for(gbcli, path, checked.runnable(), "ldh build")?;
     let (sheets, pictures, fonts) = match checked.runnable() {
         Some(typed) => (
             ldh_assets::sheets(typed, &art, &parts),
@@ -302,7 +349,13 @@ pub fn lower_and_emit_from(
             })?;
     }
     let asm = ldh_gb::emit(&lir).map_err(|e| emit_error(path, e))?;
-    Ok((lir, asm))
+    let sources = ldh_gb::hugedriver::sources(&lir, &songs).map_err(|e| emit_error(path, e))?;
+    Ok(Lowered {
+        lir,
+        asm,
+        sources,
+        shades: art.shades,
+    })
 }
 
 /// The files a build writes at `rom`: the ROM, and beside it its `.sym`,
@@ -341,19 +394,30 @@ pub fn build_verb(a: &BuildArgs) -> Result<Output, CliError> {
         .as_ref()
         .map_or_else(|| default_out(path), PathBuf::from);
     let rom = std::path::absolute(&named).unwrap_or_else(|_| named.clone());
-    build_into(path, &g, &checked, &rom, &a.passes)?;
+    let made = build_into(path, &g, &checked, &rom, &a.passes)?;
+    // The colors a `shade` pin can move beside the art's: the hex entries
+    // of each palette a `bg.pal` write names, whose bytes the LIR's
+    // `Op::BgPal` sites embed (the shade table ▸ 4).
+    let hexes = shade_listing::palette_hexes(&checked.typed, &made.lir);
     let built = Built {
         target: g.target.name(),
         rom: named.display().to_string(),
         sym: named.with_extension("sym").display().to_string(),
         layout: named.with_extension("layout.json").display().to_string(),
+        shades: shade_listing::rows(&made.shades, &hexes),
     };
     let text = if a.json {
         envelope::ok(&built)
     } else {
+        // After the summary, the colors the shade rule had to guess, as
+        // lines ready to paste back as `shade` pins (the shade table ▸
+        // 4); nothing when no color was guessed.
         format!(
-            "built {}\n  symbols {}\n  layout  {}\n",
-            built.rom, built.sym, built.layout
+            "built {}\n  symbols {}\n  layout  {}\n{}",
+            built.rom,
+            built.sym,
+            built.layout,
+            shade_listing::listing(&made.shades, &hexes)
         )
     };
     Ok(Output::stdout(text, ExitCode::Success))

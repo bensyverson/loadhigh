@@ -35,6 +35,11 @@ views! {
     /// `tone E6 to A6 for 4`, an `sfx` declared inline (rulings ▸
     /// Ninety-fourth round 5, question 608).
     SfxTone = SfxTone;
+    /// `shade #346856 darkgray`, a color pinned to a DMG shade (question
+    /// 993).
+    ShadePin = Shade;
+    /// `canvas pad 128x96 saved`, a canvas (02 Revision 1541).
+    CanvasDecl = Canvas;
 }
 
 impl<'a> SfxTone<'a> {
@@ -70,6 +75,35 @@ impl<'a> MessagesDecl<'a> {
     /// The box's first row as written.
     pub fn at_row(&self) -> Option<&'a str> {
         int_texts(self.0).nth(1)
+    }
+}
+
+impl<'a> ShadePin<'a> {
+    /// The pin as written: its color (`#f80` or `#ff8800`) and its shade's
+    /// name. None where the item is malformed — no 3-or-6-digit hex color
+    /// (the lexer takes 3 to 6 digits as one COLOR) or no word where the
+    /// shade stands.
+    pub fn written(&self) -> Option<(&'a str, Name<'a>)> {
+        let t = self.color_token()?;
+        let color = t.text(self.0.source);
+        if !matches!(color.len() - 1, 3 | 6) {
+            return None;
+        }
+        let shade = self
+            .0
+            .words()
+            .nth(1)
+            .filter(|w| !crate::keyword::is_reserved(w.text))?;
+        Some((color, shade))
+    }
+
+    /// The color's token, for a diagnostic's span; None where the item is
+    /// malformed.
+    pub fn color_token(&self) -> Option<crate::Token> {
+        self.0
+            .tokens()
+            .nth(1)
+            .filter(|t| t.kind == TokenKind::Color)
     }
 }
 
@@ -111,6 +145,28 @@ fn int_texts<'a>(n: Node<'a>) -> impl Iterator<Item = &'a str> + 'a {
     n.tokens()
         .filter(|t| t.kind == TokenKind::Int)
         .map(move |t| t.text(n.source))
+}
+
+impl<'a> CanvasDecl<'a> {
+    /// Its size as written, `128x96` (or `0x16`, which lexes as hex).
+    pub fn size_token(&self) -> Option<crate::Token> {
+        self.0
+            .tokens()
+            .find(|t| matches!(t.kind, TokenKind::Size | TokenKind::Hex))
+    }
+
+    /// Its size in pixels, width then height, where both sides read as
+    /// numbers; their range is the checker's (D-CANVAS-SIZE).
+    pub fn size(&self) -> Option<(u32, u32)> {
+        let text = self.size_token()?.text(self.0.source);
+        let (w, h) = text.split_once(['x', 'X'])?;
+        Some((w.parse().ok()?, h.parse().ok()?))
+    }
+
+    /// `canvas … saved`: its pixels join the save record.
+    pub fn is_saved(&self) -> bool {
+        self.0.has_word("saved")
+    }
 }
 
 impl<'a> RasterDecl<'a> {
@@ -298,6 +354,17 @@ impl<'a> Item<'a> {
     /// other items.
     pub fn sfx_tone(&self) -> Option<SfxTone<'a>> {
         self.view().children().find_map(SfxTone::cast)
+    }
+
+    /// A `shade` item's pin, `shade #346856 darkgray`; None for other
+    /// items.
+    pub fn shade_pin(&self) -> Option<ShadePin<'a>> {
+        (self.kind == ItemKind::Shade).then(|| ShadePin(self.view()))
+    }
+
+    /// A `canvas` item's view; None for other items.
+    pub fn canvas(&self) -> Option<CanvasDecl<'a>> {
+        (self.kind == ItemKind::Canvas).then(|| CanvasDecl(self.view()))
     }
 
     pub fn callable(&self) -> Option<Callable<'a>> {

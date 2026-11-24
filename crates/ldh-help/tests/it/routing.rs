@@ -118,7 +118,7 @@ fn every_help_error_is_one_coded_line_and_a_remedy() {
         &["trap"][..],
         &["recipes", "countdwn"][..],
         &["D-NOPE"][..],
-        &["std"][..],
+        &["std", "nope"][..],
         &["schema", "ir"][..],
         &["oracle"][..],
         &["types", "more"][..],
@@ -138,7 +138,7 @@ fn every_help_error_is_one_coded_line_and_a_remedy() {
         assert_eq!(code.exit(), ExitCode::Usage, "{words:?}");
     }
     assert_eq!(error(&["oracle"]).code(), ErrorCode::NotBuilt);
-    assert_eq!(error(&["std"]).code(), ErrorCode::NotBuilt);
+    assert_eq!(error(&["schema"]).code(), ErrorCode::NotBuilt);
     assert_eq!(error(&["trap"]).code(), ErrorCode::BadRequest);
 }
 
@@ -209,16 +209,13 @@ fn an_unknown_code_names_the_nearest_from_the_catalog() {
 }
 
 #[test]
-fn std_schema_and_verb_pages_are_not_built_yet() {
+fn schema_and_verb_pages_are_not_built_yet() {
     for (words, layer) in [
-        (&["std"][..], Layer::Std),
-        (&["std", "math"][..], Layer::Std),
         (&["schema", "ir"][..], Layer::Schema),
         (&["oracle"][..], Layer::Verb { verb: "oracle" }),
     ] {
         assert_eq!(error(words), HelpError::NotBuilt { layer }, "{words:?}");
     }
-    assert_eq!(error(&["std"]).text(), golden("error-not-built-std.txt"));
     assert_eq!(
         error(&["oracle"]).text(),
         golden("error-not-built-verb.txt")

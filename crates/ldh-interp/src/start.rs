@@ -32,7 +32,7 @@ pub fn reaches_a_default(s: &Storage, typed: &Program) -> bool {
             Storage::Scalar(_)
             | Storage::Vec2(_)
             | Storage::Actor
-            | Storage::Asset
+            | Storage::Asset(_)
             | Storage::Text
             | Storage::Ring(..) => continue,
         };
@@ -89,7 +89,7 @@ impl<'a> Exec<'_, 'a> {
                     Storage::Scalar(_)
                     | Storage::Vec2(_)
                     | Storage::Actor
-                    | Storage::Asset
+                    | Storage::Asset(_)
                     | Storage::Text
                     | Storage::Ring(..) => {
                         out.push(s.zero());

@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use gbcli_protocol::{KeyEvent, WallGuardSeconds, parse_keys};
 use ldh_check::{CheckOptions, Checked, GameCheck, ParsedGame};
 use ldh_help::ErrorCode;
-use ldh_interp::{Control, RunError};
+use ldh_interp::{Control, RunError, SavProblem};
 use ldh_target::Target;
 
 use crate::error::CliError;
@@ -172,6 +172,13 @@ pub fn code_of(e: &RunError) -> ErrorCode {
         RunError::Debug { .. } | RunError::TestDebug { .. } => ErrorCode::DebugCheck,
         e if e.is_step_budget() => ErrorCode::BudgetExhausted,
         RunError::UnknownScene { .. } | RunError::KeysOpposing { .. } => ErrorCode::BadRequest,
+        // A test's `sav` file is the run's input, not a construct the
+        // interpreter lacks (07 Revision 1536).
+        RunError::Sav {
+            problem: SavProblem::Unreadable(_),
+            ..
+        } => ErrorCode::IoFailed,
+        RunError::Sav { .. } => ErrorCode::BadRequest,
         _ => ErrorCode::Unsupported,
     }
 }
@@ -188,6 +195,10 @@ pub fn run_error(e: &RunError) -> CliError {
              raise --step-budget N (default {})",
             ldh_interp::STEPS_PER_TICK
         ),
+        _ if matches!(e, RunError::Sav { .. }) => {
+            "give a file of the game's save RAM, read from the folder of the .ldh the test is in"
+                .into()
+        }
         ErrorCode::BadRequest if matches!(e, RunError::KeysOpposing { .. }) => {
             ldh_diag::Code::KeysOpposing.remedy_template().into()
         }

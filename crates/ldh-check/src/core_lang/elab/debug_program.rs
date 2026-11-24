@@ -29,12 +29,16 @@ pub fn elaborated(files: &[Parse]) -> ProgramProbe {
     let today = |old_clean| Today { old_clean, effects };
     // The checker's list holds the elaborator's diagnostics too, and its
     // defects as D-CHECKER-GAP (lib.rs ▸ checker_gaps); the walk's verdict
-    // leaves them out.
+    // leaves them out. Matched without their edits, which the checker's
+    // later passes attach (nearest.rs ▸ nearest_suggestions and others).
     let own = elaborate(files, symbols, today(true)).out.diags;
+    let same = |a: &ldh_diag::Diagnostic, b: &ldh_diag::Diagnostic| {
+        (a.code, &a.primary, &a.message) == (b.code, &b.primary, &b.message)
+    };
     let old_clean = !checked.diagnostics.iter().any(|d| {
         d.severity == ldh_diag::Severity::Error
             && d.code != ldh_diag::Code::CheckerGap
-            && !own.contains(d)
+            && !own.iter().any(|o| same(o, d))
     });
     let e = elaborate(files, symbols, today(old_clean));
     // A std module's file is numbered after the program's (std_merge.rs).

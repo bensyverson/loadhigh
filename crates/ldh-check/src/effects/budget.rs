@@ -139,6 +139,15 @@ impl<'a> Budget<'_, 'a> {
                 if sum + figures().group_header > figures().budget && !t.exempt && !self.reported {
                     self.reported = true;
                     let d = self.report(n, size);
+                    // Behind a cut the write lands with the screen off,
+                    // which a body that may wait can take: the screen then
+                    // blanks for it, so a suggestion (diagnostics audit ▸
+                    // Part 1).
+                    let d = if self.body.kind.may_wait() {
+                        crate::insertion::enclosed(d, self.body.parse, n.range().0, "cut")
+                    } else {
+                        d
+                    };
                     self.out.push(d);
                 }
                 Tick { sum, ..t }
@@ -245,11 +254,14 @@ impl<'a> Budget<'_, 'a> {
     }
 }
 
-/// A picture's declared size in pixels, `picture NAME WxH …`.
+/// A picture's declared size in pixels, `picture NAME WxH …`, or a
+/// canvas's, `canvas NAME WxH`, which `blit` shows as it shows a picture
+/// (03 ▸ A canvas).
 fn picture_size(program: &CheckedProgram<'_>, name: &str) -> Option<(u32, u32)> {
     for parse in program.files {
         for item in parse.file().items() {
-            if item.kind != ItemKind::Picture || item.name().is_none_or(|n| n.text != name) {
+            let shown = matches!(item.kind, ItemKind::Picture | ItemKind::Canvas);
+            if !shown || item.name().is_none_or(|n| n.text != name) {
                 continue;
             }
             let text = Node::new(item.syntax(), item.source_text()).text();

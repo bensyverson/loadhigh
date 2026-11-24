@@ -1,0 +1,12 @@
+hUGEDriver.asm, hUGE.inc and hUGE_note_table.inc in this folder are
+hUGEDriver, by SuperDisk and its contributors:
+https://github.com/SuperDisk/hUGEDriver
+
+The upstream repository carries no license file. Its README.md, at commit
+a3cbd0cea48e6784d7f625066d0300f7cb075926, ends:
+
+    ## License
+
+    hUGETracker and hUGEDriver are dedicated to the public domain.
+
+hardware.inc in this folder is LoadHigh's own and is under LoadHigh's license.

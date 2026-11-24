@@ -9,7 +9,7 @@ use super::{Forward, Step, Walker};
 use crate::arg_binding::param_for;
 use crate::builtins;
 use crate::effects::calls::{Call, Callee};
-use crate::effects::facts::{Device, Target, Waits};
+use crate::effects::facts::{Device, RESEED, Target, Waits, builtin_reads};
 use crate::effects::site::{CallPos, Event, Site};
 use crate::effects::storage::Storage;
 use crate::effects::walk::id;
@@ -55,6 +55,11 @@ impl<'a> Walker<'_, 'a> {
         // (04 ▸ 6, `rand` streams).
         if member == "rand" && self.program.symbols.def(module) == Some(Def::Rng) {
             return Some(("rand", Callee::Builtin));
+        }
+        // And `bag.reseed(n)` sets its state, a write of the same device
+        // (04 ▸ 6, Revision 1554).
+        if member == RESEED && self.program.symbols.def(module) == Some(Def::Rng) {
+            return Some((RESEED, Callee::Builtin));
         }
         let (q, def) = self.program.symbols.std_member(module, member)?;
         Some(match def {
@@ -173,7 +178,13 @@ impl<'a> Walker<'_, 'a> {
     /// never read as having no effect.
     pub(super) fn builtin(&mut self, name: &str, at: Node<'a>, awaited: bool) {
         let background = Target::Device(Device::Background);
+        if builtins::CALLABLES.contains(&name) {
+            for &d in builtin_reads(name) {
+                self.read(Target::Device(d));
+            }
+        }
         match name {
+            RESEED => self.write(Target::Device(Device::Random), at),
             // A record constructor or a union variant (names.rs ▸
             // callee_of): a value.
             _ if !builtins::CALLABLES.contains(&name) => {}
@@ -181,28 +192,35 @@ impl<'a> Walker<'_, 'a> {
             | "cos" | "aim" | "rotated" | "angle_of" | "len" | "any" | "all" => {}
             "rand" => self.write(Target::Device(Device::Random), at),
             "settile" | "clear_edits" | "blit" | "clear" | "center" => self.write(background, at),
-            // A line's scroll is what the screen shows there.
-            "tile_at" | "props_at" | "shown" | "scroll_x_at" | "scroll_y_at" => {
-                self.read(background)
+            // Reads only (facts.rs ▸ builtin_reads, recorded above): the
+            // background, sound and music, the save slots, a canvas.
+            "tile_at" | "props_at" | "shown" | "scroll_x_at" | "scroll_y_at" | "played"
+            | "has_save" => {}
+            n if builtins::CANVAS_READS.contains(&n) => {}
+            // Drawing writes the canvas its first argument names, a
+            // proc-level effect (03 ▸ A canvas).
+            n if builtins::CANVAS_DRAWS.contains(&n) => {
+                self.write(Target::Device(Device::Canvas), at);
             }
-            "played" => {
-                self.read(Target::Device(Device::Sound));
-                self.read(Target::Device(Device::Music));
-            }
-            "has_save" => self.read(Target::Device(Device::Save)),
             // `save` copies the saved vars to a slot, `restore` the slot to
             // them (05 ▸ Save/SRAM).
             "save" => {
                 for g in self.env.saved.clone() {
                     self.read(Target::Global(g));
                 }
+                if self.env.saved_canvas {
+                    self.read(Target::Device(Device::Canvas));
+                }
                 self.write(Target::Device(Device::Save), at);
             }
+            // Its read of the slots is recorded above.
             "restore" => {
-                self.read(Target::Device(Device::Save));
                 self.write(Target::Device(Device::Save), at);
                 for g in self.env.saved.clone() {
                     self.write(Target::Global(g), at);
+                }
+                if self.env.saved_canvas {
+                    self.write(Target::Device(Device::Canvas), at);
                 }
             }
             "fade" | "say" | "dialog" | "menu" => {

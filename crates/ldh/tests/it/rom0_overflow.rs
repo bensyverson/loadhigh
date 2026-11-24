@@ -100,8 +100,20 @@ fn only_a_size_past_the_fixed_banks_is_past_them() {
     assert_eq!(rom0_size(Some((16_385, true))), Rom0Size::Within(16_385));
     assert_eq!(rom0_size(Some((900, true))), Rom0Size::Within(900));
     assert_eq!(rom0_size(Some((40_000, false))), Rom0Size::AtLeast(40_000));
-    assert_eq!(rom0_size(Some((32_768, false))), Rom0Size::Unknown);
+    assert_eq!(rom0_size(Some((32_768, false))), Rom0Size::PastBank(32_768));
     assert_eq!(rom0_size(None), Rom0Size::Unknown);
+}
+
+/// Leaf frERfm: rgbasm gives a section's whole size when it passes its
+/// type's 16 KB (`reached 0x5123` for 0x5123 `nop`s, rgbasm 1.0.4), so a
+/// section between one bank and ROM0 and bank 1 together has a size to
+/// name. It read as "the measuring build gave no size" (the RPG's
+/// Battle.main, 20,126 bytes).
+#[test]
+fn a_section_past_one_bank_but_within_the_fixed_banks_has_its_size() {
+    assert_eq!(rom0_size(Some((20_126, false))), Rom0Size::PastBank(20_126));
+    assert_eq!(rom0_size(Some((16_385, false))), Rom0Size::PastBank(16_385));
+    assert_eq!(rom0_size(Some((16_384, false))), Rom0Size::Unknown);
 }
 
 fn scratch(name: &str) -> PathBuf {
@@ -202,6 +214,37 @@ fn a_script_too_big_by_itself_is_refused_at_its_line() {
     );
     // Leaf GjOO2A: one script's limit is one bank now, not ROM0 and bank 1.
     assert!(msg.contains("past the 16,384 one bank holds"), "{msg}");
+}
+
+/// Leaf frERfm: a script past one bank but within ROM0 and bank 1
+/// together is refused at its line with its size, not "the measuring
+/// build gave no size".
+#[test]
+fn a_script_past_one_bank_is_refused_with_its_size() {
+    let Some(bin) = gbcli() else {
+        eprintln!("skipped: no gbcli (set LDH_GBCLI)");
+        return;
+    };
+    // MBC5 (the default) and `rom: 32k` alike: one bank is the backend's
+    // limit for a section on both.
+    let flat = long_game(1, 700).replace("edition: 1 }", "edition: 1, rom: 32k }");
+    for (name, source) in [("past-bank", long_game(1, 700)), ("past-bank-32k", flat)] {
+        let (code, v, _) = build(&bin, name, &source);
+        assert_eq!(code, Some(5), "{name}: {v}");
+        let msg = v["error"]["message"].as_str().unwrap();
+        let size = msg
+            .strip_prefix("g.ldh:3: in S0.main: this section takes ")
+            .and_then(|rest| {
+                rest.split(" bytes, past the 16,384 one bank holds: ")
+                    .next()
+            })
+            .unwrap_or_else(|| panic!("{name}: {msg}"));
+        let bytes: u32 = size
+            .replace(',', "")
+            .parse()
+            .unwrap_or_else(|_| panic!("{name}: {msg}"));
+        assert!((16_385..=32_768).contains(&bytes), "{name}: {msg}");
+    }
 }
 
 /// One scene holding a pool of `slots` sprite-drawn `Dot`s, twelve live

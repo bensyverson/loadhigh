@@ -1,0 +1,48 @@
+// rv253: std.framing at its edges, on both executors.
+game Edges { target: dmg, edition: 1 }
+
+use std.framing
+
+let WIDE: v2 = (640, 640)
+let SMALL: v2 = (100, 100)
+let TALL: v2 = (120, 400)                    // narrower than the screen, taller than it
+let HUGE: v2 = (4096, 2048)                  // a 256-cell map of 16 px, 128 tall
+let BIGZONE = framing.Zone(left: -40, right: 220, top: -20, bottom: 200)   // wider than the screen
+let BACKWARD = framing.Zone(left: 96, right: 64, top: 0, bottom: 0)       // left past right
+
+scene Main { loop { yield } }
+
+start Main
+
+test E1 "a zone wider than the screen follows only past its own edges" in Main {
+  expect framing.trailed((100, 100), (300, 250), BIGZONE, WIDE) == (100, 100)
+  expect framing.trailed((100, 100), (330, 310), BIGZONE, WIDE) == (110, 110)
+  expect framing.trailed((100, 100), (50, 70), BIGZONE, WIDE) == (90, 90)
+}
+
+test E2 "negative targets keep the camera at the map's top-left" in Main {
+  expect framing.centered((-50, -900), WIDE) == (0, 0)
+  expect framing.trailed((10, 10), (-300, -300), BIGZONE, WIDE) == (0, 0)
+  expect framing.clamped((-32000, -32000), WIDE) == (0, 0)
+}
+
+test E3 "a map smaller than the screen on one axis pins only that axis" in Main {
+  expect framing.centered((500, 300), TALL) == (0, 228)
+  expect framing.centered((500, 300), SMALL) == (0, 0)
+  expect framing.trailed((0, 0), (500, 500), BACKWARD, TALL) == (0, 256)
+}
+
+test E4 "a zone whose left is past its right puts the target at its left" in Main {
+  expect framing.trailed((0, 0), (200, 0), BACKWARD, WIDE) == (104, 0)
+  expect framing.trailed((104, 0), (190, 0), BACKWARD, WIDE) == (94, 0)
+}
+
+test E5 "fractions survive centering and clamping" in Main {
+  expect framing.centered((300.5, 300.25), WIDE) == (220.5, 228.25)
+  expect framing.trailed((100, 0), (200.75, 120), framing.Zone(left: 64, right: 96, top: 40, bottom: 104), WIDE) == (104.75, 16)
+}
+
+test E6 "a large map's far corner" in Main {
+  expect framing.centered((4095, 2047), HUGE) == (3936, 1904)
+  expect framing.clamped((5000, 5000), HUGE) == (3936, 1904)
+}

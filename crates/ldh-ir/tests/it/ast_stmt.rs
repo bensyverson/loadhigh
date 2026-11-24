@@ -394,6 +394,7 @@ fn presentation() {
     assert_eq!(one(StmtKind::Play(local(0, sfx))), "play x\n");
     assert_eq!(one(StmtKind::Music(Music::Stop)), "music stop\n");
     assert_eq!(one(StmtKind::Music(Music::Pause)), "music pause\n");
+    assert_eq!(one(StmtKind::Music(Music::Rewind)), "music rewind\n");
     assert_eq!(one(StmtKind::Anim(Some(AnimIx(1)))), "anim jump\n");
     assert_eq!(one(StmtKind::Anim(None)), "anim none\n");
     let full = TextStmt {

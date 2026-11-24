@@ -28,11 +28,17 @@ pub enum Kernel {
     TextWait,
     /// math32.asm: four-byte `*`, `/` and `%`'s operands and result.
     Math32,
+    /// music (ldh-gb music.rs): the music's state, as its statements leave
+    /// it and as the driver holds it, linked in a program with a `song`.
+    Music,
+    /// canvas.asm: a canvas built-in's arguments and working state,
+    /// linked in a program with a canvas.
+    Canvas,
 }
 
 impl Kernel {
     /// Every kernel, in the order the lowering places their words.
-    pub const ALL: [Kernel; 7] = [
+    pub const ALL: [Kernel; 9] = [
         Kernel::Queue,
         Kernel::Cut,
         Kernel::TextFixed,
@@ -40,6 +46,8 @@ impl Kernel {
         Kernel::TextStore,
         Kernel::TextWait,
         Kernel::Math32,
+        Kernel::Music,
+        Kernel::Canvas,
     ];
 
     /// The kernel's words, in address order, and their bytes; each asm
@@ -77,6 +85,30 @@ impl Kernel {
             Kernel::TextWait => &[("wTwMarked", 1)],
             // The remainder just above the dividend: one shift moves both.
             Kernel::Math32 => &[("wM32A", 4), ("wM32R", 4), ("wM32B", 4)],
+            // canvas.asm: a built-in's arguments, the canvas's descriptor
+            // (CanvasDesc_<i>, CV_DESC bytes), the ink, two bytes of
+            // scratch, whether a scene started in this tick, and the
+            // handle whose descriptor wCvDesc holds, plus one (0: none).
+            Kernel::Canvas => &[
+                ("wCvArgs", 4),
+                ("wCvDesc", 19),
+                ("wCvInk", 1),
+                ("wCvTile", 2),
+                ("wCvFresh", 1),
+                ("wCvLoaded", 1),
+            ],
+            Kernel::Music => &[
+                ("wMusicSong", 1),
+                ("wMusicState", 1),
+                ("wMusicReq", 1),
+                ("wMusSong", 1),
+                ("wMusState", 1),
+                ("wMusBank", 1),
+                ("wMusMask", 1),
+                ("wMusRun", 1),
+                ("wMusKill", 1),
+                ("wMusTake", 1),
+            ],
         }
     }
 
@@ -94,6 +126,8 @@ impl Kernel {
             Kernel::Text16 => u16_holes(p),
             Kernel::TextStore => shows_stored(p),
             Kernel::TextWait => !p.text_waits.is_empty(),
+            Kernel::Music => !p.songs.is_empty(),
+            Kernel::Canvas => !p.canvases.is_empty(),
             Kernel::Math32 => {
                 ops(p).any(|op| matches!(op, Op::Bin { op, dst, .. } if is_wide(*op, dst)))
             }
@@ -160,7 +194,19 @@ fn shows_stored(p: &Program) -> bool {
     // or a start value's text in a game that only saves them). Nor does
     // one whose code shows none and copies none: a picked say's texts,
     // laid out at compile time, keep no descriptor (06 Revision 1235).
+    // A saved var holding text shows one too: the save code reads the
+    // place through its descriptor when a stored value sits there
+    // (question 996 (a); ldh-gb saves.asm ▸ SavTextIn).
+    let saved_text = p.saves.as_ref().is_some_and(super::Saves::holds_text);
     let copies = || ops(p).any(|op| matches!(op, Op::TextCopy { .. }));
-    p.queue.is_some() && !p.text_descs.is_empty() && copies()
+    // A `menu targets` shows its entries' names when it opens (ldh-gb
+    // targets.asm).
+    let targets = p.text_waits.iter().any(|w| match &w.run {
+        super::TextWaitRun::Menu(m) => m.targets.is_some(),
+        _ => false,
+    });
+    saved_text
+        || targets
+        || p.queue.is_some() && !p.text_descs.is_empty() && copies()
         || pieces(p).any(|x| matches!(x, TextPiece::Stored { .. } | TextPiece::Name { .. }))
 }

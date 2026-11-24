@@ -34,16 +34,24 @@ impl<'a> Exec<'_, 'a> {
         };
         let col = self.value(col, env, base)?.int(at)?;
         let row = self.value(row, env, base)?.int(at)?;
-        let Some(AssetData::Picture { tiles }) = self
+        let (width, height) = match self
             .model
             .typed
             .assets
             .get(picture.index())
             .map(|a| &a.data)
-        else {
-            return Err(Unsupported::new(crate::value::MISTYPED, at).into());
+        {
+            Some(AssetData::Picture { tiles }) => (tiles.width, tiles.height),
+            // A canvas blits as a picture does, its tiles numbered column
+            // by column (canvas.rs).
+            Some(AssetData::Canvas { size, .. }) => (size.width / 8, size.height / 8),
+            _ => return Err(Unsupported::new(crate::value::MISTYPED, at).into()),
         };
-        let (width, height) = (tiles.width, tiles.height);
+        let canvas = self
+            .model
+            .canvases
+            .place(picture)
+            .map(|i| self.model.canvases.list[i]);
         if self.scene_map_is_double() {
             return Err(Unsupported::new(DOUBLE, at).into());
         }
@@ -68,10 +76,16 @@ impl<'a> Exec<'_, 'a> {
         for r in 0..height {
             let address = maps.cell_address(0, c, r0 + r).ok_or_else(outside)?;
             let cells: Vec<Cell> = (0..width)
-                .map(|c| Cell::Picture {
-                    picture,
-                    col: c,
-                    row: r,
+                .map(|c| match canvas {
+                    Some(cv) => Cell::Canvas {
+                        canvas: picture,
+                        tile: cv.tile_at_cell(c as u8, r as u8),
+                    },
+                    None => Cell::Picture {
+                        picture,
+                        col: c,
+                        row: r,
+                    },
                 })
                 .collect();
             let w = Write {

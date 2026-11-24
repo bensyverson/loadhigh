@@ -86,10 +86,9 @@ pub(crate) fn constants(a: &mut Asm, p: &Program) -> Result<(), EmitError> {
         a.op("DEF TEXT_WRAP EQU 1");
     }
     if types_var(p) {
-        // The text waits' block's last bytes (ldh-lower text_waits.rs ▸
-        // place).
+        // Where the lowering left it (ldh_ir::lir::var_type_address).
         let waits = p.memory.symbol("wTextWaits").expect("found above");
-        let block = waits.address + waits.bytes - ldh_ir::lir::VAR_TYPE_BYTES;
+        let block = ldh_ir::lir::var_type_address(waits.address, waits.bytes);
         let owned = p
             .owned
             .ok_or_else(|| EmitError::Lir("a variable font's say with no owned tiles".into()))?;
@@ -149,7 +148,10 @@ pub(crate) fn start(a: &mut Asm, p: &Program, site: usize) -> Result<(), EmitErr
             a.op("ld a, h");
             a.op(format!("ld [{}], a", hex(st.latch + 1)));
         }
-        None => a.op(format!("ld hl, TwDesc{site}")),
+        None => match crate::targets::of(w) {
+            Some((_, t)) => crate::targets::open(a, site, t),
+            None => a.op(format!("ld hl, TwDesc{site}")),
+        },
     }
     a.op(format!("ld bc, {}", hex(w.state)));
     a.op("call TwStart");
@@ -172,7 +174,10 @@ fn desc(a: &mut Asm, w: &TextWait, site: usize) {
             a.op(format!("ld a, [{}]", hex(st.latch + 1)));
             a.op("ld h, a");
         }
-        None => a.op(format!("ld hl, TwDesc{site}")),
+        None => match crate::targets::of(w) {
+            Some((_, t)) => a.op(format!("ld hl, {}", hex(t.block))),
+            None => a.op(format!("ld hl, TwDesc{site}")),
+        },
     }
 }
 
@@ -187,8 +192,8 @@ pub(crate) fn step(a: &mut Asm, p: &Program, site: usize, done: &Operand) -> Res
 
 /// The state's bytes holding a menu's result (textwait.asm's `TW_TAG`
 /// and `TW_INDEX`).
-const TW_TAG: u16 = 18;
-const TW_INDEX: u16 = 19;
+pub(crate) const TW_TAG: u16 = 18;
+pub(crate) const TW_INDEX: u16 = 19;
 
 /// [`ldh_ir::lir::Op::TextWaitResult`]: the ended menu's `Choice`, from
 /// the site's state, where the step copied it back (`TwLeave`).
@@ -202,7 +207,10 @@ pub(crate) fn result(
     let w = wait(p, site)?;
     a.op(format!("ld a, [{}]", hex(w.state + TW_TAG)));
     store_byte(a, tag, 0)?;
-    a.op(format!("ld a, [{}]", hex(w.state + TW_INDEX)));
+    match crate::targets::of(w) {
+        Some((_, t)) => crate::targets::pick_entry(a, w.state, t),
+        None => a.op(format!("ld a, [{}]", hex(w.state + TW_INDEX))),
+    }
     store_byte(a, index, 0)
 }
 
@@ -301,10 +309,13 @@ fn site(a: &mut Asm, i: usize, w: &TextWait) {
                 }
             }
         },
-        TextWaitRun::Menu(m) => {
-            a.label(format!("TwDesc{i}"));
-            menu(a, &format!("TwMenu{i}"), tear, m, false);
-        }
+        TextWaitRun::Menu(m) => match &m.targets {
+            Some(t) => crate::targets::desc(a, i, tear, m, t),
+            None => {
+                a.label(format!("TwDesc{i}"));
+                menu(a, &format!("TwMenu{i}"), tear, m, false);
+            }
+        },
         TextWaitRun::VarSay(s) => crate::var_waits::var_say(a, i, tear, s),
     }
 }
@@ -428,20 +439,22 @@ fn menu(a: &mut Asm, name: &str, tear: u8, m: &MenuWait, drawn: bool) {
 /// `TextMarks`, as a tick publishes (queue.asm ▸ Publish) and as a full
 /// queue lands a display-off tick's records (▸ FlushPending): the tick's
 /// records added to `hPublished`, and each mark its writes left set to
-/// it: one loop over the sites' states, which lie [`TEXT_WAIT_STATE`]
-/// apart, so its bytes do not grow with the sites (06 Revision 1235),
-/// run only when `wTwMarked` says a state was left with a mark to set
-/// (textwait.asm ▸ TwLeave). A, BC and HL die.
+/// it: one loop over the states, which lie [`TEXT_WAIT_STATE`] apart, so
+/// its bytes do not grow with the sites (06 Revision 1235), run only when
+/// `wTwMarked` says a state was left with a mark to set (textwait.asm ▸
+/// TwLeave). The sites of one trail share a state (ldh-lower
+/// wait_slots.rs), so the loop walks the states, not the sites, and stops
+/// before the bytes placed after them. A, BC and HL die.
 fn marks(a: &mut Asm, p: &Program) {
-    let first = p.text_waits.first().map_or(0, |w| w.state);
+    let first = p.text_waits.iter().map(|w| w.state).min().unwrap_or(0);
+    let last = p.text_waits.iter().map(|w| w.state).max().unwrap_or(0);
     debug_assert!(
-        (p.text_waits.iter().enumerate())
-            .all(|(i, w)| w.state == first + TEXT_WAIT_STATE * i as u16),
-        "the sites' states lie TEXT_WAIT_STATE apart (ldh-lower text_waits.rs ▸ place)"
+        (p.text_waits.iter()).all(|w| (w.state - first) % TEXT_WAIT_STATE == 0),
+        "the states lie TEXT_WAIT_STATE apart (ldh-lower wait_slots.rs ▸ place)"
     );
     // textwait.asm ▸ TW_MARKP, and TW_MARK the word before it.
     let markp = first + 11;
-    let end = markp + TEXT_WAIT_STATE * p.text_waits.len() as u16;
+    let end = markp + (last - first) + TEXT_WAIT_STATE;
     a.label("TextMarks");
     a.op("ldh a, [hPendingCount]");
     a.op("ld c, a");

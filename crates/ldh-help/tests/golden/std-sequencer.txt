@@ -1,0 +1,151 @@
+ldh help std sequencer: Music made as the game runs
+
+  use std.sequencer
+
+Parts hold a bar of notes in a scale; one `Clock` steps and a `Track` per
+voice performs them over `std.sound`. `tone` turns a place in the key into
+a semitone.
+
+  game Tune { target: dmg, edition: 1 }
+  use std.sequencer { Key }
+  use std.sound
+  scene Play {
+    voices pulse1
+    let key = Key(root: 0, scale: .minor)
+    sound.pulse(.one, sound.Tone(), sound.pitch(sequencer.tone(key, 12, 2)))
+    wait 30
+    sound.stop(.pulse1)
+    wait press start
+    goto Play
+  }
+  start Play
+
+Types:
+  enum Scale { major, minor, penta, blues }
+  enum Trick { plain, arp, echo, swing, bend, sync }
+  record Step { note: u8 = 0, len: u8 = 0 }
+    note: a place plus 1 (a drum, 1 to 3), 0 empty. len: steps it lasts
+  record Part { steps: Step[16], timbre: u8 = 0, trick: Trick = .plain, resting:
+      bool = false, }
+    one voice's notes for a bar of up to sixteen steps
+  record Drum { rate: u8 = 32, pace: u8 = 2, length: u8 = 0 }
+    `sound.noise`'s rate (32 or more), its fade, its length
+  record Inst { env: sound.Env = sound.Env(), length: u8 = 0, wobble: u8 = 0,
+      low: u8 = 36, slide: sound.Sweep = sound.Sweep(), land: u8 = 0, kit:
+      Drum[3] = KIT, }
+    how a voice sounds: one family's handles, the rest unused
+  record Key { root: u8 = 0, scale: Scale = .major }
+    root: semitones above C, 0 to 11
+  record Clock { tempo: u16 = 0, size: u8 = 0, playing: bool = false, fresh:
+      bool = false, at: u8 = 0, step: u8 = 0, left: u8 = 0, span: u8 = 0, frac:
+      u8 = 0, }
+  record Track { note: u8 = 0, next: u8 = 0, left: u8 = 0, soft: u8 = 0, age: u8
+      = 0, delay: u8 = 0, phase: u8 = 0, turn: u8 = 0, pitch: u16 = 0, bend: u16
+      = 0, under: bool = false, rec: u8 = 0, skip: bool = false, loaded: u8 = 0,
+      since: u8 = 0, land: u8 = 0, way: sound.Way = .up, heard: bool = false,
+      env: sound.Env = sound.Env(), low: u8 = 36, wobble: u8 = 0, }
+    one voice's engine: the program keeps one for each voice it plays
+  record Name { name: text }
+
+Constants:
+  let MAJOR: u8[7]
+  let MINOR: u8[7]
+  let PENTA: u8[5] = [0, 2, 4, 7, 9]
+  let BLUES: u8[6] = [0, 3, 5, 6, 7, 10]
+  let TOP: u8 = 31
+    the highest place: six octaves of the five-note scale
+  let TICKS: u16[13]
+    Ticks a step, in 256ths: round(59.7275 * 60 / 4 * 256 / bpm) for bpm = 60,
+    70, ... 180
+  let SWING: u8 = 2
+    ticks an off-beat step is held back
+  let TRIANGLE: u8[32]
+  let SAW: u8[32]
+  let ROUND: u8[32]
+    round(7.5 + 7.5 * sin(2 * pi * (i + 0.5) / 32))
+  let SQUARE: u8[32]
+  let KIT: Drum[3]
+    A kit: kick, snare, hat
+  let SLOWEST: u8 = 32
+  let WAVER: u8[8]
+    a triangle around 4, in 64ths of a semitone << wobble
+
+Fns:
+  fn bar(size: u8) -> u8
+    the steps in a bar of `size`: 1 to 16, and 0 is 16
+  fn within(k: u8, size: u8) -> u8
+    step k in a bar of `size`: past its last, the first
+  fn ahead(k: u8, n: u8, size: u8) -> u8
+    the step n after step k, round a bar of size steps
+  fn behind(k: u8, n: u8, size: u8) -> u8
+    the step n before step k, round the bar
+  fn softened(level: u8, soft: u8) -> u8
+    an echo: half the level, then a quarter
+  fn wave_level(v: u8) -> sound.Level
+    the wave voice has four volumes and no envelope; `settle` steps them
+  fn bent(pitch: u16, bend: u16, under: bool) -> u16
+  fn size_of(sc: Scale) -> u8
+    the notes in an octave of the scale
+  fn semis(sc: Scale, n: u8) -> u8
+    semitones above the root, for n below size_of(sc)
+  fn tone(key: Key, low: u8, place: u8) -> u8
+    the semitone of a place: 0 is C1, as `sound.pitch` counts
+  fn top(v: sound.Voice) -> u8
+    the highest place a voice takes: three drums, or TOP
+  fn cover(part: Part, k: u8, size: u8) -> u8
+    the step whose note sounds at step k, plus 1; 0 if none does
+  fn sounding(t: Track) -> bool
+  fn key_of(note: u8) -> u8
+    which of the twelve, 0 to 11
+  fn octave_of(note: u8) -> u8
+    note 0 is C1
+
+Procs:
+  proc resume(inout c: Clock)
+    play on from the start of the step the clock is at
+  proc halt(inout c: Clock)
+    pause, keeping the place; the program hushes its tracks
+  proc blank(inout pt: Part)
+    an empty part, plain and playing
+  proc hush(inout t: Track, v: sound.Voice)
+    end a track's note and silence its voice
+  proc step(inout c: Clock)
+    first, each tick: a step begins when the last has ended
+  proc perform(inout t: Track, c: Clock, key: Key, inst: Inst, part: Part, v:
+      sound.Voice)
+    then each track
+  proc begin(inout t: Track, c: Clock, key: Key, inst: Inst, part: Part, v:
+      sound.Voice)
+    a step's first tick
+  proc strike(inout t: Track, key: Key, inst: Inst, part: Part, v: sound.Voice)
+    start the track's next note
+  proc sing(inout t: Track, inst: Inst, part: Part, v: sound.Voice)
+    strike the voice: its sound, timbre and level
+  proc settle(inout t: Track, part: Part, v: sound.Voice)
+    every tick after a strike: the slide lands, the wave's level steps
+  proc load(w: u8)
+    put one of the four shapes in the wave voice
+  proc carry(inout t: Track, key: Key, inst: Inst, part: Part, v: sound.Voice)
+    a step's later ticks
+  proc vacate(inout pt: Part, k: u8, size: u8)
+    empty step k, or end the longer note that reaches it
+  proc put(inout pt: Part, size: u8, v: sound.Voice, k: u8, place: u8, len: u8)
+    write a note at step k
+  proc clear(inout pt: Part, size: u8, k: u8)
+    empty a step, or end the longer note that reaches it
+  proc tap(inout pt: Part, inout t: Track, c: Clock, key: Key, inst: Inst, v:
+      sound.Voice, place: u8)
+    sound a note now, and keep it on the nearest step
+  proc hold(inout pt: Part, t: Track, c: Clock)
+    every tick the key stays down: the note grows a step at a time
+  proc lift(inout t: Track, c: Clock, v: sound.Voice)
+    the key is up: the note ends with its step
+  proc preview(inout t: Track, key: Key, inst: Inst, part: Part, v: sound.Voice,
+      place: u8)
+    sound a note and keep nothing
+  proc sit(inout pt: Part, inout t: Track, v: sound.Voice, resting: bool)
+    sit a part out, or bring it in
+
+Other:
+  table keys: Name (name) { "C" "C#" "D" "D#" "E" "F" "F#" "G" "G#" "A" "A#" "B"
+      }

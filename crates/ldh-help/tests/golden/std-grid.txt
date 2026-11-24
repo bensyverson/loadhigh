@@ -1,0 +1,63 @@
+ldh help std grid: Moves on a grid of cells, pushes and undo
+
+  use std.grid
+
+Anything with a `cell` is `Gridded`. `push` moves it one cell and shoves a
+`Pushable` ahead of it, `slide` animates the move, and `place` puts a mover
+back for an undo.
+
+  game Push { target: dmg, edition: 1 }
+  use std.grid { Gridded, Pushable, Cell }
+  sprite hero 16x16 (s); sprite crate 16x16 (c)
+  tiles room (floor, wall); tileprops room { solid: [wall] }
+  map yard cell 16 ram legend { '.': floor, '#': wall, '@': floor spawn Hero, 'c': floor spawn Crate } """
+  #@.c..#
+  """
+  actor Crate: Gridded, Pushable 16x16 sprite crate { cell: Cell = Cell(x: 0, y: 0) }
+  actor Hero: Gridded 16x16 sprite hero {
+    cell: Cell = Cell(x: 0, y: 0)
+    on press right {
+      let box = grid.push(self, Dir.right, yard)
+      await grid.slide(self, Dir.right, 8, box)
+    }
+  }
+  scene Level { map yard; wait press start; goto Level }
+  start Level
+
+Types:
+  protocol Gridded { cell: Cell }
+    anything that stands on a cell
+  protocol Pushable { cell: Cell }
+    a Gridded thing a mover may shove
+  protocol Blocking { cell: Cell }
+    a Gridded thing that stops a move and cannot be shoved
+  record Cell { x: i8, y: i8 }
+
+Constants:
+  let CELL_SHIFT: u8 = 4
+    16 px cells (GG-5)
+
+Fns:
+  fn at(c: Cell) -> Gridded?
+    the first live Gridded on `c`, in slot order
+  fn pushable_at(c: Cell) -> bool
+  fn blocking_at(c: Cell) -> bool
+    GG-6: a walk apart from the mover's
+  fn blocked(m: map, c: Cell) -> bool
+    PG-1's read; a column off the map is solid, a row is not (GG-4)
+  fn ahead(c: Cell, d: Dir) -> Cell
+  fn cell_px(n: i16) -> i16
+    cells to pixels (PG-3)
+  fn slide_px(i: u8, n: u8) -> i16
+    pixels covered after tick i of n: 16·i/n, truncated
+
+Procs:
+  proc push(mover: Gridded, dir: Dir, level: map) -> Pushable?
+    Steps the mover a cell in `dir` and shoves a Pushable there on; returns the
+    crate shoved, or none
+  proc place(mover: Gridded, to: Cell)
+    a teleport, for undo; pos moves with cell (GG-7)
+  proc face(mover: Gridded, dir: Dir)
+
+Tasks:
+  task slide(mover: Gridded, dir: Dir, frames: u8, shoved: Pushable?)

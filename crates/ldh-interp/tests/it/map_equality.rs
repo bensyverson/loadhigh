@@ -48,3 +48,19 @@ fn maps_of_two_tilesets_are_unequal() {
         0
     );
 }
+
+/// A map handle place no initializer reaches is the first map, by name,
+/// as the ROM's zero byte is (04 Revision 1370, leaf `R9lnkG`, and its
+/// correction of 2026-11-22); `forest`, declared first of all, is no map.
+#[test]
+fn an_uninitialized_map_is_the_first_map() {
+    let src = format!(
+        "game T {{ target: dmg, edition: 1 }}\n{DECLS}var cur: map\n\
+         scene S {{\n  ok = cur == level1\n  loop {{ yield }}\n}}\nstart S\n"
+    );
+    let parse = ldh_syntax::check("t.ldh", &src);
+    assert!(parse.errors().is_empty(), "{:?}", parse.errors());
+    let files = vec![parse];
+    let r = run(&files, &input(1, &[])).unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(r.last().expect("a record").vars["ok"], 1);
+}

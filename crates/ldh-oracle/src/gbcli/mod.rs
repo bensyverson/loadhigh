@@ -18,7 +18,7 @@ pub use ldh_gbcli::{
     FoundProtocol, HarnessError, Serve, build_deadline, build_sources, check_protocol,
 };
 pub use plan::Plan;
-pub use steps::{Steps, Stop, pokes_between, read_memory};
+pub use steps::{Steps, Stop, pokes_between, read_memory, write_save_ram};
 pub use symbols::Symbols;
 
 use gbcli_protocol::Op;
@@ -44,6 +44,19 @@ pub fn run_rom(
     plan: &Plan,
     input: &Input,
 ) -> Result<Vec<TraceRecord>, HarnessError> {
+    run_rom_observed(serve, plan, input, &mut |_, _| Ok(()))
+}
+
+/// [`run_rom`], calling `observe(tick, serve)` after each boundary run
+/// (tick 0 to `input.ticks` + the drain's extra boundary, if the layout
+/// has one), so a caller can read the machine where each prefix of the
+/// run would have stopped without rerunning the prefix.
+pub fn run_rom_observed(
+    serve: &mut Serve,
+    plan: &Plan,
+    input: &Input,
+    observe: &mut dyn FnMut(u32, &mut Serve) -> Result<(), HarnessError>,
+) -> Result<Vec<TraceRecord>, HarnessError> {
     // A plan with union payload fields places a poke by the variant the
     // machine holds, so power-on's state is read where tick 0 may poke.
     let mut ready = None;
@@ -68,6 +81,7 @@ pub fn run_rom(
             .collect::<Vec<_>>();
         let at = records.last().or(ready.as_ref());
         records.push(boundary_record(serve, plan, tick, keys, &pokes, at)?);
+        observe(tick, serve)?;
     }
     let base = records.first().and_then(|r| r.measured).map(|m| m.lag);
     for r in &mut records {
@@ -138,5 +152,19 @@ pub(super) fn boundary_run(
     let exprs = values.get(..plan.expr_count()).unwrap_or(&values);
     let mut record = plan.decode(&plan.splice(exprs, &blocks)?)?;
     record.sound = sound.filter(|w| !w.is_empty());
+    // Each canvas's buffer and dirty bits, its record computed here, so
+    // the ROM computes nothing for the trace (06 ▸ Trace format ▸
+    // Canvases in the trace). A scene's own canvas outside its scene is
+    // another arm's bytes, maybe never written; `$scoped` leaves it
+    // uncompared there.
+    if !plan.canvases.is_empty() {
+        let mut out = std::collections::BTreeMap::new();
+        for c in &plan.canvases {
+            let buffer = steps::view_memory(serve, c.buffer, u32::from(c.bytes), true)?;
+            let dirty = steps::view_memory(serve, c.dirty, u32::from(c.dirty_bytes()), true)?;
+            out.insert(c.name.clone(), c.record(&buffer, &dirty));
+        }
+        record.canvases = Some(out);
+    }
     Ok((record, frame, extra))
 }

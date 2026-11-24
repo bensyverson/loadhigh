@@ -54,11 +54,39 @@ impl Lower<'_> {
         let before = self.turn;
         self.enter(none);
         self.block(otherwise)?;
-        if self.is_open() {
+        if self.reached() {
             self.finish(o, Term::Goto(bound));
         }
         self.turn = before;
         self.enter(bound);
+        Ok(())
+    }
+
+    /// `guard let b = r else { … }` whose test can never hold: `r` is a
+    /// protocol reference no kind conforms to, or the pattern binds one (03
+    /// ▸ Protocols, Revision 1366). `r` is evaluated, the `else` runs, and,
+    /// since it leaves, what follows the guard is unreachable: the rest of
+    /// the block is not lowered.
+    pub(crate) fn guard_never(
+        &mut self,
+        pattern: &ast::Pattern,
+        value: &ast::Expr,
+        otherwise: &ast::Block,
+    ) -> Result<(), LowerError> {
+        let o = &value.origin;
+        let (bound, none) = (self.new_block(o), self.new_block(o));
+        self.if_let(o, pattern, value, bound, none)?;
+        let before = self.turn;
+        self.enter(none);
+        self.block(otherwise)?;
+        if self.reached() {
+            return Err(LowerError::Internal(
+                "a `guard let`'s `else` that falls through".into(),
+            ));
+        }
+        self.turn = before;
+        self.enter(bound);
+        self.dead_after = true;
         Ok(())
     }
 }

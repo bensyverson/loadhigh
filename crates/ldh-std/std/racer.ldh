@@ -101,10 +101,21 @@ proc show(cars: pool Rival, v: View) {       // place each rival on the road, or
   }
 }
 
-proc bump(inout car: Car, cars: pool Rival) -> bool {   // true when the player ran into a rival's back
+fn rams(car: Car, c: Rival) -> bool {        // true when the car has run into c's back: just behind it, and across from it
+  return c.gap > 0 && c.gap < CAR_LEN && abs((c.lane as px) - car.lane) < CAR_WIDE
+}
+
+fn rammed(car: Car, cars: pool Rival) -> Rival? {   // the first rival the car has run into, or none; changes nothing
+  for c in cars {
+    if rams(car, c) { return c }
+  }
+  return none
+}
+
+proc bump(inout car: Car, cars: pool Rival) -> bool {   // the default answer to a ram: each rival rammed slows the car to half the rival's pace (never faster) and stays a car's length ahead; true when any was
   var hit = false
   for c in cars {
-    if c.gap > 0 && c.gap < CAR_LEN && abs((c.lane as px) - car.lane) < CAR_WIDE {
+    if rams(car, c) {
       car.speed = min(car.speed, c.pace * 0.5)
       c.gap = CAR_LEN                        // the rival stays a car's length ahead
       hit = true

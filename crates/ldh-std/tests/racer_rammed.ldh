@@ -1,0 +1,89 @@
+// std.racer's ram detection apart from its response (project/2026-11-22-kernel-audit-racer.md,
+// R2 (b)): `rammed` reports the rival the car ran into and changes nothing, and `bump`, the
+// default response built on it, still slows the car to half the rival's pace and puts each
+// rival it hit a car's length ahead.
+game Ram { target: dmg, edition: 1 }
+
+use std.racer { Rival }
+
+var me: racer.Car = racer.Car(speed: 3)
+var bumping: bool = false                    // respond with bump; else only look with rammed
+var hits: u8 = 0
+var seen: px = 0                             // the gap of the last rival rammed found
+
+actor Other: Rival 32x16 {
+  gap: px = 0
+  lane: i8 = 0
+  pace: fx = 2
+}
+pool others: Other[3]
+
+proc tick_road() {
+  if bumping {
+    let hit = racer.bump(&me, others)
+    if hit { hits += 1 }
+  } else if let r = racer.rammed(me, others) {
+    hits += 1
+    seen = r.gap
+  }
+}
+
+scene Road {
+  every frame { tick_road() }
+  spawn Other(gap: 100, lane: 0, pace: 2) in others
+  spawn Other(gap: 4, lane: 8, pace: 2) in others
+  loop { yield }
+}
+
+scene Wide {
+  every frame { tick_road() }
+  spawn Other(gap: 4, lane: 40, pace: 2) in others
+  loop { yield }
+}
+
+scene Pack {
+  every frame { tick_road() }
+  spawn Other(gap: 2, lane: 0, pace: 3) in others
+  spawn Other(gap: 5, lane: -10, pace: 2) in others
+  loop { yield }
+}
+
+start Road
+
+test R1 "rammed finds the rival just ahead in the car's way, and changes nothing" in Road {
+  tick 1                                     // the scene's first tick spawns the rivals
+  set hits = 0
+  tick 3
+  expect hits == 3
+  expect seen == 4
+  expect me.speed == 3
+  expect any(others, it.gap == 4)
+  expect any(others, it.gap == 100)
+}
+
+test R2 "a rival a lane away is not rammed" in Wide {
+  tick 4
+  expect hits == 0
+}
+
+test R3 "bump, the default response, slows the car and puts the rival a car ahead" in Road {
+  tick 1
+  set hits = 0
+  set bumping = true
+  tick 1
+  expect hits == 1
+  expect me.speed == 1
+  expect any(others, it.gap == 8)
+  tick 1
+  expect hits == 1
+}
+
+test R4 "bump answers every rival it ran into in one tick, and the slowest one sets the speed" in Pack {
+  tick 1
+  set hits = 0
+  set bumping = true
+  tick 1
+  expect hits == 1
+  expect all(others, it.gap == 8)
+  expect me.speed == 1
+}

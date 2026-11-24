@@ -87,6 +87,7 @@ actor Hero 16x16 hitbox 12x15 sprite hero {
   respawn: v2 = START
   dead: bool = false
   killed: bool = false
+  hurt: bool = false                               // a hazard touched: the game's flag, from step's report
   on hit Checkpoint as c { respawn = c.pos }
   on hit Walker as w when !dead && !w.squashed {
     if vel.y > 0 && pos.y + 16 <= w.pos.y + 4 {
@@ -99,7 +100,7 @@ actor Hero 16x16 hitbox 12x15 sprite hero {
   }
   every frame when !dead { control(self) }
   loop {
-    wait until body.hurt || killed
+    wait until hurt || killed
     dead = true
     anim none
     frame = hero.slain
@@ -122,6 +123,7 @@ actor Hero 16x16 hitbox 12x15 sprite hero {
       body = platformer.State()
       frame = hero.idle
       camera.x = clamp(pos.x + 8 - 80, 0, 128 * 8 - 160)
+      hurt = false
     }
     killed = false
     dead = false
@@ -136,6 +138,7 @@ proc control(h: Hero) {
   platformer.control(&h.vel, &h.body, HERO_BODY)
   let was = h.pos.y
   let hit = platformer.step(&h.pos, &h.vel, &h.body, HERO_BODY, level())   // GAP G28: &h.pos through a parameter
+  if hit.hazard { h.hurt = true }
   for l3 in lifts {
     let landed = land(&h.pos, &h.vel, &h.body, HERO_BODY, was, l3.pos.y, l3.pos.x, l3.pos.x + 24)
     if landed { break }

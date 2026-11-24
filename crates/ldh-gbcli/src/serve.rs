@@ -17,7 +17,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use gbcli_protocol::{
-    BuildArgs, BuildMade, Op, Request, Response, ResultBody, VersionMade, WallGuardSeconds,
+    BuildArgs, BuildMade, Op, Request, Response, ResultBody, SongArgs, SongAsm, VersionMade,
+    WallGuardSeconds,
 };
 
 use crate::{FoundProtocol, HarnessError, check_protocol};
@@ -120,9 +121,17 @@ fn has_extension(path: &Path, extensions: &[&str]) -> bool {
 /// How long gbcli may take to exit once its stdin closes before it is
 /// killed: `serve` ends at EOF, its last request already answered.
 const EXIT_GRACE: Duration = Duration::from_secs(3);
+/// The first and the longest pause between checks for gbcli's exit.
+const EXIT_POLL_FIRST: Duration = Duration::from_micros(100);
+const EXIT_POLL_MAX: Duration = Duration::from_millis(10);
 /// How long a dead gbcli's stderr is waited on to explain its death; a
 /// grandchild may hold the pipe open past the child's exit.
 const STDERR_GRACE: Duration = Duration::from_millis(500);
+
+/// `gbcli serve`'s flag for sessions kept in memory, and what a gbcli
+/// without it says (its usage error names the flag).
+const EPHEMERAL_FLAG: &str = "--ephemeral";
+const EPHEMERAL_REFUSAL: &str = "has no flag --ephemeral";
 
 /// A running `gbcli serve`, its protocol checked.
 pub struct Serve {
@@ -142,16 +151,34 @@ pub struct Serve {
 }
 
 impl Serve {
-    /// Starts `binary serve`, its session store found from `dir` (gbcli's
-    /// `--dir`), with `session` created from its ROM when given, and
-    /// refuses it unless it speaks this crate's protocol.
+    /// Starts `binary serve`, anchored at `dir` (gbcli's `--dir`), with
+    /// `session` created from its ROM when given, and refuses it unless it
+    /// speaks this crate's protocol. Its sessions are kept in gbcli's
+    /// memory (`--ephemeral`): a harness run reads nothing back from the
+    /// store, so none of its history is written. A gbcli from before the
+    /// flag (it speaks the same protocol) is started without it.
     pub fn start(
         binary: &Path,
         dir: &Path,
         session: Option<(&str, &Path)>,
     ) -> Result<Serve, HarnessError> {
+        match Serve::spawn(binary, dir, session, Some(EPHEMERAL_FLAG)) {
+            Err(HarnessError::Pipe(why)) if why.contains(EPHEMERAL_REFUSAL) => {
+                Serve::spawn(binary, dir, session, None)
+            }
+            started => started,
+        }
+    }
+
+    fn spawn(
+        binary: &Path,
+        dir: &Path,
+        session: Option<(&str, &Path)>,
+        flag: Option<&str>,
+    ) -> Result<Serve, HarnessError> {
         let mut cmd = Command::new(binary);
         cmd.arg("serve").arg("--dir").arg(dir);
+        cmd.args(flag);
         if let Some((name, rom)) = session {
             cmd.arg("--session").arg(name).arg("--rom").arg(rom);
         }
@@ -307,6 +334,14 @@ impl Serve {
         }
     }
 
+    /// A song file's RGBDS source for hUGEDriver (gbcli's `song` op), its
+    /// labels scoped to `args.descriptor`.
+    pub fn song(&mut self, args: SongArgs) -> Result<SongAsm, HarnessError> {
+        self.call(Op::Song(args))?
+            .song_asm
+            .ok_or_else(|| HarnessError::Pipe("`song` answered no song_asm".into()))
+    }
+
     /// Builds a ROM (gbcli's `build` op), waiting [`build_deadline`] of the
     /// sources it assembles.
     pub fn build(&mut self, args: BuildArgs) -> Result<BuildMade, HarnessError> {
@@ -321,11 +356,16 @@ impl Serve {
     fn end(&mut self) -> String {
         self.stdin = None;
         let until = Instant::now() + EXIT_GRACE;
+        // A healthy gbcli exits within a millisecond of its stdin closing,
+        // so the poll starts fine and backs off: a fixed 10 ms cost every
+        // drop that much.
+        let mut pause = EXIT_POLL_FIRST;
         loop {
             match self.child.try_wait() {
                 Ok(Some(status)) => return status.to_string(),
                 Ok(None) if Instant::now() < until => {
-                    std::thread::sleep(Duration::from_millis(10));
+                    std::thread::sleep(pause);
+                    pause = (pause * 2).min(EXIT_POLL_MAX);
                 }
                 Ok(None) => {
                     let _ = self.child.kill();

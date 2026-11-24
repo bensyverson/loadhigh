@@ -11,7 +11,16 @@ A palette has exactly 4 colors, each a gray or a hex color of 3 or 6
 digits (#f00, #ff0000). On the DMG a palette is a shade map: entry i is
 the gray that shade i shows. The four grays (white, lightgray, darkgray,
 black) are shades 0 to 3; any other color shows as the shade of the
-nearest. Names are lowercase letters, digits and _, and never dmg.
+nearest. Names are lowercase letters, digits and _, and never dmg; one
+that spells a built-in warns and keeps its name (W-PALETTE-NAME-BUILTIN).
+
+A shade pin holds one color to a shade, ahead of every automatic rule:
+
+  shade #346856 darkgray    the moss is dark gray in every image
+  shade #f80 lightgray
+
+The color is hex only, #rgb or #rrggbb; a gray is already its shade. A
+pin moves its own color only, in the art and a palette's hex entries alike.
 
   bg.pal = inverted        the background (and the fixed layer) now draws
                            through inverted; bg.pal cannot be read,
@@ -22,16 +31,22 @@ nearest. Names are lowercase letters, digits and _, and never dmg.
 bg.pal starts each scene as the identity: a scene that wants another
 palette sets it in its first tick. A write lands with the tick's frame,
 never in mid-screen. It is a screen write, so a fn may not make it; a
-proc, task or script may.
+proc, task or script may. The read refusal's remedy — keep the palette
+in a var of its own — names a construct that builds only on the
+interpreter today: a var or parameter of type palette is refused by
+name at `ldh build`, not built on the ROM yet.
+
+ldh build lists the colors a pin can move that the rule had to guess
+(stretched or nearest) as pins to paste: art colors and the hex entries
+of a palette some bg.pal names, never its grays; --json lists all, pins marked.
 
 On the GBC, tilepal assigns palettes to tile kinds and an actor's pal
-picks its own (pal = none is its sprite's own); on the DMG tilepal is
-checked and unused.
+picks its own (pal = none is its own); on the DMG tilepal is unused.
 
-A screen flash is a few quick swaps; the example flashes three times.
-
-Traps: bg.pal takes a palette name, never a number; there is no BGP byte
-to write. Two GBC colors that truncate to one RGB555 value merge and warn.
+Traps: bg.pal takes a palette name, never a number; no BGP byte is
+written. Colors that must build as one shade warn: two hex colors of one
+RGB555 value, two colors a pin holds to one shade, and a gray beside a
+pinned color. An unpinned gray spelling warns only for white and black.
 
 ```ldh
 game Flash { target: dmg, edition: 1 }
@@ -62,5 +77,5 @@ scene Battle {
 start Battle
 ```
 
-Codes: D-PALETTE-NAME, D-PALETTE-COLORS, D-PALETTE-WRITE-ONLY, D-TYPE-MISMATCH, D-FN-IMPURE, W-PALETTE-COLORS-MERGE
+Codes: D-PALETTE-NAME, W-PALETTE-NAME-BUILTIN, D-PALETTE-COLORS, D-PALETTE-WRITE-ONLY, D-SHADE-TWICE, D-TYPE-MISMATCH, D-FN-IMPURE, W-PALETTE-COLORS-MERGE
 See also: drawing, scenes, hardware

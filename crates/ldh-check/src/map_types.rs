@@ -141,3 +141,64 @@ pub(crate) fn listed_names<'a>(e: Expr<'a>) -> Option<Vec<&'a str>> {
         })
         .collect()
 }
+
+/// The top-level `let`s of every file, by name, each with its value: what
+/// a `map NAME` or `map NAME[i]` may name through `let`s that alias a map
+/// or an array of them (`let M = flip`, `let A = [flat, M]`, `let B = A`).
+/// A name declared twice keeps its first declaration.
+pub(crate) struct MapLets<'a> {
+    inits: HashMap<&'a str, Expr<'a>>,
+}
+
+impl<'a> MapLets<'a> {
+    pub(crate) fn collect(files: &'a [ldh_syntax::Parse]) -> Self {
+        let mut inits = HashMap::new();
+        for parse in files {
+            for item in parse.file().items().filter(|i| i.kind == ItemKind::Const) {
+                let Some(name) = item.name() else { continue };
+                if let Some(init) = item.binding().and_then(|b| b.init()) {
+                    inits.entry(name.text).or_insert(init);
+                }
+            }
+        }
+        Self { inits }
+    }
+
+    /// The names a top-level `name` can hold, in reading order, that are
+    /// no `let` themselves (so the maps among them): its own name when it
+    /// is no `let`; else every such name in its value, through names,
+    /// parentheses, index bases and array literals, and the `let`s those
+    /// name. A cycle of `let`s reaches nothing.
+    pub(crate) fn reaches(&self, name: &'a str) -> Vec<&'a str> {
+        enum Todo<'a> {
+            Name(&'a str),
+            Expr(Expr<'a>),
+        }
+        let mut out = Vec::new();
+        let mut seen: HashSet<&'a str> = HashSet::new();
+        // A stack of what is left to read, the next to read on top, so a
+        // chain of lets costs heap, not stack.
+        let mut todo = vec![Todo::Name(name)];
+        while let Some(t) = todo.pop() {
+            match t {
+                Todo::Name(n) => match self.inits.get(n) {
+                    Some(&init) => {
+                        if seen.insert(n) {
+                            todo.push(Todo::Expr(init));
+                        }
+                    }
+                    None => out.push(n),
+                },
+                Todo::Expr(Expr::Name(n)) => todo.extend(n.name().map(|w| Todo::Name(w.text))),
+                Todo::Expr(Expr::Paren(p)) => todo.extend(p.inner().map(Todo::Expr)),
+                Todo::Expr(Expr::Index(i)) => todo.extend(i.base().map(Todo::Expr)),
+                Todo::Expr(Expr::List(l)) => {
+                    let elems: Vec<_> = exprs_of(l.0).collect();
+                    todo.extend(elems.into_iter().rev().map(Todo::Expr));
+                }
+                Todo::Expr(_) => {}
+            }
+        }
+        out
+    }
+}

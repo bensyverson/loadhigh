@@ -5,7 +5,10 @@
 //! counts where its owner keeps state across waits: a hidden field of the
 //! owner's slot (each slot of a pool its own) or of the task frame the
 //! repeat runs in, untraced, since the interpreter keeps the count in its
-//! trail's frame stack.
+//! trail's frame stack. A body that leaves on every pass under a positive
+//! count it can fold to a constant never reaches what follows the
+//! statement, as 08's Revisions 1201 and 1202 rule for D-ELSE-MUST-LEAVE,
+//! so that code lowers unreachable (code.rs ▸ reached).
 
 use std::collections::HashMap;
 
@@ -373,7 +376,11 @@ impl Lower<'_> {
                 otherwise: exit,
             },
         );
-        self.loops.push(LoopExits::Plain { head, exit });
+        self.loops.push(LoopExits::Plain {
+            head,
+            exit,
+            jumped: false,
+        });
         self.enter(b);
         self.op(
             o,
@@ -385,15 +392,31 @@ impl Lower<'_> {
             },
         );
         let lowered = self.block(body);
-        self.loops.pop();
+        let jumped = matches!(
+            self.loops.pop(),
+            Some(LoopExits::Plain { jumped: true, .. })
+        );
         lowered?;
-        if self.is_open() {
+        let falls = self.reached();
+        if falls {
             self.finish(o, Term::Goto(head));
         }
         if waits {
             self.turn = head_turn;
         }
-        self.enter(exit);
+        // A `repeat N` whose N is a positive constant and whose every pass
+        // leaves never reaches the block after it (08 Revision 1202): no
+        // pass falls out to test the counter again, and no `break` or
+        // `continue` in the body jumps anywhere. The test at the head is a
+        // real branch, so the exit is the one block its edge does not
+        // reach on its own.
+        let leaves =
+            !falls && !jumped && crate::fold::fold(self.m.p, count).is_some_and(|n| n.raw() > 0);
+        if leaves {
+            self.no_fall_through();
+        } else {
+            self.enter(exit);
+        }
         Ok(())
     }
 

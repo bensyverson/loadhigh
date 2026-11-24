@@ -83,26 +83,31 @@ fn an_initializer_that_gives_the_field_is_clean() {
 }
 
 /// A nested record's, an array element's and a default's own
-/// construction's defaults are reached too, each default once per `var`.
+/// construction's defaults are reached too, each call once, at the first
+/// `var` that reaches it (review rv252 F4; it was once per `var`).
 #[test]
 fn nested_records_array_elements_and_defaults_constructions_reach_it() {
-    let got = all(&format!(
-        "{Q}record O {{ inner: Q, k: u8 = 0 }}\nrecord P {{ q: Q = Q() }}\nvar o: O\nvar qs: Q[3]\nvar p: P\n"
-    ));
-    let heads: Vec<&String> = got.iter().filter(|l| !l.starts_with(' ')).collect();
-    assert_eq!(heads.len(), 3, "{got:#?}");
-    assert!(
-        heads[0].starts_with("14:5 D-PROC-IN-EXPRESSION"),
-        "{got:#?}"
-    );
-    assert!(
-        heads[1].starts_with("15:5 D-PROC-IN-EXPRESSION"),
-        "{got:#?}"
-    );
-    assert!(
-        heads[2].starts_with("16:5 D-PROC-IN-EXPRESSION"),
-        "{got:#?}"
-    );
+    let records = format!("{Q}record O {{ inner: Q, k: u8 = 0 }}\nrecord P {{ q: Q = Q() }}\n");
+    let heads = |vars: &str| -> Vec<String> {
+        let got = all(&format!("{records}{vars}"));
+        got.into_iter().filter(|l| !l.starts_with(' ')).collect()
+    };
+    for (var, name) in [
+        ("var o: O\n", "o"),
+        ("var qs: Q[3]\n", "qs"),
+        ("var p: P\n", "p"),
+    ] {
+        let got = heads(var);
+        assert_eq!(got.len(), 1, "{got:#?}");
+        assert!(
+            got[0].starts_with("14:5 D-PROC-IN-EXPRESSION")
+                && got[0].contains(&format!("when var {name} starts")),
+            "{got:#?}"
+        );
+    }
+    let got = heads("var o: O\nvar qs: Q[3]\nvar p: P\n");
+    assert_eq!(got.len(), 1, "{got:#?}");
+    assert!(got[0].contains("when var o starts"), "{got:#?}");
 }
 
 /// A union starts at its first variant, so only that variant's payload

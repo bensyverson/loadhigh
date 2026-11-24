@@ -10,12 +10,15 @@
 
 use std::collections::HashMap;
 
+use ldh_syntax::NodeKind;
+
 use super::body::{Body, BodyKind};
 use super::calls::{Callee, call_waits, callee_body};
 use super::closed::{Closed, Part};
 use super::facts::{Effects, Target, Waits};
 use super::local::Local;
 use crate::program::NodeKey;
+use crate::symbols::Def;
 
 /// Every body's effects, and each call that closes a cycle in a
 /// depth-first walk in body order (the caller and the callee), which
@@ -236,6 +239,12 @@ fn close_one(
         .map(|w| w.waits)
         .max()
         .unwrap_or_default();
+    // A variable-font `text`'s wait is refused where it stands, so it is
+    // not reported again as its callers' own (review rv233 F3).
+    let mut waits_by_text = local
+        .waits
+        .iter()
+        .all(|w| w.node.kind() == NodeKind::TextStmt);
     let mut complete = local.complete;
     for (k, (call, callee)) in local.calls.iter().zip(&g.callees[i]).enumerate() {
         let at = key(call.node);
@@ -257,10 +266,25 @@ fn close_one(
             None => None,
         };
         let Some(e) = closed else {
-            waits = waits.max(call_waits(call, None));
+            let added = call_waits(call, None);
+            waits = waits.max(added);
+            waits_by_text &= added == Waits::Never;
             continue;
         };
-        waits = waits.max(call_waits(call, Some(e.waits)));
+        let added = call_waits(call, Some(e.waits));
+        waits = waits.max(added);
+        // Only a `fn`'s or a `proc`'s variable-font `text` is refused where
+        // it stands (D-VARIABLE-FONT-NO-WAIT); a `task`'s is legal, so its
+        // wait is the caller's own and stays reported. A default's waits
+        // are its callees' (facts.rs ▸ `waits_by_text`, "its own or reached
+        // through a call"), so it carries the fault as a fn or proc does
+        // (review rv237 F4).
+        let text_fault = e.waits_by_text
+            && matches!(
+                call.callee,
+                Callee::User(Def::Fn | Def::Proc) | Callee::Default(_)
+            );
+        waits_by_text &= added == Waits::Never || text_fault;
         complete &= e.complete;
         parts.push(Part {
             at,
@@ -270,6 +294,7 @@ fn close_one(
     }
     if body.timed_trigger {
         waits = Waits::Timed;
+        waits_by_text = false;
     }
     let closed = Closed::new(writes, local.reads.clone(), parts);
     let (foreign, through) = second.close();
@@ -278,6 +303,7 @@ fn close_one(
         foreign,
         through,
         waits,
+        waits_by_text,
         complete,
         param_writes: param_writes(g, i, done),
     }
@@ -435,6 +461,7 @@ fn close_cycle(g: &Graph<'_, '_, '_>, members: &[usize], done: &mut [Option<Effe
     for &m in members {
         let mut e = close_one(g, m, done, Some(&cycle));
         e.waits = Waits::Timed;
+        e.waits_by_text = false;
         e.complete = false;
         // The safe side of the second set: every access the cycle makes.
         e.foreign = e.closed.clone();

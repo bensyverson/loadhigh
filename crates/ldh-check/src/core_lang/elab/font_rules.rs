@@ -137,7 +137,37 @@ impl<'a> Elab<'a, '_> {
                 ("fixed", fixed),
             ],
         );
+        let d = self.switched_font(d, t.text.origin.file.0, t.node, font);
         self.report(d)
+    }
+
+    /// `d` with the suggestion that names the program's one fixed font for
+    /// variable font `font` in the `font` clause of `text` statement
+    /// `node`, of file `file`: the text then draws in other glyphs, so a suggestion
+    /// (diagnostics audit ▸ Part 1). None where the program declares no
+    /// fixed font or several, which leave the choice to the author.
+    fn switched_font(
+        &self,
+        d: ldh_diag::Diagnostic,
+        file: u32,
+        node: Node<'a>,
+        font: &str,
+    ) -> ldh_diag::Diagnostic {
+        let [fixed] = self.decls.syms.fixed_fonts.as_slice() else {
+            return d;
+        };
+        let words: Vec<_> = node.words().collect();
+        let Some(name) = words
+            .windows(2)
+            .find(|w| w[0].text == "font" && w[1].text == font)
+            .map(|w| w[1].token)
+        else {
+            return d;
+        };
+        let parse = &self.files[file as usize];
+        d.clone()
+            .with_suggestion(parse.span(name.start, name.end()), font, *fixed)
+            .unwrap_or(d)
     }
 
     /// D-VARIABLE-FONT-FIXED-ONLY when `t`, in variable font `font`, draws
@@ -169,6 +199,7 @@ impl<'a> Elab<'a, '_> {
                 ("fixed", fixed),
             ],
         );
+        let d = self.switched_font(d, t.text.origin.file.0, t.node, font);
         Err(self.report(d))
     }
 
@@ -256,6 +287,11 @@ impl<'a> Elab<'a, '_> {
                     ("fixed", fixed),
                 ],
             );
+            // The game font becomes the one fixed font, as at a text.
+            let d = match self.decls.syms.fixed_fonts.as_slice() {
+                [one] => self.suggesting(d, at, one),
+                _ => d,
+            };
             self.report(d);
         }
     }

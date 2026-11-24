@@ -7,6 +7,7 @@ use std::fmt;
 use std::path::Path;
 
 use gbcli_protocol::{BuildArgs, BuildMade};
+use ldh_ir::lir::AsmSource;
 
 use crate::{HarnessError, Serve};
 
@@ -37,6 +38,20 @@ pub fn build_asm(
     asm: &str,
     rom: &Path,
 ) -> Result<BuildMade, BuildError> {
+    build_asm_with(binary, work, asm, &[], rom)
+}
+
+/// [`build_asm`] with `sources` written beside `main.asm`, each at its
+/// path under `work` (a song's source and hUGEDriver's files, ldh-gb
+/// hugedriver.rs): every `.asm` under `src/` is assembled, and `include/`,
+/// when a source puts a file there, is the include path.
+pub fn build_asm_with(
+    binary: &Path,
+    work: &Path,
+    asm: &str,
+    sources: &[AsmSource],
+    rom: &Path,
+) -> Result<BuildMade, BuildError> {
     let io = |what: &str, p: &Path, e: std::io::Error| {
         BuildError::Io(format!("cannot write {what} `{}`: {e}", p.display()))
     };
@@ -46,6 +61,13 @@ pub fn build_asm(
     std::fs::create_dir_all(&store).map_err(|e| io("the session store", &store, e))?;
     let main = src.join("main.asm");
     std::fs::write(&main, asm).map_err(|e| io("the assembly", &main, e))?;
+    for source in sources {
+        let path = work.join(&source.path);
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir).map_err(|e| io("the build folder", dir, e))?;
+        }
+        std::fs::write(&path, &source.text).map_err(|e| io("a source", &path, e))?;
+    }
     let mut serve = Serve::start(binary, work, None).map_err(BuildError::Harness)?;
     serve
         .build(BuildArgs {

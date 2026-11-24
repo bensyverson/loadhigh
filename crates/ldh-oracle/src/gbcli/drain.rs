@@ -80,6 +80,7 @@ pub(super) fn check_scoped(
     scene: &str,
     fields: &[FieldRead],
     pools: &[(String, Vec<String>)],
+    canvases: &[String],
 ) -> Result<(), HarnessError> {
     // `scene` and `ticks` guard every record: scoping either would hide
     // a scene divergence and every scoped path with it (review rv94 F2).
@@ -91,7 +92,8 @@ pub(super) fn check_scoped(
     let counts = pools
         .iter()
         .any(|(n, _)| scoped_by(&format!("pools.{n}"), path));
-    if !counts && !fields.iter().any(|f| scoped_by(&f.path, path)) {
+    let canvas = canvases.iter().any(|c| scoped_by(c, path));
+    if !counts && !canvas && !fields.iter().any(|f| scoped_by(&f.path, path)) {
         return Err(layout(format!(
             "`$scoped` names `{path}`, which scopes no field of the layout"
         )));

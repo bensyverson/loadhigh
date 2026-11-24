@@ -7,7 +7,7 @@
 
 use std::collections::BTreeSet;
 
-use gbcli_protocol::{Op, PowerCycleArgs, ViewArgs, ViewKind, WriteArg, WriteKind};
+use gbcli_protocol::{Op, PowerCycleArgs, ViewArgs, ViewKind, WriteArg, WriteArgs, WriteKind};
 use ldh_ir::{Button, Poke, TraceRecord};
 
 use super::{HarnessError, Plan, Serve, boundary_run, keys};
@@ -134,6 +134,26 @@ pub struct Stop {
 pub fn read_memory(serve: &mut Serve, at: u16, len: u32) -> Result<Vec<u8>, HarnessError> {
     view_memory(serve, at, len, true)
 }
+
+/// The cartridge's save RAM made `bytes` where the ROM stands, from its
+/// first byte, as a `.sav` of it holds them (a test's `sav`, 07 ▸ `ldh
+/// test`): gbcli pokes each 8 KiB bank by its `sram:` offset, the backing
+/// memory with no side effect, whether or not the program has enabled
+/// the RAM. gbcli refuses an offset past the cartridge's RAM.
+pub fn write_save_ram(serve: &mut Serve, bytes: &[u8]) -> Result<(), HarnessError> {
+    let writes = (bytes.chunks(BANK_BYTES).enumerate())
+        .map(|(bank, chunk)| WriteArg {
+            kind: WriteKind::Poke,
+            target: format!("sram:0x{:04X}", bank * BANK_BYTES),
+            bytes: chunk.to_vec(),
+        })
+        .collect();
+    serve.call(Op::Write(WriteArgs { writes }))?;
+    Ok(())
+}
+
+/// A save RAM bank's bytes, `$A000`–`$BFFF`.
+const BANK_BYTES: usize = 0x2000;
 
 /// [`read_memory`], a never-written byte read as its power-on value only
 /// where `allow_uninit` says so (else gbcli refuses the view).

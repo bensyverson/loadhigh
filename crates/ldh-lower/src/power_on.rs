@@ -72,7 +72,14 @@ impl PowerOn {
             .copied()
             .filter(|&g| {
                 let d = &p.globals[g.index()];
-                d.value.as_ref().is_some_and(|v| !folds(m, v, &d.ty))
+                // A saved var whose type holds text is always computed: its
+                // text leaves are wide (question 996 (a)), and a folded
+                // narrow value cannot fill them; the code stores it, which
+                // the wide path lowers.
+                let text = d.saved && crate::composite::holds_text(p, &d.ty);
+                d.value
+                    .as_ref()
+                    .is_some_and(|v| text || !folds(m, v, &d.ty))
             })
             .collect();
         // 04 ▸ Power-on: the std modules' files, numbered after the
@@ -260,7 +267,7 @@ pub(crate) fn code(
     let entry = l.new_block(o);
     l.enter(entry);
     l.block(&stmts)?;
-    if l.is_open() {
+    if l.reached() {
         l.finish(o, Term::Return);
     }
     Ok(Some(l.finish_script(entry)))

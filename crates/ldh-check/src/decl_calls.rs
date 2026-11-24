@@ -26,8 +26,11 @@
 //! proc a default reaches there is refused even as the default's whole
 //! value, at the `var` (question 558 (b), rulings ▸ Eighty-ninth round 2;
 //! start_reach.rs), directly or through a `fn` the start calls (review
-//! rv108 F6), once per `var` and call, the call labeled. Such a `fn` is
-//! D-FN-IMPURE too, at its construction (effects/starts.rs).
+//! rv108 F6), the call labeled: once per call, at the first start in
+//! source order that reaches it, of these and of the starts below (review
+//! rv252 F4: once per start and call was `n²/2` reports on a chain of
+//! records). Such a `fn` is D-FN-IMPURE too, at its construction
+//! (effects/starts.rs).
 //!
 //! A scene's map index and a legend spawn's argument run at the scene's
 //! start, outside every trail, and a band as the screen is drawn, so a
@@ -43,8 +46,6 @@
 //! declares no result is D-NO-RESULT's alone (rulings ▸ Forty-seventh
 //! round 1). A task called in one of these places is not judged here.
 
-use std::collections::HashSet;
-
 use ldh_diag::{Code, Diagnostic};
 use ldh_syntax::NodeKind;
 use ldh_syntax::ast::{Arg, Expr, Item, ItemKind, Node};
@@ -53,17 +54,20 @@ use crate::const_let::{TOP_PROC_REMEDY, descendants, hole_callee};
 use crate::effects::walk::preorder;
 use crate::program::{CheckedProgram, NodeKey, Resolution};
 use crate::start_reach::{Defaults, Of};
-use crate::start_walk::{Body, Found, Reach, Root, Visits};
+use crate::start_walk::{Body, Reach};
 use crate::symbols::{Def, FieldSig};
 use crate::tile_handles::label;
 use crate::ty::Ty;
 
+mod shared_walk;
+mod start_tasks;
+
+use shared_walk::{Reached, StartCalls, reached};
+
+pub(crate) use start_tasks::start_task_calls;
+
 /// A call in a default: its file and range.
 type Call = (usize, (usize, usize));
-
-/// Each body's own [`Call`]s, whether it reaches any, and the walks'
-/// visited set.
-type StartCalls<'a> = (Vec<Vec<Found<'a, Call>>>, Vec<Option<()>>, Visits);
 
 /// The longest declaration a message quotes before cutting it with an
 /// ellipsis, as hoist.rs quotes a statement's head.
@@ -136,10 +140,10 @@ pub(crate) fn check<'a>(
 }
 
 /// D-PROC-IN-EXPRESSION at top-level `var` `item` in `file` for each proc
-/// call or ring pop in a record's or payload's default its start reaches,
-/// directly or through the `fn`s it calls (review rv108 F6): at the
-/// construction or call in the initializer that reaches it, or at the
-/// `var`'s name, the call labeled. A parameter's default is refused where
+/// call or ring pop in a record's or payload's default its start reaches
+/// and no earlier start reached, directly or through the `fn`s it calls
+/// (review rv108 F6): at the construction or call in the initializer that
+/// reaches it, or at the `var`'s name, the call labeled. A parameter's default is refused where
 /// it is declared, whatever reaches it, and a `fn`'s own proc call is the
 /// `fn`'s D-FN-IMPURE. A `fn` whose construction reaches a proc is
 /// D-FN-IMPURE as well (effects/starts.rs; leaf `Tm5MuV`).
@@ -192,50 +196,16 @@ fn start_calls_of<'c, 'a>(
                 && writes_from_an_expression(program, file, node, &[]))
             .then(|| (file, node.range()))
         });
-        let any = reach.reachable_max(|i| (!own[i].is_empty()).then_some(()));
-        (own, any, reach.visits())
+        StartCalls::new(reach, own)
     })
-}
-
-/// A proc call in a record's or payload's default that a start reaches:
-/// the range of the root through which it runs, the call's key, and the
-/// default's index with the call's node.
-type Reached<'a> = ((usize, usize), Call, (usize, Node<'a>));
-
-/// Each proc call or ring pop in a record's or payload's default that
-/// `roots` reach, once each, in the order the roots reach them.
-fn reached<'a>(
-    reach: &Reach<'_, 'a>,
-    (own, any, visits): &mut StartCalls<'a>,
-    roots: Vec<Root<'a>>,
-) -> Vec<Reached<'a>> {
-    let mut found = Vec::new();
-    let mut seen = HashSet::new();
-    visits.begin();
-    for root in roots {
-        reach.walk(
-            visits,
-            &root.reached,
-            |b| any[b].is_some(),
-            |b| {
-                for f in &own[b] {
-                    let Body::Default(i) = f.body else { continue };
-                    if seen.insert(f.key) {
-                        found.push((root.root, f.key, (i, f.node)));
-                    }
-                }
-            },
-        );
-    }
-    found
 }
 
 /// D-PROC-IN-EXPRESSION, 08's third wording, at each construction or call
 /// in an expression at `place` of `item` in `file` that reaches a proc in
-/// a record's or payload's default (`found`): a scene's map index and a
-/// legend spawn's argument run at the scene's start, and a band as the
-/// screen is drawn, each outside every trail, as a `var`'s start does
-/// (leaf `ouYbuq`).
+/// a record's or payload's default no earlier start reached (`found`): a
+/// scene's map index and a legend spawn's argument run at the scene's
+/// start, and a band as the screen is drawn, each outside every trail, as
+/// a `var`'s start does (leaf `ouYbuq`).
 fn off_trail_calls<'a>(
     program: &CheckedProgram<'a>,
     defaults: &Defaults<'a>,
@@ -244,12 +214,7 @@ fn off_trail_calls<'a>(
     found: Vec<Reached<'a>>,
     place: Place<'a>,
 ) -> Vec<Diagnostic> {
-    let name = item.name().map_or("", |n| n.text);
-    let place = match place {
-        Place::MapIndex => format!("scene {name}'s map index"),
-        Place::Legend => format!("a legend spawn's argument in map {name}"),
-        _ => format!("a band of raster {name}"),
-    };
+    let place = off_trail_place(item, place);
     let parse = &program.files[file];
     found
         .into_iter()
@@ -276,6 +241,18 @@ fn off_trail_calls<'a>(
             .with_item(label(item, root.0))
         })
         .collect()
+}
+
+/// The place an off-trail expression of `item` stands in, as 08's third
+/// wording names it: `scene S's map index`, `a legend spawn's argument in
+/// map lvl`, `a band of raster road`.
+fn off_trail_place(item: &Item<'_>, place: Place<'_>) -> String {
+    let name = item.name().map_or("", |n| n.text);
+    match place {
+        Place::MapIndex => format!("scene {name}'s map index"),
+        Place::Legend => format!("a legend spawn's argument in map {name}"),
+        _ => format!("a band of raster {name}"),
+    }
 }
 
 /// Each expression of `item` that no body holds: the declaration that

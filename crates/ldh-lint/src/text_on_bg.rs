@@ -194,8 +194,38 @@ fn diagnostic(
         )
         .with_item(format!("scene {}", scene.name));
     if nearest.is_none() {
-        Diagnostic { remedy: None, ..d }
-    } else {
-        d
+        return Diagnostic { remedy: None, ..d };
     }
+    // `on fixed` where the text's row is one the scene declares, which
+    // then stays put as the camera moves (diagnostics audit ▸ Part 1);
+    // in another row it would never show (D-FIXED-ROW-UNDECLARED).
+    let declared = row.is_some_and(|r| u16::try_from(r).is_ok_and(|r| rows.contains(&r)));
+    match bg_clause(cx.parse(s.origin), s.origin.span.start as usize) {
+        Some((start, end)) if declared => {
+            let span = cx.parse(s.origin).span(start, end);
+            d.clone().with_suggestion(span, "bg", "fixed").unwrap_or(d)
+        }
+        _ => d,
+    }
+}
+
+/// The `bg` of the `on bg` clause of the `text` statement starting at byte
+/// `at` of `parse`, read from its tokens, so a string holding the words
+/// is never taken for the clause.
+fn bg_clause(parse: &ldh_syntax::Parse, at: usize) -> Option<(usize, usize)> {
+    let source = parse.source();
+    parse.file().items().find_map(|item| {
+        let stmt = item.syntax().descendants().into_iter().find(|n| {
+            n.kind == ldh_syntax::NodeKind::TextStmt
+                && n.first_token().is_some_and(|t| t.start == at)
+        })?;
+        let toks: Vec<_> = stmt.significant_tokens().collect();
+        toks.windows(2)
+            .find(|w| {
+                w.iter().all(|t| t.kind == ldh_syntax::TokenKind::Ident)
+                    && w[0].text(source) == "on"
+                    && w[1].text(source) == "bg"
+            })
+            .map(|w| (w[1].start, w[1].end()))
+    })
 }

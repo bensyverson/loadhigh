@@ -77,7 +77,7 @@ pub(crate) fn check(
                     let span = parse.span(name.token.start, name.token.end());
                     let d = Diagnostic::from_catalog(
                         Code::VoiceUnknown,
-                        span,
+                        span.clone(),
                         &[
                             ("name", name.text),
                             ("scene", scene_name),
@@ -87,15 +87,36 @@ pub(crate) fn check(
                     )
                     .expect("08's template, filled with its holes")
                     .with_item(format!("scene {scene_name}"));
-                    out.push(d);
+                    let voices = profile.voices.iter().map(|v| v.name);
+                    out.push(crate::nearest::with_nearest(d, span, name.text, voices));
                 }
             }
         }
     }
     if scenes && !declared {
-        out.extend(first_call);
+        out.extend(first_call.map(|d| all_voices(program, d)));
     }
     out
+}
+
+/// D-VOICES-UNDECLARED's suggestion where the program has one scene, which
+/// then plays every call: `voices all` as its first line, which takes the
+/// voices from its music, so a suggestion (diagnostics audit ▸ Part 1).
+/// With several scenes, which of them play is the author's to say.
+fn all_voices(program: &CheckedProgram<'_>, d: Diagnostic) -> Diagnostic {
+    let mut scenes = Vec::new();
+    for parse in program.files {
+        for scene in parse.file().items().filter(|i| i.kind == ItemKind::Scene) {
+            scenes.push((parse, scene));
+        }
+    }
+    let [(parse, scene)] = scenes.as_slice() else {
+        return d;
+    };
+    let Some(name) = scene.name() else {
+        return d;
+    };
+    crate::insertion::first_in_body(d, parse, scene, name.token.end(), "voices all")
 }
 
 /// D-SETTING-TWICE at each of a scene's `setting` lines after its first
@@ -130,11 +151,47 @@ fn second_lines(parse: &Parse, scene: &str, setting: &str, lines: &[Node<'_>]) -
             if unspaced(n) == first_text {
                 let (start, end) = n.range();
                 crate::deletion::delete(d, parse, start, end)
+            } else if setting == "voices" {
+                merged(d, parse, lines[0], *n)
             } else {
                 d
             }
         })
         .collect()
+}
+
+/// `d`, D-SETTING-TWICE at `voices` line `second`, with the suggestion
+/// that adds its voices the `first` line lacks to that line and deletes
+/// it (diagnostics audit ▸ Part 1 §6): a suggestion, since which voices a
+/// scene owns is the author's. None where either line is `voices all`.
+fn merged(d: Diagnostic, parse: &Parse, first: Node<'_>, second: Node<'_>) -> Diagnostic {
+    let (Some(a), Some(b)) = (
+        ldh_syntax::ast::VoicesDecl::cast(first),
+        ldh_syntax::ast::VoicesDecl::cast(second),
+    ) else {
+        return d;
+    };
+    if a.all() || b.all() {
+        return d;
+    }
+    let mut names: Vec<&str> = a.names().iter().map(|n| n.text).collect();
+    for n in b.names() {
+        if !names.contains(&n.text) {
+            names.push(n.text);
+        }
+    }
+    let (fs, fe) = first.range();
+    let (ss, se) = second.range();
+    let src = parse.source();
+    let (ds, de) = crate::insertion::removal(src, ss, se);
+    d.clone()
+        .with_suggestion(
+            parse.span(fs, fe),
+            &src[fs..fe],
+            format!("voices {}", names.join(", ")),
+        )
+        .and_then(|d| d.with_suggestion(parse.span(ds, de), &src[ds..de], ""))
+        .unwrap_or(d)
 }
 
 /// The target's voices as a sentence lists them: `pulse1, pulse2, wave and

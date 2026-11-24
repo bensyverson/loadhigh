@@ -20,7 +20,10 @@ var c: u16 = 9
 var w: u32 = 70000
 var f: fx = 1.5
 let NAMES: text[2] = ["AB", "CD"]
+song tune
+canvas cv 8x8
 scene S {
+  plot(cv, 0, 0, 1)
   text "{f:.1}{c}{NAMES[n % 2]}" at (0, 0)
   every frame { w = w * (n as u32) }
   cut { n = 2 }
@@ -28,6 +31,7 @@ scene S {
 }
 scene T {
   messages rows 4 at row 14
+  music tune
   await say "HI"
   loop { yield }
 }
@@ -68,8 +72,11 @@ fn every_kernels_words_are_wram_labels_and_no_hram_section_holds_them() {
     // The measuring build too, which HRAM's overflow showed first.
     let measuring = ldh_gb::emit_measuring(&p).expect("measuring assembly").asm;
     assert!(!measuring.contains("hM32A"), "math32.asm keeps hM32A");
-    // math32.asm's loop count stays HRAM's: Mul32 reads and writes it at
-    // each multiplier bit, Div32 at each quotient bit.
+    // math32.asm's loop count and the multiplicand's high half stay HRAM's:
+    // Mul32 reads and writes the count at each multiplier bit, Div32 at
+    // each quotient bit, and the half at each set multiplier bit (review
+    // rv219 F1), the emitted caller storing it with the operand
+    // (math32.rs ▸ bin) and Mul32S negating it in place.
     let section = |a: &str, label: &str| {
         let at = a
             .find(&format!("\n{label}::"))
@@ -81,6 +88,11 @@ fn every_kernels_words_are_wram_labels_and_no_hram_section_holds_them() {
         section(&asm, "hM32T").contains("HRAM"),
         "{}",
         section(&asm, "hM32T")
+    );
+    assert!(
+        section(&asm, "hM32H").contains("HRAM"),
+        "{}",
+        section(&asm, "hM32H")
     );
 }
 

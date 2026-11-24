@@ -59,6 +59,14 @@ struct Validator<'a> {
     lines: LineIndex,
 }
 
+/// The longest frame list D-ANIMTILES-UNEQUAL-LISTS's suggestion writes.
+const MAX_COMMON: usize = 32;
+
+/// The greatest common divisor of `a` and `b`.
+fn gcd(a: usize, b: usize) -> usize {
+    if b == 0 { a } else { gcd(b, a % b) }
+}
+
 impl Validator<'_> {
     fn span(&self, t: Token) -> Span {
         self.lines.span(self.file, self.source, t.start, t.end())
@@ -96,6 +104,7 @@ impl Validator<'_> {
         let Some((_, first)) = lists.first() else {
             return;
         };
+        let common = self.common_lists(&lists);
         for (node, names) in &lists[1..] {
             let (Some(open), Some(a), Some(b)) = (node.first_token(), first.first(), names.first())
             else {
@@ -117,8 +126,51 @@ impl Validator<'_> {
                 ],
             )
             .expect("08's template");
+            let d = common
+                .iter()
+                .try_fold(d.clone(), |d, (span, old, new)| {
+                    d.with_suggestion(span.clone(), old.clone(), new.clone())
+                })
+                .unwrap_or(d);
             out.push(d);
         }
+    }
+
+    /// The edits that write every list of `lists` out to their common
+    /// length, each repeated as it cycles, `(a, b)` beside `(c, d, e)`
+    /// giving `(a, b, a, b, a, b)` and `(c, d, e, c, d, e)`: each list then
+    /// shows its frames in the order it did, all stepping together, and
+    /// spends more ROM on frames, so a suggestion (diagnostics audit ▸
+    /// Part 1). None past [`MAX_COMMON`] frames, where the author is
+    /// better served by two declarations.
+    fn common_lists(
+        &self,
+        lists: &[(&crate::SyntaxNode, Vec<crate::ast::Name<'_>>)],
+    ) -> Vec<(Span, String, String)> {
+        let common = lists
+            .iter()
+            .map(|(_, names)| names.len())
+            .try_fold(1usize, |l, n| (n > 0).then(|| l / gcd(l, n) * n));
+        let Some(common) = common.filter(|&n| n <= MAX_COMMON) else {
+            return Vec::new();
+        };
+        let mut edits = Vec::new();
+        for (node, names) in lists {
+            let (Some(open), Some(close)) = (node.first_token(), node.last_token()) else {
+                return Vec::new();
+            };
+            if names.len() == common {
+                continue;
+            }
+            let written: Vec<&str> = names.iter().map(|n| n.text).cycle().take(common).collect();
+            let (start, end) = (open.start, close.end());
+            edits.push((
+                self.lines.span(self.file, self.source, start, end),
+                self.source[start..end].to_owned(),
+                format!("({})", written.join(", ")),
+            ));
+        }
+        edits
     }
 
     /// One raw body per target (08 ▸ D-ASM-TARGET-TWICE).

@@ -6,6 +6,7 @@ mod body;
 mod budget;
 mod by_value;
 mod call_order;
+mod callable_waits;
 mod callables;
 mod calls;
 mod cfg;
@@ -26,6 +27,7 @@ mod local;
 mod loop_bound;
 mod moves;
 mod names;
+mod never_waits;
 mod off_trail;
 mod paths;
 mod pool_kills;
@@ -38,6 +40,8 @@ mod site;
 mod starts;
 mod stops;
 mod storage;
+mod strays;
+mod test_waits;
 mod wait_nodes;
 pub(crate) mod walk;
 
@@ -48,7 +52,7 @@ use ldh_diag::Diagnostic;
 pub(crate) use by_value::Lent;
 pub(crate) use closed::Closed;
 pub(crate) use facts::SourceRange;
-pub use facts::{Device, EffectFacts, Effects, Target, Waits};
+pub use facts::{Device, EffectFacts, Effects, Target, Waits, builtin_reads};
 
 use body::BodyKind;
 use local::Local;
@@ -79,6 +83,13 @@ pub(crate) fn analyze(program: &CheckedProgram<'_>) -> (EffectFacts, Vec<Diagnos
         .flat_map(|m| m.effects.iter().map(|(k, e)| (*k, e)))
         .collect();
     let (effects, cycles) = closure::close(&bodies, &locals, &index, &external);
+    // Each test's statements, walked as a body's are but read only by the
+    // rules on its calls (callables.rs ▸ check_tests).
+    let tests = body::tests(program.files);
+    let test_locals: Vec<Local<'_>> = tests
+        .iter()
+        .map(|b| local::local(program, b, &env))
+        .collect();
 
     let mut diags = Vec::new();
     let calls = callables::calls_by_callee(&locals);
@@ -92,6 +103,11 @@ pub(crate) fn analyze(program: &CheckedProgram<'_>) -> (EffectFacts, Vec<Diagnos
         unknown_callees: reach::unknown_callees(&bodies, &locals, &calls),
         unplaced_fns: reach::unplaced_fns(&bodies, &locals, &calls),
         calls,
+        strays: strays::by_callee(program, &test_locals),
+        param_defaults: env.starts.param_defaults(),
+        tests: &tests,
+        test_locals: &test_locals,
+        start_calls: crate::decl_calls::start_task_calls(program),
     };
     diags.extend(callables::check(&ctx, &cycles));
     diags.extend(emit_cycles::check(&ctx));
@@ -150,7 +166,7 @@ pub(crate) fn analyze(program: &CheckedProgram<'_>) -> (EffectFacts, Vec<Diagnos
                 .entry(b.name.to_owned())
                 .or_default()
                 .push(b.key),
-            BodyKind::Default => {}
+            BodyKind::Default | BodyKind::Test => {}
         }
     }
     (facts, diags)

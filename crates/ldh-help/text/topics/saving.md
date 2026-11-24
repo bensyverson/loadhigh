@@ -26,6 +26,8 @@ back after restore.
 To test a save, a test block can load a save file and cut the power:
   sav "slot0.sav"           start the test from this battery file
   power_cycle               restart; only the cartridge memory survives
+The path is read from the folder of the .ldh file the test is in, and the
+file must be the game's sram: bytes long, as the ROM's .sav is.
 ldh run takes --sav f the same way.
 
 Traps: restore without has_save first is flagged; check its bool. A saved

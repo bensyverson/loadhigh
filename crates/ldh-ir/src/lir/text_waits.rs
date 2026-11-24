@@ -12,9 +12,25 @@ use serde::{Deserialize, Serialize};
 /// state's layout).
 pub const TEXT_WAIT_STATE: u16 = 20;
 
+/// A `menu`'s cursor glyph, drawn in the cell before the item the cursor is
+/// on (ldh-interp menu.rs; the lowering numbers it, text_menus.rs).
+pub const CURSOR_GLYPH: char = '\u{25B6}';
+
+/// A `say`'s more glyph, drawn on the box's last row while pages remain
+/// (ldh-interp say.rs; the lowering numbers it, say_waits.rs).
+pub const MORE_GLYPH: char = '\u{25BC}';
+
 /// The bytes of the variable-font typer's block in work RAM, `wVarType`:
 /// its line buffer and its scratch (ldh-gb textvar.asm ▸ VB_*).
 pub const VAR_TYPE_BYTES: u16 = 195;
+
+/// Where `wVarType` lies in the symbol `wTextWaits`: its last
+/// [`VAR_TYPE_BYTES`] bytes. The lowering places every other part of the
+/// block before them (ldh-lower wait_slots.rs ▸ place) and the backend
+/// reads the address here (ldh-gb text_waits.rs ▸ constants).
+pub fn var_type_address(text_waits_address: u16, text_waits_bytes: u16) -> u16 {
+    text_waits_address + text_waits_bytes - VAR_TYPE_BYTES
+}
 
 /// The most letters a variable-font say types in one step (04 §7 ▸ Speed,
 /// Revision 1300; ldh-interp vartype.rs ▸ Typer::step, ldh-gb textvar.asm
@@ -54,7 +70,8 @@ pub const VAR_STEP_LETTERS: u8 = 12;
 /// task inlined twice has two).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TextWait {
-    /// Its state's first byte, [`TEXT_WAIT_STATE`] bytes.
+    /// Its state's first byte, [`TEXT_WAIT_STATE`] bytes, which the other
+    /// sites of its trail share (ldh-lower wait_slots.rs).
     pub state: u16,
     /// Its writes opt their tick's group in to tearing (the running
     /// scene's `allow tear`).
@@ -181,11 +198,73 @@ pub struct MenuWait {
     /// Right and Left move it (`axis horizontal`, a `dialog`'s choice);
     /// else Down and Up.
     pub across: bool,
-    /// ▶'s literal and a blank glyph's, one glyph each, when the cursor is
-    /// drawn (no `cursor NAME`).
+    /// [`CURSOR_GLYPH`]'s literal and a blank glyph's, one glyph each, when
+    /// the cursor is drawn (no `cursor NAME`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cursor: Option<(usize, usize)>,
     /// The first drawing's writes, in order, each from a cell; empty for
     /// a `dialog`'s choice, whose say draws its row.
     pub writes: Vec<(u16, usize)>,
+    /// A `menu targets arr`'s array, whose items are read at the
+    /// `await`: the cells, enabled items and writes above are then empty,
+    /// built in work RAM when it opens (ldh-gb targets.asm).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub targets: Option<Targets>,
+}
+
+/// A `menu targets arr` (ldh-interp menu.rs ▸ targets): an item for each
+/// entry of `arr` whose `hp` is above 0, its `name` shown, the down ones
+/// left out, in index order; `.Pick(i)` gives the entry's index in `arr`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Targets {
+    /// The first entry's address, the entries' stride, and how many.
+    pub base: u16,
+    pub stride: u16,
+    pub count: u8,
+    /// Each entry's `hp` byte's offset, and its `name` text value's.
+    pub hp: u16,
+    pub name: u16,
+    /// A blank glyph's literal (the box rows' padding, the cell of an
+    /// item the cursor is not on).
+    pub blank: usize,
+    /// Whether its writes are box rows written whole from column 0 (04
+    /// §9: rulings ▸ Eighty-seventh round 3), the items from `col`.
+    pub whole: bool,
+    pub col: u8,
+    /// Where the items go: down the screen, item k's write's first cell
+    /// and cursor cell; across it, item 0's, the others' cells after it.
+    pub places: Vec<(u16, u16)>,
+    /// The descriptor's block in work RAM ([`Targets::bytes`]), shared by
+    /// the targets sites of its trail; set when the sites are placed.
+    pub block: u16,
+}
+
+/// A targets menu's literal room: its length and 130 glyphs, so a write
+/// of up to 128 (the queue's) and the cell it may pad past.
+pub const TARGET_LIT: u16 = 131;
+
+impl Targets {
+    /// The menu descriptor's bytes (textwait.asm ▸ MD_WRITES and its
+    /// word), then the builder's scratch (ldh-gb targets.asm ▸ TB_*).
+    pub const HEAD: u16 = 28;
+
+    /// The most items the menu builds: down the screen one for each
+    /// place, so a list with more living entries than the box has rows
+    /// leaves the ones past the last row undrawn; across it, every entry.
+    pub fn shown(&self, across: bool) -> u8 {
+        if across {
+            self.count
+        } else {
+            u8::try_from(self.places.len()).map_or(self.count, |n| n.min(self.count))
+        }
+    }
+
+    /// Its block's bytes: the descriptor and scratch, then the cells (a word an
+    /// item), the enabled bytes, each item's entry index, the writes (two
+    /// words each), and the literals (one a write).
+    pub fn bytes(&self, across: bool) -> u16 {
+        let n = u16::from(self.count);
+        let lits = if across && self.whole { 1 } else { n };
+        Self::HEAD + 2 * n + n + n + 4 * n + TARGET_LIT * lits
+    }
 }

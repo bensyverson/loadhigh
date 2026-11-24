@@ -10,7 +10,7 @@ use ldh_tables::Scalar;
 
 use crate::LowerError;
 use crate::code::Lower;
-use crate::composite::Leaf;
+use crate::composite::{Leaf, NARROW_TEXT};
 use crate::frames::{Frame, Param};
 use crate::statics::Slot;
 
@@ -159,6 +159,8 @@ impl Lower<'_> {
         if !self.called.contains(&id) {
             self.called.push(id);
         }
+        // Its arguments' staging values stay live across the call.
+        self.stage_calls.push((id, self.literals.stage));
         self.note_tear_call(id);
         Ok(frame.ret)
     }
@@ -192,7 +194,17 @@ impl Lower<'_> {
         for (n, (param, arg)) in frame.params.iter().zip(c).enumerate() {
             let store = match (param, arg) {
                 (Param::Value(slot), Arg::Value(e)) => {
-                    Store::Copy(abs_leaves(slot), self.parts(e)?)
+                    let dst = abs_leaves(slot);
+                    let src = self.parts(e)?;
+                    // A wide text's run cannot fit a narrower place: refuse
+                    // it rather than cut it to its descriptor. The reach is
+                    // the value's leaves, not its type: a record built with
+                    // a wide text's value is wider than its record type
+                    // (review rv226 F9, rv230 F1).
+                    if src.len() > dst.len() {
+                        return Err(self.unsupported(NARROW_TEXT, &e.origin));
+                    }
+                    Store::Copy(dst, src)
                 }
                 (
                     Param::Ptr {
@@ -242,6 +254,12 @@ impl Lower<'_> {
                             self.unsupported("a computed value passed by address", &e.origin)
                         })?;
                         let dst = abs_leaves(scratch);
+                        // A value holding a wide text's run cannot fit the
+                        // narrower scratch: refuse it rather than cut it
+                        // (review rv226 F9, rv230 F1).
+                        if parts.len() > dst.len() {
+                            return Err(self.unsupported(NARROW_TEXT, &e.origin));
+                        }
                         let of = dst[0].clone();
                         stores.push(Store::Copy(dst, parts));
                         Store::Addr(*at, of)
@@ -451,6 +469,13 @@ impl Lower<'_> {
             Some(c) => self.call_ret(o, c)?,
             None => self.parts(value)?,
         };
+        // A value whose leaves hold a wide text's run cannot fit a
+        // narrower place, a routine's local or its `ret`: refuse it rather
+        // than cut it to its descriptor. The reach is the value's leaves,
+        // not its type (review rv226 F9, rv230 F1).
+        if src.len() > dst.len() {
+            return Err(self.unsupported(NARROW_TEXT, o));
+        }
         for (d, s) in dst.into_iter().zip(src) {
             if d != s {
                 self.op(o, Op::Copy { dst: d, src: s });

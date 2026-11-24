@@ -277,17 +277,38 @@ impl<'a> Decls<'a, '_> {
                 if !has {
                     let name = item.name().expect("a named actor");
                     let ty = f.ty.to_string();
-                    self.report(
+                    let d = Diagnostic::from_catalog(
                         Code::ProtocolFieldMissing,
-                        name.token.start,
-                        name.token.end(),
+                        self.parse.span(name.token.start, name.token.end()),
                         &[
                             ("actor", kind),
                             ("protocol", named),
                             ("field", f.name),
                             ("ty", &ty),
                         ],
+                    )
+                    .expect("08's template, filled with its holes");
+                    // The field declared with its type's zero value, where
+                    // no field of its name stands (diagnostics audit ▸
+                    // Part 1).
+                    let named_twice = sig.fields.iter().any(|k| k.name == f.name);
+                    let zero = matches!(
+                        f.ty,
+                        Ty::Bool | Ty::Int(_) | Ty::Fx | Ty::Px | Ty::V2 | Ty::Vel2 | Ty::Record(_)
                     );
+                    let d = if zero && !named_twice {
+                        let field = format!("{}: {ty}", f.name);
+                        crate::insertion::first_in_body(
+                            d,
+                            self.parse,
+                            item,
+                            name.token.end(),
+                            &field,
+                        )
+                    } else {
+                        d
+                    };
+                    self.push(d);
                 }
             }
         }
@@ -440,7 +461,10 @@ impl<'a> Decls<'a, '_> {
         if let Some(t) = seed
             && t.text(source).bytes().all(|b| b == b'0')
         {
-            self.report(Code::RngSeedZero, t.start, t.end(), &[("stream", name)]);
+            let span = self.parse.span(t.start, t.end());
+            let d = Diagnostic::from_catalog(Code::RngSeedZero, span.clone(), &[("stream", name)])
+                .expect("08's template, filled with its holes");
+            self.push(crate::test_seed_zero::seed_1(d, span, t.text(source)));
         }
     }
 
@@ -459,7 +483,10 @@ impl<'a> Decls<'a, '_> {
                 continue;
             };
             if crate::expr::parse_int(t.text(node.source)) == Some(0) {
-                let d = crate::test_seed_zero::diagnostic(self.parse.span(t.start, t.end()));
+                let d = crate::test_seed_zero::diagnostic(
+                    self.parse.span(t.start, t.end()),
+                    t.text(node.source),
+                );
                 self.push(d);
             }
         }

@@ -227,11 +227,12 @@ start S
 }
 
 /// A camera over a `cell 8` map larger than the hardware map is the camera
-/// streamer's, which the backend builds now (leaf PScoJV; streamer.rs);
-/// over a `cell 16` one, which neither executor streams, it is refused by
-/// name. (Until the streamer, this test refused the `cell 8` map.)
+/// streamer's, which the backend builds now (leaf PScoJV; streamer.rs), and
+/// so is a `cell 16` one (Revision 1368): its own grid is 16 cells a side in
+/// the 32-tile ring, its due list 16 lines, and its state 135 bytes (23 of
+/// header, 48 of due list, 64 of line buffer).
 #[test]
-fn a_camera_over_a_cell_16_map_past_the_hardware_map_is_refused() {
+fn a_camera_over_a_cell_16_map_past_the_hardware_map_lowers_the_streamer() {
     let row = format!("#{}#", ".".repeat(18));
     let mut rows = vec!["#".repeat(20)];
     rows.extend(std::iter::repeat_n(row, 7));
@@ -242,11 +243,55 @@ fn a_camera_over_a_cell_16_map_past_the_hardware_map_is_refused() {
     );
     let parses = Box::leak(Box::new(vec![ldh_syntax::check("cam.ldh", &source)]));
     let checked = ldh_check::check(parses);
-    let e = ldh_lower::lower(&checked).expect_err("refused").to_string();
-    assert!(
-        e.contains("`cell 16` map") && e.contains("camera streamer"),
-        "{e}"
+    let lir = ldh_lower::lower(&checked).expect("the streamer lowers");
+    let stream = lir
+        .camera
+        .as_ref()
+        .and_then(|c| c.stream.as_ref())
+        .expect("a streamer");
+    assert_eq!(stream.ring, 32);
+    assert_eq!(stream.due, 16, "16 cells on x");
+    assert_eq!(
+        stream.maps,
+        vec![Some(ldh_ir::lir::StreamMap {
+            last: [Some(4), None],
+            cell: 2,
+        })]
     );
+    let state = lir.memory.symbol("wStream").expect("wStream");
+    assert_eq!(state.bytes, 135);
+}
+
+/// A `cell 8` map past the hardware map keeps its streamer figures
+/// through Revision 1368: 64 due lines for two rings of 32, 32 line-buffer
+/// bytes, and 247 of state — the 245 it had before the header gained a
+/// `cell 16` map's two bytes (`ST_CELL`, `ST_RING`).
+#[test]
+fn a_cell_8_map_keeps_its_streamer_figures_but_for_two_state_bytes() {
+    let row = ".".repeat(40);
+    let rows: Vec<String> = std::iter::repeat_n(row, 40).collect();
+    let source = format!(
+        "game Cam {{ target: dmg, edition: 1 }}\ntiles t (empty)\nmap big cell 8 legend {{ '.': empty }} \"\"\"\n{}\n\"\"\"\nscene S {{\n  map big\n  loop {{\n    camera.x += 1\n    camera.y += 1\n    yield\n  }}\n}}\nstart S\n",
+        rows.join("\n")
+    );
+    let parses = Box::leak(Box::new(vec![ldh_syntax::check("cam8.ldh", &source)]));
+    let checked = ldh_check::check(parses);
+    let lir = ldh_lower::lower(&checked).expect("the streamer lowers");
+    let stream = lir
+        .camera
+        .as_ref()
+        .and_then(|c| c.stream.as_ref())
+        .expect("a streamer");
+    assert_eq!(stream.due, 64, "two rings of 32");
+    assert_eq!(
+        stream.maps,
+        vec![Some(ldh_ir::lir::StreamMap {
+            last: [Some(8), Some(8)],
+            cell: 1,
+        })]
+    );
+    let state = lir.memory.symbol("wStream").expect("wStream");
+    assert_eq!(state.bytes, 247);
 }
 
 /// A sprite over a map wider than the screen, under a one-row HUD, the

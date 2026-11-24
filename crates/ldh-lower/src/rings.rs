@@ -295,7 +295,7 @@ impl Lower<'_> {
         );
         self.enter(empty);
         self.block(otherwise)?;
-        if self.is_open() {
+        if self.reached() {
             return Err(LowerError::Internal(
                 "a `let … else` whose `else` does not leave".into(),
             ));

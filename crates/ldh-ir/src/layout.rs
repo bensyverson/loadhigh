@@ -46,8 +46,24 @@ pub enum LayoutItem {
     /// `$sound`: the hardware layer's sound step, whose register writes
     /// are a record's `sound` (06 ▸ Trace format ▸ Sound in the trace).
     Sound(SoundWriter),
+    /// `$canvases`: each canvas's buffer and dirty bits, by name, which
+    /// a record's `canvases` is computed from (06 ▸ Trace format ▸
+    /// Canvases in the trace).
+    Canvases(OrderedMap<CanvasSpec>),
     /// A key starting with `_`: a note for readers, ignored.
     Note { key: String, text: String },
+}
+
+/// Where a canvas's state lives: its buffer of `bytes` bytes, and its
+/// dirty bits, a bit a tile, tile `t` bit `t % 8` of byte `t / 8`, for
+/// `tiles` tiles.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CanvasSpec {
+    pub buffer: Address,
+    pub bytes: u16,
+    pub dirty: Address,
+    pub tiles: u16,
 }
 
 /// The scenes a `$scoped` entry is compared in: one scene's name (S2's
@@ -254,6 +270,7 @@ impl Serialize for Layout {
                 LayoutItem::Display(m) => map.serialize_entry(DISPLAY, m)?,
                 LayoutItem::Measured(m) => map.serialize_entry(MEASURED, m)?,
                 LayoutItem::Sound(w) => map.serialize_entry(SOUND, w)?,
+                LayoutItem::Canvases(m) => map.serialize_entry(CANVASES, m)?,
                 LayoutItem::Note { key, text } => map.serialize_entry(key, text)?,
             }
         }
@@ -270,6 +287,7 @@ const SCOPED: &str = "$scoped";
 const DISPLAY: &str = "$display";
 const MEASURED: &str = "$measured";
 const SOUND: &str = "$sound";
+const CANVASES: &str = "$canvases";
 
 /// The `$measured` counter of scene starts, a u16 the ROM bumps each time
 /// a scene starts, a restart included: `ldh measure` exempts a tick that
@@ -309,6 +327,7 @@ impl<'de> Visitor<'de> for LayoutVisitor {
                 DISPLAY => LayoutItem::Display(access.next_value()?),
                 MEASURED => LayoutItem::Measured(access.next_value()?),
                 SOUND => LayoutItem::Sound(access.next_value()?),
+                CANVASES => LayoutItem::Canvases(access.next_value()?),
                 k if k.starts_with('$') => {
                     return Err(A::Error::custom(format!("unknown layout key `{k}`")));
                 }

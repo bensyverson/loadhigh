@@ -182,6 +182,7 @@ fn a_rom_whose_part_differs_diverges_at_the_parts_path() {
         &checked,
         &options,
         &placement,
+        &ldh_interp::NoFiles,
         &mut || ldh_interp::Control::Go,
         Some(companion as &mut dyn ldh_interp::Companion),
     )

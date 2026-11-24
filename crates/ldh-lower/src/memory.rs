@@ -37,6 +37,11 @@ pub(crate) fn records(fields_end: u16, shapes: &[Shape], links: &[bool]) -> Reco
     Records { offsets, end: at }
 }
 
+/// Whether a scene arm of `bytes` from `start` lies on one page.
+pub(crate) fn arm_fits(start: u16, bytes: u16, page: u16) -> bool {
+    u32::from(start % page) + u32::from(bytes) <= u32::from(page)
+}
+
 pub(crate) struct Union {
     pub start: u16,
     pub len: u16,
@@ -46,19 +51,36 @@ pub(crate) struct Union {
     pub arm_len: Vec<u16>,
     /// Per scene: its `ram` map shadow's address, on a page of its arm.
     pub shadows: Vec<Option<u16>>,
+    /// Per scene-owned canvas, as `union`'s `canvases` lists them: its
+    /// buffer's and its dirty bits' addresses.
+    pub canvases: Vec<(u16, u16)>,
     pub symbols: Vec<Symbol>,
 }
 
-const OWNER_ALIGN: u16 = 16;
+/// A canvas one scene owns, placed in its arm (canvases.rs): its scene,
+/// its name and its buffer's and dirty bits' bytes.
+pub(crate) struct ArmCanvas<'a> {
+    pub scene: usize,
+    pub name: &'a str,
+    pub buffer: u16,
+    pub dirty: u16,
+}
+
+pub(crate) const OWNER_ALIGN: u16 = 16;
 
 /// Places each scene's owner record, every slot group, then each scene's
 /// `ram` map shadow (`shadows`, its bytes per scene) on a page of its arm
-/// (06 ▸ Memory layout ▸ Placement inside the scene union), below
-/// `wram_end` (the last WRAM byte).
+/// (06 ▸ Memory layout ▸ Placement inside the scene union), then each
+/// scene-owned canvas's buffer on a page of its scene's arm, its dirty
+/// bits right after it, on one side of WRAM's half (06 ▸ Memory layout ▸
+/// Canvases), below `wram_end` (the last WRAM byte).
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn union(
     statics: &Statics,
     scene_sizes: &[u16],
     shadows: &[Option<u16>],
+    canvases: &[ArmCanvas<'_>],
+    half: u16,
     kind_sizes: &[u16],
     kind_names: &[String],
     page: u16,
@@ -72,11 +94,10 @@ pub(crate) fn union(
     if u32::from(start) + u32::from(biggest) > limit {
         return Err(crate::statics::overrun());
     }
-    if start % page + biggest > page {
-        return Err(LowerError::Unsupported {
-            what: "a scene record that would cross a page".into(),
-            at: String::new(),
-        });
+    if !arm_fits(start, biggest, page) {
+        return Err(LowerError::Internal(format!(
+            "a scene arm of {biggest} bytes from {start:#06x} crosses a page"
+        )));
     }
     // Per scene, the intervals its arm uses.
     let mut used: Vec<Vec<(u32, u32)>> = scene_sizes
@@ -173,6 +194,36 @@ pub(crate) fn union(
         });
         placed.push(Some(a as u16));
     }
+    let mut canvas_at = Vec::new();
+    for c in canvases {
+        let bytes = u32::from(c.buffer) + u32::from(c.dirty);
+        let si = c.scene;
+        let mut a = u32::from(start).div_ceil(u32::from(page)) * u32::from(page);
+        let h = u32::from(half);
+        while used[si].iter().any(|&(lo, hi)| a < hi && a + bytes > lo) || (a < h && a + bytes > h)
+        {
+            a += u32::from(page);
+        }
+        if a + bytes > limit {
+            return Err(LowerError::Unsupported {
+                what: format!("canvas `{}`'s buffer past WRAM", c.name),
+                at: String::new(),
+            });
+        }
+        used[si].push((a, a + bytes));
+        let dirty = a + u32::from(c.buffer);
+        symbols.push(Symbol {
+            name: format!("{}{}", crate::canvases::BUFFER, c.name),
+            address: a as u16,
+            bytes: c.buffer,
+        });
+        symbols.push(Symbol {
+            name: format!("{}{}", crate::canvases::DIRTY, c.name),
+            address: dirty as u16,
+            bytes: c.dirty,
+        });
+        canvas_at.push((a as u16, dirty as u16));
+    }
     let arm_len: Vec<u16> = used
         .iter()
         .map(|v| (v.iter().map(|&(_, hi)| hi).max().unwrap_or(0) - u32::from(start)) as u16)
@@ -185,6 +236,7 @@ pub(crate) fn union(
         slots,
         arm_len,
         shadows: placed,
+        canvases: canvas_at,
         symbols,
     })
 }

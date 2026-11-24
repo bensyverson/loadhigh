@@ -8,6 +8,7 @@ use crate::exit_codes;
 use crate::near::near;
 use crate::page::Page;
 use crate::recipe;
+use crate::std_page;
 use crate::topic::Topic;
 use crate::verb::Verb;
 
@@ -16,6 +17,8 @@ const RECIPES: &str = "recipes";
 const CODES: &str = "codes";
 const STD: &str = "std";
 const SCHEMA: &str = "schema";
+/// A first word like `std.platformer` is a std module, as `use` spells it.
+const STD_DOT: &str = "std.";
 
 /// The page `ldh help <words…>` shows: the topic list, a topic, the recipe
 /// goals or the recipes a word matches, the code list, a code page, or the
@@ -35,12 +38,13 @@ pub fn help(words: &[&str]) -> Result<Page, HelpError> {
                 codes: code_page::rows(),
             });
         }
-        STD => return Err(HelpError::NotBuilt { layer: Layer::Std }),
+        STD => return std(rest),
         SCHEMA => {
             return Err(HelpError::NotBuilt {
                 layer: Layer::Schema,
             });
         }
+        _ if first.starts_with(STD_DOT) => return std_module(typed, first, rest),
         _ => {}
     }
     if let Some(verb) = Verb::from_name(first) {
@@ -76,6 +80,32 @@ fn no_more(rest: &[&str], usage: &'static str) -> Result<(), HelpError> {
         extra: rest.iter().map(|w| w.to_string()).collect(),
         usage,
     })
+}
+
+/// `ldh help std [<module>]`: the module list, or one module's page.
+fn std(rest: &[&str]) -> Result<Page, HelpError> {
+    let Some((&word, extra)) = rest.split_first() else {
+        return Ok(Page::Std {
+            modules: std_page::rows(),
+        });
+    };
+    std_module(word, &word.to_lowercase(), extra)
+}
+
+fn std_module(typed: &str, lower: &str, extra: &[&str]) -> Result<Page, HelpError> {
+    no_more(extra, "ldh help std [<module>]")?;
+    match std_page::module(lower) {
+        Some(m) => Ok(Page::StdModule(std_page::page(m))),
+        None => {
+            let modules = std_page::names();
+            let bare = lower.strip_prefix(STD_DOT).unwrap_or(lower);
+            Err(HelpError::UnknownStdModule {
+                word: typed.to_owned(),
+                near: near(bare, &modules),
+                modules,
+            })
+        }
+    }
 }
 
 fn recipes(rest: &[&str]) -> Result<Page, HelpError> {

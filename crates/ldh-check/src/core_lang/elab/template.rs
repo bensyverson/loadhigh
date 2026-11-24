@@ -133,6 +133,17 @@ impl<'a> Elab<'a, '_> {
                 ("int", w.scalar().name()),
             ],
         );
+        // The cast the remedy names shows the row's number (diagnostics
+        // audit ▸ Part 1): another text, so a suggestion.
+        let plain = expr
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'.');
+        let cast = if plain {
+            format!("{expr} as {}", w.scalar().name())
+        } else {
+            format!("({expr}) as {}", w.scalar().name())
+        };
+        let d = self.suggesting(d, value.origin, &cast);
         self.report(d);
     }
 

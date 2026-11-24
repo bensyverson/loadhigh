@@ -287,6 +287,9 @@ pub enum Music {
     Play(Expr),
     Stop,
     Pause,
+    /// `music rewind`: the current song again from its beginning, in the
+    /// state it is in (04 §7a ▸ Music, Revision 1369).
+    Rewind,
 }
 
 /// `text e at (x, y)` and its options.

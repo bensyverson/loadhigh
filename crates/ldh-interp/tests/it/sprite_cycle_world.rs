@@ -91,6 +91,7 @@ fn sheet(label: &str, cols: u32) -> ConvertedImage {
 
 fn art() -> Art {
     Art {
+        shades: Vec::new(),
         palettes: Default::default(),
         images: BTreeMap::from([
             ("dot".to_owned(), sheet("dot", 1)),

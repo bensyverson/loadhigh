@@ -19,8 +19,10 @@
 //! A text's width is known when it is a literal, or a template whose every
 //! hole is an integer with a width no value of its type passes (`{n:3}` on
 //! a `u8`); a template's other holes have widths of their values. A width
-//! counts glyphs, escapes read and marks composed (glyphs.rs; review
-//! rv104 F1).
+//! past the most a width may be (`holes.rs ▸ MOST`) is no width, so the
+//! text's width is unknown through it: D-HOLE-FORMAT has that fault alone
+//! (review rv225 F3). A width counts glyphs, escapes read and marks
+//! composed (glyphs.rs; review rv104 F1).
 
 use ldh_diag::Code;
 use ldh_ir::ast::{
@@ -224,11 +226,15 @@ pub(super) fn glyph_width(t: &Typed) -> Option<u32> {
 
 /// A hole's width: its format's, `3` or `03`, when no value of number
 /// type `ty` prints wider (a fixed-point value's widest shortest decimal,
-/// question 789: `-127.996`, `-32767.996`).
+/// question 789: `-127.996`, `-32767.996`). A width past the most a width
+/// may be is no width the ROM builds (holes.rs ▸ `MOST`), so the text's
+/// width is not known through it: D-HOLE-FORMAT has that fault alone
+/// (review rv225 F3).
 fn hole_width(ty: &Type, format: &str) -> Option<u32> {
     let width: u32 = format
         .parse()
         .ok()
+        .filter(|w| *w <= crate::holes::MOST)
         .filter(|_| format.bytes().all(|b| b.is_ascii_digit()))?;
     let widest = match ty {
         Type::Scalar(Scalar::U8) => 3,

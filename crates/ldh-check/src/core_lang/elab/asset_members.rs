@@ -60,6 +60,11 @@ impl<'a> Decls<'a, '_> {
                     // The first declaration's, as a sprite's frames are.
                     self.picture_tiles.entry(name.text).or_insert(tiles);
                 }
+                if let (Some(c), Some(name)) = (item.canvas(), item.name())
+                    && let Some(size) = super::asset_forms::canvas_size(&c)
+                {
+                    self.canvas_sizes.entry(name.text).or_insert(size);
+                }
                 if let (ItemKind::Sprite, Some(name)) = (item.kind, item.name()) {
                     // A name declared twice means its first declaration (03;
                     // review rv52 F3): a refused second sprite's frames never

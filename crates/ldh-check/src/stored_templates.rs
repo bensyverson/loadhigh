@@ -23,8 +23,8 @@
 use ldh_diag::{Code, Diagnostic};
 use ldh_syntax::NodeKind;
 use ldh_syntax::ast::{
-    Arg, AssignStmt, Expr, FieldDecl, Hole, Item, ItemKind, LetStmt, Literal, Node, Param, Place,
-    VarStmt,
+    Arg, AssignStmt, BinExpr, BinOp, Expr, FieldDecl, Hole, Item, ItemKind, LetStmt, Literal, Node,
+    Param, Place, VarStmt,
 };
 
 use crate::program::{CheckedProgram, NodeKey, Resolution};
@@ -116,6 +116,67 @@ struct Pass<'p, 'a> {
     program: &'p CheckedProgram<'a>,
     file: usize,
     out: Vec<Diagnostic>,
+    /// The names the suggestions have hoisted so far in this file.
+    hoisted: Vec<String>,
+}
+
+/// The statements a hole's value can be hoisted before, as `let NAME =
+/// value` on the line above: each evaluates its expressions once, where it
+/// stands, and binds nothing its expressions read. A `return` takes none,
+/// since its template outlives the body's locals.
+fn hoists_before(k: NodeKind) -> bool {
+    use NodeKind as N;
+    matches!(
+        k,
+        N::LetStmt
+            | N::VarStmt
+            | N::Assign
+            | N::CallStmt
+            | N::SpawnStmt
+            | N::EmitStmt
+            | N::AwaitStmt
+            | N::TextStmt
+    )
+}
+
+/// Whether child `i` of `n` is evaluated only on a condition: an `if`
+/// expression's branches, the right operand of `&&`/`||` and of `??`, and
+/// an array rule's element, so a value hoisted before the statement would
+/// be computed where the program never reaches it (a division its guard
+/// excludes, a name the rule binds).
+fn conditional(n: Node<'_>, i: usize) -> bool {
+    use NodeKind as N;
+    match n.kind() {
+        N::IfExpr | N::CoalesceExpr => i > 0,
+        N::BinExpr => {
+            i > 0
+                && BinExpr(n)
+                    .op()
+                    .is_some_and(|op| op == BinOp::And || op == BinOp::Or)
+        }
+        N::ArrayRule => true,
+        _ => false,
+    }
+}
+
+/// A name for a hoisted value: `hole`, else `hole2`, `hole3`, …, the first
+/// that is no word of `src` and not yet `taken`.
+fn fresh_name(src: &str, taken: &[String]) -> String {
+    let word = |b: u8| b.is_ascii_alphanumeric() || b == b'_';
+    let used = |name: &str| {
+        taken.iter().any(|t| t == name)
+            || src.match_indices(name).any(|(i, _)| {
+                (i == 0 || !word(src.as_bytes()[i - 1]))
+                    && src.as_bytes().get(i + name.len()).is_none_or(|&b| !word(b))
+            })
+    };
+    (1..)
+        .map(|n| match n {
+            1 => "hole".to_owned(),
+            n => format!("hole{n}"),
+        })
+        .find(|n| !used(n))
+        .expect("some name is free")
 }
 
 impl<'a> Pass<'_, 'a> {
@@ -123,19 +184,31 @@ impl<'a> Pass<'_, 'a> {
     /// stored; `local`: inside a body's statement. One walk, by an explicit
     /// stack, so the deepest accepted expression costs no native stack.
     fn walk(&mut self, item: &Item<'a>, root: Node<'a>, at: At, local: bool) {
-        let mut todo = vec![(root, at, local)];
-        while let Some((n, at, local)) = todo.pop() {
+        // Each node with the start of the statement of a block it stands
+        // in, where a hole's value can be hoisted before it.
+        let mut todo = vec![(root, at, local, None)];
+        while let Some((n, at, local, stmt)) = todo.pop() {
             if n.kind() == NodeKind::Literal {
                 match &at {
-                    At::Stored(place) => self.stored(item, place, Literal(n), local),
-                    At::Value => self.stored(item, A_VALUE, Literal(n), local),
+                    At::Stored(place) => self.stored(item, place, Literal(n), local, stmt),
+                    At::Value => self.stored(item, A_VALUE, Literal(n), local, stmt),
                     _ => {}
                 }
             }
             let local = (local || local_kind(n.kind())) && n.kind() != NodeKind::Field;
             let start = todo.len();
-            for (c, cat) in self.children(item, n, &at) {
-                todo.push((c, cat, local));
+            for (i, (c, cat)) in self.children(item, n, &at).into_iter().enumerate() {
+                // A statement starts its own hoisting place, or none; an
+                // expression stands in its statement's, unless it is
+                // evaluated only on a condition.
+                let stmt = if local_kind(c.kind()) && c.kind() != NodeKind::Block {
+                    hoists_before(c.kind()).then(|| c.range().0)
+                } else if conditional(n, i) {
+                    None
+                } else {
+                    stmt
+                };
+                todo.push((c, cat, local, stmt));
             }
             // Source order, for the reports' order.
             todo[start..].reverse();
@@ -266,8 +339,16 @@ impl<'a> Pass<'_, 'a> {
     }
 
     /// Judges each hole of `l`, when it is a template stored in `place`.
-    fn stored(&mut self, item: &Item<'a>, place: &str, l: Literal<'a>, local: bool) {
+    fn stored(
+        &mut self,
+        item: &Item<'a>,
+        place: &str,
+        l: Literal<'a>,
+        local: bool,
+        stmt: Option<usize>,
+    ) {
         let holes: Vec<Hole<'a>> = l.holes().collect();
+        let mut refused = Vec::new();
         for h in holes {
             let Some(e) = h.expr() else { continue };
             if verdict(self.program, self.file, e) != Verdict::NoAddress {
@@ -287,8 +368,57 @@ impl<'a> Pass<'_, 'a> {
             } else {
                 d.with_remedy(fixed_remedy(e))
             };
+            refused.push((d, (start, end)));
+        }
+        let hoist = match (local, stmt) {
+            (true, Some(at)) if !refused.is_empty() => self.hoist(at, &refused),
+            _ => None,
+        };
+        for (d, _) in refused {
+            let d = match &hoist {
+                Some(edits) => edits
+                    .iter()
+                    .try_fold(d.clone(), |d, (span, old, new)| {
+                        d.with_suggestion(span.clone(), old.clone(), new.clone())
+                    })
+                    .unwrap_or(d),
+                None => d,
+            };
             self.out.push(d);
         }
+    }
+}
+
+/// An edit: its span, the text it replaces, and the replacement.
+type Edit = (ldh_diag::Span, String, String);
+
+impl Pass<'_, '_> {
+    /// The suggestion that hoists each of `holes`' values, the holes of one
+    /// template, into `let NAME = value` on lines of their own before the
+    /// statement at byte `at`, and names each in its hole (diagnostics
+    /// audit ▸ Part 1): a stored template then shows the values when the
+    /// statement ran, not the live ones, so a suggestion. Every hole's
+    /// diagnostic carries the whole edit, which `ldh fix` makes once. None
+    /// where the statement does not begin its line.
+    fn hoist(&mut self, at: usize, holes: &[(Diagnostic, (usize, usize))]) -> Option<Vec<Edit>> {
+        let parse = &self.program.files[self.file];
+        let src = parse.source();
+        let line = src[..at].rfind('\n').map_or(0, |i| i + 1);
+        let indent = &src[line..at];
+        if !indent.bytes().all(|b| b == b' ' || b == b'\t') {
+            return None;
+        }
+        let mut lets = String::new();
+        let mut edits = Vec::new();
+        for (_, (start, end)) in holes {
+            let name = fresh_name(src, &self.hoisted);
+            let old = &src[*start..*end];
+            lets.push_str(&format!("let {name} = {old}\n{indent}"));
+            edits.push((parse.span(*start, *end), old.to_owned(), name.clone()));
+            self.hoisted.push(name);
+        }
+        edits.insert(0, (parse.span(at, at), String::new(), lets));
+        Some(edits)
     }
 }
 
@@ -324,6 +454,7 @@ pub(crate) fn check(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
             program,
             file,
             out: Vec::new(),
+            hoisted: Vec::new(),
         };
         for item in parse.file().items() {
             match item.kind {

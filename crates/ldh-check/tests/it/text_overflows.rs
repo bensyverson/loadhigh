@@ -210,6 +210,164 @@ fn a_table_column_takes_its_longest_cell() {
     assert_eq!(overflows(&src), [past("8:8", 131, "WORDS[i].s up to 130")]);
 }
 
+// ---- a place with no initializer starts at its type's defaults ---------
+
+/// A record's field defaults reach a place with no initializer: a
+/// top-level `var`, an array's elements, an actor's or scene's field
+/// with no default, each read through the record's field (03 Revision
+/// 203). A field with no default starts at its own type's start.
+#[test]
+fn a_scene_field_of_a_record_with_no_default_takes_the_records_default() {
+    let src = format!(
+        "record Msg {{ body: text = \"{}\" }}\nscene S {{\n  m: Msg\n  text \"{{m.body}}.\" at (0, 0) on bg\n  loop {{ yield }}\n}}\nstart S\n",
+        long()
+    );
+    assert_eq!(
+        overflows(&src),
+        [past("4:8", 131, "m.body up to 130")],
+        "{src}"
+    );
+}
+
+#[test]
+fn a_nested_records_field_defaults_reach_through_the_outer_place() {
+    let src = format!(
+        "record Inner {{ s: text = \"{}\" }}\nrecord Outer {{ inner: Inner }}\nvar o: Outer\n{}",
+        long(),
+        scene("  text \"{o.inner.s}.\" at (0, 0) on bg\n")
+    );
+    assert_eq!(
+        overflows(&src),
+        [past("5:8", 131, "o.inner.s up to 130")],
+        "{src}"
+    );
+}
+
+/// A field of union type with no default starts at the union's first
+/// variant, its payload at its defaults (Revision 204).
+#[test]
+fn a_record_field_of_union_type_with_no_default_takes_the_unions_start() {
+    let src = format!(
+        "union U {{ A(s: text = \"{}\"), B }}\nrecord R {{ u: U }}\nvar r: R\n{}",
+        long(),
+        scene("  match r.u {\n    .A(s) => { text \"{s}.\" at (0, 0) on bg }\n    .B => {}\n  }\n")
+    );
+    assert_eq!(overflows(&src), [past("6:21", 131, "s up to 130")], "{src}");
+}
+
+#[test]
+fn an_array_of_unions_with_no_initializer_takes_the_first_variants_default() {
+    let src = format!(
+        "union U {{ A(s: text = \"{}\"), B }}\nvar us: U[2]\nvar i: u8 = 0\n{}",
+        long(),
+        scene(
+            "  match us[i] {\n    .A(s) => { text \"{s}.\" at (0, 0) on bg }\n    .B => {}\n  }\n"
+        )
+    );
+    assert_eq!(overflows(&src), [past("6:21", 131, "s up to 130")], "{src}");
+}
+
+#[test]
+fn an_actors_field_of_union_type_with_no_default_takes_the_unions_start() {
+    let src = format!(
+        "union U {{ A(s: text = \"{}\"), B }}\nactor A 8x8 {{\n  u: U\n  match u {{\n    .A(s) => {{ text \"{{s}}.\" at (0, 0) on bg }}\n    .B => {{}}\n  }}\n  loop {{ yield }}\n}}\n{}",
+        long(),
+        scene("  spawn A(pos: (0, 0))\n")
+    );
+    assert_eq!(overflows(&src), [past("5:21", 131, "s up to 130")], "{src}");
+}
+
+#[test]
+fn a_scene_field_of_union_type_with_no_default_takes_the_unions_start() {
+    let src = format!(
+        "union U {{ A(s: text = \"{}\"), B }}\nscene S {{\n  u: U\n  match u {{\n    .A(s) => {{ text \"{{s}}.\" at (0, 0) on bg }}\n    .B => {{}}\n  }}\n  loop {{ yield }}\n}}\nstart S\n",
+        long()
+    );
+    assert_eq!(overflows(&src), [past("5:21", 131, "s up to 130")], "{src}");
+}
+
+/// The records' rule applied to the payload (Revision 204): a payload
+/// field of record type with no default starts at the record's fields'
+/// defaults, read through them.
+#[test]
+fn a_union_payload_field_of_record_type_takes_the_records_fields_defaults() {
+    let src = format!(
+        "record Inner {{ s: text = \"{}\" }}\nunion U {{ A(r: Inner), B }}\nvar u: U\n{}",
+        long(),
+        scene("  match u {\n    .A(r) => { text \"{r.s}.\" at (0, 0) on bg }\n    .B => {}\n  }\n")
+    );
+    assert_eq!(
+        overflows(&src),
+        [past("6:21", 131, "r.s up to 130")],
+        "{src}"
+    );
+}
+
+/// What none of the above feeds: a field with no default starts at empty
+/// text, and a short default stays short.
+#[test]
+fn a_record_field_with_no_default_or_a_short_one_is_silent() {
+    for body in ["body: text", "body: text = \"hi\""] {
+        let src = format!(
+            "record Msg {{ {body} }}\nvar m: Msg\n{}",
+            scene("  text \"{m.body}.\" at (0, 0) on bg\n")
+        );
+        silent(&src);
+    }
+}
+
+/// A union place with no initializer takes only its first variant's
+/// payload defaults: a payload with no default starts at empty text, and
+/// a later variant's default never reaches such a place.
+#[test]
+fn only_a_unions_first_variants_payload_defaults_reach_a_place_with_no_initializer() {
+    let src = format!(
+        "union U {{ A(s: text), B }}\nvar u: U\n{}",
+        scene("  match u {\n    .A(s) => { text \"{s}.\" at (0, 0) on bg }\n    .B => {}\n  }\n")
+    );
+    silent(&src);
+    let src = format!(
+        "union U {{ A(s: text = \"x\"), B(s: text = \"{}\") }}\nvar u: U\n{}",
+        long(),
+        scene(
+            "  match u {\n    .A(s) => { text \"{s}.\" at (0, 0) on bg }\n    .B(s) => { text \"{s}.\" at (0, 0) on bg }\n  }\n"
+        )
+    );
+    silent(&src);
+}
+
+// ---- a protocol's field ---------------------------------------------------
+
+/// A read through a protocol sees every conforming kind's field, and a
+/// write through it (or a spawn through it) bounds each of them; one
+/// kind's field never reaches a sibling kind's through the protocol.
+#[test]
+fn a_read_through_the_protocol_sees_every_conforming_kinds_field() {
+    let src = format!(
+        "protocol Named {{ label: text }}\nactor A: Named 8x8 {{\n  label: text = \"{}\"\n  loop {{ yield }}\n}}\nproc show(n: Named) {{\n  text \"{{n.label}}\" at (0, 0) on bg\n}}\n{}",
+        long(),
+        scene("  spawn A(pos: (0, 0))\n  show(A)\n")
+    );
+    assert_eq!(
+        overflows(&src),
+        [past("7:8", 130, "n.label up to 130")],
+        "{src}"
+    );
+}
+
+#[test]
+fn a_spawn_through_the_protocol_bounds_the_conforming_kinds_field() {
+    let src = format!(
+        "protocol Named {{ label: text }}\nactor A: Named 8x8 {{\n  label: text = \"\"\n  text \"{{label}}.\" at (0, 0) on bg\n  loop {{ yield }}\n}}\nproc fill(into: pool Named) {{\n  spawn Named(pos: (0, 0), label: \"{}\") in into\n}}\npool nameds: A[4]\nscene S {{\n  fill(nameds)\n  loop {{ yield }}\n}}\nstart S\n",
+        long()
+    );
+    assert_eq!(
+        overflows(&src),
+        [past("4:8", 131, "label up to 130")],
+        "{src}"
+    );
+}
+
 // ---- holes holding numbers -------------------------------------------------
 
 /// A template of `lit` literal glyphs, then `hole`.
@@ -249,6 +407,16 @@ fn a_width_wider_than_the_digits_is_the_holes_bound() {
     assert_eq!(
         overflows(&with_hole(123, "var n: u8 = 0", "{n:6}")),
         [past("3:8", 129, "n up to 6")]
+    );
+}
+
+/// The most a width may be (255, the most the ROM's hole descriptors
+/// spell, refused past by D-HOLE-FORMAT) still warns here.
+#[test]
+fn the_most_a_width_may_be_still_warns() {
+    assert_eq!(
+        overflows(&with_hole(123, "var n: u8 = 0", "{n:255}")),
+        [past("3:8", 378, "n up to 255")]
     );
 }
 
@@ -308,6 +476,71 @@ fn a_say_of_known_width_past_128_is_d_text_too_long_alone() {
         long()
     );
     assert_eq!(codes(&src), ["D-TEXT-TOO-LONG"]);
+}
+
+/// A width past the most a width may be (D-HOLE-FORMAT's) is that code
+/// alone in a `say` too: D-TEXT-TOO-LONG's width dropped one past `u32`,
+/// so it stays silent beside the refusal.
+#[test]
+fn a_say_of_a_width_past_the_most_is_d_hole_format_alone() {
+    let src = "var n: u8 = 0\nscene S {\n  messages rows 4 at row 14\n  await say \"{n:5000000000}\"\n  loop { yield }\n}\nstart S\n";
+    assert_eq!(codes(src), ["D-HOLE-FORMAT"]);
+}
+
+/// The same below `u32::MAX`: a width the ROM cannot build is no width, so
+/// the say's own length is unknown until it is fixed, and D-TEXT-TOO-LONG
+/// waits (review rv225 F3).
+#[test]
+fn a_say_of_a_width_in_u32_that_the_rom_cannot_build_is_one_refusal() {
+    for fmt in ["256", "300", "2560", "0256"] {
+        let src = format!(
+            "var n: u8 = 0\nscene S {{\n  messages rows 4 at row 14\n  await say \"{{n:{fmt}}}\"\n  loop {{ yield }}\n}}\nstart S\n"
+        );
+        assert_eq!(codes(&src), ["D-HOLE-FORMAT"], "{{n:{fmt}}}: {src}");
+    }
+    // Beside literal glyphs a text alone cannot show, the warning is the
+    // literal's: the refused width counts its type's widest, not 256, so
+    // the width's fault stays D-HOLE-FORMAT's alone.
+    let src = format!(
+        "var n: u8 = 0\nscene S {{\n  messages rows 4 at row 14\n  await say \"{{n:256}}{}\"\n  loop {{ yield }}\n}}\nstart S\n",
+        long()
+    );
+    assert_eq!(codes(&src), ["W-TEXT-OVERFLOWS", "D-HOLE-FORMAT"]);
+    let parses = [ldh_syntax::check("t.ldh", &src)];
+    let checked = ldh_check::check(&parses);
+    let warned: Vec<_> = checked
+        .diagnostics
+        .iter()
+        .filter(|d| d.code == ldh_diag::Code::TextOverflows)
+        .map(|d| d.message.clone())
+        .collect();
+    assert_eq!(warned.len(), 1, "{warned:?}\n{src}");
+    assert!(
+        warned[0].contains("up to 3") && !warned[0].contains("up to 256"),
+        "the refused width is not a length: {warned:?}"
+    );
+}
+
+/// A stored template holding a refused width draws that refusal alone: a
+/// width past 255 is no length the template can show, so
+/// W-TEXT-OVERFLOWS waits too (review rv225 F3).
+#[test]
+fn a_stored_template_with_a_refused_width_is_not_warned_of() {
+    let src = "var n: u8 = 0\nscene S {\n  text \"{n:256}\" at (0, 0) on bg\n  loop { yield }\n}\nstart S\n";
+    assert_eq!(codes(src), ["D-HOLE-FORMAT"]);
+    // Nor is the text out of the map: its width is unknown until the width
+    // is fixed, so the width's fault is the one report.
+    let src = "var n: u8 = 0\nscene S {\n  text \"{n:256}\" at (31, 31) on bg\n  loop { yield }\n}\nstart S\n";
+    assert_eq!(codes(src), ["D-HOLE-FORMAT"]);
+}
+
+/// A table cell is a stored template, and a text copying it takes its
+/// bound; a refused width is neither, so one fault draws one report (review
+/// rv225 F3).
+#[test]
+fn a_table_cell_with_a_refused_width_warns_no_text_copying_it() {
+    let src = "var n: u8 = 0\nrecord Row { msg: text }\ntable rows: Row (msg) {\n  \"{n:256}\"\n}\nscene S {\n  text \"{rows[0].msg}\" at (0, 0) on bg\n  loop { yield }\n}\nstart S\n";
+    assert_eq!(codes(src), ["D-HOLE-FORMAT"]);
 }
 
 #[test]

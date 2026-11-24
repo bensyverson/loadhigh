@@ -15,6 +15,11 @@ pub enum DebugCheck {
     EnumRange { value: i64, members: usize },
     /// Integer or fixed-point `/` or `%` by zero (04 ▸ 6, integer `/`).
     DivisionByZero,
+    /// `bag.reseed(n)` with `n` 0 at run time (04 ▸ 6, `rand` streams,
+    /// Revision 1554): a stream at state 0 stays at 0. Like DivisionByZero,
+    /// the ROM goes on, its stream left at 0; a constant 0 is
+    /// D-RNG-SEED-ZERO.
+    SeedZero,
     /// A `+`, `-`, `*` or `/` (or a compound form), integer or fixed point,
     /// or an integer unary `-`, whose result its type does not hold (04 ▸ 6,
     /// Rounding; rulings ▸ Fifty-second round 1; questions 399 (a) and
@@ -158,6 +163,12 @@ pub enum DebugCheck {
         axis: ldh_target::stream::Axis,
         line: u16,
     },
+    /// A canvas built-in given an ink outside 0 to 3 (04 §7 ▸ Canvases ▸
+    /// Drawing).
+    CanvasInk { ink: i64 },
+    /// `extent` given a step other than 1 or −1 (04 §7 ▸ Canvases ▸
+    /// Reading is strict).
+    CanvasStep { step: i64 },
 }
 
 /// The operator of a [`DebugCheck::Overflow`], compound forms included
@@ -215,12 +226,13 @@ impl Unsupported {
 
 /// The stops only a program ldh check should have refused reaches: a
 /// checker defect (each says so), never a construct not built yet.
-pub const CHECKER_DEFECTS: [&str; 5] = [
+pub const CHECKER_DEFECTS: [&str; 6] = [
     OPTIONAL_VALUE,
     NO_RETURN,
     crate::task::INOUT_IN_TASK,
     crate::value::HOLDS_ITSELF,
     crate::value::MISTYPED,
+    crate::cut::BODY_WAITS,
 ];
 
 /// What [`Unsupported`] names for an optional value where a plain one is
@@ -311,6 +323,25 @@ pub enum RunError {
         given: String,
         scenes: Vec<String>,
     },
+    /// A test's `sav "path"` loaded no save (07 ▸ `ldh test`): `path` as
+    /// the string's value, and why.
+    Sav {
+        path: String,
+        problem: SavProblem,
+    },
+}
+
+/// Why a test's `sav` loaded no save.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SavProblem {
+    /// The host could not read the file: its own words, which name the
+    /// path it resolved.
+    Unreadable(String),
+    /// The file's bytes are not the game's save RAM's (`game { sram: … }`),
+    /// as a `.sav` of the cartridge's RAM is.
+    Size { bytes: usize, sram: u32 },
+    /// The game declares no save RAM, so its cartridge has none to load.
+    NoSaveRam,
 }
 
 impl RunError {

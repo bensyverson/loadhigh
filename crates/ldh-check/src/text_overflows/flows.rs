@@ -9,11 +9,11 @@ use std::collections::HashMap;
 use ldh_ir::ast::{
     self, Arg, CallableId, Callee, DefaultOf, Expr, ExprKind, FieldIx, ForSource, GlobalId, KindId,
     Owner, ParamIx, PatternKind, Place, RecordId, RingOp, SceneId, Spawned, StmtKind, TestStmt,
-    Wait,
+    Type, Wait,
 };
 use ldh_ir::reach::{expr_children, stmt_roots};
 
-use super::slots::{Ctx, Holder, Slot, field_slot, place_slot};
+use super::slots::{Ctx, Holder, Slot, field_slot, place_slots, start_slots};
 
 /// A value given to a slot.
 #[derive(Clone, Copy)]
@@ -49,9 +49,12 @@ impl<'p> Flows<'p> {
         let user = |o: &ast::Origin| (o.file.0 as usize) < files;
         for (i, g) in p.globals.iter().enumerate() {
             let ctx = f.ctx(None, None, user(&g.origin).then(|| decl_word(g)));
+            let slot = Slot::Global(GlobalId(i as u32));
             if let Some(v) = &g.value {
-                f.give(Slot::Global(GlobalId(i as u32)), Cand::Expr(v, ctx));
+                f.give(slot, Cand::Expr(v, ctx));
                 f.exprs(v, ctx);
+            } else {
+                f.start(&g.ty, slot);
             }
         }
         for (i, c) in p.callables.iter().enumerate() {
@@ -84,15 +87,8 @@ impl<'p> Flows<'p> {
                     f.exprs(cell, ctx);
                 }
             }
-            // A column the table leaves out is each row's default.
-            let fields = p.records.get(rec.index()).map_or(0, |r| r.fields.len());
-            for k in (0..fields as u32)
-                .map(FieldIx)
-                .filter(|k| !t.columns.contains(k))
-            {
-                let slot = Slot::Default(DefaultOf::Field(rec, k));
-                f.give(Slot::Field(Holder::Record(rec), k), Cand::Slot(slot));
-            }
+            // A column the table leaves out is each row's default, fed to
+            // the record's field with every other default in `records`.
         }
         for t in &p.tests {
             let ctx = f.ctx(
@@ -117,11 +113,24 @@ impl<'p> Flows<'p> {
                 None,
                 user(&r.origin).then(|| format!("record {}", r.name)),
             );
+            let id = RecordId(i as u32);
             for (j, field) in r.fields.iter().enumerate() {
+                let slot = field_slot(Holder::Record(id), j);
                 if let Some(d) = &field.default {
-                    let of = DefaultOf::Field(RecordId(i as u32), FieldIx(j as u32));
+                    let of = DefaultOf::Field(id, FieldIx(j as u32));
+                    // A place of this record type with no initializer
+                    // starts at its fields' defaults (03 Revision 203): a
+                    // top-level `var`, an array's elements, an actor's or
+                    // scene's field with no default, a table's left-out
+                    // column. A field is one slot whichever value holds
+                    // it, so the default is a value it always holds.
+                    self.give(slot, Cand::Slot(Slot::Default(of)));
                     self.give(Slot::Default(of), Cand::Expr(d, ctx));
                     self.exprs(d, ctx);
+                } else {
+                    // A field with no default starts at its own type's
+                    // start (Revision 203's rule, recursively).
+                    self.start(&field.ty, slot);
                 }
             }
         }
@@ -154,18 +163,29 @@ impl<'p> Flows<'p> {
             let item = user(&k.origin).then(|| format!("actor {}", k.name));
             let ctx = self.ctx(None, Some(Owner::Kind(id)), item);
             for (j, field) in k.fields.iter().enumerate() {
+                let slot = field_slot(Holder::Kind(id), j);
                 if let Some(d) = &field.decl.default {
-                    self.give(field_slot(Holder::Kind(id), j), Cand::Expr(d, ctx));
+                    self.give(slot, Cand::Expr(d, ctx));
                     self.exprs(d, ctx);
+                } else {
+                    // A field written with no default starts at its own
+                    // type's start (03 Revision 203).
+                    self.start(&field.decl.ty, slot);
                 }
             }
-            // A protocol's field is each conforming kind's, read or written.
+            // A protocol's field is read through one slot and written
+            // through another: each kind's field feeds what a read
+            // through the protocol sees, and what a write through it
+            // reaches feeds each kind's field, so a write bounds every
+            // conforming kind while no kind's field reaches a sibling
+            // kind's through the protocol (review rv218 F3).
             for conf in &k.conforms {
                 for (j, kf) in conf.fields.iter().enumerate() {
-                    let theirs = field_slot(Holder::Protocol(conf.protocol), j);
+                    let read = field_slot(Holder::Protocol(conf.protocol), j);
+                    let write = Slot::ProtocolWrite(conf.protocol, FieldIx(j as u32));
                     let ours = Slot::Field(Holder::Kind(id), *kf);
-                    self.give(theirs, Cand::Slot(ours));
-                    self.give(ours, Cand::Slot(theirs));
+                    self.give(read, Cand::Slot(ours));
+                    self.give(ours, Cand::Slot(write));
                 }
             }
             self.walk(&k.script.block, ctx);
@@ -178,15 +198,26 @@ impl<'p> Flows<'p> {
             let item = user(&s.origin).then(|| format!("scene {}", s.name));
             let ctx = self.ctx(None, Some(Owner::Scene(id)), item);
             for (j, field) in s.fields.iter().enumerate() {
+                let slot = field_slot(Holder::Scene(id), j);
                 if let Some(d) = &field.default {
-                    self.give(field_slot(Holder::Scene(id), j), Cand::Expr(d, ctx));
+                    self.give(slot, Cand::Expr(d, ctx));
                     self.exprs(d, ctx);
+                } else {
+                    self.start(&field.ty, slot);
                 }
             }
             self.walk(&s.script.block, ctx);
             for h in &s.handlers {
                 self.handler(h, ctx);
             }
+        }
+    }
+
+    /// The slots a place of type `ty` with no initializer starts at (03
+    /// Revisions 203 and 204; slots.rs ▸ `start_slots`), fed to `slot`.
+    fn start(&mut self, ty: &Type, slot: Slot) {
+        for of in start_slots(self.p, ty) {
+            self.give(slot, Cand::Slot(of));
         }
     }
 
@@ -337,8 +368,8 @@ impl<'p> Flows<'p> {
 
     /// `place = value`.
     fn assign(&mut self, place: &'p Place, value: &'p Expr, ctx: Ctx) {
-        if let Some(slot) = place_slot(self.p, place, ctx) {
-            self.give(slot, Cand::Expr(value, ctx));
+        if let Some((_, write)) = place_slots(self.p, place, ctx) {
+            self.give(write, Cand::Expr(value, ctx));
         }
     }
 
@@ -367,9 +398,9 @@ impl<'p> Flows<'p> {
                     match a {
                         Arg::Value(e) => self.give(param, Cand::Expr(e, ctx)),
                         Arg::Inout(place) => {
-                            if let Some(slot) = place_slot(self.p, place, ctx) {
-                                self.give(param, Cand::Slot(slot));
-                                self.give(slot, Cand::Slot(param));
+                            if let Some((read, write)) = place_slots(self.p, place, ctx) {
+                                self.give(param, Cand::Slot(read));
+                                self.give(write, Cand::Slot(param));
                             }
                         }
                     }
@@ -377,9 +408,9 @@ impl<'p> Flows<'p> {
             }
             Callee::Ring(RingOp::Push) => {
                 if let [Arg::Inout(place), Arg::Value(v)] = c.args.as_slice()
-                    && let Some(slot) = place_slot(self.p, place, ctx)
+                    && let Some((_, write)) = place_slots(self.p, place, ctx)
                 {
-                    self.give(slot, Cand::Expr(v, ctx));
+                    self.give(write, Cand::Expr(v, ctx));
                 }
             }
             _ => {}
@@ -392,14 +423,15 @@ impl<'p> Flows<'p> {
         }
     }
 
-    /// A spawn's written arguments, given to the kind's fields.
+    /// A spawn's written arguments, given to the kind's fields; through a
+    /// protocol they reach every conforming kind's.
     fn spawn(&mut self, sp: &'p ast::Spawn, ctx: Ctx) {
-        let holder = match sp.kind {
-            Spawned::Kind(k) => Holder::Kind(k),
-            Spawned::Protocol(p) => Holder::Protocol(p),
-        };
         for a in &sp.args {
-            self.give(Slot::Field(holder, a.field), Cand::Expr(&a.value, ctx));
+            let slot = match sp.kind {
+                Spawned::Kind(k) => Slot::Field(Holder::Kind(k), a.field),
+                Spawned::Protocol(p) => Slot::ProtocolWrite(p, a.field),
+            };
+            self.give(slot, Cand::Expr(&a.value, ctx));
         }
     }
 }

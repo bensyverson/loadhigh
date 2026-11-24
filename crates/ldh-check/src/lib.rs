@@ -34,6 +34,8 @@ mod beside_unknown;
 mod binary;
 mod builtins;
 mod call_facts;
+mod canvas_size;
+mod chained_write;
 mod check_sources;
 mod complement;
 mod components;
@@ -45,6 +47,7 @@ mod constant_ops;
 #[doc(hidden)]
 pub mod core_lang;
 mod counts;
+mod cut_waits;
 mod dead_kinds;
 mod decl_calls;
 mod decl_checks;
@@ -69,6 +72,8 @@ mod holds_text;
 mod holes;
 mod implicit;
 mod imports;
+mod inout_suggestion;
+pub mod insertion;
 mod kill_self;
 mod legend_kinds;
 mod literal_locals;
@@ -95,6 +100,7 @@ mod optional_place;
 mod optional_remedy;
 mod owners;
 mod palette_colors;
+mod palette_labels;
 mod palette_names;
 mod palette_shape;
 mod parts;
@@ -106,13 +112,16 @@ mod pool_param;
 mod program;
 mod raster;
 mod recycle;
+mod renames;
 mod ring_method;
 mod save_ram;
 mod save_slots;
 mod saved_tags;
 mod scene_current;
+mod shade_pins;
 mod shown_params;
 mod single_kind;
+mod song_symbols;
 mod sources;
 mod sprites_cycle;
 mod start_order;
@@ -123,6 +132,7 @@ mod stored_template_holes;
 mod stored_templates;
 mod strings;
 mod symbols;
+mod syntax_suggestions;
 mod table_types;
 mod task_copy;
 mod template_walk;
@@ -134,6 +144,7 @@ mod tiles;
 pub mod ty;
 mod type_size;
 mod typed_index;
+mod unwrap_rebind;
 mod unwrapped_chain;
 mod use_scope;
 mod vector_arith;
@@ -186,7 +197,8 @@ impl Checked<'_> {
 /// handle of two tilesets (tile_handles.rs), a stored template's holes
 /// (stored_templates.rs), a scene's field named by an actor that can be
 /// live in another scene (scene_current.rs), a field reached through an
-/// unnarrowed optional reference (optional_flow.rs), and the checks of
+/// unnarrowed optional reference (optional_flow.rs), a statement that
+/// waits in a `cut` body (cut_waits.rs), and the checks of
 /// declarations alone (decl_checks.rs).
 /// Out of line: each temporary in `check`'s own frame sits under every
 /// pass's recursion (project/gotchas.md).
@@ -213,6 +225,7 @@ fn top_level_checks(program: &CheckedProgram<'_>) -> (Vec<Diagnostic>, Vec<Actor
     ));
     out.extend(palette_names::check(program));
     out.extend(palette_shape::check(program.files));
+    out.extend(shade_pins::check(program.files, &program.symbols));
     out.extend(tile_handles::check(program));
     out.extend(stored_templates::check(program));
     let (scene_fields, actor_uses) = scene_current::check(program, &defaults, &shown, &writes);
@@ -221,6 +234,7 @@ fn top_level_checks(program: &CheckedProgram<'_>) -> (Vec<Diagnostic>, Vec<Actor
     out.extend(optional_flow::check(program));
     out.extend(every_zero::check(program.files));
     out.extend(loop_exits::check(program.files));
+    out.extend(cut_waits::check(program.files));
     out.extend(decl_checks::check(program));
     out.extend(array_rule::check(program));
     (out, actor_uses)
@@ -301,6 +315,9 @@ fn finish(
         (&a.primary.file, a.primary.start).cmp(&(&b.primary.file, b.primary.start))
     });
     diagnostics.dedup();
+    // Before one_fix_per_use strips a `use` fix from every naming but a
+    // file's first: a naming with that fix takes no nearest name (rv260 F1).
+    nearest::nearest_suggestions(program.files, &mut diagnostics);
     nearest::one_fix_per_use(&mut diagnostics);
     never_none_if::attach(program.files, &mut diagnostics);
     Checked {
@@ -333,9 +350,16 @@ fn core_typing(
     no_return::beside_other_errors(program.files, &mut diagnostics, &elab);
     beside_unknown::impure_writes(&mut diagnostics, &elab);
     let mut diagnostics = owners::merge(diagnostics, e.diags, e.earlier, e.sole, e.kept);
+    chained_write::suggest(program.files, &mut diagnostics);
+    chained_write::spawn_else(program.files, &mut diagnostics);
+    chained_write::pooled_kind(program.files, &program.symbols, &mut diagnostics);
+    unwrap_rebind::suggest(program.files, &mut diagnostics);
     // On the typed AST, which alone holds every saved var's type.
     diagnostics.extend(saved_tags::check(program, &e.program));
     diagnostics.extend(save_slots::check(program, &e.program));
+    diagnostics.extend(canvas_size::check(program, &e.program));
+    diagnostics.extend(palette_labels::check(program, &e.program));
+    diagnostics.extend(song_symbols::check(program, &e.program));
     diagnostics.extend(text_overflows::check(program, &e.program));
     let syntax = program.files.iter().any(|f| !f.errors().is_empty());
     if e.failed && !syntax && !diagnostics.iter().any(error) {

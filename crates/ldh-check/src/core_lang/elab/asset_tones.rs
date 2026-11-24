@@ -92,7 +92,7 @@ impl Elab<'_, '_> {
         if let (Some(text), Some(at)) = (t.length(), t.length_token())
             && length(text).is_none()
         {
-            out.push(diagnostic(
+            let d = diagnostic(
                 parse,
                 Code::CountRange,
                 (at.start, at.end()),
@@ -102,7 +102,9 @@ impl Elab<'_, '_> {
                     ("min", "1"),
                     ("max", "255"),
                 ],
-            ));
+            );
+            let span = parse.span(at.start, at.end());
+            out.push(crate::counts::clamped(d, span, text, 1, 255));
         }
         if out.is_empty() {
             return;

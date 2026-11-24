@@ -124,11 +124,12 @@ pub(crate) fn hl_at(a: &mut Asm, o: &Operand, i: u16) -> Result<(), EmitError> {
 }
 
 /// `rarg` (patterns.md §1): `HL` = the address held at `ptr` + `k`. What
-/// most pointers point at never crosses a page (a slot, a frame, a ROM
+/// most pointers point at never crosses a page (a pool slot, a ROM
 /// record), so the offset adds to the low byte alone; through a pointer
 /// that may hold a value across one (an element of a `var` past 256
-/// bytes, or a field of one: [`ldh_ir::lir::Program::crossing`];
-/// patterns.md Errata 172) the sum carries into the high byte.
+/// bytes, a field of one, or a place in a frame past a page or a snapshot
+/// buffer: [`ldh_ir::lir::Program::crossing`]; patterns.md Errata 172 and
+/// 418) the sum carries into the high byte.
 pub(crate) fn ind_hl(a: &mut Asm, ptr: u16, k: u16) {
     a.op(format!("ld hl, {}", hex(ptr)));
     a.op("ld a, [hl+]");
@@ -155,8 +156,8 @@ pub(crate) fn ind_hl(a: &mut Asm, ptr: u16, k: u16) {
 /// HL's step to the next byte of `o`, which [`hl_at`] or
 /// [`crate::wide::addressed`] pointed it at: `inc l` where its bytes lie on
 /// one page, `inc hl` where they may cross (an absolute place that does,
-/// or a place through a pointer that may: patterns.md Errata 172). Neither
-/// touches carry.
+/// a frame slot across a page among them, or a place through a pointer
+/// that may: patterns.md Errata 172 and 418). Neither touches carry.
 pub(crate) fn step_hl(a: &Asm, o: &Operand, up: bool) -> &'static str {
     let crosses = match o {
         Operand::Ind { ptr, .. } => a.crossing.contains(ptr),
@@ -244,8 +245,22 @@ pub fn script(a: &mut Asm, cx: &ScriptCx<'_>) -> Result<(), EmitError> {
             None => cx.trail,
         };
         let cx = &ScriptCx { trail, ..*cx };
-        for op in &b.ops {
-            self::op(a, cx, op)?;
+        let mut i = 0;
+        while let Some(op) = b.ops.get(i) {
+            if a.marks {
+                a.comment(format!("@op {} {bid} {i}", cx.sid));
+            }
+            // A long run of copies is one loop (copy_runs.rs).
+            match crate::copy_runs::emit(a, &b.ops[i..]) {
+                0 => {
+                    self::op(a, cx, op)?;
+                    i += 1;
+                }
+                n => i += n,
+            }
+        }
+        if a.marks {
+            a.comment(format!("@term {} {bid}", cx.sid));
         }
         term(a, cx, bid, b)?;
     }
@@ -372,6 +387,12 @@ fn op(a: &mut Asm, cx: &ScriptCx<'_>, op: &Op) -> Result<(), EmitError> {
             hi,
             stream: Some(s),
         } => crate::rand_streams::rand(a, dst, *lo, *hi, *s)?,
+        Op::RandSpan {
+            dst,
+            lo,
+            hi,
+            stream,
+        } => crate::rand_spans::rand(a, dst, lo, hi, *stream)?,
         Op::Text {
             address,
             pieces,
@@ -389,7 +410,7 @@ fn op(a: &mut Asm, cx: &ScriptCx<'_>, op: &Op) -> Result<(), EmitError> {
             col,
             row,
             allow_tear,
-        } => crate::pictures::blit(a, cx.p, *picture, col, row, *allow_tear)?,
+        } => crate::pictures::blit(a, cx.p, picture, col, row, *allow_tear)?,
         Op::RingPush { ring } => crate::rings::push(a, ring),
         Op::RingPop { ring, ok } => crate::rings::pop(a, ring, ok)?,
         Op::Recycle { group } => a.op(format!("call Recycle_G{group}")),
@@ -398,6 +419,15 @@ fn op(a: &mut Asm, cx: &ScriptCx<'_>, op: &Op) -> Result<(), EmitError> {
             a.op(format!("ld a, {id}"));
             a.op("ld [wSfxReq], a");
         }
+        Op::Music(m) => match m {
+            ldh_ir::lir::MusicOp::Play(song) => {
+                load_byte(a, song, 0);
+                a.op("call MusicPlay");
+            }
+            ldh_ir::lir::MusicOp::Pause => a.op("call MusicPause"),
+            ldh_ir::lir::MusicOp::Rewind => a.op("call MusicRewind"),
+            ldh_ir::lir::MusicOp::Stop => a.op("call MusicStop"),
+        },
         Op::Addr { dst, of } => crate::calls::addr(a, *dst, of)?,
         Op::LoadAt { dst, array, index } => crate::arrays::load(a, dst, *array, index)?,
         Op::StoreAt { array, index, src } => crate::arrays::store(a, *array, index, src)?,
@@ -484,6 +514,13 @@ fn op(a: &mut Asm, cx: &ScriptCx<'_>, op: &Op) -> Result<(), EmitError> {
         Op::Fade { way, n } => crate::fade::start(a, *way, *n),
         Op::Shade(s) => crate::text_waits::shade(a, *s)?,
         Op::BgPal(i) => crate::bg_pal::write(a, cx.p, *i)?,
+        Op::CanvasDraw { draw, canvas, args } => crate::canvases::draw(a, *draw, canvas, args),
+        Op::CanvasRead {
+            read,
+            canvas,
+            args,
+            dst,
+        } => crate::canvases::read(a, *read, canvas, args, dst)?,
         Op::TextWaitStart(site) => crate::text_waits::start(a, cx.p, *site)?,
         Op::TextCopy { dst, src } => crate::text_store::copy(a, cx.p, *dst, *src),
         Op::TextWaitFormat { site, pieces } => crate::text_waits::format(a, cx.p, *site, pieces)?,

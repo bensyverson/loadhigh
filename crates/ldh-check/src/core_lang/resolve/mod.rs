@@ -21,6 +21,7 @@ mod expr;
 mod forms;
 mod items;
 mod names;
+mod renames;
 mod shadows_frame;
 mod stmt;
 
@@ -248,11 +249,13 @@ pub(crate) fn resolve_at<'a>(
                 again |= !declared.insert(name.text);
             }
             let (diags, kept) = (r.out.diags.len(), r.out.kept.len());
+            let names = r.out.names.len();
             r.item(item);
             if again {
                 r.out.diags.truncate(diags);
                 r.out.kept.truncate(kept);
             }
+            r.rename_shadows(diags, names);
             let key = (r.file, r.item_start);
             r.out.item_slots.insert(key, r.next_slot);
         }

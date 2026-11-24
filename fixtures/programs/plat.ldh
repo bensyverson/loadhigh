@@ -22,6 +22,10 @@
 // walker's frame `squashed` is `flat`, as in examples/platformer/platformer.ldh, since
 // each shared its name with a field of its actor (L-SHADOWS-FRAME, rulings
 // ▸ Forty-second round 4). A frame is traced by its index, which is unchanged.
+// One fact moved since the freeze: the AST latched a hazard in the kernel's
+// `body.hurt`; since the kernel audit's P2 (a) (2026-11-22) `step` reports it in
+// `Hit.hazard` and the hero keeps its own `hurt`, which the traces carry in
+// `body.hurt`'s place (scripts/plat_hazard_refreeze.py).
 
 game Platformer { target: dmg, edition: 1 }
 
@@ -76,6 +80,7 @@ actor Hero 16x16 hitbox 12x15 sprite hero {
   body: platformer.State = platformer.State()
   dead: bool = false
   killed: bool = false
+  hurt: bool = false                                // a hazard touched: the game's flag, from step's report
   on hit Walker as w when !dead && !w.squashed {
     // A stomp: falling, with the hero's bottom within 4 px of the walker's top.
     if vel.y > 0 && pos.y + 16 <= w.pos.y + 4 {
@@ -89,13 +94,14 @@ actor Hero 16x16 hitbox 12x15 sprite hero {
   every frame when !dead {
     platformer.control(&vel, &body, HERO_BODY)
     let hit = platformer.step(&self.pos, &vel, &body, HERO_BODY, level)
+    if hit.hazard { hurt = true }
     if hit.ground && !body.was_grounded { play land_sfx }
     if hit.picked { take_coin(hit.pickup) }
     if hit.exit { Level.won = true }
     animate(self)
   }
   loop {
-    wait until body.hurt || killed
+    wait until hurt || killed
     dead = true
     anim none
     frame = hero.slain
@@ -116,6 +122,7 @@ actor Hero 16x16 hitbox 12x15 sprite hero {
     pos = START
     vel = (0, 0)
     body = platformer.State()
+    hurt = false
     killed = false
     dead = false
   }

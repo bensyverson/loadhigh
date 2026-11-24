@@ -11,6 +11,7 @@
 pub mod args;
 pub mod args_interp;
 pub mod budget;
+mod budget_canvas;
 pub mod build;
 mod build_banks;
 mod build_rom0;
@@ -26,6 +27,7 @@ pub mod lint;
 pub mod measure;
 pub mod play;
 pub mod rev;
+mod shade_listing;
 pub mod shot;
 pub mod sources;
 pub mod test_rom;

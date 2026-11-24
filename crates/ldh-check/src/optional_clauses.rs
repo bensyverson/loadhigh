@@ -167,6 +167,17 @@ impl<'a> Walk<'_, 'a> {
             let d = Diagnostic::from_catalog(Code::ElseMustLeave, span, &[("form", form)])
                 .expect("08's template, filled with its holes")
                 .with_item(label(&self.item, start));
+            // A `return` ending the block leaves, in a body with no result
+            // (diagnostics audit ▸ Part 1).
+            let parse = &self.program.files[self.file];
+            let d = if crate::insertion::bare_return_leaves(parse, start) {
+                let (at, text) = crate::insertion::append(parse.source(), start, end - 1, "return");
+                d.clone()
+                    .with_suggestion(parse.span(at, at), "", text)
+                    .unwrap_or(d)
+            } else {
+                d
+            };
             self.out.push(d);
         }
         self.truncated |= outer;

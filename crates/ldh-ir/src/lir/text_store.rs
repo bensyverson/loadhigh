@@ -13,6 +13,16 @@ pub type TextDesc = Vec<DescPiece>;
 /// Hundred-fifteenth round 1; question 862 (b)'s bound for a text).
 pub const GLYPH_COPY: u16 = 128;
 
+/// The characters a hole writes, in any format (ldh-gb textfixed.asm ▸
+/// GlyphFixed): the digits and signs the game font's hole routines show,
+/// which no literal spells. One definition for both readers — the
+/// numbering, where they count 0 and follow the literals' glyphs
+/// (ldh-lower glyphs.rs ▸ `number`), and the list a host hands a restore
+/// (ldh-ir [`crate::sav::save_glyphs`]).
+pub const HOLE_GLYPHS: [char; 14] = [
+    '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '-', '.', '+', ' ',
+];
+
 /// One piece of a [`TextDesc`]: a literal, a hole read when shown from a
 /// fixed address, or a hole copied when stored, at `offset` into the copies.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

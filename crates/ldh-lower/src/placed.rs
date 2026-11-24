@@ -177,7 +177,7 @@ impl Lower<'_> {
         let names = self.mask_names();
         self.inlining.push(id);
         let exit = self.new_block(o);
-        self.inline_exits.push((exit, self.item.is_some(), None));
+        self.enter_inline(exit, self.item.is_some(), None);
         let framed = frame.is_some();
         if let Some(f) = frame {
             self.tasks.push(f);
@@ -188,11 +188,11 @@ impl Lower<'_> {
         if framed {
             self.tasks.pop();
         }
-        self.inline_exits.pop();
+        self.leave_inline();
         self.inlining.pop();
         self.restore_names(names);
         done?;
-        if self.is_open() {
+        if self.reached() {
             self.finish(o, Term::Goto(exit));
         }
         self.enter(exit);

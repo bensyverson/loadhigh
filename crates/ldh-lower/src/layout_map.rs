@@ -8,8 +8,8 @@
 
 use ldh_ir::lir::{self, Shape};
 use ldh_ir::{
-    Address, DisplayField, DisplayRead, FieldSpec, FieldType, FieldWhen, Layout, LayoutItem,
-    OrderedMap, SCENE_STARTS, ScopedScenes, SoundWriter, TrailAddresses,
+    Address, CanvasSpec, DisplayField, DisplayRead, FieldSpec, FieldType, FieldWhen, Layout,
+    LayoutItem, OrderedMap, SCENE_STARTS, ScopedScenes, SoundWriter, TrailAddresses,
 };
 use ldh_tables::Scalar;
 
@@ -111,6 +111,27 @@ pub fn layout_map(p: &lir::Program) -> Layout {
                 FieldType::Enum(part.variants.clone()),
             ));
         }
+    }
+    // The music as the driver holds it (ldh-gb music.rs), which the
+    // run keeps across scenes: the song by name, "none" for none.
+    if !p.songs.is_empty() {
+        let songs = std::iter::once("none".to_owned())
+            .chain(p.songs.iter().map(|s| s.name.clone()))
+            .collect();
+        items.push(field(
+            "music.song".into(),
+            word(p, "wMusSong"),
+            FieldType::Enum(songs),
+        ));
+        let states = ldh_ir::MusicState::ALL
+            .iter()
+            .map(|s| s.name().to_owned())
+            .collect();
+        items.push(field(
+            "music.state".into(),
+            word(p, "wMusState"),
+            FieldType::Enum(states),
+        ));
     }
     let mut scoped = OrderedMap::default();
     let mut excluded = OrderedMap::default();
@@ -231,6 +252,29 @@ pub fn layout_map(p: &lir::Program) -> Layout {
                 "the program never names `camera`, which stays at (0, 0)".to_owned(),
             );
         }
+    }
+    // Each canvas's buffer and dirty bits (06 ▸ Trace format ▸ Canvases in
+    // the trace); a scene's own canvas is its arm's, compared only there.
+    if !p.canvases.is_empty() {
+        let mut canvases = OrderedMap::default();
+        for c in &p.canvases {
+            canvases.push(
+                c.name.clone(),
+                CanvasSpec {
+                    buffer: abs(c.buffer),
+                    bytes: c.bytes(),
+                    dirty: abs(c.dirty),
+                    tiles: c.tiles(),
+                },
+            );
+            if let Some(s) = c.scene.filter(|_| multi) {
+                scoped.push(
+                    format!("canvases.{}.", c.name),
+                    ScopedScenes::One(p.scenes[s].name.clone()),
+                );
+            }
+        }
+        items.push(LayoutItem::Canvases(canvases));
     }
     items.push(LayoutItem::Excluded(excluded));
     if !scoped.is_empty() {

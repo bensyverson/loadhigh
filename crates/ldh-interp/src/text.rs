@@ -122,8 +122,7 @@ pub enum Named {
     Row(TableId),
 }
 
-/// The members of `Dir`, by tag (ldh-ir's printer's order).
-const DIR_MEMBERS: [&str; 4] = ["up", "down", "left", "right"];
+use ldh_ir::lir::DIR_NAMES as DIR_MEMBERS;
 
 impl HoleKind {
     pub fn of(ty: &Type) -> HoleKind {

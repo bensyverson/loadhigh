@@ -70,7 +70,9 @@ prints the compared state at the end, one row per field, as raw values
 key event at or past the last tick is never read; a warning on stderr
 names it. --shot writes the screen after the last tick as a PNG of the
 four shades, its sprites, tiles and font converted by gbcli (LDH_GBCLI,
-else gbcli on PATH); a game with no art needs no gbcli.",
+else gbcli on PATH); a game with no art needs no gbcli. A canvas is
+drawn blank in the PNG for now, though the run keeps its pixels (read
+them with ink_at).",
         class: Class::Act,
         needs: "runs the game in memory; changes no file but --trace's",
         flags: vec![
@@ -222,11 +224,11 @@ The first field that differs ends the test as diverged, with its tick
 and both values. shown, played, a map's cell, lag, tear and screen (the
 screen's map cells, not pixels) are read on the ROM. A test that reads
 or writes what the layout does not carry (a var it leaves out, an
-array, a reference), calls game code, or uses sav or power_cycle is
-skipped on the ROM with why, never passed; one the backend cannot
-build is an error. --on rom's rows are the ROM's and --on both's the
-worse of the two; a skipped row does not fail the run. --std is not
-built yet.",
+array, a reference), calls game code, or reads shown, screen or tear
+just before power_cycle is skipped on the ROM with why, never passed;
+power_cycle itself runs on both. One the backend cannot build is an
+error. --on rom's rows are the ROM's and --on both's the worse of the
+two; a skipped row does not fail the run. --std is not built yet.",
         class: Class::Act,
         needs: "runs the game in memory; changes no file",
         flags: vec![

@@ -45,11 +45,13 @@ impl Lower<'_> {
 /// Each `say` of a stored text's pages for every descriptor, once every
 /// text is lowered (patterns.md Errata 213): a descriptor of literal runs
 /// alone wraps as a literal does, so the say shows exactly what the
-/// interpreter's does. A program that stores a template with holes has a
-/// text no compile-time wrap knows: its says wrap at the `await` instead
-/// (dyn_says.rs), so none is laid out here once the lowering has found the
-/// holes (text_store.rs ▸ `Layout::wrapped`); the pass that finds them is
-/// lowered again, and its refusal below is never kept.
+/// interpreter's does. A program that stores a template with holes, or
+/// whose saved set holds text (the glyphs descriptor, whose run a
+/// `restore` writes), has a text no compile-time wrap knows: its says
+/// wrap at the `await` instead (dyn_says.rs), so none is laid out here
+/// once the lowering has found such a descriptor (text_store.rs ▸
+/// `Layout::wrapped`); the pass that finds it is lowered again, and its
+/// refusal below is never kept.
 pub(crate) fn fill_stored_says(
     m: &crate::model::Model<'_>,
     lits: &mut crate::text::Literals,
@@ -77,7 +79,7 @@ pub(crate) fn fill_stored_says(
                 for piece in desc {
                     let ldh_ir::lir::DescPiece::Lit(l) = piece else {
                         return Err(LowerError::Unsupported {
-                            what: "a `say` of a stored text in a program that stores a template with holes (its wrap at run time)".into(),
+                            what: "a `say` of a stored text in a program that stores a text no compile-time wrap knows (its wrap at run time)".into(),
                             at: m.at(&origin),
                         });
                     };

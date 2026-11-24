@@ -1,0 +1,74 @@
+// std.platformer, edition 1. Maps are `cell 8`; positions are px, speeds fx, cells i16.
+let TILE_SHIFT: u8 = 3                       // 8 px cells (PG-4)
+
+record Body {                                // the author's tuning, a top-level `let`
+  accel: fx, decel: fx, max_x: fx,           // px/f² while held, px/f² braking, px/f cap
+  gravity: fx, max_fall: fx,                 // px/f², px/f terminal
+  jump: fx, release: fx,                     // vel.y on a jump; the rise a release cuts to
+  coyote: u8, buffer: u8,                    // ticks of ledge grace, ticks a press is kept
+  box_x: u8 = 2, box_y: u8 = 1,              // the hitbox inside the sprite: 12x15 bottom-centered in 16x16 (PG-2)
+  box_w: u8 = 12, box_h: u8 = 15,
+}
+record State {                               // what the kernel keeps between ticks
+  grounded: bool = false, was_grounded: bool = false,
+  coyote_left: u8 = 0, buffer_left: u8 = 0,
+}
+record TileCell { x: u8 = 0, y: u8 = 0 }     // a map cell, by column and row
+record Hit {                                 // what one step met; what each means is the program's
+  ground: bool = false, exit: bool = false, hazard: bool = false,
+  picked: bool = false, pickup: TileCell = TileCell(),
+}
+record Controls {                            // one tick's intent: the pad's, a script's or an enemy's
+  dir: i8 = 0,                               // -1 left, 1 right, 0 neither
+  jump: bool = false, short: bool = false,   // a jump asked for this tick; the rise cut short, as releasing A does
+}
+
+// ---- control: velocities -----------------------------------------------------
+
+fn pad() -> Controls {                       // the buttons as an intent: Left and Right, A pressed, A released
+  return Controls(dir: (held.right as i8) - (held.left as i8), jump: pressed.a, short: released.a)
+}
+
+proc control(inout vel: vel2, inout body: State, k: Body) {   // one tick's velocities from the buttons
+  let p = pad()
+  accelerate(&vel, k, p.dir)
+  apply_gravity(&vel, k)
+  try_jump(&vel, &body, k, p)
+}
+
+proc accelerate(inout vel: vel2, k: Body, dir: i8) {   // speeds up toward dir, or brakes to a stop at 0
+  if dir > 0 {                               // phase 1 never reports Left and Right together (04 §3)
+    vel.x += k.accel
+    if vel.x > k.max_x { vel.x = k.max_x }
+  } else if dir < 0 {
+    vel.x -= k.accel
+    if vel.x < -k.max_x { vel.x = -k.max_x }
+  } else if vel.x > 0 {                      // neither: brake to a stop
+    vel.x -= k.decel
+    if vel.x < 0 { vel.x = 0 }
+  } else if vel.x < 0 {
+    vel.x += k.decel
+    if vel.x > 0 { vel.x = 0 }
+  }
+}
+
+proc apply_gravity(inout vel: vel2, k: Body) {
+  vel.y += k.gravity
+  if vel.y > k.max_fall { vel.y = k.max_fall }
+}
+
+proc try_jump(inout vel: vel2, inout body: State, k: Body, pad: Controls) -> bool {   // true when it jumped
+  let want = pad.jump || body.buffer_left > 0       // a press is kept `buffer` more ticks
+  let can = body.grounded || body.coyote_left > 0   // a ledge forgives `coyote` ticks
+  if pad.jump { body.buffer_left = k.buffer } else if body.buffer_left > 0 { body.buffer_left -= 1 }
+  if !body.grounded && body.coyote_left > 0 { body.coyote_left -= 1 }
+  var jumped = false
+  if want && can {
+    vel.y = k.jump                           // replaces this tick's gravity (F2)
+    body.buffer_left = 0
+    body.coyote_left = 0
+    jumped = true
+  }
+  if pad.short && vel.y < k.release { vel.y = k.release }   // variable height (F3)
+  return jumped
+}

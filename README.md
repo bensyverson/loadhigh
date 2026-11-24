@@ -2,26 +2,88 @@
 
 A simple language for making Game Boy games, built so AI helpers can write them well.
 
-LoadHigh (`ldh` for short) describes a Game Boy or Game Boy Color game the way a designer thinks about it. A game is the things in it, the rules they follow, and scripts that unfold over time: "wait 60 frames, then serve the ball", or "show a menu, and if the player picks FIGHT, choose a target". The `ldh` tool will check a game, suggest fixes, let you play it on your computer before it's ever built, and compile it into a real Game Boy ROM. Under the hood it builds and runs that ROM with [gbcli](../gbcli/), and it proves the ROM behaves exactly like the game you wrote.
+LoadHigh (`ldh` for short) describes a Game Boy or Game Boy Color game the way a designer thinks about it: the things in it, the rules they follow, and scripts that unfold over time, such as "wait 60 frames, then serve the ball". The `ldh` tool checks a game, suggests fixes, lets you play it on your computer before it is built, and compiles it into a real Game Boy ROM. It builds and runs the ROM with [gbcli](../gbcli/), and tests can check that the ROM behaves exactly like the game you wrote.
 
-**Status: early implementation.** `ldh check` and `ldh help` work (`cargo run -p ldh`), and so do `ldh run`, `ldh trace` and `ldh test` on the interpreter, and `ldh build`, `ldh measure` and `ldh budget` for ROMs; `ldh fmt` rewrites a game in its canonical form, and `ldh fix` applies the fixes `ldh check` and `ldh lint` print. Pong, a platformer, Sokoban, a side-scroller and a short adventure in English and Japanese (its fonts imported from Misaki) build into Game Boy ROMs that behave exactly like the interpreter on their tests; the music driver, tileset art and the built-in font's tiles are not built into ROMs yet. Building the toolchain fetches the private [gbcli](../gbcli/) repo over SSH, so it needs access to it and `net.git-fetch-with-cli = true` under `[net]` in `~/.cargo/config.toml`. The language was designed and de-risked first: notation experiments, a semantics draft, a design deep dive, an independent review, and spikes with pass/fail criteria written in advance. On 2026-11-09 the [conviction review](project/2026-11-09-conviction-review.md) found every risk answered, and implementation of edition 1 begins.
+**Status: early implementation.** Pong, a platformer, Sokoban, a side-scroller and a short adventure in English and Japanese build into ROMs that agree with the interpreter on their tests. The RPG in `examples/rpg` runs on the interpreter but does not build into a ROM yet. `ldh` prints the verbs that work today when run with no arguments.
 
-## What a game looks like (draft syntax)
+## Install
+
+`ldh` is a Rust program. Build it from a checkout with `cargo build --release`; the binary is `target/release/ldh`, and `cargo run -q --bin ldh -- VERB` works from the repo.
+
+Checking, running and testing on the interpreter need nothing else. Building a ROM, `--shot`, `ldh measure` and `ldh test --on rom` need `gbcli` and [RGBDS](https://rgbds.gbdev.io/) (gbcli's installation steps are in its README). `ldh` runs the binary named by the `LDH_GBCLI` environment variable, or else `gbcli` on your `PATH`. The toolchain's own build fetches gbcli's protocol crate from GitHub over SSH, so it needs an SSH key GitHub accepts.
+
+## Quick start
+
+A game is one `.ldh` file. Save this as `hello.ldh`:
 
 ```
-scene Title:
-  center("PONG", 6)
+game Hello { target: dmg, edition: 1 }
+
+var score: u8 = 0
+
+scene Title {
+  center("HELLO", 6)
   center("PRESS START", 12)
   wait press start
   goto Play
+}
+
+scene Play {
+  text "SCORE {score}" at (1, 0)
+  loop {
+    wait 60
+    score += 1
+    text "SCORE {score}" at (1, 0)
+  }
+}
+
+start Title
+
+test T1 "Start leaves the title" {
+  expect within 1: shown("HELLO")
+  press start
+  expect within 2: shown("SCORE 0")
+}
 ```
+
+```
+ldh check hello.ldh      # find mistakes, with fixes
+ldh test hello.ldh       # run its tests on the interpreter
+ldh run hello.ldh --keys START@30   # play 600 ticks, press Start at tick 30
+```
+
+Actors are the things that move. This one is adapted from Pong:
+
+```
+sprite ball 8x8 (dot)
+
+actor Ball 8x8 sprite ball {
+  vx: i8 = 1
+  every frame {
+    pos.x += vx as px
+    if pos.x <= 0 && vx < 0 || pos.x >= 152 && vx > 0 {
+      vx = -vx
+    }
+  }
+}
+```
+
+The example games are in [examples/](examples/). To build one into a ROM and check it on both the interpreter and the ROM:
+
+```
+ldh build examples/pong
+ldh test examples/pong --on both
+```
+
+The ROM lands in `examples/pong/build/pong.gb`. `ldh help` lists the topics (`ldh help scenes`, `ldh help actors`, `ldh help recipes`), and `ldh VERB --help` gives each verb a worked example. Other verbs: `trace`, `measure`, `budget`, `fmt`, `lint` and `fix`.
 
 ## Learn more
 
+- [project/design/](project/design/): the language and toolchain design, one part per topic (language, grammar, types, semantics, compilation, command line)
+- [scripts/README.md](scripts/README.md): the analysis tooling, script by script
+- [fixtures/README.md](fixtures/README.md): the frozen test data the Rust crates must reproduce
 - [project/2026-11-07-decision-loadhigh.md](project/2026-11-07-decision-loadhigh.md): what was decided and why
-- [project/2026-11-07-loadhigh-design-plan.md](project/2026-11-07-loadhigh-design-plan.md): the current plan
-- [project/2026-11-07-notation-bakeoff-findings.md](project/2026-11-07-notation-bakeoff-findings.md): how we chose this approach, by writing nine games in five notations
-- [project/2026-11-07-frame-semantics.md](project/2026-11-07-frame-semantics.md): the draft of what a LoadHigh game means, tick by tick
+- [project/2026-11-07-notation-bakeoff-findings.md](project/2026-11-07-notation-bakeoff-findings.md): how the notation was chosen, by writing nine games in five notations
 
 ## Credits and license
 

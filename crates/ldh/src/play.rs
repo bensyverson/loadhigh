@@ -73,6 +73,11 @@ fn play(a: &PlayArgs, record_each: bool) -> Result<Played, CliError> {
         rand_seed: a.rand_seed,
         step_budget: a.step_budget.unwrap_or(STEPS_PER_TICK),
         battery: None,
+        // The glyphs the game's texts show, so a restored named glyph is
+        // itself and a scalar past the BMP draws itself as the ROM draws
+        // it (05 ▸ Save/SRAM); the walk reads the typed AST, so `ldh run`
+        // stays clear of lowering.
+        save_glyphs: checked.runnable().map(ldh_ir::sav::save_glyphs),
     };
     let input = Input {
         ticks: logic_ticks,

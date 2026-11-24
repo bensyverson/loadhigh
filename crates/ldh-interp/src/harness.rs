@@ -19,12 +19,12 @@ use ldh_tables::RandStream;
 
 use crate::Interp;
 use crate::companion::{Companion, Observation, RomOutcome};
-use crate::error::{Fault, Limit, RunError, Unsupported};
+use crate::error::{Fault, Limit, RunError, SavProblem, Unsupported};
 use crate::exec::{Exec, Outcome, Running};
 use crate::harness_show::{reads_rom_only, sides};
 use crate::memory::OwnerId;
 use crate::session::{Control, RunOptions};
-use crate::test_run::{Located, TestFailure, TestOutcome, locate};
+use crate::test_run::{Located, SavFiles, TestFailure, TestOutcome, locate};
 use crate::trail::{Env, Frame, Wait};
 use crate::value::Val;
 
@@ -73,6 +73,8 @@ pub(crate) struct Harness<'g, 'f, 'a> {
     rom: Option<&'g mut dyn Companion>,
     /// How the companion's run ended, once it did.
     pub rom_end: Option<RomOutcome>,
+    /// The host's reader of `sav` files.
+    files: &'g dyn SavFiles,
 }
 
 impl<'g, 'f, 'a> Harness<'g, 'f, 'a> {
@@ -81,8 +83,10 @@ impl<'g, 'f, 'a> Harness<'g, 'f, 'a> {
         interp: Interp<'a>,
         step_budget: u32,
         guard: &'g mut Guard<'f>,
+        files: &'g dyn SavFiles,
     ) -> Self {
         Harness {
+            files,
             checked,
             interp,
             step_budget,
@@ -351,9 +355,7 @@ impl<'g, 'f, 'a> Harness<'g, 'f, 'a> {
                 self.interp.world.rng[0] = stream;
                 Ok(())
             }
-            TestStmt::Sav(_) => Err(Halt::Stop(
-                Unsupported::new("`sav`, a battery save (no save memory)", "").into(),
-            )),
+            TestStmt::Sav(path) => self.sav(st, path),
             TestStmt::PowerCycle => {
                 // Power-on in the start scene, whatever scene the test
                 // began in. Only the save memory survives, there before
@@ -390,6 +392,41 @@ impl<'g, 'f, 'a> Harness<'g, 'f, 'a> {
                 Ok(())
             }
         }
+    }
+
+    /// `sav "path"`: the save memory from here on is the file's bytes,
+    /// read by the host from the file the statement is written in, and
+    /// the companion's save RAM with it. A file the host cannot read, one
+    /// whose size is not the game's save RAM's, and a game with no save
+    /// RAM stop the test, reaching no companion.
+    fn sav(&mut self, st: &'a Stmt, path: &str) -> Result<(), Halt> {
+        let stop = |problem| {
+            Halt::Stop(RunError::Sav {
+                path: path.to_owned(),
+                problem,
+            })
+        };
+        let sram = (self.interp.model.typed.game.as_ref())
+            .and_then(|g| g.sram)
+            .ok_or_else(|| stop(SavProblem::NoSaveRam))?;
+        let file = locate(self.checked, &st.origin).file;
+        let bytes =
+            (self.files.read(&file, path)).map_err(|why| stop(SavProblem::Unreadable(why)))?;
+        if bytes.len() != sram as usize {
+            return Err(stop(SavProblem::Size {
+                bytes: bytes.len(),
+                sram,
+            }));
+        }
+        if let Some(rom) = self.rom.as_deref_mut()
+            && let Err(end) = rom.load_battery(&bytes)
+        {
+            rom.end();
+            self.rom = None;
+            self.rom_end = Some(end);
+        }
+        self.interp.world.sram.load(bytes);
+        Ok(())
     }
 
     fn set(

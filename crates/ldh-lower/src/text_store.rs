@@ -14,11 +14,14 @@
 use std::cell::Cell;
 
 use ldh_ir::ast::{self, ExprKind, Glyph, Name, Origin, TemplatePart};
-use ldh_ir::lir::{DescPiece, FixedShow, Op, Operand, TextDesc, TextPiece};
+use ldh_ir::lir::{
+    DescPiece, FixedShow, HoleRefusal, HoleShape, Op, Operand, TextDesc, TextPiece, hole_shape,
+};
 use ldh_tables::Scalar;
 
 use crate::LowerError;
 use crate::code::Lower;
+use crate::composite::any_wide;
 use crate::text::Literals;
 
 thread_local! {
@@ -26,18 +29,26 @@ thread_local! {
     static COPY: Cell<u16> = const { Cell::new(0) };
     /// The most copy bytes a template met so far asked for.
     static NEED: Cell<u16> = const { Cell::new(0) };
-    /// Whether this lowering's layout places the staging values.
-    static STAGED: Cell<bool> = const { Cell::new(false) };
-    /// Whether some text met so far needed a staging value.
-    static WANT_STAGE: Cell<bool> = const { Cell::new(false) };
+    /// The staging values this lowering's layout places (0: none).
+    static STAGED: Cell<u16> = const { Cell::new(0) };
+    /// The most staging values a statement met so far took.
+    static WANT_STAGE: Cell<u16> = const { Cell::new(0) };
     /// Whether this lowering wraps a `say` of a stored text on the ROM.
     static WRAPPED: Cell<bool> = const { Cell::new(false) };
     /// Whether some descriptor met so far holds more than literal runs.
     static WANT_WRAP: Cell<bool> = const { Cell::new(false) };
 }
 
-/// The texts a statement may build with copies at once (a record or an
-/// array of such templates): each needs its own staging value.
+/// The fewest staging values a program that stages any text is laid out
+/// with. A statement building more texts with copies at once (a record
+/// or an array of such templates, or a statement of a body lowered in
+/// place, or of a K1 routine (routines.rs ▸ stage_bases), past its
+/// callers' values, which stay live across the body while the body's
+/// statements share theirs, text_stage) needs one each, and
+/// the layout places as many as the most a statement takes (leaf
+/// lteG9C), each
+/// [`text_bytes`] of WRAM that `ldh budget --wram` lists under
+/// [`STAGE`].
 pub(crate) const STAGES: u16 = 4;
 
 /// The staging values' symbol.
@@ -48,9 +59,16 @@ pub(crate) fn copy_bytes() -> u16 {
     COPY.with(Cell::get)
 }
 
-/// A text value's bytes.
+/// A text value's bytes: its copies' where the program has no wide text
+/// leaf, else the wide value's 131 (a descriptor, a count and 128 glyph
+/// numbers), which a narrow value's bytes are the head of.
 pub(crate) fn text_bytes() -> u16 {
-    2 + copy_bytes()
+    let wide = 1 + ldh_ir::lir::GLYPH_COPY;
+    2 + if any_wide() {
+        wide.max(copy_bytes())
+    } else {
+        copy_bytes()
+    }
 }
 
 /// How this lowering lays text out: the copies' bytes, and whether the
@@ -58,10 +76,12 @@ pub(crate) fn text_bytes() -> u16 {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Layout {
     pub copy: u16,
-    pub staged: bool,
-    /// Whether the program stores a text that is more than literal runs,
-    /// so no compile-time wrap knows what a `say` of a stored text shows
-    /// (it wraps at the `await`, question 863 (a)).
+    /// The staging values placed: none, or at least [`STAGES`].
+    pub stages: u16,
+    /// Whether the program stores a text that is more than literal runs
+    /// (a template with holes, or a restored run under the glyphs
+    /// descriptor), so no compile-time wrap knows what a `say` of a stored
+    /// text shows (it wraps at the `await`, question 863 (a)).
     pub wrapped: bool,
 }
 
@@ -69,10 +89,10 @@ pub(crate) struct Layout {
 /// what the last lowering asked for.
 pub(crate) fn set_layout(l: Layout) {
     COPY.with(|c| c.set(l.copy));
-    STAGED.with(|c| c.set(l.staged));
+    STAGED.with(|c| c.set(l.stages));
     WRAPPED.with(|c| c.set(l.wrapped));
     NEED.with(|c| c.set(0));
-    WANT_STAGE.with(|c| c.set(false));
+    WANT_STAGE.with(|c| c.set(0));
     WANT_WRAP.with(|c| c.set(false));
 }
 
@@ -80,7 +100,10 @@ pub(crate) fn set_layout(l: Layout) {
 pub(crate) fn needed() -> Layout {
     Layout {
         copy: NEED.with(Cell::get),
-        staged: WANT_STAGE.with(Cell::get),
+        stages: match WANT_STAGE.with(Cell::get) {
+            0 => 0,
+            n => n.max(STAGES),
+        },
         wrapped: WANT_WRAP.with(Cell::get),
     }
 }
@@ -98,8 +121,8 @@ pub(crate) fn note_holes(desc: &TextDesc) {
     }
 }
 
-/// Whether the staging values are placed (statics.rs).
-pub(crate) fn staged() -> bool {
+/// The staging values placed (statics.rs), 0 for none.
+pub(crate) fn stages() -> u16 {
     STAGED.with(Cell::get)
 }
 
@@ -153,33 +176,6 @@ impl Shape {
             _ => Scalar::U8,
         }
     }
-}
-
-/// How a fixed-point hole's format shows it (03 ▸ Templates ▸ Formats;
-/// question 789): none, `+`, `.N`, `0W` or `W`; None for another (the
-/// checker refuses it, D-HOLE-FORMAT).
-/// How an integer hole's format shows it: [`fixed_show`]'s but `.N`.
-fn int_show(format: Option<&str>) -> Option<FixedShow> {
-    fixed_show(format).filter(|s| !matches!(s, FixedShow::Places(_)))
-}
-
-fn fixed_show(format: Option<&str>) -> Option<FixedShow> {
-    let digits = |s: &str| {
-        (!s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()))
-            .then(|| s.parse::<u8>().ok())
-            .flatten()
-    };
-    Some(match format {
-        None => FixedShow::Bare,
-        Some("+") => FixedShow::Plus,
-        Some(f) => match (f.strip_prefix('.'), f.strip_prefix('0')) {
-            (Some(n), _) => {
-                FixedShow::Places(digits(n).filter(|&n| u32::from(n) <= ldh_tables::MAX_DECIMALS)?)
-            }
-            (None, Some(w)) if !w.is_empty() => FixedShow::Zero(digits(w)?),
-            _ => FixedShow::Width(digits(f)?),
-        },
-    })
 }
 
 /// The literal runs and the holes the elaborator's text expression `e`
@@ -298,77 +294,36 @@ fn reads_actor(e: &ast::Expr) -> bool {
     }
 }
 
-/// How a hole of `value`'s type shows with `format`, or what is refused.
+/// How a hole of `value`'s type shows with `format`, or what is refused
+/// (`ldh_ir::lir::hole_shape` is the one classification; a name's letters
+/// are numbered as literals here).
 pub(crate) fn shape_of(
     p: &ast::Program,
     lits: &mut Literals,
     value: &ast::Expr,
     format: Option<&str>,
 ) -> Result<Shape, String> {
-    if let ast::Type::Scalar(s @ (Scalar::Fx | Scalar::Px)) = value.ty {
-        let show = fixed_show(format).ok_or("a fixed-point hole's format it does not know")?;
-        let bytes = if s == Scalar::Fx { 2 } else { 3 };
-        return Ok(Shape::Fixed { bytes, show });
-    }
-    let show = int_show(format)
-        .ok_or("a text hole with a format other than a width, a zero-padded width or `+`")?;
-    let width = match show {
-        FixedShow::Bare => None,
-        FixedShow::Width(w) => Some(w),
-        _ => Some(0),
-    };
-    let plain = matches!(show, FixedShow::Bare | FixedShow::Width(_));
-    let int = |ty: Scalar| match ty {
-        Scalar::U8 | Scalar::U16 if plain => None,
-        _ => Some(Shape::Int { ty, show }),
-    };
-    let mut names = |names: Vec<String>| -> Result<Shape, String> {
-        if format.is_some() {
-            return Err("a format on a hole showing a name".into());
-        }
-        Ok(Shape::Name(
+    Ok(match hole_shape(p, &value.ty, format) {
+        Ok(HoleShape::U8) => Shape::U8,
+        Ok(HoleShape::U16 { width }) => Shape::U16 { width },
+        Ok(HoleShape::Names(names)) => Shape::Name(
             names
                 .into_iter()
                 .map(|n| lits.name(n.chars().collect()))
                 .collect(),
-        ))
-    };
-    match &value.ty {
-        ast::Type::Text if format.is_none() => Ok(Shape::Text),
-        ast::Type::Scalar(s) if s.integer() => Ok(int(*s).unwrap_or(match (s, width) {
-            (Scalar::U8, None) => Shape::U8,
-            (_, w) => Shape::U16 {
-                width: w.unwrap_or(0),
-            },
-        })),
-        ast::Type::Index(_, w) => Ok(int(w.scalar()).unwrap_or(match (w.scalar(), width) {
-            (Scalar::U8, None) => Shape::U8,
-            (_, w) => Shape::U16 {
-                width: w.unwrap_or(0),
-            },
-        })),
-        ast::Type::Scalar(Scalar::Bool) => names(vec!["false".into(), "true".into()]),
-        ast::Type::Enum(id) => names(p.enums[id.index()].members.clone()),
-        ast::Type::Dir => names(["up", "down", "left", "right"].map(String::from).to_vec()),
-        ast::Type::Row(t, ast::IndexWidth::U8) => {
-            let rows = &p.tables[t.index()].rows;
-            match rows
-                .iter()
-                .map(|r| r.name.clone())
-                .collect::<Option<Vec<_>>>()
-            {
-                Some(n) => names(n),
-                None => Err("a hole of a row written with no name".into()),
-            }
-        }
-        t => {
-            let ty = match t {
+        ),
+        Ok(HoleShape::Text) => Shape::Text,
+        Ok(HoleShape::Fixed { bytes, show }) => Shape::Fixed { bytes, show },
+        Ok(HoleShape::Int { ty, show }) => Shape::Int { ty, show },
+        Err(HoleRefusal::Why(w)) => return Err(w),
+        Err(HoleRefusal::OtherType) => {
+            let ty = match &value.ty {
                 ast::Type::Scalar(s) => s.name().to_owned(),
-                _ => crate::naming::shape(t),
+                t => crate::naming::shape(t),
             };
-            Err(format!("a text hole of type {ty}"))
+            return Err(format!("a text hole of type {ty}"));
         }
-    }
+    })
 }
 
 impl<'a> Lower<'a> {
@@ -404,7 +359,7 @@ impl<'a> Lower<'a> {
                 })
                 .collect());
         }
-        let stage = self.text_stage(o)?;
+        let stage = self.text_stage();
         self.op(
             o,
             Op::Copy {
@@ -444,25 +399,67 @@ impl<'a> Lower<'a> {
         Ok(abs(stage, &lv))
     }
 
-    /// The next staging value's address.
-    fn text_stage(&mut self, o: &Origin) -> Result<u16, LowerError> {
-        let k = self.literals.stage;
-        if k >= STAGES {
-            return Err(self.unsupported(
-                "more than 4 texts with copied holes built in one statement",
-                o,
-            ));
+    /// The text value `e` gives as the leaves of a wide text place (a
+    /// marked record's field, question 996 (a)): the value
+    /// [`Self::text_parts`] builds, or the one `e` reads (leaf waxMPr), its
+    /// bytes copied into a wide staging
+    /// value whose 129 copy bytes hold a glyph run's room. A value laid out
+    /// wider than that room is refused by the copy sites' name (review
+    /// rv238 F2), never cut to the room. A store of it copies the whole 131
+    /// bytes, and the place's descriptor decides how it is read: the
+    /// value's own, or the glyphs descriptor when a restored run sits
+    /// there.
+    pub(crate) fn text_parts_wide(&mut self, e: &ast::Expr) -> Result<Vec<Operand>, LowerError> {
+        let o = &e.origin;
+        // A text built here, or one stored already (a table row's cell, a
+        // `var`'s, a parameter's, a call's), copied as any value (04 ▸ A
+        // stored text): its descriptor still decides how it reads.
+        let narrow = match (&e.kind, crate::calls::user_call(e)) {
+            (ExprKind::Text(_) | ExprKind::Template(_), _) => self.text_parts(e)?,
+            (_, Some(c)) => self.call_ret(o, c)?,
+            _ => self.parts(e)?,
+        };
+        let lv = crate::composite::leaves_saved(self.m.p, &ast::Type::Text, self.m.refs)
+            .ok_or_else(|| LowerError::Internal("a wide text with no leaves".into()))?;
+        // A value laid out wider than the wide run — the program's widest
+        // template's copies past 129, so its last copy starts inside the
+        // run's 129 bytes and runs past them — cannot fit it: refuse by the
+        // copy sites' name rather than cut its tail here, before any copy
+        // site compares leaf counts (review rv238 F2; 05 ▸ Save/SRAM,
+        // Revision 1364).
+        if narrow.len() > lv.len() {
+            return Err(self.unsupported(crate::composite::NARROW_TEXT, o));
         }
+        let stage = self.text_stage();
+        let wide = abs(stage, &lv);
+        for (d, s) in wide.iter().zip(&narrow) {
+            if d != s {
+                self.op(
+                    o,
+                    Op::Copy {
+                        dst: d.clone(),
+                        src: s.clone(),
+                    },
+                );
+            }
+        }
+        Ok(wide)
+    }
+
+    /// The next staging value's address.
+    fn text_stage(&mut self) -> u16 {
+        let k = self.literals.stage;
         self.literals.stage += 1;
-        WANT_STAGE.with(|c| c.set(true));
-        // The first pass, with none placed, only learns that it needs them.
+        WANT_STAGE.with(|c| c.set(c.get().max(k + 1)));
+        // A pass with fewer placed only learns how many it needs; the
+        // next lays them out (program.rs ▸ lower).
         let base = self
             .statics
             .words
             .iter()
             .find(|w| w.name == STAGE)
             .map_or(0, |w| w.address);
-        Ok(base + k * text_bytes())
+        base + k * text_bytes()
     }
 
     /// The address of a text value `e` gives, for textstore.asm to read:
@@ -476,17 +473,31 @@ impl<'a> Lower<'a> {
         };
         let lv = crate::composite::leaves(self.m.p, &ast::Type::Text, self.m.refs)
             .ok_or_else(|| LowerError::Internal("text with no leaves".into()))?;
-        if let Some(Operand::Abs { address, .. }) = parts.first()
-            && parts.len() == lv.len()
-            && lv
-                .iter()
-                .zip(&parts)
-                .all(|(l, p)| matches!(p, Operand::Abs { address: a, .. } if *a == address + l.rel))
-        {
+        // A wide text place is a text value as it is: its descriptor then
+        // its 129 copy bytes (question 996 (a)), which textstore.asm
+        // shows through either descriptor the place holds.
+        let wide = crate::composite::leaves_saved(self.m.p, &ast::Type::Text, self.m.refs);
+        let at_place = |l: &[crate::composite::Leaf]| {
+            parts.first().is_some_and(|p| {
+                matches!(p, Operand::Abs { address, .. } if l.iter().zip(&parts).all(|(leaf, p)| {
+                    matches!(p, Operand::Abs { address: a, .. } if *a == address + leaf.rel)
+                }))
+            }) && parts.len() == l.len()
+        };
+        if at_place(&lv) || wide.as_ref().is_some_and(|w| at_place(w)) {
+            let Some(Operand::Abs { address, .. }) = parts.first() else {
+                unreachable!("at_place checked it");
+            };
             return Ok(*address);
         }
-        let stage = self.text_stage(o)?;
-        for (d, s) in abs(stage, &lv).into_iter().zip(parts) {
+        // A staging copy of whichever shape the value has, so an indexed
+        // wide place's run reaches the copy whole.
+        let shape = match wide.as_ref() {
+            Some(w) if parts.len() == w.len() => w,
+            _ => &lv,
+        };
+        let stage = self.text_stage();
+        for (d, s) in abs(stage, shape).into_iter().zip(parts) {
             self.op(o, Op::Copy { dst: d, src: s });
         }
         Ok(stage)

@@ -21,6 +21,7 @@
 
 mod address;
 pub mod ast;
+pub mod canvas;
 mod input;
 mod json;
 mod layout;
@@ -36,11 +37,11 @@ pub use address::{Address, AddressBase, BadAddress};
 pub use input::{Button, Input, KeyChange, Opposing, Poke, PokeGroup, opposing_pairs};
 pub use json::JsonError;
 pub use layout::{
-    BadFieldType, DisplayField, DisplayRead, FieldSpec, FieldType, FieldWhen, Layout, LayoutItem,
-    SCENE_STARTS, ScopedScenes, SoundWriter, TrailAddresses,
+    BadFieldType, CanvasSpec, DisplayField, DisplayRead, FieldSpec, FieldType, FieldWhen, Layout,
+    LayoutItem, SCENE_STARTS, ScopedScenes, SoundWriter, TrailAddresses,
 };
 pub use ordered::OrderedMap;
 pub use trace::{
-    ActorRecord, Backlog, BandLine, Budget, Camera, Display, Fade, FadePhase, FieldWrite, Measured,
-    RawValue, SpriteLook, Stream, TraceRecord,
+    ActorRecord, Backlog, BandLine, Budget, Camera, CanvasRecord, Display, Fade, FadePhase,
+    FieldWrite, Measured, MusicRecord, MusicState, RawValue, SpriteLook, Stream, TraceRecord,
 };

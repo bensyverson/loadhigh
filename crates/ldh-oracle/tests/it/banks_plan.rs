@@ -2,6 +2,8 @@
 //! on sizes given by hand, as a measuring build's `.map` would give them,
 //! and the banked assembly's shape. No gbcli: banks_rom.rs builds.
 
+use std::collections::BTreeSet;
+
 use ldh_gb::{BANK_BYTES, Banked, Place, TRAMPOLINE_BYTES, Unit};
 use ldh_ir::lir::Program;
 
@@ -117,8 +119,8 @@ fn a_scripts_scenes_are_its_owners() {
     );
 }
 
-/// The measuring assembly gives each script, routine and table a section
-/// of its own, floats every one in ROMX, and calls every routine through
+/// The measuring assembly gives each script, routine, table and scene
+/// walk (Errata 431) a section of its own, floats every one in ROMX, and calls every routine through
 /// its trampoline; the unbanked assembly has none of the banking words.
 #[test]
 fn the_measuring_assembly_floats_each_unit_alone() {
@@ -127,7 +129,7 @@ fn the_measuring_assembly_floats_each_unit_alone() {
     let units: Vec<Unit> = banked.units.iter().map(|(_, u)| *u).collect();
     assert_eq!(
         units.len(),
-        p.scripts.len() + p.routines.len() + p.tables.len()
+        p.scripts.len() + p.routines.len() + p.tables.len() + p.scenes.len()
     );
     for (name, _) in &banked.units {
         let line = banked
@@ -262,7 +264,8 @@ fn a_scenes_scripts_past_a_bank_are_an_overflow() {
     };
     let e = ldh_gb::plan_banks(&p, &banked, &map(&banked, size)).unwrap_err();
     assert_eq!(e.bank, 1);
-    assert_eq!(e.over, 2 * 9_000 - BANK_BYTES);
+    // One's walk (10 bytes) shares its bank (Errata 431).
+    assert_eq!(e.over, 2 * 9_000 + 10 - BANK_BYTES);
     assert_eq!(e.group, "One");
     let names: Vec<&str> = e.contents.iter().map(|(n, _)| n.as_str()).collect();
     assert!(
@@ -455,3 +458,323 @@ fn a_routine_may_use_its_own_trampolines_reserve_in_rom0() {
     assert!(!plan.far(0));
     assert!(plan.used[0] <= BANK_BYTES, "{plan:?}");
 }
+
+/// `p`'s plan with ROM0's fixed sections 1 byte each but its start-up, which
+/// fills all but `room` bytes, and every unit sized by `unit_bytes`. `room`
+/// is ROM0's room for units past its fixed sections, headroom, alignment
+/// and every routine's trampoline reserve (rv160 S1: a routine may use its
+/// own reserve).
+fn with_room(
+    p: &Program,
+    room: u32,
+    unit_bytes: impl Fn(Unit) -> u32,
+) -> Result<ldh_gb::BankPlan, ldh_gb::RomOverflow> {
+    let banked = ldh_gb::emit_measuring(p).unwrap();
+    let reserved: u32 = (0..p.routines.len())
+        .map(|r| unit_bytes(Unit::Routine(r)).min(TRAMPOLINE_BYTES))
+        .sum();
+    let fixed: Vec<&str> = banked
+        .asm
+        .lines()
+        .filter(|l| l.starts_with("SECTION ") && !l.contains("RAM"))
+        .filter(|l| {
+            let name = l.split('"').nth(1).unwrap();
+            unit(&banked, name).is_none() && !name.ends_with(":trampolines")
+        })
+        .collect();
+    let aligned = fixed.iter().filter(|l| l.contains("ALIGN[")).count() as u32;
+    let start_up = fixed
+        .iter()
+        .find(|l| l.starts_with("SECTION \"p.ldh:1:start-up\""))
+        .and_then(|l| l.split('"').nth(1))
+        .unwrap()
+        .to_owned();
+    let fill = BANK_BYTES - room - reserved - (fixed.len() as u32 - 1) - 255 * aligned - 256;
+    let size = |name: &str| match unit(&banked, name) {
+        Some(u) => unit_bytes(u),
+        None if name == start_up => fill,
+        None => 1,
+    };
+    ldh_gb::plan_banks(p, &banked, &map(&banked, size))
+}
+
+/// The routine of `p` named `name`.
+fn routine(p: &Program, name: &str) -> usize {
+    p.routines
+        .iter()
+        .position(|r| r.name == name)
+        .unwrap_or_else(|| panic!("no routine {name}"))
+}
+
+/// A hot routine is called four times a tick from an every-frame body; a
+/// cold one once, from a press handler.
+const HOT: &str = r"game Hot { target: dmg, edition: 1 }
+var x: u8 = 0
+proc cold(n: u8) { x +%= n }
+proc hot(n: u8) { x +%= n }
+actor K 8x8 {
+  every frame {
+    hot(1)
+    hot(2)
+    hot(3)
+    hot(4)
+  }
+}
+scene One {
+  spawn K()
+  on press a { cold(1) }
+  loop {
+    x +%= 1
+    yield
+  }
+}
+start One
+";
+
+/// The per-tick call weight decides ROM0, not size: the hot 40-byte routine
+/// keeps it and the cold 100-byte one, which largest-first fills with
+/// first, takes its trampoline (leaf lVjAuF; patterns.md Errata 409).
+#[test]
+fn a_hot_routine_keeps_rom0_over_a_colder_one_that_is_larger() {
+    let p = lowered(HOT);
+    let (hot, cold) = (routine(&p, "hot"), routine(&p, "cold"));
+    assert!(hot != cold);
+    // ROM0 has room for the cold routine (100, 20 of them its reserve) or
+    // for the hot one (40), never both.
+    let plan = with_room(&p, 85, |u| match u {
+        Unit::Routine(r) if r == hot => 40,
+        Unit::Routine(_) => 100,
+        _ => 200,
+    })
+    .unwrap();
+    assert_eq!(plan.place(Unit::Routine(hot)), Place::Rom0, "{plan:?}");
+    assert!(plan.far(cold), "{plan:?}");
+    assert!(!plan.far(hot), "{plan:?}");
+}
+
+/// A shared script's room is worth no M-cycles a tick, so a byte more ROM0
+/// can never bank a routine it kept: the hot routine stays in ROM0 as the
+/// room grows, and a shared script takes only what is left (leaf lVjAuF).
+#[test]
+fn a_byte_of_rom0_never_banks_a_routine_it_kept() {
+    let p = lowered(SHARED);
+    let hot = routine(&p, "hot");
+    let mut before: Option<BTreeSet<usize>> = None;
+    let mut last = None;
+    for room in 0..=200u32 {
+        let plan = with_room(&p, room, |u| match u {
+            Unit::Routine(_) => 40,
+            Unit::Script(_) => 60,
+            _ => 200,
+        })
+        .unwrap();
+        let rom0: BTreeSet<usize> = (0..p.routines.len())
+            .filter(|&r| plan.place(Unit::Routine(r)) == Place::Rom0)
+            .collect();
+        if let Some(kept) = &before {
+            assert!(
+                kept.is_subset(&rom0),
+                "room {room} banked {kept:?} -> {rom0:?}: {plan:?}"
+            );
+        }
+        // A 40-byte routine needs 20 of ROM0 past its own reserve.
+        if room >= 20 {
+            assert!(rom0.contains(&hot), "room {room}: {plan:?}");
+        }
+        before = Some(rom0);
+        last = Some(plan);
+    }
+    // The scripts still fill ROM0's leftovers: the hot routine's 20 bytes
+    // and the shared script's 60 fit together.
+    let plan = last.unwrap();
+    assert_eq!(
+        plan.place(Unit::Script(script(&p, "K.every frame"))),
+        Place::Rom0,
+        "{plan:?}"
+    );
+}
+
+/// rv235 F1: ROM0's routine set must not shrink as its room grows. The
+/// fix's pass stops at the first routine that does not fit, so the set is
+/// a prefix of the order (weight per net byte, then weight, then bytes,
+/// then index) and can only grow with room. The probe's boundary: `a` is
+/// called ten times a tick and is 60 bytes (40 net), `b` and `c` nine
+/// times and 25 (5 net), so `b` and `c` come first by value per byte. At
+/// 39 bytes `a` does not fit and `b` and `c` do; at 40 the old pass let
+/// `a` in and banked both, weight 10 to 18 banked (+288 M-cycles a tick
+/// for one byte). Now `b` and `c` stay and `a` waits for room for all
+/// three (50), so the banked weight is 10 at both and never rises.
+const WEIGHED: &str = r"game Weighed { target: dmg, edition: 1 }
+var x: u8 = 0
+proc a(n: u8) { x +%= n }
+proc b(n: u8) { x +%= n }
+proc c(n: u8) { x +%= n }
+actor K 8x8 {
+  every frame {
+    a(1)
+    a(2)
+    a(3)
+    a(4)
+    a(5)
+    a(6)
+    a(7)
+    a(8)
+    a(9)
+    a(10)
+    b(1)
+    b(2)
+    b(3)
+    b(4)
+    b(5)
+    b(6)
+    b(7)
+    b(8)
+    b(9)
+    c(1)
+    c(2)
+    c(3)
+    c(4)
+    c(5)
+    c(6)
+    c(7)
+    c(8)
+    c(9)
+  }
+}
+scene One {
+  spawn K()
+  loop { yield }
+}
+start One
+";
+
+#[test]
+fn the_routine_fill_is_monotone_in_rom0s_room() {
+    let p = lowered(WEIGHED);
+    let (a, b, c) = (routine(&p, "a"), routine(&p, "b"), routine(&p, "c"));
+    assert_eq!(
+        p.routines.len(),
+        3,
+        "{:?}",
+        p.routines.iter().map(|r| &r.name).collect::<Vec<_>>()
+    );
+    let sizes = |u: Unit| match u {
+        Unit::Routine(r) if r == a => 60,
+        Unit::Routine(_) => 25,
+        _ => 200,
+    };
+    let at = |room: u32| -> BTreeSet<usize> {
+        let plan = with_room(&p, room, sizes).unwrap();
+        (0..p.routines.len())
+            .filter(|&r| plan.place(Unit::Routine(r)) == Place::Rom0)
+            .collect()
+    };
+    // The boundary: at 39 `a` does not fit and `b` and `c` do; at 40 `a`
+    // still does not, and both stay.
+    assert_eq!(at(39), BTreeSet::from([b, c]), "the premise: `a` banks");
+    assert_eq!(at(40), BTreeSet::from([b, c]), "one byte more kept both");
+    assert_eq!(at(49), BTreeSet::from([b, c]), "`a` needs 50");
+    assert_eq!(at(50), BTreeSet::from([a, b, c]), "all three fit at 50");
+    // Swept a byte at a time, the set never loses a routine, so the weight
+    // banked never rises.
+    let weight = |r: usize| if r == a { 10u32 } else { 9 };
+    let mut before: Option<BTreeSet<usize>> = None;
+    let mut last_banked = u32::MAX;
+    for room in 0..=100 {
+        let rom0 = at(room);
+        let banked: u32 = (0..p.routines.len())
+            .filter(|r| !rom0.contains(r))
+            .map(weight)
+            .sum();
+        assert!(
+            banked <= last_banked,
+            "room {room} banks weight {banked}, up from {last_banked}"
+        );
+        if let Some(kept) = &before {
+            assert!(
+                kept.is_subset(&rom0),
+                "room {room} banked a routine it kept: {kept:?} -> {rom0:?}"
+            );
+        }
+        before = Some(rom0);
+        last_banked = banked;
+    }
+}
+
+/// rv235 F2: placing routines before the shared scripts is an accepted
+/// trade — it can refuse a program whose units all fit. The shared
+/// 300-byte `K.every frame` and the 300-byte `hog` routine fit ROM0's 700
+/// together; at 350 `hog` takes the room, the shared script no longer
+/// fits, its two scenes' family merges (9,000 + 9,000 + 300), and the
+/// plan refuses with D-ROM-OVERFLOW although a valid plan exists (the
+/// script in ROM0, `hog` behind its trampoline). No backtracking: the
+/// trade buys routines the room a script cannot cost a tick
+/// (patterns.md Errata 410; the refusal's shape is this test).
+const HOG_MERGE: &str = r"game HogMerge { target: dmg, edition: 1 }
+var x: u8 = 0
+proc hog(n: u8) { x +%= n }
+actor K 8x8 {
+  every frame { x +%= 1 }
+}
+scene One {
+  spawn K()
+  hog(1)
+  loop { yield }
+}
+scene Two {
+  spawn K()
+  loop { yield }
+}
+start One
+";
+
+#[test]
+fn routines_before_the_shared_scripts_can_refuse_a_program_that_fits() {
+    let p = lowered(HOG_MERGE);
+    let (one, two) = (script(&p, "One.main"), script(&p, "Two.main"));
+    let shared = script(&p, "K.every frame");
+    assert_eq!(
+        ldh_gb::script_scenes(&p)[shared].len(),
+        2,
+        "the kind's script runs in both scenes"
+    );
+    let sizes = |u: Unit| match u {
+        Unit::Routine(_) => 300,
+        Unit::Script(s) if s == one || s == two => 9_000,
+        Unit::Script(_) => 300,
+        _ => 1,
+    };
+    // The shared script (300) and the routine (300) fit ROM0's 700 alone.
+    assert!(with_room(&p, 700, sizes).is_ok(), "both fit ROM0");
+    // At 350 only the routine fits; the script's scenes merge past a bank,
+    // and the plan refuses where the family merge would not be needed if
+    // the script had ROM0 and the routine a trampoline.
+    let e = with_room(&p, 350, sizes).unwrap_err();
+    assert_eq!(e.group, "One", "{e:?}");
+    assert_eq!(e.bank, 1, "{e:?}");
+}
+
+/// Two scenes spawn the same kind, so its script is shared and a ROM0
+/// candidate; its 60 bytes and the hot routine's 40 compete for ROM0.
+const SHARED: &str = r"game Shared { target: dmg, edition: 1 }
+var x: u8 = 0
+proc hot(n: u8) { x +%= n }
+actor K 8x8 {
+  every frame {
+    hot(1)
+    hot(2)
+  }
+}
+scene One {
+  spawn K()
+  loop {
+    x +%= 1
+    yield
+  }
+}
+scene Two {
+  spawn K()
+  loop { yield }
+}
+start One
+";

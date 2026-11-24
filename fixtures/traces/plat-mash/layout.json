@@ -89,7 +89,7 @@
     "address": "wUnion+0x25",
     "type": "u8"
   },
-  "actors.Hero[0].body.hurt": {
+  "actors.Hero[0].hurt": {
     "address": "wUnion+0x26",
     "type": "bool"
   },

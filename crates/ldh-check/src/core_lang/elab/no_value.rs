@@ -22,6 +22,8 @@ use crate::symbols::Def;
 
 /// The one member an `rng`'s name has.
 pub(super) const RAND: &str = "rand";
+/// A named stream's other method, `bag.reseed(n)` (04 ▸ 6, `rand` streams).
+pub(super) const RESEED: &str = "reseed";
 
 /// What a pool's name has as members (pool_params.rs ▸ pool_member).
 const POOL_MEMBERS: [&str; 2] = ["count", "first"];

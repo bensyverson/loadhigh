@@ -1,0 +1,38 @@
+hUGEDriver is SuperDisk's music driver for hUGETracker songs, in RGBDS assembly.
+LoadHigh links it into a ROM only when the program declares a `song`
+(crates/ldh-gb/src/hugedriver.rs; 04 §7a ▸ Music).
+
+  copied from: gbcli (github.com/bensyverson/gbcli), commit
+               add8034b835ffeb668bdf3d22dfeb1f2dbfb6caa (protocol 11),
+               crates/build/data/hUGEDriver/, whose own SOURCE names the
+               upstream: https://github.com/SuperDisk/hUGEDriver at
+               a3cbd0cea48e6784d7f625066d0300f7cb075926 (2024-07-14), the driver
+               hUGETracker 1.0.11 ships, and the one gbcli's song-to-asm emitter
+               (crates/music/src/asm.rs) writes songs for
+  files:       hUGEDriver.asm, hUGE.inc, hUGE_note_table.inc (upstream keeps the
+               two .inc files under include/; the build writes them there,
+               since the driver includes "include/hUGE.inc")
+  sha256:      hUGEDriver.asm        16870fd80f764e9d64aa098d5a7ebdc5d5d48033ca080a121a7d11c3e2e01d56
+               hUGE.inc              fc9c768337328ffaf518beaa7cee0e212db6fcd12bfe2fca7df254213a6e77cd
+               hUGE_note_table.inc   624d1364facea8e5deea26b15eff3f625ed19f22a3bae322790dc2bdac55099c
+               (the same as gbcli's SOURCE gives; checked by
+               crates/ldh/tests/it/hugedriver.rs)
+  copied:      2026-11-22, byte for byte, unmodified
+  license:     public domain; see LICENSE beside this file. The upstream
+               repository has no LICENSE file at that commit; its README.md ends
+               "## License / hUGETracker and hUGEDriver are dedicated to the
+               public domain."
+
+hardware.inc beside them is LoadHigh's own, not upstream's: the register names
+the driver includes "include/hardware.inc" for, written for LoadHigh, since the
+upstream driver is written against gbdev's hardware.inc, which LoadHigh does not
+carry.
+
+The build links hUGEDriver.asm with one line changed, in its own copy only:
+`SECTION "Playback variables", WRAM0` is pinned at the address the program's
+layout reserves for it (crates/ldh-gb/src/hugedriver.rs ▸ sources; 06 ▸
+Memory layout, Revision 1430), so the file here stays upstream's. A newer
+driver must keep that line exactly, or the build refuses it.
+
+To update: copy the files from a newer gbcli commit whose emitter writes songs
+for that driver, update the commit and the sha256s here, and run the suite.

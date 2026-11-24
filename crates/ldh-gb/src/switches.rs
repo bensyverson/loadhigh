@@ -187,7 +187,7 @@ pub fn switch_sites(p: &Program, asm: &str) -> Vec<SwitchSite> {
 }
 
 /// The label `op` calls or jumps to, under a condition or not.
-fn called(op: &str) -> Option<&str> {
+pub(crate) fn called(op: &str) -> Option<&str> {
     let rest = op
         .strip_prefix("call ")
         .or_else(|| op.strip_prefix("jp "))?;

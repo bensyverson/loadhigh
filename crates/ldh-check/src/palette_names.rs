@@ -1,5 +1,6 @@
 //! D-PALETTE-NAME (08; gbcli 2efed71, 09 ▸ The pipeline): a palette's name
-//! is lowercase letters, digits and `_`, and never `dmg`, the name gbcli
+//! is gbcli's `[a-z][a-z0-9_]*` — lowercase letters, digits and `_`,
+//! starting with a letter (leaf `ZouqXa`) — and never `dmg`, the name gbcli
 //! keeps for the DMG's own grays. Where the name lowercased is such a name,
 //! the fix renames the palette to it at its declaration and at each use
 //! (rulings ▸ Hundred-twenty-first round 3: `Red` → `red` is fully
@@ -8,9 +9,23 @@
 //! declaration or a name that resolves to it, so a variant or a field
 //! that shares the spelling is never renamed, and only where the new
 //! spelling is no word of the game, so no local, parameter or member of
-//! that name can capture a renamed use; else the remedy alone.
+//! that name can capture a renamed use; else the remedy alone. The new
+//! spelling must be no built-in's and no reserved word's either
+//! (`builtins::spelling` and the parser's `RESERVED`): `line` is the
+//! scanline and `bg` the background, and a palette of either spelling
+//! takes a later read of it as itself (reviews ver217 and rv234), while
+//! `song` is no name a palette may be declared with at all.
+//!
+//! Where the palette's name, or its lowercase, spells a built-in, the
+//! ruling of 2026-11-21 (session 78, leaf `vHDTxj`, closing review rv234 F2
+//! and `ofSWY5`) makes it W-PALETTE-NAME-BUILTIN instead: a warning, no
+//! fix, and the name kept, since no rename is safe and the program still
+//! builds (the palette is sent to gbcli under no name of its own, 09
+//! Revision 1254). Whatever a later read of the spelling does is that
+//! read's own diagnostic, which the warning never hides.
 
 use ldh_diag::{Code, Diagnostic};
+use ldh_ir::ast::is_palette_name;
 use ldh_syntax::ast::{ItemKind, Node};
 use ldh_syntax::{NodeKind, TokenKind};
 
@@ -19,30 +34,56 @@ use crate::symbols::Def;
 use crate::ty::AssetKind;
 
 /// D-PALETTE-NAME at the name of each palette in `program` that is not a
-/// palette name.
+/// palette name, and W-PALETTE-NAME-BUILTIN at each palette whose name, or
+/// whose lowercase, spells a built-in.
 pub(crate) fn check(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
     let mut out = Vec::new();
     for parse in program.files {
         for item in parse.file().items().filter(|i| i.kind == ItemKind::Palette) {
             let Some(name) = item.name() else { continue };
-            if valid(name.text) {
-                continue;
-            }
             let lower = name.text.to_lowercase();
             let span = parse.span(name.token.start, name.token.end());
+            let item_text = format!("palette {}", name.text);
+            if crate::builtins::spelling(&lower) {
+                // A built-in's spelling, as written or lowercased: the
+                // name stays and no fix is offered, since the only
+                // rename is the one that plants the built-in (Ben,
+                // 2026-11-21).
+                out.push(
+                    Diagnostic::from_catalog(
+                        Code::PaletteNameBuiltin,
+                        span,
+                        &[("name", name.text), ("lower", &lower)],
+                    )
+                    .expect("08's template, filled with its holes")
+                    .with_item(item_text),
+                );
+                continue;
+            }
+            if is_palette_name(name.text) {
+                continue;
+            }
             let mut d = Diagnostic::from_catalog(
                 Code::PaletteName,
                 span,
                 &[("name", name.text), ("suggested", &lower)],
             )
             .expect("08's template, filled with its holes")
-            .with_item(format!("palette {}", name.text));
-            if !valid(&lower) {
+            .with_item(item_text);
+            if !is_palette_name(&lower) {
                 d = d.with_remedy(if lower == "dmg" {
                     "rename it: dmg names the DMG's own grays".to_owned()
+                } else if !lower.starts_with(|c: char| c.is_ascii_lowercase()) {
+                    // gbcli's first character is a letter (leaf `ZouqXa`).
+                    "rename it to start with a letter, then lowercase letters, digits and _"
+                        .to_owned()
                 } else {
                     "rename it with lowercase letters, digits and _".to_owned()
                 });
+            } else if ldh_syntax::is_reserved(&lower) {
+                // `palette song` is D-RESERVED-NAME, so the rename would
+                // introduce a refusal: no fix, and a remedy that says why.
+                d = d.with_remedy(format!("rename it: {lower} is a reserved word"));
             } else if let Some(sites) = uses(program, name.text, &lower) {
                 d = renamed(d, program, &sites, name.text, &lower);
             }
@@ -50,15 +91,6 @@ pub(crate) fn check(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
         }
     }
     out
-}
-
-/// Whether `name` is a palette name.
-fn valid(name: &str) -> bool {
-    !name.is_empty()
-        && name != "dmg"
-        && name
-            .bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
 }
 
 /// Every word in `program` spelled `name`, as (file, start), where each is

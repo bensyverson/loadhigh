@@ -26,6 +26,49 @@ pub enum Page {
     Codes { codes: Vec<CodeRow> },
     /// `ldh help <verb>`, the same as `ldh <verb> --help`.
     Verb(VerbPage),
+    /// `ldh help std`: every embedded std module, one row each.
+    Std { modules: Vec<Row> },
+    /// `ldh help std <module>`.
+    StdModule(StdModulePage),
+}
+
+/// `ldh help std <module>`: one embedded module's members, read from its
+/// source, with a written summary and a checked example.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct StdModulePage {
+    /// The dotted path a `use` names, as `std.platformer`.
+    pub path: &'static str,
+    /// What the module is for, on one line.
+    pub summary: &'static str,
+    /// Prose after the summary: how a game uses the module.
+    pub body: String,
+    pub members: Vec<StdMember>,
+    pub example: Example,
+}
+
+/// One declaration of a std module.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct StdMember {
+    pub kind: StdKind,
+    pub name: String,
+    /// The declaration up to its body, comments dropped, on one line.
+    pub signature: String,
+    /// The comment on the declaration: trailing on its first line, else the
+    /// first sentence of the comment lines directly above it.
+    pub doc: Option<String>,
+}
+
+/// What a std declaration is, in the order a page groups them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum StdKind {
+    Type,
+    Const,
+    Var,
+    Fn,
+    Proc,
+    Task,
+    Other,
 }
 
 /// One line of `ldh help codes`: a code, its severity and its message

@@ -74,6 +74,8 @@ ldh help <CODE> shows one code's page:
   D-DEFAULT-SPAWNS-OWN-KIND        error    the default of {field} runs {call}, which spawns another {kind} at :{line} in {proc} before this one is made
   D-DEFAULT-NEEDS-TRAIL            error    the default of {field} runs {call}, which reaches {stmt} at :{line} in {proc}; a default runs outside every trail
   D-BREAK-OUTSIDE-LOOP             error    {word} is outside any loop
+  D-CUT-BODY-WAITS                 error    {stmt} in the cut body in {owner} waits, and a cut body is a proc body, which never waits
+  D-TEST-WAITS                     error    {stmt} in {owner} waits, and a test's statements run between ticks, outside every trail
   D-ROM-WRITE                      error    {place} is in ROM
   D-WRITES-EXCEED-BUDGET           error    {stmt} writes {bytes} bytes in {entries} entries, {bytes} + {entries} × {e} + {h} = {total} in one tick; the budget is {b} outside a cut
   D-LABEL-SPELLING                 error    {call}: arguments are labeled with :, = assigns
@@ -90,9 +92,12 @@ ldh help <CODE> shows one code's page:
   D-ASSET-SIZE                     error    {kind} {name} is {size}; a {kind}'s sides are whole tiles, multiples of 8
   D-TONE-NOTE                      error    sfx {name}: {note} is no note from C2 to C8 (a letter A to G, s for a sharp, then the octave)
   D-ASSET-PATH                     error    {kind} {name}: {path} is not in assets/bg/, assets/sprites/ or assets/tiles/
-  D-PALETTE-NAME                   error    palette {name}: a palette name is lowercase letters, digits and _ (and not dmg)
+  D-PALETTE-NAME                   error    palette {name}: a palette name starts with a letter and is lowercase letters, digits and _ (and not dmg)
+  D-PALETTE-LABEL                  error    palette {name} would define {symbol} for gbcli, as {other} does
+  D-SONG-SYMBOL                    error    song {name} would define {symbol} for gbcli, as song {other} does
   D-PALETTE-COLORS                 error    palette {name}: a palette has 4 colors, not {count}
   D-PALETTE-WRITE-ONLY             error    {place} is write-only; a program knows the palette it sets
+  D-SHADE-TWICE                    error    {color} is pinned twice; the first pin is at :{line}
   D-ORDER                          error    {first} at :{first_line} comes before {second} at :{second_line}
   D-LOGIC-SPELLING                 error    {word} is spelled {op} in LoadHigh
   D-RANGE-SPELLING                 error    ... is spelled ..= in LoadHigh
@@ -117,11 +122,13 @@ ldh help <CODE> shows one code's page:
   D-TILE-AT-TILESETS               error    {call}({map}, …): {map} is a map of any tileset ({tilesets}); a tile kind needs one
   D-RASTER-TARGET                  error    raster {raster} {target}: a band moves scroll.x, scroll.y or show
   D-RASTER-TARGET-TWICE            error    scene {scene} gives {target} two values on lines {lines}: band {first} at :{first_line} and band {second} at :{second_line}
+  D-SHOW-BESIDE-DOUBLE             error    scene {scene} shows the show band {band} on its double map {map}: the two cannot share a scene
   D-UNKNOWN-TARGET                 error    {kind} {name}: {target} is not a target; nearest: {nearest}
   D-UNKNOWN-EDITION                error    game {name}: edition {edition} is not an edition this ldh builds
   D-TEXT-OUTSIDE-MAP               error    a text of {glyphs} glyphs from cell ({col}, {row}) runs outside the {target} tile map, whose last cell is ({lastcol}, {lastrow})
   D-TEXT-TOO-LONG                  error    {form} shows a text of {glyphs} glyphs; a say or dialog shows at most {limit}
-  D-BLIT-OUTSIDE-MAP               error    picture {name} is {n} tiles {extent}; blitted from {axis} {value} it runs past the {target} tile map's last {axis}, {last}
+  D-BLIT-OUTSIDE-MAP               error    {kind} {name} is {n} tiles {extent}; blitted from {axis} {value} it runs past the {target} tile map's last {axis}, {last}
+  D-CANVAS-SIZE                    error    canvas {name} is {size}; each side is a multiple of 8 from 8 to 248
   D-FIXED-ROW-UNDECLARED           error    {what} at row {row} is on the fixed layer, outside the rows scene {scene} declares ({rows}), so it never shows
   D-HUD-OVERLAY                    error    overlay {rows} overlaps {other}'s rows
   D-ASM-NO-BODY-FOR-TARGET         error    asm proc {name} has no body for target {target} (it has {has})
@@ -178,6 +185,7 @@ ldh help <CODE> shows one code's page:
   W-RAW-REGISTER                   warning  reg.{reg} is written at :{line} outside a raster band or asm; the raster schedule may overwrite it
   W-UNREACHABLE                    warning  {stmt} at :{line} follows {exit} at :{exit_line} in the same block and never runs
   W-PALETTE-COLORS-MERGE           warning  palette {palette}: {a} and {b} are one color in RGB555, which keeps each channel's top 5 bits
+  W-PALETTE-NAME-BUILTIN           warning  palette {name} spells the built-in {lower}
   W-SCENE-INHERITS-SCREEN          warning  scene {scene} has no map and writes no background in its first tick, so it shows what the previous scene left
   W-SEAMLESS-LAG                   warning  goto {scene} seamless at :{line} costs {cost} M-cycles to change scenes, more than a frame (17,556): the screen holds for {frames} frames
   W-SEAMLESS-MAY-EXCEED            warning  goto {scene} seamless at :{line} fits a frame alone ({alone} M) but may not with the rest of its tick (upper bound {bound} M)

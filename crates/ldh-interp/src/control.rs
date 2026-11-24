@@ -26,7 +26,7 @@ impl<'a> Exec<'_, 'a> {
             // Sound is not in the trace's compared state (06 ▸ Trace
             // format); a test's `played` reads the request.
             StmtKind::Play(s) => self.play_stmt(s, env, base, at),
-            StmtKind::Music(_) => Ok(Flow::Next),
+            StmtKind::Music(m) => self.music_stmt(m, env, base, at),
             StmtKind::Text(t) => self.text_stmt(t, env, base),
             StmtKind::Match { scrutinee, arms } => self.match_stmt(scrutinee, arms, env, base, at),
             StmtKind::Await(w) => self.await_stmt(w, crate::task::TaskEnd::Drop, env, base, at),

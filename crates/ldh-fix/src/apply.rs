@@ -5,17 +5,16 @@ use ldh_diag::Edit;
 
 use crate::Change;
 
-/// Whether `a` and `b` cannot both be made: their ranges share a byte, or
-/// both insert at one place, where which goes first would be a guess. An
-/// insertion at a replacement's edge is made beside it. Equal edits never
+/// Whether `a` and `b` cannot both be made: their ranges share a byte. An
+/// insertion at a replacement's edge is made beside it, and two insertions
+/// at one place are both made, in [`edits_in`]'s order. Equal edits never
 /// conflict: two diagnostics may ask for one edit, and it is made once.
 pub(crate) fn conflict(a: &Edit, b: &Edit) -> bool {
     if a.span.file != b.span.file || same(a, b) {
         return false;
     }
     let (a0, a1, b0, b1) = (a.span.start, a.span.end, b.span.start, b.span.end);
-    let both_insert_here = a0 == a1 && b0 == b1 && a0 == b0;
-    both_insert_here || (a0 < b1 && b0 < a1)
+    a0 < b1 && b0 < a1
 }
 
 /// The same edit, whichever diagnostic carries it.
@@ -47,7 +46,9 @@ pub(crate) fn edits_in<'a>(name: &str, changes: &[&'a Change]) -> Vec<&'a Edit> 
             edits.push(e);
         }
     }
-    edits.sort_by_key(|e| (e.span.start, e.span.end));
+    edits.sort_by(|a, b| {
+        (a.span.start, a.span.end, &a.replacement).cmp(&(b.span.start, b.span.end, &b.replacement))
+    });
     edits
 }
 

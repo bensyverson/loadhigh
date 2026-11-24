@@ -207,6 +207,18 @@ pub enum Op {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         stream: Option<u16>,
     },
+    /// K12 with bounds read at run time: [`Op::Rand`] with `lo` and `hi`
+    /// one-byte operands of `dst`'s type, the count `hi` − `lo` + 1 taken
+    /// as the interpreter takes it (ldh-tables rand.rs ▸ RandStream::rand):
+    /// a reversed pair compares in the bounds' signedness and takes the
+    /// 16-bit modulus.
+    RandSpan {
+        dst: Operand,
+        lo: Operand,
+        hi: Operand,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        stream: Option<u16>,
+    },
     /// K2: the two bytes at `dst` = the address of `of`'s first byte (a
     /// place, its type ignored), for a callee's `inout`, actor or record
     /// parameter.
@@ -233,6 +245,10 @@ pub enum Op {
     /// K11: request sound effect `id` (its index among the program's
     /// `sfx`, from 1) for this tick.
     Play(u8),
+    /// A `music` statement (04 §7a ▸ Music; ldh-gb music.rs): the state
+    /// words it changes, and the song the driver starts as the tick
+    /// publishes.
+    Music(super::MusicOp),
     /// `r.push(v)` (patterns.md Errata 37): the item in the ring's buffer
     /// goes on top; a full ring first drops its oldest item.
     RingPush { ring: Ring },
@@ -250,7 +266,8 @@ pub enum Op {
     /// ([`super::Program::text_waits`]'s index).
     TextWaitStart(usize),
     /// A `say` or `dialog` whose text is known only at its `await` (holes,
-    /// or a stored text in a program that stores a template with holes),
+    /// or a stored text in a program that stores a template with holes or
+    /// whose saved set holds text),
     /// before its [`Op::TextWaitStart`]: `pieces` formatted into the
     /// site's glyph buffer ([`super::DynSay`]), which the step wraps into
     /// pages at run time (ldh-gb textwait.asm ▸ TwNextLine).
@@ -462,20 +479,59 @@ pub enum Op {
         #[serde(default, skip_serializing_if = "is_false")]
         allow_tear: bool,
     },
-    /// `blit(picture, col, row)` (04 §7; question 520 (a)): picture
-    /// `picture` (its index in [`super::Program::pictures`]) queued on the
-    /// visible lane from cell (`col`, `row`) of the first hardware map, one
-    /// entry a tile row of its width, each cell its tile there; its tick's
-    /// group opted in to tearing when `allow_tear`. `col` and `row` are
-    /// `u8`s; a picture past the map's right or bottom edge stops the ROM,
-    /// as the interpreter's debug check stops it.
+    /// `blit(picture, col, row)` (04 §7; question 520 (a)): its picture
+    /// queued on the visible lane from cell (`col`, `row`) of the first
+    /// hardware map, one entry a tile row of its width, each cell its tile
+    /// there; its tick's group opted in to tearing when `allow_tear`. `col`
+    /// and `row` are `u8`s; a picture past the map's right or bottom edge
+    /// stops the ROM, as the interpreter's debug check stops it.
     Blit {
-        picture: usize,
+        picture: BlitPicture,
         col: Operand,
         row: Operand,
         #[serde(default, skip_serializing_if = "is_false")]
         allow_tear: bool,
     },
+    /// A canvas's drawing built-in (04 §7 ▸ Canvases): `canvas`, a `u8`
+    /// handle (its index in [`super::Program::canvases`]), then `args` in
+    /// parameter order, each a `u8`. Pixels outside the canvas are not
+    /// drawn; an ink past 3 stops the ROM, as the interpreter stops.
+    CanvasDraw {
+        draw: super::CanvasDraw,
+        canvas: Operand,
+        args: Vec<Operand>,
+    },
+    /// A canvas's reading built-in or field into `dst`: `canvas` a `u8`
+    /// handle, then `args`. A read outside the canvas, or an `extent`
+    /// step other than 1 or -1, stops the ROM, as the interpreter stops.
+    CanvasRead {
+        read: super::CanvasRead,
+        canvas: Operand,
+        args: Vec<Operand>,
+        dst: Operand,
+    },
+}
+
+/// Which picture a [`Op::Blit`] draws (03 ▸ Asset handles): the one its
+/// argument names at compile time, its index in [`super::Program::pictures`],
+/// or a handle computed at run time, whose operand holds that index. A
+/// picture value is its index among the program's pictures, as a map value
+/// is its handle among the maps (`ldh-lower` blits.rs).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum BlitPicture {
+    Fixed(usize),
+    Computed(Operand),
+}
+
+impl BlitPicture {
+    /// The operand it reads besides the column and the row.
+    pub fn operands(&self) -> Option<&Operand> {
+        match self {
+            BlitPicture::Fixed(_) => None,
+            BlitPicture::Computed(o) => Some(o),
+        }
+    }
 }
 
 fn is_false(b: &bool) -> bool {

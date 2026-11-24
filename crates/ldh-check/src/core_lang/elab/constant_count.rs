@@ -57,6 +57,11 @@ impl Elab<'_, '_> {
                 rhs,
             } if s.integer() => {
                 let (a, b) = (self.value_of(lhs, fold)?, self.value_of(rhs, fold)?);
+                // A wrapping operator wraps whatever the fold: its value is
+                // in the type by definition (04 §6, Revision 1636).
+                if let ldh_ir::ast::BinaryOp::Wrap(w) = op {
+                    return Some(fold_wrapping(*w, a, b, s.lo(), s.hi()));
+                }
                 let v = fold_int(*op, a, b)?;
                 match fold {
                     Fold::InRange => (s.lo()..=s.hi()).contains(&v).then_some(v),
@@ -79,9 +84,26 @@ enum Fold {
 
 /// `v` wrapped into `lo..=hi`.
 fn wrap(v: i64, lo: i64, hi: i64) -> i64 {
+    wrap_exact(i128::from(v), lo, hi)
+}
+
+fn wrap_exact(v: i128, lo: i64, hi: i64) -> i64 {
     let span = i128::from(hi) - i128::from(lo) + 1;
-    let off = (i128::from(v) - i128::from(lo)).rem_euclid(span);
+    let off = (v - i128::from(lo)).rem_euclid(span);
     i64::try_from(off + i128::from(lo)).expect("within lo..=hi")
+}
+
+/// `a +% b`, `a -% b` or `a *% b` in the type `lo..=hi` that holds both
+/// operands: the exact result wrapped into it, however wide the type.
+fn fold_wrapping(op: ldh_ir::ast::WrapOp, a: i64, b: i64, lo: i64, hi: i64) -> i64 {
+    use ldh_ir::ast::WrapOp as W;
+    let (a, b) = (i128::from(a), i128::from(b));
+    let exact = match op {
+        W::Add => a + b,
+        W::Sub => a - b,
+        W::Mul => a * b,
+    };
+    wrap_exact(exact, lo, hi)
 }
 
 /// `a op b` on integers, exactly; None for an operator that is no integer

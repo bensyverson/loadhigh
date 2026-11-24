@@ -21,6 +21,30 @@ pub struct TestOptions {
     pub step_budget: u32,
 }
 
+/// The files a test run's `sav` statements load (07 ▸ `ldh test`), which
+/// the host reads: this crate reads no file itself.
+pub trait SavFiles {
+    /// The bytes of `path`, a `sav` string's value, written in `file` (the
+    /// source file as the checker names it, which the host resolves the
+    /// path from); or why it cannot, in words naming what it tried.
+    fn read(&self, file: &str, path: &str) -> Result<Vec<u8>, String>;
+}
+
+impl<F: Fn(&str, &str) -> Result<Vec<u8>, String>> SavFiles for F {
+    fn read(&self, file: &str, path: &str) -> Result<Vec<u8>, String> {
+        self(file, path)
+    }
+}
+
+/// A host that reads no files: every `sav` stops its test.
+pub struct NoFiles;
+
+impl SavFiles for NoFiles {
+    fn read(&self, _: &str, _: &str) -> Result<Vec<u8>, String> {
+        Err("this run reads no files".into())
+    }
+}
+
 /// A place in the source: the file as the checker names it, a 1-based
 /// line and column (in characters), and the text there.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -221,16 +245,25 @@ pub fn run_tests_on(
     guard: &mut dyn FnMut() -> Control,
     rom: Option<&mut dyn Companion>,
 ) -> Result<TestRun, TestsError> {
-    run_tests_placed(checked, options, &Placement::default(), guard, rom)
+    run_tests_placed(
+        checked,
+        options,
+        &Placement::default(),
+        &NoFiles,
+        guard,
+        rom,
+    )
 }
 
 /// [`run_tests_on`] with each test's interpreter given `placement`, what
 /// the compiler's placement decides that a run reads (`Placement`), as
-/// [`crate::play_placed`] gives a run's.
+/// [`crate::play_placed`] gives a run's, and its `sav` files read by
+/// `files`.
 pub fn run_tests_placed(
     checked: &Checked<'_>,
     options: &TestOptions,
     placement: &Placement,
+    files: &dyn SavFiles,
     guard: &mut dyn FnMut() -> Control,
     mut rom: Option<&mut dyn Companion>,
 ) -> Result<TestRun, TestsError> {
@@ -255,7 +288,7 @@ pub fn run_tests_placed(
         let report = one(
             checked,
             test,
-            (options.step_budget, placement),
+            (options.step_budget, placement, files),
             (
                 &mut guard,
                 rom.as_mut().map(|c| &mut **c as &mut dyn Companion),
@@ -278,7 +311,7 @@ pub fn run_tests_placed(
 fn one<'a>(
     checked: &'a Checked<'a>,
     test: &'a TestDecl,
-    (step_budget, placement): (u32, &Placement),
+    (step_budget, placement, files): (u32, &Placement, &dyn SavFiles),
     (guard, rom): (&mut Guard<'_>, Option<&mut dyn Companion>),
     warnings: &mut Warnings,
 ) -> TestReport {
@@ -296,6 +329,10 @@ fn one<'a>(
         rand_seed: None,
         step_budget,
         battery: None,
+        // The characters the program's texts show, which the host handed
+        // through its placement (`ldh test`): a restored scalar past the
+        // BMP draws itself, as on the ROM (05 ▸ Save/SRAM).
+        save_glyphs: placement.save_glyphs.clone(),
     };
     // A copy, so a power-on that stops loses none of the earlier tests'.
     let interp = Interp::ready(checked, &start).and_then(|mut i| {
@@ -318,7 +355,7 @@ fn one<'a>(
             .map(|(at, why)| RomOutcome::Skipped { at: Some(at), why });
     }
     let power_on = rom.is_some().then(|| interp.record());
-    let mut h = Harness::new(checked, interp, step_budget, guard);
+    let mut h = Harness::new(checked, interp, step_budget, guard, files);
     let mut rom_end = skipped;
     if let (Some(c), Some(power_on), None) = (rom, power_on, &rom_end) {
         match c.begin(&power_on) {

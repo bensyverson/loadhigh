@@ -19,6 +19,10 @@ pub(crate) enum BodyKind {
     /// A field's or parameter's default, run by each construction or call
     /// that leaves it out (starts.rs): an expression, in `conds`.
     Default,
+    /// A test's statements (callables.rs ▸ check_tests): never in the
+    /// pass's `bodies`, so no rule but the ones that judge a test's calls
+    /// reads it.
+    Test,
 }
 
 impl BodyKind {
@@ -109,6 +113,40 @@ impl Body<'_> {
     pub fn line(&self, offset: usize) -> u32 {
         self.parse.span(offset, offset).line
     }
+}
+
+/// Every test of every file as a body, in file and source order: read by
+/// the rules on where a proc may be called and on what `await` names
+/// (callables.rs ▸ check_tests), which 03 ▸ Where a proc may be called
+/// holds a test to as a body (review rv242 F1 and F3).
+pub(crate) fn tests(files: &[Parse]) -> Vec<Body<'_>> {
+    let mut out = Vec::new();
+    for (file, parse) in files.iter().enumerate() {
+        for item in parse.file().items().filter(|i| i.kind == ItemKind::Test) {
+            let node = Node::new(item.syntax(), item.source_text());
+            let name = item.name().map_or("", |n| n.text);
+            out.push(Body {
+                file,
+                parse,
+                key: NodeKey::of(file, node),
+                kind: BodyKind::Test,
+                label: format!("test {name}"),
+                name,
+                actor: None,
+                scene: None,
+                timed_trigger: false,
+                hit: None,
+                event_params: Vec::new(),
+                event: None,
+                stmts: item.script(),
+                conds: Vec::new(),
+                head: node.tokens().next().map_or((0, 0), |t| (t.start, t.end())),
+                returns: false,
+                params: Vec::new(),
+            });
+        }
+    }
+    out
 }
 
 /// Every body of every file, in file and source order.

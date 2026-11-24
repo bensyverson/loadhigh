@@ -2,7 +2,7 @@
   "generated_by": "scripts/freeze_fixtures.py",
   "parse": {
     "s4": 12,
-    "design": 49,
+    "design": 51,
     "checker": 249
   },
   "diagnostics": {
@@ -281,21 +281,21 @@
       "plat-run": {
         "ticks": 600,
         "spike_ticks": 3600,
-        "bytes": 894557,
+        "bytes": 891544,
         "rom": "spikes/s7/rom/plat",
         "rom_agrees": true
       },
       "plat-exit": {
         "ticks": 600,
         "spike_ticks": 3600,
-        "bytes": 1043837,
+        "bytes": 1040831,
         "rom": "spikes/s7/rom/plat",
         "rom_agrees": true
       },
       "plat-mash": {
         "ticks": 600,
         "spike_ticks": 3600,
-        "bytes": 895927,
+        "bytes": 893051,
         "rom": "spikes/s7/rom/plat",
         "rom_agrees": true
       },

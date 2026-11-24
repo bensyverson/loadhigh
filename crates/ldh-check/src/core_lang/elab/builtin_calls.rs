@@ -8,8 +8,8 @@
 //! signature) binds its arguments as a declared callable's.
 
 use ldh_ir::ast::{
-    Arg as IrArg, Builtin, Call as IrCall, Callee as IrCallee, Expr as Typed, ExprKind as TKind,
-    Origin, Type,
+    Arg as IrArg, AssetKind, Builtin, Call as IrCall, Callee as IrCallee, Expr as Typed,
+    ExprKind as TKind, Origin, Type,
 };
 use ldh_syntax::ast::BinOp as SOp;
 use ldh_tables::Scalar;
@@ -69,7 +69,13 @@ impl<'a> Elab<'a, '_> {
     /// and 05 give). Each argument is still read, so its names resolve; a
     /// literal alone says nothing more.
     #[inline(never)]
-    fn arg_count(&mut self, origin: Origin, name: &str, takes: usize, args: &[&Expr<'a>]) -> Val {
+    pub(super) fn arg_count(
+        &mut self,
+        origin: Origin,
+        name: &str,
+        takes: usize,
+        args: &[&Expr<'a>],
+    ) -> Val {
         for a in args {
             // A chain's optional value is refused as any argument is.
             if let Val::Typed(x) = self.synth(a)
@@ -78,7 +84,10 @@ impl<'a> Elab<'a, '_> {
                 let _ = self.optional_result(x.origin, inner, &Site::argument("x", name));
             }
         }
-        let takes = format!("{takes} arguments");
+        let takes = match takes {
+            1 => "1 argument".to_owned(),
+            n => format!("{n} arguments"),
+        };
         let passes = args.len().to_string();
         let d = self.catalog(
             ldh_diag::Code::ArgCount,
@@ -383,12 +392,15 @@ impl<'a> Elab<'a, '_> {
             },
             _ => None,
         };
+        // `blit` takes a canvas wherever it takes a picture (03 ▸ A canvas).
+        let canvas = b == Builtin::Blit && self.canvas_first(c);
         let params: Vec<Param> = params
             .iter()
             .map(|p| Param {
                 name: p.name.to_owned(),
                 ty: match (b, p.name) {
                     (Builtin::Settile, "tile") => tile.clone(),
+                    (Builtin::Blit, "picture") if canvas => Some(Type::Asset(AssetKind::Canvas)),
                     _ => self.decls.ty(&p.ty),
                 },
                 inout: false,
@@ -472,7 +484,7 @@ fn builtin_of(name: &str) -> Option<Builtin> {
         "angle_of" => Builtin::AngleOf,
         "scroll_x_at" => Builtin::ScrollXAt,
         "scroll_y_at" => Builtin::ScrollYAt,
-        _ => return None,
+        _ => return super::canvas_members::built_in(name).map(Builtin::Canvas),
     })
 }
 

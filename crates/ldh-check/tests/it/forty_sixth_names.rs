@@ -294,7 +294,10 @@ fn indexes_within_the_frames_and_len_in_the_looping_idiom_check_clean() {
 
 #[test]
 fn grays_and_hex_colors_check_clean() {
+    // `#23bf24`, not `#13af14`: `#10a810` and `#13af14`, the pair 08's
+    // W-PALETTE-COLORS-MERGE row names, are one color in RGB555, which
+    // that warning reports.
     clean(
-        "palette a (white, lightgray, darkgray, black)\npalette b (#fff, #ca8, #864, #000)\npalette c (white, #10a810, #13af14, black)\n",
+        "palette a (white, lightgray, darkgray, black)\npalette b (#fff, #ca8, #864, #000)\npalette c (white, #10a810, #23bf24, black)\n",
     );
 }

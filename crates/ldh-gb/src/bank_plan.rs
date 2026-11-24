@@ -1,12 +1,39 @@
-//! The bank plan (06 ▸ Banking; patterns.md Errata 102): where each
+//! The bank plan (06 ▸ Banking; patterns.md Errata 102, 409): where each
 //! movable unit of a banked game goes, from the bytes its measuring
 //! build's `.map` gives each section. ROM0 first holds its fixed
-//! sections, then scripts shared by scenes while it has room; each scene
-//! family's scripts, with the tables only they read, first-fit largest
-//! first into the switchable banks; then the maps, each `bank NAME` group
-//! whole, first-fit largest first (patterns.md Errata 169); routines go to
-//! ROM0 while it has room, else first-fit; the other tables first-fit;
-//! each parted sprite's store first-fit largest first (Errata 204).
+//! sections, then the routines a tick calls most (a routine's call sites
+//! in the program's own code, weighted through the routines that call it,
+//! decide against their size), then scripts shared by scenes while it has
+//! room; each scene family's scripts and its scenes' walks, with the
+//! tables only they read, first-fit largest first into the switchable
+//! banks; hUGEDriver's code and the songs as one group where they fit one
+//! bank (patterns.md Errata 431); then the maps, each
+//! `bank NAME` group whole, first-fit largest first (patterns.md Errata
+//! 169); the other tables first-fit; each parted sprite's store first-fit
+//! largest first (Errata 204).
+//!
+//! A routine outside ROM0 costs [`crate::switches::TRAMPOLINE_M`] more at
+//! each call (switches.rs), so ROM0 goes to the routines whose calls a
+//! tick save the most per byte of ROM0, not in the order of their bytes:
+//! a small change in ROM0's room must not trade a hot routine for a cold
+//! one (leaf `lVjAuF`, Errata 402's correction; review rv235 F1). A
+//! routine's weight is its call sites in the program's own scripts, each
+//! multiplied by the weight of the routine it sits in; a site in the
+//! backend's fixed ROM0 code counts the routine called, not how often,
+//! since a scene's lifecycle and the sound player look alike there. The
+//! order is weight per net byte (its size less the trampoline reserve
+//! ROM0 already holds), then weight, then fewer bytes, then index: the
+//! greedy choice of a knapsack whose value is the calls a tick kept off
+//! trampolines and whose cost is ROM0's bytes. A routine needing no net
+//! byte (no larger than its trampoline) sorts first and always fits.
+//!
+//! The ROM0 pass stops at the first routine that does not fit, so the
+//! set it places is a prefix of that fixed order and therefore monotone
+//! in ROM0's room: more room only extends the prefix, so no byte another
+//! change frees or spends can bank a routine it kept (rv235 F1). The rest
+//! is left to the shared scripts, whose place costs no M-cycles a tick —
+//! a scene's bank is mapped while it runs — so a script taking what the
+//! routines leave cannot cost a tick anything.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -141,6 +168,8 @@ pub fn plan(p: &Program, banked: &Banked, map: &str) -> Result<BankPlan, RomOver
             Unit::Table(n) => format!("Table{n}"),
             Unit::Map(h) => format!("map {}", p.maps[h].name),
             Unit::PartsStore(i) => format!("parts store {i}"),
+            Unit::Walk(si) => format!("{} walk", p.scenes[si].name),
+            Unit::Music => "music".to_owned(),
         }
     };
 
@@ -162,6 +191,46 @@ pub fn plan(p: &Program, banked: &Banked, map: &str) -> Result<BankPlan, RomOver
             }
         }
     }
+    // A source beside the assembly (hUGEDriver's code, "Sound Driver") is
+    // no section the assembly declares, so the measuring build left it
+    // where its own text puts it: one it linked in ROM0 stays there, but
+    // the driver's code where it shares a bank with the songs (below).
+    let declared: BTreeSet<&str> = banked
+        .asm
+        .lines()
+        .filter(|l| l.starts_with("SECTION "))
+        .filter_map(|l| l.split('"').nth(1))
+        .collect();
+    let mut driver = None;
+    for (name, bytes) in crate::banks::rom0_sections(map) {
+        if declared.contains(name.as_str()) {
+            continue;
+        }
+        if name == crate::hugedriver::CODE_SECTION {
+            driver = Some(bytes);
+        }
+        fixed.push((name, bytes));
+    }
+    // The driver runs only with a song's bank mapped (music.rs ▸
+    // MusicStart, MusicTick), so its code and every song's data share one
+    // bank where they fit one, and ROM0 holds none of it (Errata 431).
+    let music = driver.filter(|_| !p.songs.is_empty()).and_then(|code| {
+        let songs: Option<u32> = p
+            .songs
+            .iter()
+            .map(|s| {
+                sizes
+                    .get(&ldh_ir::lir::Song::data_section_of(&s.name))
+                    .copied()
+            })
+            .sum();
+        songs
+            .map(|songs| code + songs)
+            .filter(|&bytes| bytes <= BANK_BYTES)
+    });
+    if music.is_some() {
+        fixed.retain(|(name, _)| name != crate::hugedriver::CODE_SECTION);
+    }
     // Each routine needs ROM0 bytes wherever it goes: its own there, or
     // its trampoline's beside a bank; the least of the two is reserved
     // now (a routine smaller than a trampoline never needs one; rv160 S1).
@@ -180,14 +249,57 @@ pub fn plan(p: &Program, banked: &Banked, map: &str) -> Result<BankPlan, RomOver
             bank: 0,
             over: rom0_fixed - BANK_BYTES,
             contents,
-            group: "the hardware layer and the walks".to_owned(),
+            group: "the hardware layer and the actors' walks".to_owned(),
         });
     }
     let mut rom0_free = BANK_BYTES - rom0_fixed;
     let mut places = BTreeMap::new();
+    let mut banks = Banks::default();
 
-    // Scripts shared by scenes go to ROM0 while it has room, largest
-    // first; one that does not fit joins its scenes into one family.
+    // Routines: ROM0 goes to the routines worth most per byte, by the
+    // order above, and a routine outside ROM0 pays a trampoline's
+    // M-cycles (switches.rs ▸ TRAMPOLINE_M) at each call. The pass stops
+    // at the first routine that does not fit: the set is then a prefix of
+    // the fixed order, so more room never banks a routine it kept (rv235
+    // F1); a routine in ROM0 needs no trampoline, so its reserve is room
+    // for it (rv160 S1). A banked routine takes a bank's room and its
+    // trampoline's reserve. Placed before the shared scripts: a script's
+    // place costs no M-cycles a tick.
+    let weight = crate::plan_cost::weights(p, &banked.asm, &unit_of);
+    let routine_size = |r: usize| size(Unit::Routine(r));
+    let mut routines: Vec<usize> = (0..p.routines.len()).collect();
+    routines.sort_by(|&a, &b| {
+        let (sa, sb) = (routine_size(a), routine_size(b));
+        let (na, nb) = (sa.saturating_sub(reserve(a)), sb.saturating_sub(reserve(b)));
+        let per_byte = match (na, nb) {
+            (0, 0) => std::cmp::Ordering::Equal,
+            (0, _) => std::cmp::Ordering::Less,
+            (_, 0) => std::cmp::Ordering::Greater,
+            _ => (u128::from(weight[b]) * u128::from(na))
+                .cmp(&(u128::from(weight[a]) * u128::from(nb))),
+        };
+        per_byte
+            .then_with(|| weight[b].cmp(&weight[a]))
+            .then_with(|| sa.cmp(&sb))
+            .then_with(|| a.cmp(&b))
+    });
+    let mut stopped = false;
+    for r in routines {
+        let u = Unit::Routine(r);
+        let bytes = size(u);
+        if !stopped && bytes <= rom0_free + reserve(r) {
+            rom0_free = rom0_free + reserve(r) - bytes;
+            places.insert(u, Place::Rom0);
+        } else {
+            stopped = true;
+            let bank = banks.fit(None, &name_of(u), bytes)?;
+            places.insert(u, Place::Bank(bank));
+        }
+    }
+
+    // Scripts shared by scenes go to ROM0 while it has room after the
+    // routines, largest first; one that does not fit joins its scenes
+    // into one family.
     let scenes = script_scenes(p);
     let mut families = Families((0..p.scenes.len()).collect());
     let mut shared: Vec<usize> = (0..p.scripts.len())
@@ -209,14 +321,53 @@ pub fn plan(p: &Program, banked: &Banked, map: &str) -> Result<BankPlan, RomOver
         }
     }
 
-    // Each family's scripts, as one bucket, first-fit largest first.
+    // Each family's scripts and its scenes' walks, as one bucket, first-fit
+    // largest first. Every family has one: a scene's walk goes to its
+    // bank whether or not a script does (Errata 431).
     let mut buckets: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+    for si in 0..p.scenes.len() {
+        buckets.entry(families.root(si)).or_default();
+    }
+    let walks_of = |families: &mut Families, root: usize| -> Vec<Unit> {
+        (0..p.scenes.len())
+            .filter(|&si| families.root(si) == root)
+            .map(Unit::Walk)
+            .filter(|u| unit_of.values().any(|v| v == u))
+            .collect()
+    };
+    let mut family_walks: BTreeMap<usize, Vec<Unit>> = buckets
+        .keys()
+        .map(|&root| (root, walks_of(&mut families, root)))
+        .collect();
     for (s, runs_in) in scenes.iter().enumerate() {
         if places.contains_key(&Unit::Script(s)) {
             continue;
         }
         if let Some(&si) = runs_in.iter().next() {
             buckets.entry(families.root(si)).or_default().push(s);
+        }
+    }
+    // A walk that does not fit beside its family's scripts in one bank
+    // falls back to ROM0, where every walk lived before they banked, if
+    // ROM0 has room; the largest walks first, until the rest fit. Decided
+    // here, after the routines and shared scripts took their ROM0 bytes
+    // and before the tables and anything later read `rom0_free`, so the
+    // bytes it takes are no one else's.
+    for (root, walks) in &mut family_walks {
+        let scripts: u32 = buckets[root].iter().map(|&s| size(Unit::Script(s))).sum();
+        walks.sort_by_key(|&w| std::cmp::Reverse(size(w)));
+        let mut held: u32 = scripts + walks.iter().map(|&w| size(w)).sum::<u32>();
+        // Scripts past a bank alone are the family's overflow whatever a
+        // walk does, so no walk spends ROM0 on them.
+        while scripts <= BANK_BYTES
+            && held > BANK_BYTES
+            && let Some(&w) = walks.first()
+            && size(w) <= rom0_free
+        {
+            rom0_free -= size(w);
+            held -= size(w);
+            places.insert(w, Place::Rom0);
+            walks.remove(0);
         }
     }
     // A table only one family's scripts read joins its bucket: a scene's
@@ -252,8 +403,15 @@ pub fn plan(p: &Program, banked: &Banked, map: &str) -> Result<BankPlan, RomOver
             own_tables.entry(root).or_default().push(n);
         }
     }
-    let script_bytes =
-        |root: usize| -> u32 { buckets[&root].iter().map(|&s| size(Unit::Script(s))).sum() };
+    // The units that must share the family's bank: its scripts and walks.
+    let members = |root: usize| -> Vec<Unit> {
+        buckets[&root]
+            .iter()
+            .map(|&s| Unit::Script(s))
+            .chain(family_walks[&root].iter().copied())
+            .collect()
+    };
+    let script_bytes = |root: usize| -> u32 { members(root).into_iter().map(size).sum() };
     let table_bytes = |root: usize| -> u32 {
         own_tables
             .get(&root)
@@ -266,7 +424,6 @@ pub fn plan(p: &Program, banked: &Banked, map: &str) -> Result<BankPlan, RomOver
             root,
         )
     });
-    let mut banks = Banks::default();
     let mut family_bank: BTreeMap<usize, u16> = BTreeMap::new();
     for root in order {
         let label = format!("scene {}", p.scenes[root].name);
@@ -280,17 +437,17 @@ pub fn plan(p: &Program, banked: &Banked, map: &str) -> Result<BankPlan, RomOver
         };
         let bank = banks.fit(None, &label, bytes).map_err(|mut e| {
             e.contents = largest(
-                buckets[&root]
-                    .iter()
-                    .map(|&s| (name_of(Unit::Script(s)), size(Unit::Script(s))))
+                members(root)
+                    .into_iter()
+                    .map(|u| (name_of(u), size(u)))
                     .collect(),
             );
             e.group = p.scenes[root].name.clone();
             e
         })?;
         family_bank.insert(root, bank);
-        for &s in &buckets[&root] {
-            places.insert(Unit::Script(s), Place::Bank(bank));
+        for u in members(root) {
+            places.insert(u, Place::Bank(bank));
         }
         if bytes == whole {
             for &n in own_tables.get(&root).into_iter().flatten() {
@@ -305,6 +462,12 @@ pub fn plan(p: &Program, banked: &Banked, map: &str) -> Result<BankPlan, RomOver
             family_bank.get(&root).copied().unwrap_or(first_bank)
         })
         .collect();
+
+    // The driver and the songs, as one group, where they share a bank.
+    if let Some(bytes) = music {
+        let bank = banks.fit(None, &name_of(Unit::Music), bytes)?;
+        places.insert(Unit::Music, Place::Bank(bank));
+    }
 
     // Maps (question 753 (a); patterns.md Errata 169): each `bank NAME`
     // group whole, and each map naming none alone, first-fit largest
@@ -352,23 +515,6 @@ pub fn plan(p: &Program, banked: &Banked, map: &str) -> Result<BankPlan, RomOver
         if runs_in.is_empty() {
             let u = Unit::Script(s);
             let bank = banks.fit(None, &name_of(u), size(u))?;
-            places.insert(u, Place::Bank(bank));
-        }
-    }
-
-    // Routines: ROM0 while it has room, its reserve counted as room (a
-    // ROM0 routine needs no trampoline), else a bank, whose trampoline
-    // takes the reserve (a routine past a trampoline's bytes reserved one).
-    let mut routines: Vec<usize> = (0..p.routines.len()).collect();
-    routines.sort_by_key(|&r| (std::cmp::Reverse(size(Unit::Routine(r))), r));
-    for r in routines {
-        let u = Unit::Routine(r);
-        let bytes = size(u);
-        if bytes <= rom0_free + reserve(r) {
-            rom0_free = rom0_free + reserve(r) - bytes;
-            places.insert(u, Place::Rom0);
-        } else {
-            let bank = banks.fit(None, &name_of(u), bytes)?;
             places.insert(u, Place::Bank(bank));
         }
     }

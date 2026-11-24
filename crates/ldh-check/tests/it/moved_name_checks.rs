@@ -152,6 +152,29 @@ fn a_chains_hole_names_its_optional_not_its_format() {
     assert_eq!(reports(src, "D-HOLE-FORMAT"), Vec::<String>::new());
 }
 
+/// A width or a zero-padded width past 255, the most the ROM's hole
+/// descriptors spell (a byte), is refused whatever the value's type
+/// (review rv218 F2), before whether the type takes a width at all; 255
+/// and a zero-padded 255 stand.
+#[test]
+fn a_width_past_the_most_a_width_may_be_is_refused() {
+    let src = "var n: u8 = 3\nvar name: text = \"x\"\nproc p() {\n  let s = \"{n:256} {n:0300} {name:5000000000}\"\n}\n";
+    assert_eq!(
+        reports(src, "D-HOLE-FORMAT"),
+        [
+            "proc p: [256] {n:256} has the width 256; a width is at most 255",
+            "proc p: [0300] {n:0300} has the width 0300; a width is at most 255",
+            "proc p: [5000000000] {name:5000000000} has the width 5000000000; a width is at most 255",
+        ]
+    );
+}
+
+#[test]
+fn the_most_a_width_may_be_stands() {
+    let src = "var n: u8 = 3\nproc p() {\n  let s = \"{n:255} {n:0255} {n:+} {n}\"\n}\n";
+    assert_eq!(reports(src, "D-HOLE-FORMAT"), Vec::<String>::new());
+}
+
 // ---- L-SHADOWS-FRAME ------------------------------------------------------
 
 const HERO: &str = "sprite hero 8x8 (stand, walk1, ticks, top, spot) {\n  walk: [stand, walk1] every 8\n}\nrecord At { x: u8 }\nevent Hit(spot: u8)\n";

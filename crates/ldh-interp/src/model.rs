@@ -11,6 +11,7 @@ use ldh_ir::ast::{
 use ldh_tables::{Scalar, Value};
 
 use crate::error::Unsupported;
+
 use crate::value::Storage;
 
 /// How a field starts.
@@ -140,6 +141,8 @@ pub struct Model<'a> {
     pub start: usize,
     /// std.sound's procs and image, when the program reaches it (sound.rs).
     pub sound: Option<crate::sound::SoundModel>,
+    /// The program's canvases and the scenes naming each (canvas.rs).
+    pub canvases: crate::canvas::Canvases,
 }
 
 /// The storage of field `f` of owner `owner`, from its typed AST type. The
@@ -193,6 +196,19 @@ impl<'a> Model<'a> {
         typed: &'a ast::Program,
     ) -> Result<Self, Unsupported> {
         let text = |o: &ast::Origin| origin_text(program, o);
+        // What the backend refuses at the asset's declaration, the
+        // interpreter refuses too, with the same name (05 ▸ Camera and
+        // streaming; ldh-lower edit_logs.rs): a `cell 16` `edits` map's
+        // log of cells cannot be drawn as its four tiles from a `cell 8`
+        // log entry, so neither executor runs one, shown or not.
+        for d in &typed.assets {
+            if let ast::AssetData::Map(map) = &d.data
+                && matches!(map.storage.cells, ast::MapCells::Edits(_))
+                && map.cell != 8
+            {
+                return Err(Unsupported::new("a `cell 16` `edits` map", text(&d.origin)));
+            }
+        }
         let mut m = Model {
             program,
             typed,
@@ -204,6 +220,7 @@ impl<'a> Model<'a> {
             rngs: Vec::new(),
             start: 0,
             sound: None,
+            canvases: crate::canvas::Canvases::of(typed),
         };
         m.global_vars = var_indexes(program, typed);
         for i in vars_in_start_order(program, typed) {
@@ -300,6 +317,7 @@ impl<'a> Model<'a> {
             rngs: Vec::new(),
             start,
             sound: None,
+            canvases: crate::canvas::Canvases::default(),
         }
     }
 

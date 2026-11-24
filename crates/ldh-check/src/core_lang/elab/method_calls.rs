@@ -4,14 +4,20 @@
 //! and a ring's method name called on a value of another type, which names
 //! nothing (D-UNKNOWN-NAME, `u8.push is not declared`, as today's checker
 //! words it: ring_method.rs ▸ method_on_scalar). An rng's or a raster's
-//! other method names nothing too (review rv67c F3; no_value.rs).
+//! other method names nothing too (review rv67c F3; no_value.rs). A
+//! stream's `bag.reseed(n)` sets its state (04 ▸ 6, `rand` streams,
+//! Revision 1554): `n` a `u16`, no result, a constant 0 D-RNG-SEED-ZERO
+//! (rulings ▸ Hundred-twenty-eighth round 2).
 
+use ldh_diag::{Code, Diagnostic};
 use ldh_ir::ast::{Builtin, Callee as IrCallee, ExprKind as TKind, RngId, Type};
 
 use super::super::resolve::Res;
 use super::super::tree::{Call, Expr, ExprKind, Ident, Place, PlaceBase};
-use super::no_value::RAND;
-use super::{Elab, Reported, Val, Want};
+use super::builtin_calls::typed_call;
+use super::call_args::written_value;
+use super::no_value::{RAND, RESEED};
+use super::{Elab, Reported, Site, Val, Want};
 use crate::symbols::Def;
 
 impl<'a> Elab<'a, '_> {
@@ -30,6 +36,54 @@ impl<'a> Elab<'a, '_> {
             }
             v => v,
         }
+    }
+
+    /// `stream.reseed(n)`, `stream` an `rng` declaration's name: `n` is a
+    /// `u16` (03 Revision 1553), and a constant 0 is D-RNG-SEED-ZERO in its
+    /// third wording, kept whatever else is reported. A statement: its
+    /// result is `()`, which no value position takes.
+    #[inline(never)]
+    pub(super) fn stream_reseed(&mut self, c: &Call<'a>, stream: &str) -> Val {
+        let Some(id) = self.decls.rngs.id(stream) else {
+            return self.not_callable(c, "an rng with no id");
+        };
+        let args: Vec<&Expr<'a>> = c.args.iter().filter_map(written_value).collect();
+        if args.len() != c.args.len() || !c.unbound.is_empty() {
+            return self.not_callable(c, "an & argument of reseed");
+        }
+        let [seed] = args.as_slice() else {
+            return self.arg_count(c.origin, &format!("{stream}.{RESEED}"), 1, &args);
+        };
+        let want = Want::Exactly(Type::U16, Site::argument("n", RESEED));
+        let seed = match self.check(seed, &want) {
+            Val::Typed(t) => t,
+            Val::Unknown { why, .. } => return Val::unknown(c.origin, why),
+            v => return v,
+        };
+        if self.wrapped_value(&seed) == Some(0) {
+            self.seed_zero(stream, seed.origin);
+        }
+        typed_call(c.origin, Builtin::Reseed(RngId(id)), Type::Unit, vec![seed])
+    }
+
+    /// D-RNG-SEED-ZERO at `stream.reseed(…)`'s constant seed of 0, written
+    /// at `at`, with the suggestion that writes 1 for it: another state,
+    /// so a suggestion, as at a `seeded 0` (diagnostics audit ▸ Part 1).
+    fn seed_zero(&mut self, stream: &str, at: ldh_ir::ast::Origin) {
+        let written = self.text(at);
+        let span = self.span(at.file.0, at.span);
+        let d = Diagnostic::from_catalog_alternative(
+            Code::RngSeedZero,
+            1,
+            span.clone(),
+            &[("stream", stream), ("seed", written)],
+        )
+        .expect("08's third wording, filled with its holes")
+        .with_remedy(format!(
+            "reseed it with any other value, such as {stream}.{RESEED}(1)"
+        ));
+        let d = d.clone().with_suggestion(span, written, "1").unwrap_or(d);
+        let _ = self.report_kept(d);
     }
 
     /// D-UNKNOWN-NAME at method `m`, a ring's method's name, called on a
@@ -82,6 +136,9 @@ impl<'a> Elab<'a, '_> {
         self.resolved(p.origin, res);
         if def == Def::Rng && m.text == RAND {
             return Some(self.stream_rand(c, id.text, want));
+        }
+        if def == Def::Rng && m.text == RESEED {
+            return Some(self.stream_reseed(c, id.text));
         }
         Some(self.no_member_call(c, id.text, def, m))
     }

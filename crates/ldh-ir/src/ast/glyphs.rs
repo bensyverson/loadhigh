@@ -7,7 +7,7 @@
 use std::fmt;
 
 /// One glyph of a text.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Glyph {
     /// A character, after its escape is read and its marks are composed.
     Char(char),

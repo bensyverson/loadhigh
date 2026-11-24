@@ -213,7 +213,11 @@ fn scene_sprites<'a>(
                 ("count", n.as_str()),
                 ("sum", sum.as_str()),
             ];
-            out.push(catalog(Code::OamOversubscribed, start, end, &args));
+            // Cycling shows each object, taking turns: a flicker the
+            // author chooses, so a suggestion (diagnostics audit ▸ Part 1).
+            let d = catalog(Code::OamOversubscribed, start, end, &args);
+            let d = crate::insertion::first_in_body(d, parse, scene, end, "sprites cycle");
+            out.push(d);
         }
         return out;
     };

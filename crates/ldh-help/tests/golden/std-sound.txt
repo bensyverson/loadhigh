@@ -1,0 +1,100 @@
+ldh help std sound: Notes, envelopes and the four voices
+
+  use std.sound
+
+A pitch is a `u16` in 256ths of a semitone; `pitch` makes one from a note.
+A scene must declare the `voices` it plays, or `ldh check` refuses the
+program (D-VOICES-UNDECLARED).
+
+  game Sound { target: dmg, edition: 1 }
+  use std.sound
+  scene Bell {
+    voices pulse1
+    let tone = sound.Tone(duty: .quarter, env: sound.Env(level: 12, pace: 3))
+    sound.pulse(.one, tone, sound.pitch(48))
+    wait 30
+    sound.tune(.pulse1, sound.pitch(55))
+    wait 30
+    sound.stop(.pulse1)
+    wait press start
+    goto Bell
+  }
+  start Bell
+
+Types:
+  enum Pulse { one, two }
+  enum Voice { pulse1, pulse2, wave, noise }
+  enum Duty { eighth, quarter, half, wide }
+    12.5%, 25%, 50%, 75% of the cycle high
+  enum Way { down, up }
+  enum Level { silent, full, half, quarter }
+    the wave voice's volume
+  enum Hiss { long, short }
+    noise: the full sequence, or the short metallic one
+  enum Pan { off, right, left, both }
+  record Env { level: u8 = 15, way: Way = .down, pace: u8 = 0 }
+    pace 0 holds; else a step every pace/64 s
+  record Sweep { pace: u8 = 0, way: Way = .up, shift: u8 = 0 }
+    pace 0 is off; else a step every pace/128 s
+  record Tone { duty: Duty = .half, env: Env = Env(), length: u8 = 0 }
+    length 0 rings on; else length/256 s
+  enum Pending { idle, tune, strike, stop }
+
+Constants:
+  let P1: u8 = 0
+    offsets into `image`, one run of bytes a voice
+  let P2: u8 = 5
+  let WV: u8 = 9
+  let NS: u8 = 14
+  let LOW: u8[3] = [3, 7, 12]
+    where each pitched voice keeps its period
+  let FRESH_SHAPE: u8 = 1
+  let FRESH_MIX: u8 = 2
+  let PERIODS: u16[73]
+    Periods for C2 to C8 on a pulse voice: round(2048 - 131072 / f), f = 440 *
+    2^((n - 33) / 12)
+
+Variables:
+  var image: u8[18]
+  var cells: u8[16]
+    the wave voice's 32 samples, two to a byte
+  var pending: Pending[4]
+  var fresh: u8 = 0
+  var mix_master: u8 = 0x77
+  var mix_pan: u8 = 0xFF
+
+Fns:
+  fn pitch(note: u8, fine: u8 = 0) -> u16
+  fn period_at(step: u16) -> u16
+    step: 256ths of a semitone above the table's first entry
+  fn pulse_period(p: u16) -> u16
+    a pulse voice starts at C2
+  fn wave_period(p: u16) -> u16
+    the wave voice sounds an octave lower
+  fn env_byte(e: Env) -> u8
+  fn length_bit(length: u8) -> u8
+  fn before(per: u16, way: Way, shift: u8) -> u16
+    the period one sweep step short of per
+
+Procs:
+  proc pulse(which: Pulse, t: Tone, p: u16)
+  proc sweep(s: Sweep)
+    pulse one's; kept until changed, heard from its next strike or tune
+  proc glide(t: Tone, p: u16, s: Sweep, after: u8)
+    Strike pulse one sliding into pitch p: its sweep starts as many steps away
+    as it makes in `after` ticks, so it lands near p
+  proc wave(level: Level, p: u16, length: u8 = 0)
+  proc shape(samples: u8[32])
+    32 samples, 0 to 15 each; the wave voice stops until its next strike
+  proc noise(kind: Hiss, e: Env, rate: u8, length: u8 = 0)
+    A noise strike sounds only after 15 of its clock's beats: rate 32 waits 13
+    ms, rate 14 290 ms
+  proc tune(v: Voice, p: u16)
+    move a sounding note's pitch; noise has none
+  proc volume(level: Level)
+    the wave voice's volume, changed now without restarting its note; a stopped
+    note stays silent
+  proc stop(v: Voice)
+  proc pan(v: Voice, to: Pan)
+  proc master(left: u8, right: u8)
+    0 to 7 each

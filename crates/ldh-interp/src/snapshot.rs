@@ -59,12 +59,16 @@ pub struct Snapshot<'a> {
     cells: Vec<Option<Option<u16>>>,
     /// The sound step's writes for the tick.
     sound: Vec<(u16, u8)>,
+    /// The current song and its state (music.rs).
+    music: crate::music::Current,
     /// Streaming's state (change.rs).
     stream: Stream,
     /// What the scene's bands gave each screen line, and the targets the
     /// scene shows (raster.rs).
     bands: Bands,
     band_targets: Vec<RasterTarget>,
+    /// Each canvas's checksum and dirty tiles (canvas.rs).
+    canvases: Vec<ldh_ir::CanvasRecord>,
 }
 
 impl<'a> Snapshot<'a> {
@@ -125,6 +129,7 @@ impl<'a> Snapshot<'a> {
             self.camera = (x.raw(), y.raw());
         }
         self.sound.clone_from(&world.sound);
+        self.music = world.music;
         self.stream = Stream {
             loading: world.change.is_some_and(|c| c.loading()),
             fade: world.change.and_then(|c| c.traced()),
@@ -136,6 +141,9 @@ impl<'a> Snapshot<'a> {
             },
         };
         self.bands.clone_from(&world.bands);
+        self.canvases.clear();
+        self.canvases
+            .extend(world.canvases.iter().map(crate::canvas::Pixels::record));
         crate::raster::shown_targets(model, world.scene_index, &mut self.band_targets);
         self.wlog.clear();
         if world.shape.lines {
@@ -244,9 +252,12 @@ impl<'a> Snapshot<'a> {
                 x: self.camera.0,
                 y: self.camera.1,
             },
+            canvases: crate::canvas::traced(model, &self.canvases)
+                .map(|named| named.into_iter().collect()),
             display,
             maps: self.traced_cells(shape),
             measured: None,
+            music: crate::music::traced(model, self.music),
             pools,
             rng,
             scene: scene.name.to_owned(),

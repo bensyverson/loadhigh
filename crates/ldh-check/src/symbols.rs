@@ -318,7 +318,7 @@ impl<'a> Symbols<'a> {
     /// draw nothing; a built-in's own value (`dir_of`) keeps its type.
     fn quiet_built_in_type(&mut self, item: &Item<'a>) {
         for name in declared_names(item) {
-            if crate::declared_twice::BUILT_IN_TYPES.contains(&name.text) {
+            if crate::builtins::BUILT_IN_TYPES.contains(&name.text) {
                 self.defs.insert(name.text, Def::Imported);
             }
         }
@@ -464,6 +464,7 @@ fn item_def(item: &Item<'_>) -> Option<Def> {
         ItemKind::Song => Def::Asset(AssetKind::Song),
         ItemKind::Map => Def::Asset(AssetKind::Map),
         ItemKind::Picture => Def::Asset(AssetKind::Picture),
+        ItemKind::Canvas => Def::Asset(AssetKind::Canvas),
         ItemKind::Font => Def::Asset(AssetKind::Font),
         ItemKind::Sfx => Def::Asset(AssetKind::Sfx),
         _ => return None,

@@ -32,6 +32,12 @@ pub enum HelpError {
         near: Vec<&'static str>,
         codes: Vec<&'static str>,
     },
+    /// `ldh help std <module>` where the word is no embedded module.
+    UnknownStdModule {
+        word: String,
+        near: Vec<&'static str>,
+        modules: Vec<&'static str>,
+    },
     /// A layer 07 designs that this `ldh` does not have yet. A usage error,
     /// as a deferred feature is (07 ▸ Verbs), never an empty page.
     NotBuilt { layer: Layer },
@@ -46,8 +52,6 @@ pub enum HelpError {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "layer", rename_all = "kebab-case")]
 pub enum Layer {
-    /// `ldh help std [<module>]`: generated from the standard library.
-    Std,
     /// `ldh help schema <name>`: the machine-readable schemas.
     Schema,
     /// `ldh help <verb>`, the same page as `ldh <verb> --help`.

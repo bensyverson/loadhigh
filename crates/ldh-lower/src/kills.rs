@@ -174,6 +174,16 @@ impl Lower<'_> {
     /// `kill e`, `e` naming another actor (or, through a reference, its
     /// own).
     pub(crate) fn kill_other(&mut self, o: &Origin, e: &ast::Expr) -> Result<(), LowerError> {
+        // A value of a protocol no kind conforms to is `none` (03 ▸
+        // Protocols, Revision 1366), a defaulted union's payload among
+        // them: the interpreter stops at its dead-actor check, and the ROM,
+        // which makes no debug checks, does nothing, as for any reference
+        // that reads `none` (patterns.md Errata 162). Through a parameter
+        // the kill-pending bit went to the byte at `none`'s address
+        // (leaf `hOdqLS`).
+        if crate::protocols::never_live_ref(self.m, &e.ty) {
+            return Ok(());
+        }
         // A proc holding a `kill` that can name its caller's own actor is
         // placed in its caller (placed.rs), never a K1 routine, which would
         // return past the stop.
@@ -276,7 +286,7 @@ impl Lower<'_> {
             .spawned_in
             .last()
             .is_some_and(|&d| d < self.stops.depth)
-            && self.is_open()
+            && self.has_block()
         {
             self.stop_if_emit_killed(o)?;
         }
@@ -287,7 +297,7 @@ impl Lower<'_> {
     pub(crate) fn leave_stmt(&mut self, o: &Origin) -> Result<(), LowerError> {
         if self.stops.spawned_in.last() == Some(&self.stops.depth) {
             self.stops.spawned_in.pop();
-            if self.is_open() {
+            if self.has_block() {
                 self.stop_if_emit_killed(o)?;
             }
         }

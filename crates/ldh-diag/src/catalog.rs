@@ -105,7 +105,7 @@ macro_rules! catalog {
 
 // Rows follow 08's order: the diagnostics, warnings and lint tables.
 catalog! {
-    TaskNeverWaits = "D-TASK-NEVER-WAITS", Always,
+    TaskNeverWaits = "D-TASK-NEVER-WAITS", Sometimes,
         "task {task} never reaches a wait on any path",
         "declare it proc; call it without await",
         [("task", "arrive")];
@@ -117,7 +117,7 @@ catalog! {
         "await on proc {call}, which cannot wait",
         "drop the await",
         [("call", "control()")];
-    WaitWithoutAwait = "D-WAIT-WITHOUT-AWAIT", Always,
+    WaitWithoutAwait = "D-WAIT-WITHOUT-AWAIT", Sometimes,
         "{form} waits, so it is written with await",
         "write await before {form} (ldh fix inserts it)",
         [("form", "say")];
@@ -126,7 +126,11 @@ catalog! {
         "declare it task, and call it with await: await {call}",
         [("proc", "hurt"), ("line", "3"), ("via", "wait 3"), ("call", "hurt()")],
         also "proc {proc} waits at :{line} through its call of {callee}",
-        [("proc", "hurt"), ("line", "3"), ("callee", "step"), ("call", "hurt()")];
+        [("proc", "hurt"), ("line", "3"), ("callee", "step"), ("call", "hurt()")],
+        also "fn {fn_name} waits at :{line} ({via}); a fn cannot wait",
+        [("fn_name", "f"), ("line", "2"), ("via", "wait 1"), ("call", "f()")],
+        also "fn {fn_name} waits at :{line} through its call of {callee}",
+        [("fn_name", "g"), ("line", "5"), ("callee", "f"), ("call", "g()")];
     FnImpure = "D-FN-IMPURE", Sometimes,
         "fn {fn_name} writes field {field} at :{line}",
         "make it a proc, or return the value; a proc call must be a statement or a whole right-hand side: let t = {fn_name}()",
@@ -153,7 +157,7 @@ catalog! {
         [("callee", "racer.drive"), ("param", "car"), ("ty", "racer.Car"), ("arg", "me")],
         also "{callee} takes inout {param}: {ty}; {arg} is a value, and inout takes a place",
         [("callee", "bump"), ("param", "n"), ("ty", "u8"), ("arg", "x + 1")];
-    LoopWithoutWait = "D-LOOP-WITHOUT-WAIT", Never,
+    LoopWithoutWait = "D-LOOP-WITHOUT-WAIT", Sometimes,
         "loop in {owner} can run forever within one tick: the path {path} reaches the loop head without a wait",
         "add yield at the end of the loop's body (:{end}), wait until …, or bound it with max N",
         [("owner", "scene Play"), ("path", "if leading { … }"), ("end", "9")];
@@ -187,12 +191,14 @@ catalog! {
         [("value", "144"), ("ty", "fx"), ("max", "127.996"), ("place", "vel.x")],
         also "{value} does not fit {ty} in {place}",
         [("value", "0"), ("ty", "an index of slots"), ("place", "slots[0]")];
-    RngSeedZero = "D-RNG-SEED-ZERO", Never,
+    RngSeedZero = "D-RNG-SEED-ZERO", Always,
         "rng {stream} seeded 0 never changes: a stream at state 0 stays at 0",
         "seed it with any other value, such as seeded 1",
         [("stream", "bag")],
         also "seed 0 never changes: the default stream at state 0 stays at 0",
-        [];
+        [],
+        also "{stream}.reseed({seed}) seeds 0, which never changes: a stream at state 0 stays at 0",
+        [("stream", "bag"), ("seed", "0")];
     RngUnseeded = "D-RNG-UNSEEDED", Always,
         "rng {stream} has no seed: a stream starts at the state it is seeded with",
         "write rng {stream} seeded 1, or seed it with any other value but 0",
@@ -213,7 +219,7 @@ catalog! {
         [("want", "u8"), ("place", "field hp"), ("got", "bool"), ("expr", "alive")],
         also "{expr} gives {got}, and {place} is {article} {want}",
         [("expr", "vel += pos"), ("got", "v2"), ("place", "vel"), ("article", "a"), ("want", "vel2")];
-    NoResult = "D-NO-RESULT", Never,
+    NoResult = "D-NO-RESULT", Sometimes,
         "{call} has no result, so it is no value",
         "call it as a statement",
         [("call", "settile(level, 0, 0, ts.wall)")];
@@ -235,7 +241,7 @@ catalog! {
         "an array rule outside a top-level let is a fill, so it cannot use {what} ({expr})",
         "compute the table in a top-level let, or fill it with a constant",
         [("what", "its name i"), ("expr", "i * 2")];
-    LetNotConstant = "D-LET-NOT-CONSTANT", Never,
+    LetNotConstant = "D-LET-NOT-CONSTANT", Sometimes,
         "let {name} is evaluated at compile time, so it cannot read {state} ({expr})",
         "read only literals, top-level lets and fns over them, or make it a var set at run time",
         [("name", "SWAY"), ("state", "var bend"), ("expr", "sway_at(i)")];
@@ -243,7 +249,7 @@ catalog! {
         "let {name} cannot be computed: {fault}",
         "change {name}'s definition so it computes: every top-level let is computed before the game starts, read or not",
         [("name", "B"), ("fault", "division by zero")];
-    VarNotStarted = "D-VAR-NOT-STARTED", Never,
+    VarNotStarted = "D-VAR-NOT-STARTED", Sometimes,
         "{reader} reads var {read}, which has not started: vars start in declaration order, and {read} is declared after {var}",
         "declare var {read} before var {var}, or start {var} at a constant and set it in a script",
         [("reader", "the initializer of var x"), ("read", "later"), ("var", "x")],
@@ -271,7 +277,7 @@ catalog! {
         [("name", "Heal"), ("what", "variant"), ("ty", "Action")],
         also "{name} after is names a variant, written .{name}; a bare name is never a member or variant",
         [("name", "Fire")];
-    OptionalUnchecked = "D-OPTIONAL-UNCHECKED", Never,
+    OptionalUnchecked = "D-OPTIONAL-UNCHECKED", Sometimes,
         "{name} may be none here ({reason})",
         "unwrap it: if let {name} { … }, or guard let {name} else { … }, or use spawn … else { }",
         [("name", "w"), ("reason", "spawn in walkers can fail")];
@@ -280,7 +286,7 @@ catalog! {
         "{action}",
         [("subject", "b"), ("why", "its type is Ball"), ("test", "b != none"),
          ("outcome", "is always true"), ("action", "drop the test; b is already known to exist")];
-    UnwrapNotLocal = "D-UNWRAP-NOT-LOCAL", Never,
+    UnwrapNotLocal = "D-UNWRAP-NOT-LOCAL", Sometimes,
         "let {name} unwraps a {what}, which anything may write between statements",
         "bind a new name: {example}",
         [("name", "target"), ("what", "field"), ("example", "if let t = target { … }")];
@@ -300,17 +306,17 @@ catalog! {
         "{name}: {kind} is held across {wait}, and {kind} can be killed ({site})",
         "declare it {kind}? and narrow after the wait",
         [("name", "w"), ("kind", "Walker"), ("wait", "wait 30"), ("site", "level.ldh:88")];
-    SingleKindUnguarded = "D-SINGLE-KIND-UNGUARDED", Never,
+    SingleKindUnguarded = "D-SINGLE-KIND-UNGUARDED", Sometimes,
         "{access} in {owner}, which neither spawns {kind} nor tests {kind}.alive",
         "wrap it in if {kind}.alive { … }, or spawn {kind} in this owner first",
         [("access", "Ball.pos.y read (or Ball.rest written)"), ("owner", "actor Paddle"), ("kind", "Ball")];
-    NotSingleKind = "D-NOT-SINGLE-KIND", Never,
+    NotSingleKind = "D-NOT-SINGLE-KIND", Sometimes,
         "{kind}.{field}: {kind} has pool {pool}, so {kind} names no one actor",
         "iterate the pool, or unwrap its first: if let p = {pool}.first",
         [("kind", "Paddle"), ("field", "pos"), ("pool", "paddles")],
         also "{test}: {kind} has pool {pool}, so {kind} names no one actor",
         [("test", "let Paddle"), ("kind", "Paddle"), ("pool", "paddles")];
-    ProtocolFieldMissing = "D-PROTOCOL-FIELD-MISSING", Never,
+    ProtocolFieldMissing = "D-PROTOCOL-FIELD-MISSING", Sometimes,
         "actor {actor} conforms to {protocol} but has no field {field}: {ty}",
         "add the field, or drop the conformance",
         [("actor", "Crate"), ("protocol", "Pushable"), ("field", "cell"), ("ty", "Cell")];
@@ -344,11 +350,11 @@ catalog! {
         "{name} is a let constant; this assigns it",
         "declare it with var at :{line}: {decl}",
         [("name", "x"), ("line", "2"), ("decl", "var x: u8 = 1")];
-    LetRefutable = "D-LET-REFUTABLE", Never,
+    LetRefutable = "D-LET-REFUTABLE", Sometimes,
         "let {pattern} = {value} may not match; a let pattern without else must match every value",
         "add else { … }, or use if let",
         [("pattern", ".right"), ("value", "turn(d)")];
-    ElseMustLeave = "D-ELSE-MUST-LEAVE", Never,
+    ElseMustLeave = "D-ELSE-MUST-LEAVE", Sometimes,
         "the else block of {form} reaches its end; it must leave",
         "end it with return, break, continue or goto",
         [("form", "guard let s = b")];
@@ -370,8 +376,10 @@ catalog! {
     TargetsShape = "D-TARGETS-SHAPE", Never,
         "menu targets {list}: record {record} has no {field}: {ty} field",
         "give the record name: text and {field}: {ty}, or build the menu from texts",
-        [("list", "party"), ("record", "Member"), ("field", "hp"), ("ty", "u8")];
-    ParamReadonly = "D-PARAM-READONLY", Never,
+        [("list", "party"), ("record", "Member"), ("field", "hp"), ("ty", "u8")],
+        also "menu targets {list}: {list} is {got}, not an array of records",
+        [("list", "bats"), ("got", "a pool of Bat"), ("field", "hp"), ("ty", "u8")];
+    ParamReadonly = "D-PARAM-READONLY", Sometimes,
         "{param} is a read-only parameter of {callable}; it writes {place}",
         "declare it inout {param}: {ty} and call {callable}(&{param}, …)",
         [("param", "body"), ("callable", "step"), ("place", "body.grounded"), ("ty", "State")];
@@ -383,15 +391,15 @@ catalog! {
         [("call", "animate(self, self.body)"), ("written", "self"), ("callee", "animate"), ("beside", "self.body")],
         also "{call}: {passed} is written through {callee}'s parameter, and {callee} reads {read}",
         [("call", "p(&stats)"), ("passed", "stats"), ("callee", "p"), ("read", "stats")];
-    ShadowsField = "D-SHADOWS-FIELD", Never,
+    ShadowsField = "D-SHADOWS-FIELD", Sometimes,
         "local {name} shadows field {name}",
         "this local hides field {name}; give it its own name",
         [("name", "cpu")];
-    ShadowsLocal = "D-SHADOWS-LOCAL", Never,
+    ShadowsLocal = "D-SHADOWS-LOCAL", Sometimes,
         "local {name} hides the {outer} {name}",
         "this local hides the {outer} {name}; give it its own name, since a name means one thing in one body",
         [("name", "n"), ("outer", "parameter")];
-    ShadowsBuiltin = "D-SHADOWS-BUILTIN", Never,
+    ShadowsBuiltin = "D-SHADOWS-BUILTIN", Sometimes,
         "{decl} shadows the built-in {name}",
         "this hides the built-in {name}; give it its own name",
         [("decl", "let ticks = 0"), ("name", "ticks")];
@@ -412,7 +420,7 @@ catalog! {
         "write {first_short} or {second_short}",
         [("name", "step"), ("first", "std.grid.step"), ("second", "std.platformer.step"),
          ("first_short", "grid.step"), ("second_short", "platformer.step")];
-    TemplateHoleNotAddressable = "D-TEMPLATE-HOLE-NOT-ADDRESSABLE", Never,
+    TemplateHoleNotAddressable = "D-TEMPLATE-HOLE-NOT-ADDRESSABLE", Sometimes,
         "template stored in {place} has hole {{{expr}}}, which has no address",
         "let d = {expr} first",
         [("place", "msg"), ("expr", "atk * 2")];
@@ -424,8 +432,11 @@ catalog! {
         [("hole", "{name:5}"), ("ty", "text"), ("format", "5"), ("takes", "a number"),
          ("choices", "{name}")],
         also "{hole} has the retired format fx; .1 shows one decimal",
-        [("hole", "{x:fx}"), ("choices", "{x:.1}, {x:3}, {x:03}, {x:+} or {x}")];
-    HoleRowUnnamed = "D-HOLE-ROW-UNNAMED", Never,
+        [("hole", "{x:fx}"), ("choices", "{x:.1}, {x:3}, {x:03}, {x:+} or {x}")],
+        also "{hole} has the width {format}; a width is at most 255",
+        [("hole", "{n:5000000000}"), ("format", "5000000000"),
+         ("choices", "{n:3}, {n:03}, {n:+} or {n}")];
+    HoleRowUnnamed = "D-HOLE-ROW-UNNAMED", Always,
         "{hole} shows a {ty} by its name, but row {row} of {table} has no name",
         "write {{{expr} as {int}}}, or name every row of {table}",
         [("hole", "{r}"), ("ty", "cs.Row"), ("row", "1"), ("table", "cs"), ("expr", "r"),
@@ -464,7 +475,7 @@ catalog! {
         [("call", "Q()"), ("field", "q"), ("kind", "Coin"), ("stmt", "goto Won"), ("line", "3"), ("proc", "proc leave"), ("owner", "Coin")],
         also "{call} in {place} reaches {stmt} at :{line} in {proc}; it is evaluated outside every trail",
         [("call", "Q()"), ("place", "a handler's condition"), ("stmt", "goto Won"), ("line", "3"), ("proc", "proc leave"), ("field", "Q()"), ("owner", "Coin")];
-    BreakOutsideLoop = "D-BREAK-OUTSIDE-LOOP", Never,
+    BreakOutsideLoop = "D-BREAK-OUTSIDE-LOOP", Sometimes,
         "{word} is outside any loop",
         "delete the {word}, or write it inside the loop it should leave",
         [("word", "break")],
@@ -472,11 +483,21 @@ catalog! {
         [("word", "break"), ("stmt", "race")],
         also "{word} in a cut body would leave it for the loop around the cut; a cut body is a proc body, with no loop outside it",
         [("word", "break")];
+    CutBodyWaits = "D-CUT-BODY-WAITS", Never,
+        "{stmt} in the cut body in {owner} waits, and a cut body is a proc body, which never waits",
+        "move it out of the cut body: write it after the cut, where its trail resumes",
+        [("stmt", "wait 1"), ("owner", "scene S")],
+        also "{stmt} in the cut body in {owner} cannot run between ticks: a race or par runs on the tick's walk, and a cut body runs between ticks",
+        [("stmt", "par"), ("owner", "scene S")];
+    TestWaits = "D-TEST-WAITS", Never,
+        "{stmt} in {owner} waits, and a test's statements run between ticks, outside every trail",
+        "let ticks pass with tick N, press or hold, and leave the waits to the game's scripts",
+        [("stmt", "wait 1"), ("owner", "test T1")];
     RomWrite = "D-ROM-WRITE", Never,
         "{place} is in ROM",
         "copy the row into a record first",
         [("place", "foe_kinds.SLIME.hp")];
-    WritesExceedBudget = "D-WRITES-EXCEED-BUDGET", Never,
+    WritesExceedBudget = "D-WRITES-EXCEED-BUDGET", Sometimes,
         "{stmt} writes {bytes} bytes in {entries} entries, {bytes} + {entries} × {e} + {h} = {total} in one tick; the budget is {b} outside a cut",
         "wrap it in cut { }, declare the map double, or opt in with allow tear { }",
         [("stmt", "blit title_pic"), ("bytes", "360"), ("entries", "18"), ("e", "5"), ("h", "8"), ("total", "458"), ("b", "170")];
@@ -541,9 +562,19 @@ catalog! {
         "move it to {suggested}",
         [("kind", "picture"), ("name", "title_pic"), ("path", "assets/pictures/title.png"), ("suggested", "assets/bg/title.png")];
     PaletteName = "D-PALETTE-NAME", Sometimes,
-        "palette {name}: a palette name is lowercase letters, digits and _ (and not dmg)",
+        "palette {name}: a palette name starts with a letter and is lowercase letters, digits and _ (and not dmg)",
         "rename it {suggested}",
         [("name", "Red"), ("suggested", "red")];
+    PaletteLabel = "D-PALETTE-LABEL", Never,
+        "palette {name} would define {symbol} for gbcli, as {other} does",
+        "rename one of them: gbcli capitalizes each word of a palette's name and drops the _s, so x_2 is PaletteX2, as x2 is",
+        [("name", "x_2"), ("symbol", "PaletteX2"), ("other", "palette x2")],
+        also "palette {name} would define {symbol} for gbcli, as {sheet}'s frames do",
+        [("name", "frame0"), ("symbol", "PaletteFrame0"), ("sheet", "sprite pal_ette")];
+    SongSymbol = "D-SONG-SYMBOL", Never,
+        "song {name} would define {symbol} for gbcli, as song {other} does",
+        "rename one of them: a song NAME defines song_NAME, song_NAME_TIMER and song_NAME_TMA for gbcli",
+        [("name", "a_TIMER"), ("symbol", "song_a_TIMER"), ("other", "a")];
     PaletteColors = "D-PALETTE-COLORS", Never,
         "palette {name}: a palette has 4 colors, not {count}",
         "write 4 colors, each white, lightgray, darkgray, black or a hex color such as #f00 or #ff0000",
@@ -554,6 +585,12 @@ catalog! {
         "{place} is write-only; a program knows the palette it sets",
         "keep the palette you set in a var of its own",
         [("place", "bg.pal")];
+    ShadeTwice = "D-SHADE-TWICE", Never,
+        "{color} is pinned twice; the first pin is at :{line}",
+        "delete one of the two pins; a color keeps one shade",
+        [("color", "#346856"), ("line", "3")],
+        also "{color} is {first} in RGB555, which keeps each channel's top 5 bits, so it is pinned twice; the first pin is at :{line}",
+        [("color", "#ff8800"), ("first", "#f80"), ("line", "3")];
     Order = "D-ORDER", Sometimes,
         "{first} at :{first_line} comes before {second} at :{second_line}",
         "move {second} above {first}: fields, then handlers, then the script",
@@ -586,7 +623,7 @@ catalog! {
         "{setting} is a scene setting; actor {actor} cannot declare it",
         "move it to the scene that shows this actor",
         [("setting", "hud top 1"), ("actor", "Hero")];
-    ReservedName = "D-RESERVED-NAME", Never,
+    ReservedName = "D-RESERVED-NAME", Sometimes,
         "{decl}: {word} is a reserved word ({why})",
         "rename it: {suggested}",
         [("decl", "proc hud"), ("word", "hud"), ("why", "it opens a scene's HUD declaration, hud top 1"), ("suggested", "draw_hud")];
@@ -620,7 +657,7 @@ catalog! {
         "{found} nests deeper than {limit} levels",
         "bind an inner part to a let first, or move it into a fn",
         [("found", "("), ("limit", "256")];
-    MapOutsideScene = "D-MAP-OUTSIDE-SCENE", Never,
+    MapOutsideScene = "D-MAP-OUTSIDE-SCENE", Sometimes,
         "bare map in {owner} names no map: it is the current scene's map only inside a scene's body",
         "name the scene, Level.map, or pass the map in as a parameter",
         [("owner", "actor Crate")];
@@ -647,7 +684,7 @@ catalog! {
         also "{call}({map}, …): {map} is a map of any tileset ({tilesets}); a tile kind needs one; and {more} in {item}",
         [("call", "tile_at"), ("map", "m"), ("tilesets", "forest, cave"), ("tileset", "forest"),
          ("more", "2 more places"), ("item", "proc probe")];
-    RasterTarget = "D-RASTER-TARGET", Never,
+    RasterTarget = "D-RASTER-TARGET", Sometimes,
         "raster {raster} {target}: a band moves scroll.x, scroll.y or show",
         "write scroll.x, scroll.y or show",
         [("raster", "road"), ("target", "scroll.z")];
@@ -657,13 +694,17 @@ catalog! {
         [("scene", "Race"), ("target", "scroll.x"), ("lines", "72..96"), ("first", "road"), ("first_line", "40"), ("second", "sway"), ("second_line", "41")],
         also "scene {scene} names band {band} twice, at :{first_line} and :{second_line}",
         [("scene", "Race"), ("band", "road"), ("first_line", "40"), ("second_line", "41")];
-    UnknownTarget = "D-UNKNOWN-TARGET", Never,
+    ShowBesideDouble = "D-SHOW-BESIDE-DOUBLE", Never,
+        "scene {scene} shows the show band {band} on its double map {map}: the two cannot share a scene",
+        "drop double from map {map}, or wipe by scrolling with a scroll.x or scroll.y band",
+        [("scene", "Floor"), ("band", "veil"), ("map", "level")];
+    UnknownTarget = "D-UNKNOWN-TARGET", Sometimes,
         "{kind} {name}: {target} is not a target; nearest: {nearest}",
         "use a target name: {valid}",
         [("kind", "sprite"), ("name", "boss"), ("target", "nez"), ("nearest", "nes"), ("valid", "dmg")],
         also "{kind} {name}: {target} is not a target this ldh builds",
         [("kind", "game"), ("name", "Demo"), ("target", "nes"), ("valid", "dmg")];
-    UnknownEdition = "D-UNKNOWN-EDITION", Never,
+    UnknownEdition = "D-UNKNOWN-EDITION", Sometimes,
         "game {name}: edition {edition} is not an edition this ldh builds",
         "use an edition this ldh builds: {valid}",
         [("name", "Demo"), ("edition", "2"), ("valid", "1")];
@@ -677,15 +718,23 @@ catalog! {
         "{form} shows a text of {glyphs} glyphs; a say or dialog shows at most {limit}",
         "shorten the text, or split it across two {form}s",
         [("form", "say"), ("glyphs", "129"), ("limit", "128")];
-    BlitOutsideMap = "D-BLIT-OUTSIDE-MAP", Never,
-        "picture {name} is {n} tiles {extent}; blitted from {axis} {value} it runs past the {target} tile map's last {axis}, {last}",
+    BlitOutsideMap = "D-BLIT-OUTSIDE-MAP", Sometimes,
+        "{kind} {name} is {n} tiles {extent}; blitted from {axis} {value} it runs past the {target} tile map's last {axis}, {last}",
         "blit it from {axis} 0 to {max}, so its {n} tiles fit",
-        [("name", "full"), ("n", "20"), ("extent", "wide"), ("axis", "column"), ("value", "13"),
+        [("kind", "picture"), ("name", "full"), ("n", "20"), ("extent", "wide"), ("axis", "column"), ("value", "13"),
          ("target", "dmg"), ("last", "31"), ("max", "12")],
-        also "picture {name} is {n} tiles {extent}, more than the {target} tile map's {size}",
-        [("name", "huge"), ("n", "33"), ("extent", "wide"), ("axis", "column"), ("target", "dmg"),
+        also "{kind} {name} is {n} tiles {extent}, more than the {target} tile map's {size}",
+        [("kind", "picture"), ("name", "huge"), ("n", "33"), ("extent", "wide"), ("axis", "column"), ("target", "dmg"),
          ("size", "32"), ("max", "0")];
-    FixedRowUndeclared = "D-FIXED-ROW-UNDECLARED", Never,
+    CanvasSize = "D-CANVAS-SIZE", Never,
+        "canvas {name} is {size}; each side is a multiple of 8 from 8 to 248",
+        "declare each side a multiple of 8 from 8 to 248, and few enough tiles to fit",
+        [("name", "pad"), ("size", "100x96")],
+        also "canvas {name} needs {need} tiles; scene {scene} has {left} background tiles left",
+        [("name", "pad"), ("need", "192"), ("scene", "Easel"), ("left", "64")],
+        also "saved canvas {name} takes {bytes} bytes; a save slot holds {slot}",
+        [("name", "pad"), ("bytes", "3,072"), ("slot", "2,044")];
+    FixedRowUndeclared = "D-FIXED-ROW-UNDECLARED", Sometimes,
         "{what} at row {row} is on the fixed layer, outside the rows scene {scene} declares ({rows}), so it never shows",
         "declare row {row} in the HUD's overlay, hud top {hud} overlay {row}, or draw the text on bg",
         [("what", "text"), ("row", "9"), ("scene", "Stage"), ("rows", "row 0"), ("hud", "1")];
@@ -718,7 +767,7 @@ catalog! {
         "{site} places {frame}, which is frame {n} of animtiles {anim}; only its base, {base}, is in video memory",
         "place the base {base}; it shows each frame in turn",
         [("site", "map level1's legend"), ("frame", "water2"), ("n", "2"), ("anim", "waves"), ("base", "water")];
-    AnimtilesUnequalLists = "D-ANIMTILES-UNEQUAL-LISTS", Never,
+    AnimtilesUnequalLists = "D-ANIMTILES-UNEQUAL-LISTS", Sometimes,
         "animtiles {name}: ({a_head}, …) has {a_n} frames and ({b_head}, …) has {b_n}; the lists step together, so each needs the same count",
         "write the common length out, (a, b, a, b, a, b) (c, d, e, c, d, e), or make them two declarations, which the compiler staggers",
         [("name", "cascade"), ("a_head", "falls_top"), ("a_n", "2"), ("b_head", "falls"), ("b_n", "3")];
@@ -751,8 +800,11 @@ catalog! {
         "{stmt} in {owner} draws in variable font {font}, which waits, and a {kind} cannot wait",
         "make {name} a task and await it, or draw the text in a fixed font",
         [("stmt", "text \"Game over\""), ("owner", "proc show_end"), ("font", "talk"), ("kind", "proc"),
-         ("name", "show_end")];
-    VariableFontFixedOnly = "D-VARIABLE-FONT-FIXED-ONLY", Never,
+         ("name", "show_end")],
+        also "{stmt} in {owner} draws in variable font {font}, which waits, and a {kind} is a proc body, which never waits",
+        [("stmt", "text \"Game over\""), ("owner", "the cut body in scene S"), ("font", "talk"),
+         ("kind", "cut body"), ("name", "the drawing")];
+    VariableFontFixedOnly = "D-VARIABLE-FONT-FIXED-ONLY", Sometimes,
         "{stmt} is in {place}; {rule}, and {font} is variable",
         "draw it in a fixed font: font {fixed} fixed",
         [("stmt", "text \"LIVES\" at (1, 16)"), ("place", "hud bottom 2's rows"), ("rule", "HUD text takes a fixed font"), ("font", "talk"),
@@ -779,7 +831,7 @@ catalog! {
         [("part", "sing"), ("sprite", "lead"), ("other", "its frame sing")],
         also "{kind} pending of sprite {sprite} has the name of its built-in pending, which a sprite with parts has",
         [("kind", "frame"), ("sprite", "lead")];
-    CountRange = "D-COUNT-RANGE", Never,
+    CountRange = "D-COUNT-RANGE", Sometimes,
         "{form} {value} is out of range: it counts ticks from {min} to {max}",
         "write a count from {min} to {max}",
         [("form", "seamless fade"), ("value", "0"), ("min", "1"), ("max", "255")];
@@ -787,11 +839,11 @@ catalog! {
         "{member} is named twice in {owner}",
         "delete one, or rename it",
         [("member", "bare"), ("owner", "part hat of sprite lead")];
-    VoiceUnknown = "D-VOICE-UNKNOWN", Never,
+    VoiceUnknown = "D-VOICE-UNKNOWN", Sometimes,
         "voices {name} in scene {scene} names no voice; {target} has {voices}",
         "name a voice listed, or write voices all",
         [("name", "pulse3"), ("scene", "Stage"), ("target", "dmg"), ("voices", "pulse1, pulse2, wave and noise")];
-    VoicesUndeclared = "D-VOICES-UNDECLARED", Never,
+    VoicesUndeclared = "D-VOICES-UNDECLARED", Sometimes,
         "the program calls {call}, but no scene declares the voices it plays",
         "declare them in each scene that plays them: voices pulse1, pulse2 (or voices all)",
         [("call", "sound.pulse")];
@@ -831,7 +883,7 @@ catalog! {
         [("name", "Mood"), ("kind", "enum"), ("what", "members"), ("example", "Mood.calm")],
         also "{name} is the enum of part {part}, a type, not a value",
         [("name", "lead.Hat"), ("part", "hat"), ("what", "variants"), ("example", "lead.Hat.bare")];
-    SramSize = "D-SRAM-SIZE", Never,
+    SramSize = "D-SRAM-SIZE", Sometimes,
         "sram: {value} is no size a {target} cartridge offers",
         "write {sizes}",
         [("value", "8000"), ("target", "dmg"), ("sizes", "sram: 8192 (8 KiB) or sram: 32768 (32 KiB)")];
@@ -839,15 +891,17 @@ catalog! {
         "rom: {value} is no layout a {target} cartridge offers",
         "write rom: 32k for 32 KB with no mapper, or leave rom: out for MBC5",
         [("value", "64k"), ("target", "dmg")];
-    NoSaveRam = "D-NO-SAVE-RAM", Never,
+    NoSaveRam = "D-NO-SAVE-RAM", Always,
         "var {name} is saved, but a rom: 32k cartridge has no save RAM",
         "delete rom: 32k to build for MBC5, which can carry save RAM, or save nothing",
         [("name", "best")],
         also "sram: {value} asks for save RAM, which a rom: 32k cartridge has none of",
         [("value", "8192")],
         also "{call} reads or writes save RAM, which a rom: 32k cartridge has none of",
-        [("call", "save(0)")];
-    SaveNeedsSram = "D-SAVE-NEEDS-SRAM", Never,
+        [("call", "save(0)")],
+        also "canvas {name} is saved, but a rom: 32k cartridge has no save RAM",
+        [("name", "pad")];
+    SaveNeedsSram = "D-SAVE-NEEDS-SRAM", Sometimes,
         "game {game} saves at {at} but declares no sram:",
         "declare save RAM in a game block: sram: 8192 for 8 KiB, or 32768",
         [("game", "Demo"), ("at", ":12")],
@@ -867,11 +921,11 @@ catalog! {
         "legend entry {ch} of map {map} names no tile kind, so no part says what its cells show",
         "name the tile under it: {entry}",
         [("ch", "'@'"), ("map", "room1"), ("entry", "'@': floor spawn Hero")];
-    LegendSpawnSingle = "D-LEGEND-SPAWN-SINGLE", Never,
+    LegendSpawnSingle = "D-LEGEND-SPAWN-SINGLE", Always,
         "legend entry {ch} of map {map} spawns {kind} on {cells} cells, but {kind} with no pool is one actor, so only one cell would make it",
         "declare a pool, pool {pool}: {kind}[{cells}], and spawn into it: spawn {kind} in {pool}",
         [("ch", "'@'"), ("map", "field"), ("kind", "Dot"), ("cells", "11"), ("pool", "dots")];
-    AnimNoEvery = "D-ANIM-NO-EVERY", Never,
+    AnimNoEvery = "D-ANIM-NO-EVERY", Always,
         "animation {anim} of sprite {sprite} has no every, and an animation has no default rate",
         "give it a rate: {anim}: [{frames}] every 8, the ticks each frame shows",
         [("anim", "run"), ("sprite", "hero"), ("frames", "run1, run2")];
@@ -893,8 +947,10 @@ catalog! {
         [("place", "var target: Ball?")];
     SavedTagClash = "D-SAVED-TAG-CLASH", Never,
         "saved var {name} has the save tag of {other} at {at} ({tag}), so a restore cannot tell them apart",
-        "rename {name} or {other}: a saved var's tag comes from its name and its type",
-        [("name", "v401"), ("other", "v328"), ("at", ":1"), ("tag", "0xEA70")];
+        "rename {name} or {other}: a saved var's tag comes from its name and its type, a saved canvas's from its name and its size",
+        [("name", "v401"), ("other", "v328"), ("at", ":1"), ("tag", "0xEA70")],
+        also "saved canvas {name} has the save tag of {other} at {at} ({tag}), so a restore cannot tell them apart",
+        [("name", "calm"), ("other", "caey"), ("at", ":1"), ("tag", "0x33CF")];
     SaveSlots = "D-SAVE-SLOTS", Never,
         "save_slots: {slots} leaves each slot {stride} bytes, fewer than the {need} the saved vars take",
         "write save_slots as 1 to {most}, or save fewer or smaller vars",
@@ -928,7 +984,7 @@ catalog! {
         "{array}[{index}]: {index} is a u16, and the ROM does not check it against the {len} entries of {array}",
         "index with {array}.Index ({index} as {array}.Index, interpreter-checked), or a u8 known to be in range",
         [("array", "tiles"), ("index", "i"), ("len", "64")];
-    OamOversubscribed = "W-OAM-OVERSUBSCRIBED", Never,
+    OamOversubscribed = "W-OAM-OVERSUBSCRIBED", Always,
         "scene {scene} can show {count} objects at once ({sum}); OAM holds 40",
         "shrink a pool, or declare sprites cycle in the scene so the excess takes turns",
         [("scene", "Stage"), ("count", "48"), ("sum", "pool shots 16 × 1, pool foes 12 × 2, Ship 8")];
@@ -947,7 +1003,13 @@ catalog! {
     PaletteColorsMerge = "W-PALETTE-COLORS-MERGE", Never,
         "palette {palette}: {a} and {b} are one color in RGB555, which keeps each channel's top 5 bits",
         "make the two colors differ in some channel's top 5 bits, or drop one",
-        [("palette", "sea"), ("a", "#10a810"), ("b", "#13af14")];
+        [("palette", "sea"), ("a", "#10a810"), ("b", "#13af14")],
+        also "palette {palette}: {a} and {b} both build shade {shade}, which shade {pin} pins",
+        [("palette", "p"), ("a", "lightgray"), ("b", "#aaaaaa"), ("shade", "1"), ("pin", "#aaaaaa")];
+    PaletteNameBuiltin = "W-PALETTE-NAME-BUILTIN", Never,
+        "palette {name} spells the built-in {lower}",
+        "rename it to a name that is no built-in",
+        [("name", "Bg"), ("lower", "bg")];
     SceneInheritsScreen = "W-SCENE-INHERITS-SCREEN", Never,
         "scene {scene} has no map and writes no background in its first tick, so it shows what the previous scene left",
         "declare its map, draw in its first tick, or clear(bg) if a blank screen is meant",
@@ -999,7 +1061,7 @@ catalog! {
         "var {name} is never written after its initializer",
         "declare it with let (ldh fix rewrites it)",
         [("name", "x")];
-    CounterWrap = "L-COUNTER-WRAP", Never,
+    CounterWrap = "L-COUNTER-WRAP", Always,
         "{field} -= 1 in {handler} can wrap {ty} {field} past 0 while {trigger} is waiting",
         "guard it, if {field} > 0 { {field} -= 1 }, or saturate with {field} -|= 1",
         [("field", "hp"), ("handler", "handler on hit Shot"), ("ty", "u8"), ("trigger", "when hp == 0")];
@@ -1027,11 +1089,11 @@ catalog! {
         "link in handler {handler} is not {owner}'s first handler; link exchanges once per tick, in handler order",
         "move the link call into the owner's first handler",
         [("handler", "on press a"), ("owner", "actor Board")];
-    VarResetInScene = "L-VAR-RESET-IN-SCENE", Never,
+    VarResetInScene = "L-VAR-RESET-IN-SCENE", Sometimes,
         "var {name} is set at scene {scene}'s start and read only in {scene}",
         "make it a field of scene {scene}, which starts at its default each time {scene} does",
         [("name", "combo"), ("scene", "Play")];
-    WaitInLoopNoGuard = "L-WAIT-IN-LOOP-NO-GUARD", Never,
+    WaitInLoopNoGuard = "L-WAIT-IN-LOOP-NO-GUARD", Always,
         "{wait} in {owner}'s loop at :{line} counts on while task {task} suspends {set}, a set that leaves {name} out",
         "add {name} to the suspended set, or use suspend others",
         [("wait", "wait 90"), ("owner", "actor OldMan"), ("line", "22"), ("task", "shop"),
@@ -1048,11 +1110,11 @@ catalog! {
         "menu results at :{a} and :{b} are both assigned to field {field}",
         "give each menu its own field (pick_action, pick_target)",
         [("a", "133"), ("b", "140"), ("field", "choice")];
-    SaveWithoutHas = "L-SAVE-WITHOUT-HAS", Never,
+    SaveWithoutHas = "L-SAVE-WITHOUT-HAS", Sometimes,
         "restore({slot}) in scene {scene} at :{line} is not guarded by has_save({slot})",
         "test has_save({slot}) first, or check restore's bool result",
         [("slot", "0"), ("scene", "Title"), ("line", "274")];
-    TextOnBgScrolling = "L-TEXT-ON-BG-SCROLLING", Never,
+    TextOnBgScrolling = "L-TEXT-ON-BG-SCROLLING", Sometimes,
         "{stmt} on bg in scene {scene}, whose camera moves; the text scrolls away",
         "draw it with on fixed in a row scene {scene} declares, such as row {row}",
         [("stmt", "text \"PAUSE\" at (7, 8)"), ("scene", "Stage"), ("row", "16")];

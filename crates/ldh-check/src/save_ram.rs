@@ -9,7 +9,8 @@
 //! D-SAVE-NEEDS-SRAM: an MBC5 game, or a program with no `game` at all,
 //! that saves (a `saved` var or one of those calls) declares its save RAM with `sram:`, so the header names
 //! exactly what the program asked for and no board's RAM is assumed
-//! (rulings ▸ Hundred-second round 1).
+//! (rulings ▸ Hundred-second round 1). A `saved` canvas saves too (04 §8:
+//! its pixels join the save record), at its name, as a `saved` var does.
 
 use ldh_diag::{Code, Diagnostic};
 use ldh_syntax::ast::{Item, ItemKind, Node};
@@ -38,6 +39,7 @@ pub(crate) fn check(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
         }
         _ => return out,
     }
+    let start = out.len();
     if let Some(value) = field_value(&game, "sram")
         && field_closed(&game, "sram")
     {
@@ -54,7 +56,87 @@ pub(crate) fn check(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
         );
     }
     out.extend(save_sites(program));
+    // Each report asks for the same edit, which `ldh fix` makes once.
+    if let Some((at, old, new)) = board_edit(parse, &game) {
+        for d in &mut out[start..] {
+            if let Ok(with) = d
+                .clone()
+                .with_suggestion(parse.span(at.0, at.1), &old, &new)
+            {
+                *d = with;
+            }
+        }
+    }
     out
+}
+
+/// The smallest save RAM the default target's cartridges offer, which the
+/// suggestions declare.
+fn least_sram() -> u32 {
+    crate::check_sources::DEFAULT_TARGET
+        .profile()
+        .sram_sizes
+        .iter()
+        .copied()
+        .min()
+        .unwrap_or(8192)
+}
+
+/// The byte range of manifest `game`'s field initializer `field`.
+fn field_range(game: &Item<'_>, field: &str) -> Option<(usize, usize)> {
+    let source = game.source_text();
+    game.syntax()
+        .nodes()
+        .filter(|n| n.kind == NodeKind::FieldInit)
+        .find(|n| n.significant_tokens().next().map(|t| t.text(source)) == Some(field))
+        .map(|n| Node::new(n, source).range())
+}
+
+/// D-NO-SAVE-RAM's suggestion: the board with save RAM, MBC5, by deleting
+/// `rom: 32k` with its comma, or, where the manifest declares no `sram:`,
+/// writing `sram: 8192` in its place, which D-SAVE-NEEDS-SRAM would ask
+/// for next. Another cartridge, so a suggestion (rulings ▸
+/// Hundred-twenty-first round 4).
+fn board_edit(parse: &Parse, game: &Item<'_>) -> Option<((usize, usize), String, String)> {
+    let (start, end) = field_range(game, "rom")?;
+    let src = parse.source();
+    if field_value(game, "sram").is_none() {
+        let sram = format!("sram: {}", least_sram());
+        return Some(((start, end), src[start..end].to_owned(), sram));
+    }
+    let after = &src[end..];
+    let gap = after.len() - after.trim_start_matches([' ', '\t']).len();
+    let (from, to) = if after[gap..].starts_with(',') {
+        let rest = &after[gap + 1..];
+        let blank = rest.len() - rest.trim_start_matches([' ', '\t']).len();
+        (start, end + gap + 1 + blank)
+    } else {
+        let before = src[..start].trim_end_matches([' ', '\t', '\n', '\r']);
+        if !before.ends_with(',') {
+            return None;
+        }
+        (before.len() - 1, end)
+    };
+    Some(((from, to), src[from..to].to_owned(), String::new()))
+}
+
+/// D-SAVE-NEEDS-SRAM's suggestion: `, sram: 8192` after manifest `game`'s
+/// last field, where it has one. More save RAM in the header, so a
+/// suggestion (rulings ▸ Hundred-twenty-first round 4).
+fn declared_sram(d: Diagnostic, parse: &Parse, game: &Item<'_>) -> Diagnostic {
+    let source = game.source_text();
+    let last = game
+        .syntax()
+        .nodes()
+        .filter(|n| n.kind == NodeKind::FieldInit)
+        .last()
+        .map(|n| Node::new(n, source).range().1);
+    let Some(at) = last else {
+        return d;
+    };
+    d.clone()
+        .with_suggestion(parse.span(at, at), "", format!(", sram: {}", least_sram()))
+        .unwrap_or(d)
 }
 
 /// D-NO-SAVE-RAM at every place that asks for save memory, in source
@@ -64,6 +146,7 @@ fn save_sites(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
     for (file, parse) in program.files.iter().enumerate() {
         for item in parse.file().items() {
             saved_var(parse, &item, &mut out);
+            saved_canvas(parse, &item, &mut out);
             save_calls(program, file, parse, &item, &mut out);
         }
     }
@@ -87,15 +170,14 @@ fn needs_sram(
     } else {
         format!("{}:{}", place.file, place.line)
     };
-    Some(
-        Diagnostic::from_catalog(
-            Code::SaveNeedsSram,
-            parse.span(name.token.start, name.token.end()),
-            &[("game", name.text), ("at", &at)],
-        )
-        .expect("08's template, filled with its holes")
-        .with_item(label),
+    let d = Diagnostic::from_catalog(
+        Code::SaveNeedsSram,
+        parse.span(name.token.start, name.token.end()),
+        &[("game", name.text), ("at", &at)],
     )
+    .expect("08's template, filled with its holes")
+    .with_item(label);
+    Some(declared_sram(d, parse, game))
 }
 
 /// D-SAVE-NEEDS-SRAM for a program with no `game` at all, which builds for
@@ -149,6 +231,25 @@ fn saved_var(parse: &Parse, item: &Item<'_>, out: &mut Vec<Diagnostic>) {
         )
         .expect("08's template, filled with its holes")
         .with_item(format!("var {}", name.text)),
+    );
+}
+
+/// D-NO-SAVE-RAM at `item`'s name where it is a `saved` canvas (08
+/// Revision 1597).
+fn saved_canvas(parse: &Parse, item: &Item<'_>, out: &mut Vec<Diagnostic>) {
+    let saved = item.canvas().is_some_and(|c| c.is_saved());
+    let Some(name) = item.name().filter(|_| saved) else {
+        return;
+    };
+    out.push(
+        Diagnostic::from_catalog_alternative(
+            Code::NoSaveRam,
+            2,
+            parse.span(name.token.start, name.token.end()),
+            &[("name", name.text)],
+        )
+        .expect("08's template, filled with its holes")
+        .with_item(format!("canvas {}", name.text)),
     );
 }
 

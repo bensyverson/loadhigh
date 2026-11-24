@@ -15,8 +15,10 @@ use crate::text_waits::{box_series, input};
 const GAP: u32 = 8;
 
 /// The menu starts where the last pick was, and a back moves the start on
-/// by one, past the items once (where it starts on item 0) and onto the
-/// disabled item (where it starts on the next).
+/// by one, past the items once (where it starts on item 0); the disabled
+/// item appears here only as a cursor-move skip, the schedule's starts
+/// never naming it, and a start that does (which agrees on both) is
+/// review rv222's `rv222-dis-start`.
 const STARTS: &str = r#"game MsStarts { target: dmg, edition: 1 }
 var pos: u8 = 2
 var picked: u16 = 0

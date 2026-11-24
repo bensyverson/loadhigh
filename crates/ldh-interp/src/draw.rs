@@ -411,10 +411,26 @@ impl<'a> Exec<'_, 'a> {
             (Builtin::Save | Builtin::Restore, [Arg::Value(slot)]) => {
                 let slot = self.value(slot, env, base)?;
                 if b == Builtin::Save {
-                    self.save_slot(&slot, at)?;
+                    self.save_slot(&slot, env, at)?;
                 } else {
                     self.restore_slot(&slot, at)?;
                 }
+                Ok(Flow::Next)
+            }
+            (Builtin::Reseed(stream), [Arg::Value(n)]) => {
+                let n = self.value(n, env, base)?.int(at)?;
+                self.reseed(stream, n, at)?;
+                Ok(Flow::Next)
+            }
+            (Builtin::Canvas(op), args) => {
+                let mut vals = Vec::with_capacity(args.len());
+                for a in args {
+                    let Arg::Value(x) = a else {
+                        return Err(Unsupported::new(crate::value::MISTYPED, at).into());
+                    };
+                    vals.push(self.value(x, env, base)?);
+                }
+                self.canvas_op(op, &vals, at)?;
                 Ok(Flow::Next)
             }
             _ => Err(Unsupported::new("a built-in called as a statement", at).into()),

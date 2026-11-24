@@ -10,7 +10,7 @@
 use ldh_ir::ast::{self, Callee, Expr, ExprKind, RingOp, TemplatePart, Type, Wait};
 use ldh_tables::Scalar;
 
-use super::slots::{Ctx, Slot, holder, name_slot, place_slot};
+use super::slots::{Ctx, Slot, holder, name_slot, place_slots};
 
 /// A length with no bound: a text that feeds on itself.
 pub(super) const UNBOUNDED: u32 = u32::MAX;
@@ -134,7 +134,9 @@ fn call(p: &ast::Program, c: &ast::Call, ctx: Ctx, look: &mut Look<'_>) -> Abs {
     match c.callee {
         Callee::Fn(id) | Callee::Proc(id) | Callee::Task(id) => look(Slot::Result(id)),
         Callee::Ring(RingOp::Pop | RingOp::Top) => match c.args.first() {
-            Some(ast::Arg::Inout(place)) => place_slot(p, place, ctx).map_or(Abs::ZERO, look),
+            Some(ast::Arg::Inout(place)) => {
+                place_slots(p, place, ctx).map_or(Abs::ZERO, |(read, _)| look(read))
+            }
             _ => Abs::ZERO,
         },
         _ => Abs::ZERO,
@@ -164,11 +166,14 @@ fn hole(
 /// fixed-point value's widest shortest decimal (`-127.996`), or with `.N`
 /// its whole part, sign and point and N places (`-128.00`); a `bool`'s
 /// `false`; an enum's or a row's longest name; a width wider than these is
-/// the width. A type no hole shows yet shows nothing here.
+/// the width. A width the ROM cannot build is no width (`holes.rs ▸ MOST`),
+/// so the template's bound is its other parts' and D-HOLE-FORMAT has that
+/// fault alone (review rv225 F3). A type no hole shows yet shows nothing.
 pub(super) fn hole_width(p: &ast::Program, ty: &Type, format: Option<&str>) -> u32 {
     let width = format
         .filter(|f| !f.is_empty() && f.bytes().all(|b| b.is_ascii_digit()))
         .and_then(|f| f.parse::<u32>().ok())
+        .filter(|w| *w <= crate::holes::MOST)
         .unwrap_or(0);
     let plus = format == Some("+");
     let places = format

@@ -491,6 +491,7 @@ impl<'a> Pass<'a, '_> {
             &[("access", access), ("owner", &owner), ("kind", kind)],
         )
         .expect("08's template for D-SINGLE-KIND-UNGUARDED");
+        let d = crate::insertion::wrapped(d, self.parse, start, &format!("{kind}.alive"));
         self.out.push(d.with_item(label));
     }
 }

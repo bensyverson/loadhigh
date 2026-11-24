@@ -33,9 +33,11 @@ fn temp_bytes(c: &mut ScriptCode) -> u16 {
 }
 
 /// Gives each of `code`'s scripts and routines that numbers temporaries
-/// past [`TEMP_BYTES`] a spill area from `*at` (never across a `page`),
-/// named in `symbols` by its index in `code`, and rewrites those
-/// temporaries into it. An area past the address space is an overrun.
+/// past [`TEMP_BYTES`] a spill area from `*at`, named in `symbols` by its
+/// index in `code`, and rewrites those temporaries into it. An area past
+/// the address space is an overrun; one may cross a page since Errata 418,
+/// as a frame may, and its temporaries are reached by `Abs` addresses
+/// (review rv239).
 pub(crate) fn place_spills(
     code: &mut [ScriptCode],
     at: &mut u16,

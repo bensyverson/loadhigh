@@ -443,18 +443,22 @@ fn a_widening_whose_result_no_longer_fits_is_skipped() {
     assert_eq!(r.skipped[0].change.code, Code::MixedTypes);
 }
 
+/// `a * 2` is a u8 product; casting `a` inside it would widen it too. The
+/// source carries D-MIXED-TYPES and never runs, so there is no before side,
+/// and no run can tell the two casts apart: a product that does not
+/// overflow gives the same number either way, and one that overflows stops
+/// the interpreter's debug check. The exact text — the cast around `a * 2`
+/// — and the suggestion left for the leaf cast are the check.
 #[test]
 fn a_compound_operand_is_cast_whole_and_its_leaf_cast_is_a_suggestion() {
-    // `a * 2` is a u8 product; casting `a` inside it would widen it too.
     let src = "var r: u16 = 0\nvar a: u8 = 100\nvar b: u16 = 1\nscene Play {\n  r = a * 2 + b\n  wait 1\n}\nstart Play\n";
     let r = crate::support::fix_one(src, &ldh_fix::FixOptions::default());
     let fixed = crate::support::after(&r, "a.ldh");
     assert_eq!(fixed, src.replace("a * 2 + b", "((a * 2) as u16) + b"));
     assert_eq!(r.suggestions_left, 1, "{r:?}");
-    assert_eq!(
-        vars(fixed, 2).unwrap()["r"],
-        201,
-        "the u8 product stays a u8 product"
+    assert!(
+        vars(src, 2).is_err(),
+        "D-MIXED-TYPES refuses the source, so there is no before side to run"
     );
 }
 
@@ -471,21 +475,37 @@ fn a_call_argument_is_cast_whole_too() {
 
 // ---- Runs: the fixed game does what the meant game does ---------------------
 
+/// D-ORDER's fix moves the field's own lines, its comment above them
+/// included, above the first handler; that move, whole and alone, is what
+/// this test checks. There is no before-and-after run: the source carries
+/// D-ORDER, which refuses it, so the fixed program cannot be compared with
+/// it, and a run of the fixed program alone would not tell a move from a
+/// rewrite.
 #[test]
-fn a_moved_field_with_its_comment_keeps_the_run() {
+fn a_moved_field_with_its_comment_moves_whole() {
     let src = "var seen: u8 = 0\nactor Ball 8x8 {\n  vx: i8 = 0\n  // hit points\n  on press a {\n    hp = 2\n  }\n  // after\n  hp: u8 = 3\n  loop { yield }\n}\nscene Play {\n  spawn Ball()\n  wait 2\n}\nstart Play\n";
     let fixed = fixed_clean(Code::Order, src);
     assert!(
-        fixed.contains("// after\n  hp: u8 = 3\n  // hit points\n  on press"),
-        "{fixed}"
+        vars(src, 3).is_err(),
+        "D-ORDER refuses the source, so there is no before side to run"
     );
-    assert_eq!(vars(&fixed, 3), vars(&fixed.replace("// after\n", ""), 3));
+    assert_eq!(
+        fixed,
+        "var seen: u8 = 0\nactor Ball 8x8 {\n  vx: i8 = 0\n  // after\n  hp: u8 = 3\n  // hit points\n  on press a {\n    hp = 2\n  }\n  loop { yield }\n}\nscene Play {\n  spawn Ball()\n  wait 2\n}\nstart Play\n"
+    );
 }
 
+/// D-PALETTE-NAME refuses the source, so a before-and-after run is
+/// impossible: the no-fix assertion — every `Red` renamed, byte for byte,
+/// and nothing else touched — is the check, and the run is the fixed side's.
 #[test]
 fn a_renamed_palette_keeps_the_run() {
     let src = "palette Red (white, lightgray, darkgray, black)\nvar cur: palette = Red\nvar n: u8 = 0\nscene Play {\n  cur = Red\n  if cur == Red { n = 1 }\n  wait 1\n}\nstart Play\n";
     let fixed = fixed_clean(Code::PaletteName, src);
+    assert!(
+        vars(src, 2).is_err(),
+        "D-PALETTE-NAME refuses the source, so there is no before side to run"
+    );
     assert_eq!(fixed, src.replace("Red", "red"));
     assert_eq!(vars(&fixed, 2).unwrap()["n"], 1);
 }

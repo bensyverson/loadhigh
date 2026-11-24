@@ -87,9 +87,11 @@ impl Plan {
             bands: None,
             budget: None,
             camera: Camera::default(),
+            canvases: None,
             display: None,
             maps: None,
             measured: None,
+            music: None,
             pools: BTreeMap::new(),
             rng: BTreeMap::new(),
             scene: String::new(),
@@ -153,6 +155,23 @@ impl Plan {
                     rec.scene = match &v {
                         Decoded::Name(n) => n.clone(),
                         Decoded::Int(i) => i.to_string(),
+                    }
+                }
+                "music.song" | "music.state" => {
+                    let Decoded::Name(name) = &v else {
+                        unreachable!("checked by Plan::new")
+                    };
+                    let m = rec.music.get_or_insert(ldh_ir::MusicRecord {
+                        song: None,
+                        state: ldh_ir::MusicState::Stopped,
+                    });
+                    if path == "music.song" {
+                        m.song = (name != "none").then(|| name.clone());
+                    } else {
+                        m.state = ldh_ir::MusicState::ALL
+                            .into_iter()
+                            .find(|s| s.name() == name)
+                            .ok_or_else(|| layout(format!("`{path}` names no state {name}")))?;
                     }
                 }
                 "ticks" => {

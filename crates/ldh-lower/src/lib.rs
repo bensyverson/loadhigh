@@ -20,6 +20,7 @@
 mod alias;
 mod analysis;
 mod anims;
+mod any_arrays;
 mod array_args;
 mod array_rules;
 mod arrays;
@@ -27,8 +28,10 @@ mod await_fade;
 mod bg_pal;
 mod blits;
 mod branch_sites;
+mod branch_trails;
 mod calls;
 mod camera;
+mod canvases;
 mod chains;
 mod clears;
 mod code;
@@ -100,9 +103,11 @@ mod script_refs;
 mod seamless;
 mod settings;
 mod sfx_handles;
+mod shares;
 mod shifts;
 mod slot_groups;
 mod snapshots;
+mod songs;
 mod spawn_args;
 mod spawn_values;
 mod spills;
@@ -123,11 +128,13 @@ mod text_menus;
 mod text_run;
 mod text_statics;
 mod text_store;
+mod text_targets;
 mod text_waits;
 mod ticks;
 mod trail_code;
 mod unions;
 mod var_says;
+mod wait_slots;
 
 mod trail_frames;
 mod values;
@@ -234,6 +241,37 @@ pub fn lower_with_host(
     host: &HostArt<'_>,
 ) -> Result<lir::Program, LowerError> {
     program::lower(checked, host)
+}
+
+/// The most a task's copies may repeat before its body is shared by its
+/// trail's awaits (2026-11-22-task-sharing.md): a (task, trail) pair is
+/// shared when one copy's ops and blocks, times its sites past the first,
+/// reach this. 8 × ldh-opt's `INLINE_OPS`; only the RPG's `msg` crosses.
+pub const SHARE_OPS: usize = 128;
+
+/// The lowering's own choices a caller may set.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Options {
+    /// [`SHARE_OPS`] by default; 0 shares every task awaited at two sites
+    /// or more on one trail (for tests), `usize::MAX` none.
+    pub share_ops: usize,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Options {
+            share_ops: SHARE_OPS,
+        }
+    }
+}
+
+/// [`lower_with_host`] with `options` in place of the defaults.
+pub fn lower_with_options(
+    checked: &ldh_check::Checked<'_>,
+    host: &HostArt<'_>,
+    options: &Options,
+) -> Result<lir::Program, LowerError> {
+    program::lower_with(checked, host, options)
 }
 
 /// [`lower_with_pictures`] with each declared font's converted glyphs

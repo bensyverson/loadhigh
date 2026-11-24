@@ -36,16 +36,17 @@ mod glyphs;
 mod origin;
 mod place;
 mod print;
+mod sent_names;
 mod stmt;
 mod ty;
 
 pub use asset::{
-    AnimTiles, Animation, AssetData, FontWidth, LegendSpawn, MapCells, MapData, MapStorage,
-    PaletteColor, TargetSheet, TileProp, Tone,
+    AnimTiles, Animation, AssetData, FontWidth, GRAY_NAMES, LegendSpawn, MapCells, MapData,
+    MapStorage, PaletteColor, TargetSheet, TileProp, Tone, is_palette_name,
 };
 pub use call::{
-    Arg, Axis, Builtin, Call, Callee, DefaultOf, FadeDirection, Menu, MenuOption, MenuSource,
-    RingOp, Spawn, SpawnArg, SpawnTarget, Spawned, Speed, Wait,
+    Arg, Axis, Builtin, Call, Callee, CanvasOp, DefaultOf, FadeDirection, Menu, MenuOption,
+    MenuSource, RingOp, Spawn, SpawnArg, SpawnTarget, Spawned, Speed, Wait,
 };
 pub use decl::{
     AssetDecl, Band, CallableDecl, CallableKind, Conformance, Edge, EnumDecl, EventDecl, FieldDecl,
@@ -64,6 +65,10 @@ pub use ldh_target::Target;
 pub use origin::{CstKey, CstKind, FileId, Hidden, Link, Origin, Span, Sugar};
 pub use place::{Place, PlaceBase, PlaceSeg};
 pub use print::{Printer, Scope};
+pub use sent_names::{
+    Clash, ImageDir, SentName, Stems, SymbolOwner, Symbols, declaration_order, named_palettes,
+    palette_label, sent_images, sent_names,
+};
 pub use stmt::{
     Arm, Binder, Block, Body, Clause, ForSource, Frozen, KillTarget, Layer, Local, Mask, Music,
     Mutability, Pattern, PatternKind, Seamless, Stmt, StmtKind, Suspended, TestStmt, TextStmt,

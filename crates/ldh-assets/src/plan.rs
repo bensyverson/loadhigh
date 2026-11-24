@@ -3,7 +3,8 @@
 //! `tiles` and `picture` an image named as a project would hold it under `assets/`
 //! (`sprites/hero.16x16.png`, which sets a sheet's frame size; `tiles/
 //! level.png`), each font a font, each under a name of the plan's
-//! own ([`Stems`]), never the declaration's, so gbcli's labels never meet.
+//! own (ldh-ir's `sent_names` and `Stems`), never the declaration's, so
+//! gbcli's labels never meet.
 //! A declaration without `from` reads `assets/<kind>/<name>.png` (09 ▸ How
 //! the language references assets). Paths resolve against the game's
 //! folder.
@@ -14,14 +15,19 @@
 //! `animtiles` (no image of its own). Each `picture` is a background,
 //! `bg/<stem>.png` (Revision 875). A `variable` font is a manifest font
 //! too: a text in it is laid out by its glyphs' widths (leaf Wd6vYo).
+//! Each `shade` item's pin goes with them (`pins`, question 993), ahead
+//! of every automatic rule.
 
-use std::collections::BTreeSet;
 use std::path::Path;
 
 use gbcli_protocol::{
     AssetManifest, GbcPalette, ManifestFont, ManifestImage, NamedPalette, ObjectSize, Rgb555,
+    ShadePin,
 };
-use ldh_ir::ast::{AssetData, AssetDecl, AssetKind, PaletteColor, Program};
+use ldh_ir::ast::{
+    AssetData, AssetKind, PaletteColor, Program, Symbols, declaration_order, is_palette_name,
+    named_palettes, sent_images, sent_names,
+};
 
 /// A sheet whose frame height is a multiple of 8 but not 16, converted
 /// with each frame padded by clear rows below it to `padded` high, so
@@ -59,6 +65,16 @@ pub struct PlannedImage {
     pub pad: Option<Pad>,
 }
 
+/// One manifest palette beside the wire's copy of it: its declaration's
+/// name and its four colors as written, which the byte built from
+/// gbcli's answer reads (a gray is its shade, a hex color its color's;
+/// the shade table ▸ 3).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PlannedPalette {
+    pub name: String,
+    pub colors: [PaletteColor; 4],
+}
+
 /// The manifest, and which declaration each of its entries is.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Plan {
@@ -67,6 +83,8 @@ pub struct Plan {
     pub images: Vec<PlannedImage>,
     /// Each manifest font's declaration name, in the manifest's order.
     pub fonts: Vec<String>,
+    /// Each manifest palette's declaration, in the manifest's order.
+    pub palettes: Vec<PlannedPalette>,
 }
 
 impl Plan {
@@ -75,6 +93,7 @@ impl Plan {
         self.images.is_empty()
             && self.fonts.is_empty()
             && self.manifest.palettes.palettes.is_empty()
+            && self.palettes.is_empty()
     }
 }
 
@@ -82,13 +101,15 @@ impl Plan {
 /// declaration order (the typed AST lists them by name). Every sheet is
 /// cut in 8x16 objects (`objects: 8x16`).
 pub fn plan(program: &Program, root: &Path) -> Plan {
-    let mut assets: Vec<&AssetDecl> = program.assets.iter().collect();
-    assets.sort_by_key(|a| (a.origin.file, a.origin.span.start));
     let mut plan = Plan::default();
     plan.manifest.objects = Some(ObjectSize::Tall);
-    let mut stems = Stems::default();
-    for a in assets {
+    // Each image and font under the name ldh-ir's `sent_names` gives it,
+    // the one list the checker's D-PALETTE-LABEL reads too.
+    let sent = sent_names(program);
+    for s in &sent {
+        let a = s.decl;
         let name = &a.name;
+        let stem = s.stem.clone();
         let file_of = |dir: &str, ext: &str| {
             let rel = a
                 .path
@@ -96,11 +117,10 @@ pub fn plan(program: &Program, root: &Path) -> Plan {
                 .unwrap_or_else(|| format!("assets/{dir}/{name}.{ext}"));
             root.join(rel).display().to_string()
         };
-        match (a.kind, &a.data) {
-            (AssetKind::Sprite, AssetData::Sprite { size, sheets, .. }) => {
+        match (a.kind, &a.data, s.part) {
+            (AssetKind::Sprite, AssetData::Sprite { size, sheets, .. }, None) => {
                 let (w, h) = (u32::from(size.width), u32::from(size.height));
                 let pad = Pad::of(w, h);
-                let stem = stems.take(name);
                 let dmg = sheets.iter().find(|s| s.target == "dmg");
                 plan.manifest.images.push(ManifestImage {
                     image: format!("sprites/{stem}.{w}x{}.png", pad.map_or(h, |p| p.padded)),
@@ -118,27 +138,26 @@ pub fn plan(program: &Program, root: &Path) -> Plan {
                     stem,
                     pad,
                 });
-                // Each later part's sheet, its cells the sprite's frame size
-                // (09 ▸ Sprite parts), under `sprite.part`.
-                for part in &a.parts {
-                    let Some(path) = &part.path else { continue };
-                    let stem = stems.take(&format!("{name}{}", part.name));
-                    plan.manifest.images.push(ManifestImage {
-                        image: format!("sprites/{stem}.{w}x{}.png", pad.map_or(h, |p| p.padded)),
-                        file: root.join(path).display().to_string(),
-                        dmg: None,
-                        resident: false,
-                    });
-                    plan.images.push(PlannedImage {
-                        name: format!("{name}.{}", part.name),
-                        stem,
-                        pad,
-                    });
-                }
             }
-            (AssetKind::Tiles, AssetData::AnimTiles(_)) => {}
-            (AssetKind::Tiles, _) => {
-                let stem = stems.take(name);
+            // Each later part's sheet, its cells the sprite's frame size
+            // (09 ▸ Sprite parts), under `sprite.part`.
+            (AssetKind::Sprite, AssetData::Sprite { size, .. }, Some(part)) => {
+                let Some(path) = &part.path else { continue };
+                let (w, h) = (u32::from(size.width), u32::from(size.height));
+                let pad = Pad::of(w, h);
+                plan.manifest.images.push(ManifestImage {
+                    image: format!("sprites/{stem}.{w}x{}.png", pad.map_or(h, |p| p.padded)),
+                    file: root.join(path).display().to_string(),
+                    dmg: None,
+                    resident: false,
+                });
+                plan.images.push(PlannedImage {
+                    name: format!("{name}.{}", part.name),
+                    stem,
+                    pad,
+                });
+            }
+            (AssetKind::Tiles, _, _) => {
                 plan.manifest.images.push(ManifestImage {
                     image: format!("tiles/{stem}.png"),
                     file: file_of("tiles", "png"),
@@ -153,8 +172,7 @@ pub fn plan(program: &Program, root: &Path) -> Plan {
             }
             // A picture is a background (09 ▸ Names and paths), its tiles
             // and its tile map gbcli's `bg` conversion.
-            (AssetKind::Picture, AssetData::Picture { .. }) => {
-                let stem = stems.take(name);
+            (AssetKind::Picture, _, _) => {
                 plan.manifest.images.push(ManifestImage {
                     image: format!("bg/{stem}.png"),
                     file: file_of("bg", "png"),
@@ -167,20 +185,60 @@ pub fn plan(program: &Program, root: &Path) -> Plan {
                     pad: None,
                 });
             }
-            (AssetKind::Font, AssetData::Font { .. }) => {
+            (AssetKind::Font, _, _) => {
                 plan.manifest.fonts.push(ManifestFont {
-                    font: format!("fonts/{}.yaff", stems.take(name)),
+                    font: format!("fonts/{stem}.yaff"),
                     file: file_of("fonts", "yaff"),
                 });
                 plan.fonts.push(name.clone());
             }
-            // Each palette under its own name, which gbcli answers its
-            // BGP byte by (09 ▸ Palettes); the checker refuses a name gbcli
-            // would (D-PALETTE-NAME).
+            _ => {}
+        }
+    }
+    // The symbols gbcli makes of the images and of each palette sent under
+    // its own name, which a stand-in must not meet (below).
+    let mut symbols = Symbols::of_images(sent_images(&sent));
+    let named = named_palettes(program);
+    for p in &named {
+        symbols.add(&p.name);
+    }
+    for a in declaration_order(program) {
+        match (a.kind, &a.data) {
+            // Each palette under its own name, which its byte is built
+            // for (09 ▸ Palettes). A name gbcli refuses is not sent under
+            // that name, since one would stop the whole conversion (09
+            // Revision 1254): the checker warns of such a name instead
+            // (W-PALETTE-NAME-BUILTIN), its colors go under a stand-in so
+            // gbcli's shade answer still covers a hex entry, and the plan
+            // keeps the declaration's name and colors for the byte, which
+            // is ldh-assets' own.
             (AssetKind::Palette, AssetData::Palette { colors }) => {
+                let name = &a.name;
+                let wire = if is_palette_name(name) {
+                    name.clone()
+                } else {
+                    stand_in(&mut symbols)
+                };
                 plan.manifest.palettes.palettes.push(NamedPalette {
-                    name: name.clone(),
+                    name: wire,
                     colors: GbcPalette(colors.map(rgb555)),
+                });
+                plan.palettes.push(PlannedPalette {
+                    name: name.clone(),
+                    colors: *colors,
+                });
+            }
+            // Each `shade` item's pin, which gbcli holds ahead of every
+            // automatic rule (the shade table ▸ 1): the color truncated
+            // to RGB555 — gbcli's identity rule for a color, so `#f80`
+            // and `#ff8800` pin one — and the shade its gray names, white
+            // 0 to black 3. The checker refuses a color pinned twice
+            // (D-SHADE-TWICE) and a shade that is not one of the four
+            // grays, so gbcli's own refusals stay out of reach.
+            (AssetKind::Shade, AssetData::ShadePin { color, shade }) => {
+                plan.manifest.palettes.pins.push(ShadePin {
+                    color: Rgb555::from_rgb888(color[0], color[1], color[2]),
+                    shade: *shade,
                 });
             }
             _ => {}
@@ -189,64 +247,32 @@ pub fn plan(program: &Program, root: &Path) -> Plan {
     plan
 }
 
-/// The grays as gbcli's known gray palette, `#ffffff #aaaaaa #555555
-/// #000000`, which its shade rules map to shades 0 to 3 when no art
-/// stretches them.
-const GRAYS: [u8; 4] = [0xff, 0xaa, 0x55, 0x00];
-
+/// Each color's channels as ldh-ir defines them (09 ▸ Palettes), sent
+/// as gbcli's RGB555.
 fn rgb555(c: PaletteColor) -> Rgb555 {
-    let [r, g, b] = match c {
-        PaletteColor::Gray(s) => [GRAYS[usize::from(s.min(3))]; 3],
-        PaletteColor::Rgb(rgb) => rgb,
-    };
+    let [r, g, b] = c.rgb888();
     Rgb555::from_rgb888(r, g, b)
 }
 
-/// The names sent to gbcli so far, images and fonts alike (gbcli refuses
-/// an image and a font of one label too).
-///
-/// gbcli makes an image's or a font's labels from the name the manifest
-/// gives it, its words between `_` and `-` each capitalized and joined,
-/// and its constants from the words upper-cased and joined by `_`; then
-/// adds suffixes, each starting upper case (`Tiles`, `FontGlyphs`) or `_`
-/// (`_TILES`) (gbcli crates/build/src/images/find.rs ▸ `stems`, emit.rs ▸
-/// `symbols`, fonts.rs ▸ `symbols`). It refuses two of one symbol and a
-/// name not starting with a letter. Each name sent here is one word, a
-/// lower-case letter then lower-case letters and digits, never sent
-/// twice: so its label is a capital and then lower case, and its constant
-/// all capitals and digits, and no label or constant of one is another's
-/// with a suffix added, since a suffix starts upper case or `_` where the
-/// longer name goes on lower case or in a digit or a capital. Hence
-/// unique and label-safe by construction (rulings ▸ Eighty-ninth round 3,
-/// question 564 (a)), and readable: a declaration's own letters and
-/// digits, lower-cased, with a number added only where an earlier
-/// declaration took the name (`hero_a`, `heroA` are `heroa`, `heroa2`).
-#[derive(Default)]
-struct Stems {
-    taken: BTreeSet<String>,
-}
-
-impl Stems {
-    /// The name for declaration `name`, now taken.
-    fn take(&mut self, name: &str) -> String {
-        let word: String = name
-            .chars()
-            .filter(char::is_ascii_alphanumeric)
-            .skip_while(|c| !c.is_ascii_alphabetic())
-            .map(|c| c.to_ascii_lowercase())
-            .collect();
-        let base = if word.is_empty() {
-            "asset".to_owned()
-        } else {
-            word
+/// The first palette name gbcli takes none of whose symbols `symbols`
+/// holds: `palette`, `palette2`, and so on. A palette
+/// whose name gbcli refuses is sent under one, so its colors still get
+/// gbcli's shade answer, and its declaration name never reaches gbcli (09
+/// Revision 1254). gbcli refuses two names of one label, not only one name
+/// twice (`palette_` is `PalettePalette`, as `palette` is), and an image's
+/// symbol too, so a candidate is judged by its symbols (review rv242 F4):
+/// every spelling is some legal name's label, so no fixed one would do.
+fn stand_in(symbols: &mut Symbols) -> String {
+    let mut n = 1;
+    loop {
+        let candidate = match n {
+            1 => "palette".to_owned(),
+            _ => format!("palette{n}"),
         };
-        let mut stem = base.clone();
-        let mut n = 2u32;
-        while self.taken.contains(&stem) {
-            stem = format!("{base}{n}");
-            n += 1;
+        if symbols.clash(&candidate).is_none() {
+            symbols.add(&candidate);
+            return candidate;
         }
-        self.taken.insert(stem.clone());
-        stem
+        n += 1;
     }
 }

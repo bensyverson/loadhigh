@@ -47,6 +47,29 @@ pub(super) fn picture(node: Node<'_>, name: &str) -> Result<AssetData, String> {
     Ok(picture_tiles(px).map_or(AssetData::None, |tiles| AssetData::Picture { tiles }))
 }
 
+/// A canvas's declared size in pixels, where both sides read as `u16`s;
+/// whether they are sides a canvas may have is D-CANVAS-SIZE's
+/// (canvas_size.rs).
+pub(super) fn canvas_size(c: &ldh_syntax::ast::CanvasDecl<'_>) -> Option<Size> {
+    let (w, h) = c.size()?;
+    Some(Size {
+        width: u16::try_from(w).ok()?,
+        height: u16::try_from(h).ok()?,
+    })
+}
+
+/// `canvas NAME WxH [saved]` (04 §7 ▸ Canvases): its size and `saved`,
+/// or no data where a side does not read as a number.
+pub(super) fn canvas(item: &Item<'_>) -> AssetData {
+    let Some(c) = item.canvas() else {
+        return AssetData::None;
+    };
+    canvas_size(&c).map_or(AssetData::None, |size| AssetData::Canvas {
+        size,
+        saved: c.is_saved(),
+    })
+}
+
 /// Picture `node`'s size in tiles, when it declares one of whole tiles.
 pub(super) fn picture_tiles_of(node: Node<'_>) -> Option<Size> {
     picture_tiles(declared_size(node)?.1)
@@ -79,7 +102,7 @@ pub(super) fn palette(node: Node<'_>) -> AssetData {
         .tokens()
         .skip_while(|t| t.kind != TokenKind::LParen)
         .filter(|t| matches!(t.kind, TokenKind::Ident | TokenKind::Color))
-        .map(|t| color(t.kind, t.text(node.source)))
+        .map(|t| PaletteColor::parse(t.text(node.source)))
         .collect();
     match colors.and_then(|c| <[PaletteColor; 4]>::try_from(c).ok()) {
         Some(colors) => AssetData::Palette { colors },
@@ -87,22 +110,32 @@ pub(super) fn palette(node: Node<'_>) -> AssetData {
     }
 }
 
-/// One palette color as written: a gray's name, or `#rgb` or `#rrggbb`.
-fn color(kind: TokenKind, text: &str) -> Option<PaletteColor> {
-    if kind == TokenKind::Ident {
-        let shade = ["white", "lightgray", "darkgray", "black"]
-            .iter()
-            .position(|g| *g == text)?;
-        return Some(PaletteColor::Gray(shade as u8));
-    }
-    let digits = text.strip_prefix('#')?;
+/// `shade #346856 darkgray` (question 993): the pin as written — its
+/// color's text (the declaration's name: no identifier spells it, so
+/// nothing references the item and no name collides), its color's bytes
+/// and the shade 0 to 3 its gray names. A malformed item, already the
+/// parser's D-SYNTAX, or a gray no table knows (D-UNKNOWN-NAME,
+/// shade_pins.rs) leaves it without data, as a bad palette color does.
+pub(super) fn shade(item: &Item<'_>) -> Option<(String, [u8; 3], u8)> {
+    let (color, shade) = item.shade_pin()?.written()?;
+    let bytes = color_bytes(color)?;
+    let shade = crate::palette_colors::GRAYS
+        .iter()
+        .position(|g| *g == shade.text)? as u8;
+    Some((color.to_owned(), bytes, shade))
+}
+
+/// A hex color's bytes as written, `#rgb` doubling each digit; None for a
+/// color of other than 3 or 6 digits.
+fn color_bytes(color: &str) -> Option<[u8; 3]> {
+    let digits = color.strip_prefix('#')?;
     let hex = match digits.len() {
         3 => digits.chars().flat_map(|c| [c, c]).collect(),
         6 => digits.to_owned(),
         _ => return None,
     };
     let channel = |i: usize| u8::from_str_radix(hex.get(2 * i..2 * i + 2)?, 16).ok();
-    Some(PaletteColor::Rgb([channel(0)?, channel(1)?, channel(2)?]))
+    Some([channel(0)?, channel(1)?, channel(2)?])
 }
 
 /// A declaration's refused size (D-ASSET-SIZE, question 573 (a)): the

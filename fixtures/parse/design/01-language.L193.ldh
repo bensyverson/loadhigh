@@ -2,13 +2,17 @@ actor Hero 16x16 hitbox 12x15 sprite hero {
   vel: vel2 = (0, 0)
   respawn: v2 = (16, 96)
   body: platformer.State = platformer.State()
+  hurt: bool = false
   on hit Checkpoint as c { respawn = c.pos }
   on press a when body.grounded { vel.y = -4; play jump }
-  every frame { platformer.step(&self.pos, &vel, &body, HERO_BODY, level) }
+  every frame {
+    let hit = platformer.step(&self.pos, &vel, &body, HERO_BODY, level)
+    if hit.hazard { hurt = true }
+  }
   loop {
-    wait until body.hurt
+    wait until hurt
     await die()
-    cut fade 16 { pos = respawn; vel = (0, 0) }
+    cut fade 16 { pos = respawn; vel = (0, 0); hurt = false }
   }
 }
 

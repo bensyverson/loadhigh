@@ -4,7 +4,8 @@
 //! numbers, and the digits' glyphs for a `u8` hole.
 
 use ldh_ir::lir::{
-    BLANK_TILE, DescPiece, FIRST_GLYPH, FixedShow, Kernel, Op, Program, TextCol, TextPiece, TextRun,
+    BLANK_TILE, DescPiece, FIRST_GLYPH, FixedShow, HOLE_GLYPHS, Kernel, Op, Program, TextCol,
+    TextPiece, TextRun,
 };
 
 use crate::EmitError;
@@ -238,8 +239,8 @@ pub fn data(a: &mut Asm, p: &Program, file: &str) {
     }
     if has_fixed_holes(p) {
         // textfixed.asm's codes: the digits, `-`, `.`, `+`, ` `.
-        let glyphs: Vec<String> = ('0'..='9')
-            .chain(['-', '.', '+', ' '])
+        let glyphs: Vec<String> = HOLE_GLYPHS
+            .into_iter()
             .map(|d| {
                 p.font.iter().position(|&c| c == d).map_or_else(
                     || BLANK_TILE.to_string(),

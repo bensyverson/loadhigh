@@ -150,6 +150,43 @@ fn a_finally_that_only_writes_or_calls_writers_checks_clean() {
     assert_eq!(all(&src), Vec::<String>::new());
 }
 
+/// A race or par in a finally body (leaf `pcDa8N`, suspected): its branches'
+/// waits are statements inside the body, so D-FINALLY-EFFECT names the wait
+/// where it is written; the race itself is no separate cause.
+#[test]
+fn a_race_or_par_in_a_finally_that_waits_is_refused_at_the_wait() {
+    for form in [
+        "    race {\n      wait 2\n    } with {\n      hits = 1\n    }",
+        "    par {\n      wait 2\n    } with {\n      hits = 1\n    }",
+    ] {
+        assert_eq!(
+            all(&race("", form)),
+            [
+                "D-FINALLY-EFFECT :16 finally block calls wait | finally may only write; move the wait after the race"
+            ],
+            "{form}"
+        );
+    }
+}
+
+/// The exemption `pcDa8N` names: a race or par whose branches cannot wait
+/// completes within its statement (04 §4: a branch that completes without
+/// waiting ends the race at once), so the finally does not wait and the
+/// rule has nothing to refuse. An instant branch is D-RACE-BRANCH-NEVER-
+/// WAITS's construct (audited, not reported yet), wherever it is written;
+/// a finally makes it no different. Both executors run it (probed
+/// 2026-11-21 on the interpreter and the ROM: the first branch's write
+/// lands before the race ends).
+#[test]
+fn a_race_or_par_in_a_finally_that_cannot_wait_is_accepted() {
+    for form in [
+        "    race {\n      hits = 1\n    } with {\n      hits = 2\n    }",
+        "    par {\n      hits = 1\n    } with {\n      hits = 2\n    }",
+    ] {
+        assert_eq!(all(&race("", form)), Vec::<String>::new(), "{form}");
+    }
+}
+
 #[test]
 fn an_effect_in_a_branch_or_after_the_statement_is_not_the_finallys() {
     let src = "var spare: u8 = 0\nscene T {\n  yield\n}\nproc die() {\n  kill\n}\nscene S {\n  race {\n    wait 1\n    emit ping\n    die()\n  } with {\n    wait 2\n    goto T\n  } finally {\n  }\n  die()\n  loop { yield }\n}\nstart S\n";

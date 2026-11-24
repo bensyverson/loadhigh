@@ -208,8 +208,10 @@ fn a_var_reaching_a_proc_through_a_fns_construction_is_refused_at_the_call() {
             "record Q { a: u8 = bump() }\nfn mk() -> u8 {\n  let q = Q()\n  return q.a\n}\nvar y: u8 = mk()\n"
         ),
         [
-            // The fn runs the proc too (leaf Tm5MuV): its own half.
-            "13:11 D-FN-IMPURE: fn mk writes field cnt at :13, through the default of Q.a",
+            // The fn runs the proc too (leaf Tm5MuV): its own half. And its
+            // only call starts a top-level `var`, where a proc cannot
+            // stand, so the conversion is withheld (leaf yBwCvW).
+            "13:11 D-FN-IMPURE: fn mk writes field cnt at :13, through the default of Q.a; not fixable: mk() is called in a top-level `var`'s start",
             "16:13 D-PROC-IN-EXPRESSION: bump() in the default of Q.a would run at power-on, when var y starts, outside every trail",
             "  11:20 the default of Q.a"
         ]

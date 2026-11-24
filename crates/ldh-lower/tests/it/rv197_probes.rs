@@ -74,24 +74,26 @@ fn rv197_the_sweeps_layout_at_a_size_that_fits() {
 }
 
 /// What the union's WRAM refusal must leave alone: a scene record that
-/// starts inside WRAM and would cross a page is still refused as one, and
-/// the pads whose record fits still lower.
+/// starts inside WRAM is never refused as an overrun. Where it would cross
+/// a page, the union starts on the next one (leaf BvPSPT, 06 Revision
+/// 1394; this probe expected a refusal there before), so every pad lowers,
+/// some of them on a realigned union.
 #[test]
-fn rv197_a_scene_record_across_a_page_inside_wram_keeps_its_refusal() {
-    let (mut lowered, mut crossed, mut bad) = (0, 0, Vec::new());
+fn rv197_a_scene_record_across_a_page_inside_wram_lowers() {
+    let (mut kept, mut realigned, mut bad) = (0, 0, Vec::new());
     for pad in 180..=300u16 {
         let src = format!(
             "game Cross {{ target: dmg, edition: 1 }}\nvar pad: u8[{pad}]\nscene S {{\n  f0: u16\n  f1: u16\n  f2: u16\n  f3: u16\n  f4: u16\n  f5: u16\n  f6: u16\n  f7: u16\n  f8: u16\n  f9: u16\n  f10: u16\n  f11: u16\n  every frame {{ pad[0] +%= 1 }}\n  loop {{\n    f0 +%= 1\n    f11 +%= f0\n    yield\n  }}\n}}\nstart S\n"
         );
         match lower_text("cross", &src) {
-            Ok(_) => lowered += 1,
-            Err(e) if e.to_string().contains("cross a page") => crossed += 1,
+            Ok(p) if p.memory.union_start.is_multiple_of(256) => realigned += 1,
+            Ok(_) => kept += 1,
             Err(e) => bad.push(format!("pad {pad}: {e}")),
         }
     }
     assert!(
-        lowered > 0 && crossed > 0 && bad.is_empty(),
-        "{lowered} lowered, {crossed} crossed; {bad:?}"
+        kept > 0 && realigned > 0 && bad.is_empty(),
+        "{kept} kept, {realigned} realigned; {bad:?}"
     );
 }
 

@@ -52,6 +52,19 @@ fn picture() -> String {
     )
 }
 
+/// A small solid picture, 16x16, for the table's other row.
+fn small() -> String {
+    let rows: String = (0..16).map(|_| "1111111111111111\n").collect();
+    format!("format gbcli-pixels 1\nsize 16 16\ncolor 1 #aaaaaa\nrows 0 0\n{rows}")
+}
+
+/// A solid picture the whole screen's size, 160x144: its 18 entries of 20
+/// are more than a drain, so its blit's charge shows beyond the tick.
+fn wide() -> String {
+    let rows: String = (0..144).map(|_| "3".repeat(160) + "\n").collect();
+    format!("format gbcli-pixels 1\nsize 160 144\ncolor 3 #000000\nrows 0 0\n{rows}")
+}
+
 fn declared(body: &str, settings: &str) -> String {
     format!(
         "{GAME}picture pic 32x16 from \"pic.pixels\"\nscene S{settings} {{\n{body}  loop {{ yield }}\n}}\nstart S\n"
@@ -112,15 +125,66 @@ fn blits_past_a_drain_tear_as_the_interpreters_do() {
     );
 }
 
+/// `blit(arts[k].art, …)` with a row `k` computed at run time (03 ▸ Asset
+/// handles; leaf 93KHGh): each row's picture is queued, its width's entries
+/// and charge the interpreter's.
+const TABLE: &str = "game G { target: dmg, edition: 1 }
+picture small 16x16 from \"small.pixels\"
+picture wide 160x144 from \"wide.pixels\"
+record Art { art: picture }
+table arts: Art (art) {
+  small
+  wide
+}
+var k: u8 = 0
+scene S allow tear {
+  wait 1
+  k = 1
+  blit(arts[k].art, 0, 0)
+  wait 1
+  k = 0
+  blit(arts[k].art, 8, 8)
+  wait 1
+  loop { yield }
+}
+start S
+";
+
+#[test]
+fn a_blit_of_a_picture_held_in_a_table_cell_agrees() {
+    must_agree("blit-table", TABLE, &ticks(7));
+}
+
+/// The same two pictures' art: the row's picture is the one drawn, pixel
+/// for pixel as the interpreter draws it.
+#[test]
+fn the_art_of_a_picture_held_in_a_table_cell_shows_as_the_interpreters() {
+    screens_agree_with(
+        "table-screen",
+        TABLE,
+        &[("small.pixels", small()), ("wide.pixels", wide())],
+        2,
+        6,
+    );
+}
+
 // ---- the screen, with the picture's art -------------------------------------
 
-/// `source` after `ticks` ticks on both executors, the picture converted
-/// from `picture()`: the pixels that differ, at most a few, and how many
-/// of the interpreter's are not shade 0; None when the test skips.
-fn screen(name: &str, source: &str, ticks: u32) -> Option<(Vec<String>, usize)> {
+/// `source` after `ticks` ticks on both executors, the pictures converted
+/// from `files`: the pixels that differ, at most a few, and how many of
+/// the interpreter's are not shade 0; None when the test skips.
+fn screen_with(
+    name: &str,
+    source: &str,
+    files: &[(&str, String)],
+    count: usize,
+    ticks: u32,
+) -> Option<(Vec<String>, usize)> {
     let bin = gbcli()?;
     let work = workdir("blit-screen", name);
-    std::fs::write(work.join("pic.pixels"), picture()).unwrap();
+    for (file, text) in files {
+        std::fs::write(work.join(file), text).unwrap();
+    }
     let parses = Box::leak(Box::new(vec![ldh_syntax::check(
         &format!("{name}.ldh"),
         source,
@@ -130,7 +194,7 @@ fn screen(name: &str, source: &str, ticks: u32) -> Option<(Vec<String>, usize)> 
     let plan = ldh_assets::plan(typed, &work);
     let art = ldh_assets::convert(&bin, &plan, &work.join("art")).expect("art converts");
     let pictures = ldh_assets::pictures(typed, &art);
-    assert_eq!(pictures.len(), 1, "{name}: the picture's art");
+    assert_eq!(pictures.len(), count, "{name}: the pictures' art");
     let lir = crate::built_roms::optimized(
         ldh_lower::lower_with_pictures(&checked, &[], &[], &pictures).expect("lowers"),
     );
@@ -185,8 +249,14 @@ fn screen(name: &str, source: &str, ticks: u32) -> Option<(Vec<String>, usize)> 
 }
 
 #[track_caller]
-fn screens_agree(name: &str, source: &str, ticks: u32) {
-    let Some((d, drawn)) = screen(name, source, ticks) else {
+fn screens_agree_with(
+    name: &str,
+    source: &str,
+    files: &[(&str, String)],
+    count: usize,
+    ticks: u32,
+) {
+    let Some((d, drawn)) = screen_with(name, source, files, count, ticks) else {
         eprintln!("skipped {name}: no gbcli or RGBDS");
         return;
     };
@@ -199,6 +269,11 @@ fn screens_agree(name: &str, source: &str, ticks: u32) {
         "{name} after {ticks} ticks:\n{}",
         d.join("\n")
     );
+}
+
+#[track_caller]
+fn screens_agree(name: &str, source: &str, ticks: u32) {
+    screens_agree_with(name, source, &[("pic.pixels", picture())], 1, ticks);
 }
 
 #[test]

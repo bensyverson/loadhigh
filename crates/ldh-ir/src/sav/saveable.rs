@@ -1,14 +1,21 @@
 //! Which types a `saved` var may hold, and the bytes each takes in its
 //! record (05 ▸ Save/SRAM; review rv165 F2): the one rule both executors
-//! read, and a map handle's image.
+//! read, a map handle's image, and a text's two bytes a glyph
+//! ([`crate::sav::glyph_code`], question 996 (a)).
 
 use crate::ast::{AssetData, AssetId, AssetKind, Program, Type};
 
 /// Why a `saved` var's type has no record in the format.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Unsaveable {
-    /// A text, which has no layout on the ROM yet (question 772).
-    Text,
+    /// A union whose variant holds text: its payload area is shared by
+    /// every variant, so the record's text transform would read another
+    /// variant's field as a glyph count (question 996's applied call).
+    UnionText,
+    /// An array of text: each element's place would hold a glyph run, and
+    /// a store of a whole array of texts has no conversion for that yet
+    /// (question 996's applied call); a record's text field lowers.
+    TextArray,
     /// An actor reference, which D-SAVED-REFERENCE refuses.
     Reference,
     /// A ring, whose layout the interpreter does not hold.
@@ -23,7 +30,10 @@ impl Unsaveable {
     /// The refusal's words, naming what the var holds.
     pub const fn what(self) -> &'static str {
         match self {
-            Unsaveable::Text => "a `saved` var holding text (05 ▸ Save/SRAM)",
+            Unsaveable::UnionText => {
+                "a `saved` var holding a union whose variant holds text (05 ▸ Save/SRAM)"
+            }
+            Unsaveable::TextArray => "a `saved` var holding an array of text (05 ▸ Save/SRAM)",
             Unsaveable::Reference => "a `saved` var holding an actor reference (05 ▸ Save/SRAM)",
             Unsaveable::Ring => "a `saved` var holding a ring (05 ▸ Save/SRAM)",
             Unsaveable::Handle => {
@@ -39,9 +49,11 @@ impl Unsaveable {
 /// `Dir`, a tile kind, a frame, an animation (and an actor's optional
 /// one) and a map handle 1, `v2` and `vel2` their two components, a record
 /// its fields, an array its elements, a union its tag and its largest
-/// payload; or why the format has no record for it. The one rule of what
-/// a `saved` var may hold: the ROM refuses what this refuses
-/// (ldh-lower saves.rs), the interpreter keeps it beside the image
+/// payload, and a text a count and up to [`crate::sav::TEXT_CAP`] scalars
+/// two bytes each (its glyphs' codes), zero-padded to
+/// [`crate::sav::TEXT_RECORD`]; or why the format has no record for it.
+/// The one rule of what a `saved` var may hold: the ROM refuses what this
+/// refuses (ldh-lower saves.rs), the interpreter keeps it beside the image
 /// (ldh-interp save.rs), and both write the bytes this counts.
 pub fn image_len(p: &Program, t: &Type) -> Result<u16, Unsaveable> {
     let n = |bytes: usize| u16::try_from(bytes).map_err(|_| Unsaveable::NoValue);
@@ -58,7 +70,9 @@ pub fn image_len(p: &Program, t: &Type) -> Result<u16, Unsaveable> {
         Type::Index(_, w) | Type::Row(_, w) => n(w.scalar().bytes()),
         Type::V2 => n(2 * ldh_tables::Scalar::Px.bytes()),
         Type::Vel2 => n(2 * ldh_tables::Scalar::Fx.bytes()),
-        Type::Text => Err(Unsaveable::Text),
+        // A text: a count and up to 128 scalars, two bytes each
+        // (question 996 (a)).
+        Type::Text => Ok(crate::sav::TEXT_RECORD),
         Type::Kind(_) | Type::Protocol(_) => Err(Unsaveable::Reference),
         Type::Optional(inner) if matches!(**inner, Type::Kind(_) | Type::Protocol(_)) => {
             Err(Unsaveable::Reference)
@@ -66,6 +80,10 @@ pub fn image_len(p: &Program, t: &Type) -> Result<u16, Unsaveable> {
         Type::Ring(..) => Err(Unsaveable::Ring),
         Type::Asset(_) => Err(Unsaveable::Handle),
         Type::Array(elem, count) => {
+            // An array of text has no record (the applied call above).
+            if **elem == Type::Text {
+                return Err(Unsaveable::TextArray);
+            }
             let one = image_len(p, elem)?;
             u16::try_from(*count)
                 .ok()
@@ -78,6 +96,15 @@ pub fn image_len(p: &Program, t: &Type) -> Result<u16, Unsaveable> {
         }
         Type::Union(id) => {
             let d = p.unions.get(id.index()).ok_or(Unsaveable::NoValue)?;
+            // A variant's text has no record: the payload area is shared
+            // by every variant, so the record's byte transform would read
+            // another variant's field as a glyph count.
+            if d.variants
+                .iter()
+                .any(|v| v.fields.iter().any(|f| holds_text(p, &f.ty)))
+            {
+                return Err(Unsaveable::UnionText);
+            }
             let mut most = 0u16;
             for v in &d.variants {
                 most = most.max(fields_len(p, v.fields.iter().map(|f| &f.ty))?);
@@ -103,6 +130,26 @@ fn fields_len<'t>(p: &Program, tys: impl Iterator<Item = &'t Type>) -> Result<u1
             .ok_or(Unsaveable::NoValue)?;
     }
     Ok(sum)
+}
+
+/// Whether a value of type `t` holds a text anywhere. A saved union's
+/// payload may not: the area a variant's bytes sit in is shared by every
+/// variant, so a text leaf there has no one byte transform.
+fn holds_text(p: &Program, t: &Type) -> bool {
+    match t {
+        Type::Text => true,
+        Type::Record(id) => p
+            .records
+            .get(id.index())
+            .is_some_and(|d| d.fields.iter().any(|f| holds_text(p, &f.ty))),
+        Type::Union(id) => p.unions.get(id.index()).is_some_and(|d| {
+            d.variants
+                .iter()
+                .any(|v| v.fields.iter().any(|f| holds_text(p, &f.ty)))
+        }),
+        Type::Array(elem, _) => holds_text(p, elem),
+        _ => false,
+    }
 }
 
 /// A map handle's image: map asset `a`'s place among the program's maps,

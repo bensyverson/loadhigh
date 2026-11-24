@@ -42,6 +42,10 @@ pub enum Cell {
         col: u16,
         row: u16,
     },
+    /// Tile `tile` of canvas `canvas`, by the canvas's own column-by-column
+    /// numbering, which `blit` wrote (canvas.rs). The screen keeps no
+    /// canvas pixels, so the framebuffer draws it blank.
+    Canvas { canvas: AssetId, tile: u16 },
     /// Owned tile `n` of a text in a variable font, its pixels the ones
     /// [`Screen::owned`] holds for it (vartype.rs): the message box's row
     /// r, column c is owned tile 20r + c (09 ▸ Fonts ▸ Where glyphs live).

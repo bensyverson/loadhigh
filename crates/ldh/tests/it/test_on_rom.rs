@@ -210,6 +210,61 @@ fn the_adventure_passes_on_both() {
     );
 }
 
+/// The RPG (leaf Vv0pGY): R8 and R9 drive it by keys alone, from power-on
+/// through NEW GAME, a battle won and one fled (R8, whose first return
+/// jumps the camera 14 ring columns in the Overworld's display-off first
+/// tick), the save crystal, the inn, the START menu and a CONTINUE after a
+/// power cycle (R9), and agree on both executors, as R10 does loading a
+/// good save file and a damaged one (leaf aCwvdp). The others call game
+/// code or write what the trace does not carry, so the ROM skips them by
+/// name. R4 stopped the interpreter at `sav`, and the run exited 1, until
+/// leaf aCwvdp ran it.
+#[test]
+#[ignore = "pre-release: the RPG's R8 and R9 run about nine seconds on gbcli"]
+fn prerelease_the_rpg_agrees_on_both_where_the_rom_runs_its_tests() {
+    let Some(bin) = gbcli() else {
+        eprintln!("skipped: no gbcli (set LDH_GBCLI)");
+        return;
+    };
+    let (out, v) = ldh_test(&bin, "examples/rpg/rpg.ldh", "both");
+    assert_eq!(out.status.code(), Some(0), "{v}");
+    let rows: Vec<(&str, &str, &str)> = v["result"]["tests"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| {
+            (
+                t["name"].as_str().unwrap_or(""),
+                t["interp_status"].as_str().unwrap_or(""),
+                t["rom"]["status"].as_str().unwrap_or(""),
+            )
+        })
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            ("R1", "pass", "skipped"),
+            ("R2", "pass", "skipped"),
+            ("R3", "rom-only", "skipped"),
+            ("R4", "pass", "skipped"),
+            ("R5", "pass", "skipped"),
+            ("R6", "pass", "skipped"),
+            ("R7", "pass", "skipped"),
+            ("S8", "pass", "skipped"),
+            ("R8", "pass", "pass"),
+            ("R9", "pass", "pass"),
+            ("R10", "pass", "pass"),
+        ],
+        "{v}"
+    );
+    let r = &v["result"];
+    assert_eq!(
+        (r["fail"].as_u64(), r["diverged"].as_u64()),
+        (Some(0), Some(0)),
+        "{v}"
+    );
+}
+
 /// About five seconds of gbcli: X2 to X7 run a thousand ticks and more.
 #[test]
 #[ignore = "pre-release: the scroller's tests run about five seconds on gbcli"]
@@ -381,11 +436,15 @@ fn a_program_the_backend_refuses_is_reported_test_by_test() {
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("test-on-rom-refused");
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    // A `saved` text, which the save record cannot hold yet (leaf YIZDr7
-    // built the record; before it, any `saved` var was the refusal here).
+    // A `saved` var holding a union whose variant holds text: a union's
+    // payload area is shared by every variant, so the record's text
+    // transform would read another variant's field as a glyph count
+    // (question 996's applied call; leaf RRtGwB). Before it, the example
+    // was a `saved` text, which that leaf built.
     let src = "game G { target: dmg, edition: 1, sram: 8192 }
+union U { A, B(name: text) }
 var best: u8 = 0 saved
-var name: text = \"AB\" saved
+var u: U = U.A saved
 scene S {
   loop { yield }
 }
@@ -407,7 +466,7 @@ test A \"best starts at 0\" {
         text.starts_with("A error \"best starts at 0\"\n  interp: pass, rom: error\n"),
         "{text}"
     );
-    let why = "  rom: the backend does not build the program: g.ldh:3: the backend does not \
-               lower a `saved` var holding text (05 ▸ Save/SRAM) yet\n";
+    let why = "  rom: the backend does not build the program: g.ldh:4: the backend does not \
+               lower a `saved` var holding a union whose variant holds text (05 ▸ Save/SRAM) yet\n";
     assert!(text.contains(why), "{text}");
 }

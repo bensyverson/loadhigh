@@ -92,6 +92,7 @@ fn art() -> Art {
         glyphs: vec![glyph("H"), glyph("I")],
     };
     Art {
+        shades: Vec::new(),
         images: BTreeMap::from([("ts".to_owned(), ts), ("hero".to_owned(), hero)]),
         fonts: BTreeMap::from([("main".to_owned(), main)]),
         palettes: BTreeMap::from([("normal".to_owned(), 0xE4), ("inverted".to_owned(), 0x1B)]),
@@ -223,6 +224,34 @@ start Level
         rect(&f, 8, 0, 1, 1)
     );
     assert!(all(&f, HERO_TOP, 1), "the hero's index 2 lightened by 1");
+}
+
+/// A write inside a `cut` body lands in the window between the armed
+/// tick and the resume tick (04 §7 ▸ `cut`; review rv220 F1): the
+/// interpreter takes it when the body runs, so the boundary after the
+/// armed tick still shows the identity — the register the ROM's own
+/// stop there reads — and the landing frame draws through the write,
+/// as the ROM's window refresh (its FlushPublished) makes its landing
+/// do (crates/ldh-oracle/tests/it/rv220_probes.rs ▸
+/// `a_write_inside_a_cut_body_agrees`).
+#[test]
+fn a_cut_bodys_write_lands_in_the_window() {
+    let src = "scene Level {
+  map level
+  wait 1
+  cut { bg.pal = inverted }
+  wait 99
+}
+start Level
+";
+    // Tick 0 is the scene start; tick 1 arms the cut; the window runs
+    // before tick 2's phases.
+    let (f, bgp) = after(src, 2);
+    assert_eq!(bgp, Some(0xE4), "the boundary after the armed tick");
+    assert!(all(&f, WALL, 3) && all(&f, EMPTY, 0));
+    let (f, bgp) = after(src, 3);
+    assert_eq!(bgp, Some(0x1B), "the landing, the write taken");
+    assert!(all(&f, WALL, 0) && all(&f, EMPTY, 3), "the landing frame");
 }
 
 /// A host that gave no byte for the palette set has no BGP to report,

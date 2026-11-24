@@ -78,7 +78,7 @@ Format: one dated H2 per entry, a headline, then what it is, why it's parked, an
 
 ## 2026-11-07 — 16-bit positions per kind
 
-**What:** a `pos16` option (8.8 screen-space positions) for one-screen kinds whose integer part fits 8 bits, saving a byte per axis and a cycle class per add and compare. **Why parked:** edition 1 keeps `px` (16.8) everywhere for one number model; the shmup's 50-odd collision pairs per tick are the case that would pay. **Un-park when:** S7's per-pair figure at 24 bits shows the shmup scene over budget.
+**What:** a `pos16` option (8.8 screen-space positions) for one-screen kinds whose integer part fits 8 bits, saving a byte per axis and a cycle class per add and compare. **Why parked:** edition 1 keeps `px` (16.8) everywhere for one number model; the shmup's 50-odd collision pairs per tick are the case that would pay. **Un-park when:** S7's per-pair figure at 24 bits shows the shmup scene over budget. **Ruled 2026-11-10 (rulings ▸ Thirty-fourth round 6, question 67 (c)): measure first**, when the backend can run the shmup kernel, and design the opt-in only if the measurement agrees with the estimate (110% of a frame at 24 bits, 05-kernel-shmup.md ▸ Cost, ±40%); noted here 2026-11-22 by leaf `k4N9jX`.
 
 ## 2026-11-07 — `menu targets` over actors (a protocol set)
 
@@ -151,6 +151,26 @@ The first version of `05-kernel-sequencer.md` (commit `09ab673`, when it was `05
 
 The roster is Ben's daughter's stuffed animals (rulings ▸ Thirty-sixth round 33), and several are known by their color: a hot pink otter, a light-pink bunny, a yellow sun, a pink alien. The app is designed in the DMG's four shades, which cannot show that. Ben held it (round 34). **Un-park when** `ldh` supports the Game Boy Color target; then the creatures get palettes, and S12's sprite arithmetic changes with them (a GBC sprite has eight palettes of three colors).
 
+## 2026-11-10 — One `animtiles` frame as the source of several declarations
+
+What: letting a frame after the base be a pixel source for more than one `animtiles` declaration, so two torches can flicker out of phase from one strip of art. Why parked: today a frame may be named by one declaration only (D-ANIMTILES-FRAME-PLACED), so a second phase means drawing the frames again under other names, which works; no game has needed it (`project/design/05-kernel-rogue.md` ▸ Tile animation, limit 1; filed 2026-11-22 by leaf `ETnBkt`). What would un-park it: a game that wants one piece of art animated at two phases or rates.
+
+## 2026-11-10 — Skipping unchanged tiles in a `cell 16` animation step
+
+What: an `animtiles` step on a `cell 16` kind that writes only the tiles that differ from the frame before, cutting a torch's step from 69 to about 37 charged bytes. Why parked: it changes write charges, which are semantics (04 §7), so it is an edition-level change, and no scene's animations crowd B yet (`project/design/05-kernel-rogue.md` ▸ Tile animation, limit 2; filed 2026-11-22 by leaf `ETnBkt`). What would un-park it: a scene whose animations crowd the write budget B.
+
+## 2026-11-10 — `cut wipe NAME N { … }`, sugar over a `show` band
+
+What: a statement that runs a named wipe pattern over N ticks around a body, as `cut fade N` does a fade, written over the `show` raster target. Why parked: a wipe is three things the author already writes (a veil `var`, a `show` band, a loop that moves the veil), and Thirty-fourth round 2 ruled the target, not the sugar (`project/design/05-kernel-rogue.md` ▸ The raster target `show`, question 79 (b); filed 2026-11-22 by leaf `ETnBkt`). What would un-park it: authors get the three-part pattern wrong in the examples test.
+
+## 2026-11-10 — An iris wipe
+
+What: a wipe whose edge is a circle closing on a point. Why parked: it hides the left and right of a line and shows the middle, two changes inside one line, and LoadHigh has no mid-line raster writes (01 ▸ What is deliberately absent); it could be drawn with tiles through the write queue, or on a canvas, and neither is designed (`project/design/05-kernel-rogue.md` ▸ What a line-by-line wipe cannot do; filed 2026-11-22 by leaf `ETnBkt`). What would un-park it: a game that wants one; the canvas, ruled in since (rulings ▸ Thirty-fourth round 7), is the likely means.
+
+## 2026-11-10 — Big sprites on `cell 8` maps and on streamed maps
+
+What: `std.bigsprite` for maps of 8-pixel cells and for maps the camera streams. Why parked: the module assumes `cell 16`, as `std.grid` does, and a map that is not streamed, since the streamer redraws a column from the map and would cut the picture (`project/design/05-kernel-rogue.md` ▸ Gaps, RG-6; filed 2026-11-22 by leaf `ETnBkt`). What would un-park it: a platformer or a scroller that wants a boss drawn on the background.
+
 ## 2026-11-11 — A flag-set type, as Swift's OptionSet
 
 **Named bits on an integer, checked by type.** Something like `flags Status: u8 { poisoned, asleep, burning, flying }`, with a set written `[.poisoned, .flying]`, `s.has(.asleep)`, `s.insert(.burning)`, union and intersection, and `s as u8` for the raw bits. The backing type may be any integer (Ben: "the nice thing is it can be any int"), and the checker refuses more members than it has bits. The language already has two built-in relatives: the button sets `held`, `pressed` and `released`, and `TileProps`.
@@ -188,6 +208,8 @@ The roster is Ben's daughter's stuffed animals (rulings ▸ Thirty-sixth round 3
 **Why it's parked:** rulings ▸ Seventy-second round: designing four kernels is design work that would hold the core-language cut-over's corpus criterion (leaf `Gq9lnJ`) for no gain to the cut-over itself, so their programs were taken out of that criterion.
 
 **What would un-park it:** a game or kernel that needs one of these modules, the backend needing std bodies to compile the corpus, or the end of the interpreter port and cut-over (`kVipam`), when the corpus criterion should be restored in full.
+
+> **2026-11-22 (the kernel audit, leaf `PvAxmT`; [project/2026-11-22-kernel-audit-unbuilt.md](2026-11-22-kernel-audit-unbuilt.md)):** std.battle is retired, not parked (B1 (b)): the RPG's own code is the reference, and a second turn-based game wanting the same pieces would un-park it. The topdown and blocks sketches were cut down to what no other part gives (T1 (b), K1 (b)), so whoever designs them starts from 05's amended sketches.
 
 ## 2026-11-14 — Stereo in the music app
 
@@ -332,3 +354,19 @@ Every slot of a pool group is unrolled in ROM0: about 41 bytes in `Spawn_G`, 15 
 ## 2026-11-22 — Dither or gain-range the baked chord's release
 
 The chord's release (4,800 samples, 0.59 s) is quantized to 4 bits with plain rounding. The three notes beat, so the release dips to near silence at about 0.15 s, swells back to ±2 levels, and fades out by 0.44 s; at 4 bits that is a flat gap and then isolated ±1 blips, heard as a "hitch" at the end of every held note (Ben, from `held-3-wave.wav`). The stream is faithful to the sample (`python3 -B -I spikes/s21/held.py`; the model's tail levels show the same gap). Ben accepted it on 2026-11-22. Parked because it only matters for a quiet pad's last 0.4 s and any fix changes the bake's byte-identity with the PC model. What would un-park it: a pad that has to sound clean alone at a bar line. Options: a blue-noise dither in the bake and the model (Ben's lean), gain-ranging (the tail stored at 4x with NR32 at 25%), or a shorter release finished with an NR32 fade.
+
+## 2026-11-22 — `music fade`: a soft stop for a song
+
+What: a `music fade` (perhaps `music fade N`, in ticks) that ramps the song's voices down and then stops it, the soft counterpart of the hard `music stop` (04 §7a Revision 1369). Ben asked for a way to tell a soft stop from a hard cut; the one cheap soft stop, muting the driver and letting the last notes ring, is wrong on the `dmg` target, since a note with a flat envelope never decays and would hum until something else writes the voice. Parked because a fade needs a per-voice volume the driver does not keep (rewriting each song voice's envelope, or the shared master volume, which `std.sound` and effects also use, W-SONG-SETS-MIX) and no game asks for it yet. Un-park when a game wants its music to fade out at a scene change or an ending, and settle there whether the fade takes the master volume or each voice's envelope.
+
+## 2026-11-22 — A shared task body across trails, and sharing the excepted tasks
+
+What: task sharing (project/2026-11-22-task-sharing.md, leaf `Ns9g9S`) shares a task's body per (task, awaiting trail). Two extensions are parked: (1) one body for a task awaited past the threshold from several trails, which needs the trail's record, the frame and the race records addressed through a pointer at run time, a new addressing mode in every op of the body; (2) sharing a task whose body holds a `goto`, a `kill` that can name its own actor, an `emit`, a `spawn`, a `suspend` or a `cut`, each of which lowers by the races around its site, so a shared body needs a site-dependent exit for it. Why parked: no example needs either; all of the RPG's `msg` sites are on Battle.main's one trail and it holds none of the six. Un-park when a task awaited from several trails, or holding one of the six, crosses `SHARE_OPS` in a real game and its bank is short.
+
+## 2026-11-22 — D-VAR-NOT-STARTED's walk past four late vars a body
+
+What: start_order.rs's `Latest` (leaf `McuF5a`, 73bcafa8) keeps the 4 latest-declared vars each body reaches, so a chain of record defaults whose bodies each read 5 or more vars declared last still walks n²/2 bodies for 5n reports: review rv254 F1 measured 113 ms at depth 200 and 3.00 s at 1,600 (26.5x for 8x depth; 4 late vars: 8.1x). Red probe, ignored: crates/ldh-check/tests/it/rv254_starts.rs ▸ rv254_timing_five_late_vars_chain_is_linear. A fix keeps a per-body set of the unreported late vars (or raises `LATEST`), traded against each body's summary size. Why parked: the shape is a refused program with at least 5n errors printed, and no real program has a deep chain of record defaults reading late vars. Un-park when a real program meets it, or the checker's time on a refused program matters for an agent's loop.
+
+## 2026-11-22 — A legend spawn into a pool too small for its cells
+
+What: a map legend's `spawn Dot in spots` with `pool spots: Dot[2]` and three `Dot` cells checks clean, and the third cell spawns nothing at the scene's start (or, with several maps into one pool, the later map's cells), the silent loss D-LEGEND-SPAWN-SINGLE refuses when there is no pool at all. Found by review rv261 (F2, leaf `qHL1t3`) while probing that code's suggestion, which leaf `Cz4A02` keeps from proposing such a pool; a hand-written one is still unchecked. Why parked: no example's legend spawns into a pool smaller than its cells (rulings ▸ Ninety-seventh round: an escape path goes here unless a real program meets it). Un-park when a game meets it, and settle there whether the check counts every map spawning into the pool or each map alone, since only one map's legend runs at a time.

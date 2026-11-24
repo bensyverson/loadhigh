@@ -29,6 +29,7 @@ mod assets;
 mod blit;
 mod builtins;
 mod call;
+mod canvas;
 mod chain;
 mod change;
 mod check_game;
@@ -57,6 +58,7 @@ mod matching;
 mod memory;
 mod menu;
 mod model;
+mod music;
 mod oam;
 mod observe;
 mod parts;
@@ -105,7 +107,7 @@ pub use const_check::{constant_faults, constant_faults_within};
 pub use cycle::Cycle;
 pub use error::{
     CHECKER_DEFECTS, DebugCheck, Limit, NO_RETURN, OPTIONAL_VALUE, OverflowOp, REFUSED, RunError,
-    Unsupported,
+    SavProblem, Unsupported,
 };
 pub use exec::STEPS_PER_TICK;
 pub use frame::Framebuffer;
@@ -117,8 +119,8 @@ pub use session::{
     play, play_placed, refuse_opposing, run_verdict,
 };
 pub use test_run::{
-    Located, TestCounts, TestFailure, TestOptions, TestOutcome, TestReport, TestRun, TestStatus,
-    TestsError, run_tests, run_tests_on, run_tests_placed,
+    Located, NoFiles, SavFiles, TestCounts, TestFailure, TestOptions, TestOutcome, TestReport,
+    TestRun, TestStatus, TestsError, run_tests, run_tests_on, run_tests_placed,
 };
 pub use value::MISTYPED;
 pub use wlog::TraceShape;
@@ -183,7 +185,7 @@ impl<'a> Interp<'a> {
             rng.push(s);
         }
         let mut world = blank_world(&model, start, rng, options.step_budget);
-        world.sram = save::Battery::given(options.battery.clone());
+        world.sram = save::Battery::given(options.battery.clone(), options.save_glyphs.clone());
         Ok(Interp { model, world })
     }
 
@@ -328,6 +330,23 @@ impl<'a> Interp<'a> {
         }
     }
 
+    /// The kind of the map cell the hardware cell at `address` shows and
+    /// which of its tiles it is: 0 for a `cell 8` cell, and 0 to 3 for one
+    /// of a `cell 16` cell's two-by-two block, the top row first. None
+    /// where no map tile has landed.
+    pub fn tile_kind_and_tile_at(&self, address: u16) -> Option<(u16, u8)> {
+        match self.world.screen.cell(Some(address)) {
+            Some(screen::Cell::Tile {
+                kind,
+                cell16,
+                col,
+                row,
+                ..
+            }) => Some((kind, if cell16 { row * 2 + col } else { 0 })),
+            _ => None,
+        }
+    }
+
     /// The frame the screen shows now, drawn from `art` (frame.rs): what
     /// the last tick's drain landed, at its scroll and bands, with its
     /// objects. A host renders it (07 ▸ Portability).
@@ -437,6 +456,7 @@ pub(crate) fn blank_world<'a>(
         shape: TraceShape::default(),
         sound_step: Default::default(),
         sound: Vec::new(),
+        music: crate::music::Current::default(),
         effect: None,
         change: None,
         stream_left: 0,
@@ -454,5 +474,7 @@ pub(crate) fn blank_world<'a>(
         edit_logs: Default::default(),
         stream: None,
         cycling: crate::cycle::Cycling::default(),
+        canvases: crate::canvas::power_on(model),
+        canvas_held: false,
     }
 }

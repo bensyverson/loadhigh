@@ -39,6 +39,13 @@ impl Lower<'_> {
         let leaves = self.held_leaves(scrutinee)?;
         let mut taken: Vec<(BlockId, &ast::Arm, Vec<Binding>)> = Vec::new();
         for arm in arms {
+            // An arm whose test a never-live optional's only value, `none`,
+            // cannot pass is not lowered (03 ▸ Protocols, Revision 1368);
+            // its body still checks. A variant's arm is always lowered: its
+            // test is the tag.
+            if crate::protocols::pattern_cannot_match(self.m, &arm.pattern) {
+                continue;
+            }
             // Each block a test falls into is made before the block it
             // fails to, so that it follows the test and costs no jump.
             let mut next = None;
@@ -70,7 +77,7 @@ impl Lower<'_> {
             self.enter(take);
             self.bind_names(&binds);
             self.block(&arm.body)?;
-            if self.is_open() {
+            if self.reached() {
                 self.finish(&arm.origin, Term::Goto(join));
             }
             turn = turn.join(self.turn);
@@ -234,7 +241,7 @@ impl Lower<'_> {
         let before = self.arm_state();
         self.enter(fail);
         self.block(otherwise)?;
-        if self.is_open() {
+        if self.reached() {
             return Err(LowerError::Internal(
                 "a `guard let`'s `else` that falls through".into(),
             ));

@@ -132,9 +132,15 @@ impl Parser<'_> {
         }
     }
 
+    /// Whether the parser is inside a test's block.
+    pub fn set_in_test(&mut self, in_test: bool) {
+        self.in_test = in_test;
+    }
+
     /// D-WAIT-WITHOUT-AWAIT at the current word, with the fix that inserts
     /// `await ` before it; the caller parses the wait form as if it were
-    /// there.
+    /// there. In a test, which cannot wait (D-TEST-WAITS), no `await` is
+    /// inserted and the remedy names the move.
     pub fn wait_without_await(&mut self) {
         let form = self.nth_text(0);
         let (start, end) = self.cur_range();
@@ -143,9 +149,15 @@ impl Parser<'_> {
             self.span(start, end),
             &[("form", form)],
         )
-        .expect("08's template, filled with its holes")
-        .with_fix(self.span(start, start), "", "await ")
-        .expect("D-WAIT-WITHOUT-AWAIT is fixable");
+        .expect("08's template, filled with its holes");
+        let d = if self.in_test {
+            d.with_remedy(format!(
+                "move the {form} into the game's scripts; a test's statements run between ticks and cannot wait"
+            ))
+        } else {
+            d.with_fix(self.span(start, start), "", "await ")
+                .expect("D-WAIT-WITHOUT-AWAIT is fixable")
+        };
         self.coded(d);
     }
 

@@ -1,9 +1,12 @@
 //! Protocols and sets as the lowering reads them (03 ▸ Protocols;
 //! patterns.md F1, Errata 39): which kinds conform, where a protocol's
-//! field is, and `any` and `all` over a pool or a protocol, whose slot
+//! field is, `any` and `all` over a pool or a protocol, whose slot
 //! groups a walk visits in the interpreter's order (ldh-interp sets.rs:
 //! kinds in declaration order, each kind's pools then its single slot,
-//! slots in index order; code_flow.rs ▸ walk_groups).
+//! slots in index order; code_flow.rs ▸ walk_groups), and a protocol no
+//! kind conforms to, whose values are never live (Revision 1368):
+//! [`never_live`] and [`pattern_cannot_match`] let a narrowing of one, or
+//! a test of one that cannot pass, be left unlowered.
 
 use ldh_ir::ast::{self, ExprKind, Name, Origin};
 use ldh_ir::lir::{BlockId, Op, Operand, Term};
@@ -19,6 +22,49 @@ const IT: u32 = u32::MAX;
 
 fn imm(value: i64, ty: ldh_tables::Scalar) -> Operand {
     Operand::Imm { value, ty }
+}
+
+/// Whether `ty` is an optional reference to a protocol no kind conforms
+/// to: no value of it is ever live (03 ▸ Protocols, Revision 1366), so a
+/// narrowing of one never holds and a field through one is unreachable.
+pub(crate) fn never_live(m: &Model<'_>, ty: &ast::Type) -> bool {
+    match ty {
+        ast::Type::Optional(inner) => match **inner {
+            ast::Type::Protocol(p) => conformers(m, p).is_empty(),
+            _ => false,
+        },
+        _ => false,
+    }
+}
+
+/// Whether `ty` is a reference to a protocol no kind conforms to, optional
+/// or not: no value of it is ever live, so a `kill` of one kills nothing.
+pub(crate) fn never_live_ref(m: &Model<'_>, ty: &ast::Type) -> bool {
+    match ty {
+        ast::Type::Protocol(p) => conformers(m, *p).is_empty(),
+        _ => never_live(m, ty),
+    }
+}
+
+/// Whether a test of `pattern` can never pass, so an arm or clause of it is
+/// never taken: a constant, member or row pattern against a never-live
+/// optional, whose only value is `none`, and `none` matches none of them
+/// (ldh-interp matching.rs; 03 ▸ Protocols, Revision 1368). A binder is no
+/// test at all, and a union variant's tag is live whatever its payload's
+/// type — a union starts at its first payload at that type's defaults
+/// (Revision 800) — so neither is skipped.
+pub(crate) fn pattern_cannot_match(m: &Model<'_>, pattern: &ast::Pattern) -> bool {
+    match &pattern.kind {
+        ast::PatternKind::Const(_) | ast::PatternKind::Member(_) | ast::PatternKind::Row(..) => {
+            never_live(m, &pattern.ty)
+        }
+        // A tuple's components are tested one by one; a component of a
+        // never-live optional is one no value can match.
+        ast::PatternKind::Tuple(ps) => ps
+            .iter()
+            .any(|p| never_live(m, &p.ty) || pattern_cannot_match(m, p)),
+        _ => false,
+    }
 }
 
 /// The kinds (walk indexes) conforming to protocol `p`; every kind
@@ -48,6 +94,10 @@ impl Lower<'_> {
         dst: Operand,
         o: &Origin,
     ) -> Result<(), LowerError> {
+        // An array's walk moves no walk base (any_arrays.rs).
+        if crate::composite::is_array(&set.ty) {
+            return self.any_all_array(any, set, pred, dst, o);
+        }
         if self.item.is_some() {
             return Err(self.unsupported("an `any` or `all` inside a `for` body", o));
         }
@@ -63,9 +113,6 @@ impl Lower<'_> {
                 src: imm(i64::from(!any), ty),
             },
         );
-        if crate::composite::array_of(&set.ty).is_some() {
-            return Err(self.unsupported("an `any` or `all` over an array", o));
-        }
         let out = self.new_block(o);
         match set.kind {
             ExprKind::Name(Name::Protocol(p)) => {
@@ -189,6 +236,12 @@ impl Lower<'_> {
                     None => found = Some(slot),
                 }
             }
+            // A field of a protocol no kind conforms to is reachable only
+            // through a union-variant binder's payload (03 ▸ Protocols,
+            // Revision 1368): the backend has not caught up with that case,
+            // so it refuses by name. A narrowing's body is not lowered
+            // (code_flow.rs ▸ if_stmt, stmts.rs ▸ guard, chains.rs ▸
+            // chain_into).
             return found
                 .ok_or_else(|| self.unsupported("a field of a protocol no kind conforms to", o));
         }

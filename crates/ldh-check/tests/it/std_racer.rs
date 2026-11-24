@@ -59,3 +59,22 @@ fn a_member_std_racer_does_not_declare_is_unknown() {
         "want D-UNKNOWN-NAME at :56, got {got:#?}"
     );
 }
+
+#[test]
+fn rammed_is_a_fn_whose_result_is_a_rival_or_none() {
+    let src = with(
+        "    let hit = racer.bump(&me, others)\n",
+        "    let r = racer.rammed(me, others)\n    let hit = r != none\n",
+    );
+    assert_eq!(diags(&src), []);
+    let src = with(
+        "    let hit = racer.bump(&me, others)\n",
+        "    let hit: bool = racer.rammed(me, others)\n",
+    );
+    let got = diags(&src);
+    assert!(
+        got.iter()
+            .any(|(c, l, m)| c == "D-TYPE-MISMATCH" && *l == 54 && m.contains("Rival")),
+        "want D-TYPE-MISMATCH naming Rival at :54, got {got:#?}"
+    );
+}

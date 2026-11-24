@@ -110,6 +110,20 @@ impl Lower<'_> {
         Ok(())
     }
 
+    /// Whether the fixed layer of some scene the code runs in shows `row`.
+    pub(crate) fn fixed_row_shown_somewhere(&self, row: i64) -> bool {
+        let profile = self.m.profile();
+        self.run_scenes
+            .clone()
+            .unwrap_or_default()
+            .iter()
+            .any(|&s| {
+                let d = &self.m.p.scenes[self.m.scenes[s].index()];
+                let rows = fixed_layer(&d.settings).rows(&profile.screen);
+                u16::try_from(row).is_ok_and(|r| rows.contains(&r))
+            })
+    }
+
     /// Whether a fixed-layer cell is placed apart from its row in some
     /// scene the code runs in: its window shows rows that are not the
     /// screen's first ones, so a row's next window row is not its next.

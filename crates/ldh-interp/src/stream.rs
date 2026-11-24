@@ -33,11 +33,11 @@
 //!
 //! A `ram` map larger than the screen with legend spawns, and one past the
 //! hardware map that is `ram` (question 80 (4): the streamer drawing a
-//! shadow is ruled, not built), `double` or `cell 16`, stop the run as
-//! Unsupported.
+//! shadow is ruled, not built), `double` or a `cell 16` one with an `edits`
+//! log, stop the run as Unsupported.
 
 use ldh_ir::ast::{AssetData, AssetId, MapCells, MapData};
-use ldh_target::stream::Scrolls;
+use ldh_target::stream::{CellTiles, Scrolls};
 
 use crate::error::{R, Unsupported};
 use crate::exec::Exec;
@@ -74,7 +74,12 @@ enum Point {
 const RING_RAM: &str = "the camera streamer's ring for a `ram` map larger than the hardware's, drawn from its shadow (question 80 (4))";
 const POINTS_RAM: &str = "the camera streamer's spawn points in a `ram` map larger than the screen, which it does not stream (question 80 (4))";
 const RING_DOUBLE: &str = "the camera streamer's ring for a `double` map";
-const RING_CELL16: &str = "the camera streamer's ring for a `cell 16` map";
+/// Defense in depth: `Model::new` refuses every `cell 16` `edits` map, so
+/// no checked program reaches this branch (its name is the lowering's, at
+/// the map's declaration); a caller handing [`ring_needed`] a map directly
+/// stops here with the streamer's name.
+const RING_EDITS16: &str =
+    "the camera streamer's ring for a `cell 16` `edits` map larger than the hardware's";
 
 /// Map `m`'s size in hardware tiles, columns then rows.
 pub fn tiles(m: &MapData) -> (u16, u16) {
@@ -85,6 +90,14 @@ pub fn tiles(m: &MapData) -> (u16, u16) {
     (
         u16::try_from(cols).unwrap_or(u16::MAX),
         u16::try_from(rows).unwrap_or(u16::MAX),
+    )
+}
+
+/// Map `m`'s size in its own cells, columns then rows.
+pub fn cells(m: &MapData) -> (u16, u16) {
+    (
+        u16::try_from(m.rows.first().map_or(0, Vec::len)).unwrap_or(u16::MAX),
+        u16::try_from(m.rows.len()).unwrap_or(u16::MAX),
     )
 }
 
@@ -102,8 +115,8 @@ pub fn ring_needed(model: &Model<'_>, m: &MapData) -> Result<bool, &'static str>
         Err(RING_RAM)
     } else if m.storage.double {
         Err(RING_DOUBLE)
-    } else if m.cell != 8 {
-        Err(RING_CELL16)
+    } else if matches!(m.storage.cells, MapCells::Edits(_)) && m.cell != 8 {
+        Err(RING_EDITS16)
     } else {
         Ok(true)
     }
@@ -141,10 +154,12 @@ pub fn start<'a>(
     let (cols, rows) = tiles(m);
     let scrolls = p.scrolls(cols, rows);
     let ring = ring_needed(model, m);
+    let cell = CellTiles::new(u16::from(m.cell));
+    let size = cells(m);
     world.stream = None;
     let stream = |ring: bool, points| Stream {
         map: a,
-        ring: ring.then(|| Ring::new((cols, rows))),
+        ring: ring.then(|| Ring::new(size, cell)),
         scrolls,
         band_at: None,
         points,

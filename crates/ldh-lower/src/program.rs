@@ -11,7 +11,7 @@ use crate::LowerError;
 use crate::analysis::{self, OwnerKey, TrailRef, analyze};
 use crate::memory::{self, records};
 use crate::model::{Model, TrailSrc};
-use crate::statics::{ACTOR_BASE, Statics};
+use crate::statics::{ACTOR_BASE, Statics, UnionAlign};
 use crate::trail_code::lower_trail;
 use crate::walk::Walks;
 
@@ -19,30 +19,79 @@ pub(crate) fn lower(
     checked: &ldh_check::Checked<'_>,
     host: &crate::HostArt<'_>,
 ) -> Result<lir::Program, LowerError> {
+    lower_with(checked, host, &crate::Options::default())
+}
+
+pub(crate) fn lower_with(
+    checked: &ldh_check::Checked<'_>,
+    host: &crate::HostArt<'_>,
+    options: &crate::Options,
+) -> Result<lir::Program, LowerError> {
     // A stored text's size is the widest template's copies, met only as
     // code is lowered: a first pass with none learns it, and a second
     // lays every text place out with it (text_store.rs). Each pass asks
     // for no less than the last, so this ends.
+    //
+    // Likewise the scene union's start: a scene's record size is known
+    // only once its trails are lowered, so each pass judges, from its own
+    // statics' 16-byte start, whether the biggest arm would cross a page
+    // from there, and a pass that took the other alignment is lowered
+    // again with this one (statics.rs ▸ `UnionAlign`). Once the text
+    // layout is settled the statics and the records no longer depend on
+    // the alignment, so the next pass agrees with itself and this ends.
+    // A pass on a stale text layout may ask for `Page` and a later one
+    // take it back (review rv247 F2).
+    //
+    // And the shared tasks (shares.rs): a pass shares the pairs the passes
+    // before it found crossing the threshold, and one that finds more is
+    // lowered again with them. The set only grows, so this ends too; a
+    // program none of whose pairs crosses is lowered as with no sharing.
     let mut layout = crate::text_store::Layout::default();
+    let mut align = UnionAlign::default();
+    let mut shares = crate::shares::Shares::new();
     loop {
         crate::text_store::set_layout(layout);
-        let lowered = lower_once(checked, host);
+        // A pass that fails before it judges the union keeps its own.
+        let mut want = align;
+        let mut crossing = Vec::new();
+        let pass = Pass {
+            shares: &shares,
+            share_ops: options.share_ops,
+        };
+        let lowered = lower_once(checked, host, align, &mut want, pass, &mut crossing);
         let need = crate::text_store::needed();
         let next = crate::text_store::Layout {
             copy: layout.copy.max(need.copy),
-            staged: layout.staged || need.staged,
+            stages: layout.stages.max(need.stages),
             wrapped: layout.wrapped || need.wrapped,
         };
-        if next == layout {
+        if next == layout && want == align && crossing.is_empty() {
             return lowered;
         }
+        shares.extend(crossing);
         layout = next;
+        align = want;
     }
 }
 
+/// What one pass shares, and the threshold it measures the rest by.
+#[derive(Clone, Copy)]
+struct Pass<'s> {
+    shares: &'s crate::shares::Shares,
+    share_ops: usize,
+}
+
+/// One lowering with the union started by `align`; `want` is set to the
+/// alignment this pass's records ask for: [`UnionAlign::Page`] where the
+/// biggest scene arm would cross a page from the 16-byte start, else
+/// [`UnionAlign::Owner`]. A pass whose `align` differs ends there.
 fn lower_once(
     checked: &ldh_check::Checked<'_>,
     host: &crate::HostArt<'_>,
+    align: UnionAlign,
+    want: &mut UnionAlign,
+    pass: Pass<'_>,
+    crossing: &mut Vec<crate::shares::Pair>,
 ) -> Result<lir::Program, LowerError> {
     let crate::HostArt {
         sheets: art,
@@ -53,9 +102,15 @@ fn lower_once(
     } = *host;
     let rewritten = checked.runnable().and_then(crate::for_arrays::rewrite);
     let m = match &rewritten {
-        Some((p, walks)) => Model::over(checked, p, walks)?,
-        None => Model::new(checked)?,
+        Some((p, walks)) => Model::over(checked, p, walks, pass.shares)?,
+        None => {
+            let p = checked.runnable().ok_or(LowerError::NotRunnable)?;
+            Model::over(checked, p, &Default::default(), pass.shares)?
+        }
     };
+    // The wide text leaves (question 996 (a)): every type a saved var
+    // reaches that holds text.
+    crate::composite::set_wide(m.p);
     crate::saves::refuse_unsaveable(&m)?;
     crate::seamless::refuse_unbuilt(&m)?;
     let target = m.p.game.as_ref().map_or(ast::Target::Dmg, |g| g.target);
@@ -65,7 +120,7 @@ fn lower_once(
     let windows = crate::text_box::windows(&m)?;
     // A kind no scene can spawn has no trails (model.rs), so every spawn
     // the code lowering meets has a slot group (code_waits.rs ▸ spawn).
-    let statics = Statics::new(&m, page, profile.wram)?;
+    let statics = Statics::new(&m, page, profile.wram, align)?;
     let camera = (statics.camera.as_ref())
         .map(|_| crate::camera::camera(&m, profile, &shown))
         .transpose()?;
@@ -277,10 +332,44 @@ fn lower_once(
     let scene_sizes: Vec<u16> = scene_records.iter().map(|r| r.end).collect();
     let kind_sizes: Vec<u16> = kind_records.iter().map(|r| r.end).collect();
     let shadow_bytes = crate::scene_maps::shadow_bytes(&m);
+    // A union past WRAM is refused as an overrun by `memory::union`
+    // before any page question.
+    let biggest = scene_sizes.iter().copied().max().unwrap_or(1);
+    let fits_wram =
+        u32::from(statics.union_start) + u32::from(biggest) <= u32::from(profile.wram.end()) + 1;
+    if fits_wram && biggest > page && !memory::arm_fits(statics.union_start, biggest, page) {
+        let si = scene_sizes.iter().position(|&n| n == biggest).unwrap_or(0);
+        return Err(LowerError::Unsupported {
+            what: format!("a scene record of {biggest} bytes, past a page"),
+            at: m.at(&m.p.scenes[m.scenes[si].index()].origin),
+        });
+    }
+    *want = if memory::arm_fits(statics.owner_start, biggest, page) {
+        UnionAlign::Owner
+    } else {
+        UnionAlign::Page
+    };
+    if *want != align {
+        return Err(LowerError::Internal(
+            "the union's alignment changed; the next pass takes the new one".into(),
+        ));
+    }
+    let arm_canvases: Vec<memory::ArmCanvas<'_>> = (statics.canvases.iter())
+        .filter_map(|e| {
+            Some(memory::ArmCanvas {
+                scene: e.scene?,
+                name: &e.name,
+                buffer: e.buffer_bytes(),
+                dirty: e.dirty_bytes(),
+            })
+        })
+        .collect();
     let union = memory::union(
         &statics,
         &scene_sizes,
         &shadow_bytes,
+        &arm_canvases,
+        crate::statics::Pages::of(page, profile.wram).half,
         &kind_sizes,
         &kind_names,
         page,
@@ -479,6 +568,14 @@ fn lower_once(
             usize::from(s.first_tile) + s.tiles.len() / tile_bytes
         });
     let pictures = crate::blits::place(m.p, &code, picture_art, pictures_from, tile_bytes)?;
+    // The canvases' tile slots, past the pictures' (canvases.rs).
+    let canvases_from = (pictures.iter())
+        .map(|p| usize::from(p.first_tile) + p.tiles.len() / tile_bytes)
+        .fold(pictures_from, usize::max);
+    let canvases = crate::canvases::lir(&statics.canvases, &union.canvases, canvases_from)?;
+    let saves = crate::saves::saves(&m, &statics, &canvases)?;
+    let mut pictures = pictures;
+    pictures.extend(crate::canvases::pictures(&canvases));
     // A camera publishes SCX and SCY with each frame (06 ▸ Interrupts
     // step 2), which only the write queue's layer does (review rv147 F2).
     // A seamless change's runtime keeps its state as frames publish
@@ -489,13 +586,35 @@ fn lower_once(
         || crate::seamless::any(&m)
         || crate::raster::any(&m)
         // `bg.pal` publishes BGP with the frame, as a camera's scroll does.
-        || crate::bg_pal::any(&m);
-    let (queue, end) = crate::glyphs::queue(&code, profile, &mut symbols, end, draws)?;
+        || crate::bg_pal::any(&m)
+        // A canvas's tiles go through the queue (canvases.rs).
+        || !canvases.is_empty();
+    let (queue, end) = crate::glyphs::queue(
+        &code,
+        profile,
+        &mut symbols,
+        end,
+        draws,
+        crate::composite::saved_holds_text(m.p),
+    )?;
     let end = crate::sprites::shadow_oam(sprites.as_ref(), profile, &mut symbols, end)?;
     crate::sprite_cycle::attach(&m, &statics, sprites.as_ref(), &mut scenes)?;
     let end = crate::sprite_cycle::place(&scenes, &mut symbols, end);
-    let end = crate::text_waits::place(&mut literals.waits, profile, &mut symbols, end)?;
-    let end = crate::saves::place_words(&code, profile, &mut symbols, end)?;
+    let end = crate::wait_slots::place(
+        &mut literals.waits,
+        &literals.wait_keys,
+        profile,
+        &mut symbols,
+        end,
+        &|o| m.at(o),
+    )?;
+    let end = crate::saves::place_words(
+        &code,
+        profile,
+        &mut symbols,
+        end,
+        crate::composite::saved_holds_text(m.p),
+    )?;
     let end = if crate::raster::any(&m) {
         let scenes = (0..m.scenes.len())
             .map(|s| crate::raster::schedule(&m, s))
@@ -668,21 +787,34 @@ fn lower_once(
         sprites,
         maps,
         pictures,
+        canvases,
         palettes: crate::bg_pal::palettes(&m, palette_art),
         tables,
         sound,
         camera,
         cartridge: lir::Cartridge::of(m.p.game.as_ref()),
         text_waits: literals.waits,
-        saves: crate::saves::saves(&m, &statics)?,
+        saves,
         scene_clears: crate::ends::scene_clears(&m, &statics),
         crossing: Vec::new(),
         field_defaults,
         raster,
         looks: Vec::new(),
+        songs: crate::songs::songs(m.p),
     };
     program.looks = crate::sprite_looks::looks(m.p, &program.memory);
     program.crossing = crate::crossing::crossing(&program, &statics);
+    crate::songs::place_driver(&mut program, profile, crate::songs::first_at(&m))?;
     crate::kernel_words::place(&mut program, profile)?;
+    // The game font's glyphs are the save table's (question 996 (a)): two
+    // whose codes collide would restore one as the other. The table is
+    // emitted only when the program's code saves (ldh-gb saves.rs, from
+    // the same `saves_code`), so only a program whose saved set holds text
+    // and whose code saves is refused (review rv226 F4, rv230 F2).
+    if program.saves_code() && crate::composite::saved_holds_text(m.p) {
+        let game = ldh_ir::sav::game_glyphs(&program.font, &program.fonts);
+        crate::saves::check_codes(game, crate::saves::saved_text_at(&m))?;
+    }
+    *crossing = crate::shares::crossing(&m, &m.measured.borrow(), pass.shares, pass.share_ops);
     Ok(program)
 }
