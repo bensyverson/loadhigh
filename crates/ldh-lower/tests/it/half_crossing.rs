@@ -72,11 +72,12 @@ fn a_state_ending_just_below_ffff_is_refused_by_name() {
 }
 
 /// A `ram` map's shadow is one symbol of `cols` × `rows` bytes, so it stays
-/// on one side of $D000 as a `var` does (leaf MbIu2X): a generated floor of
-/// 64 × 64 cells, the whole second bank, lowers with its shadow at $D000,
-/// and every size in between lowers with none across it.
+/// on one side of $D000 as a `var` does (leaf MbIu2X). With this program's
+/// other state only 32 × 33 lowers, its shadow at $D000 (rv267 F1); the
+/// larger sizes are refused for WRAM, none link with a shadow across it.
 #[test]
 fn a_ram_maps_shadow_does_not_straddle_d000() {
+    let mut lowered = 0;
     for (cols, rows) in [(64usize, 64usize), (64, 48), (60, 50), (48, 64), (32, 33)] {
         let row = ".".repeat(cols);
         let rows_s = vec![row; rows].join("\n");
@@ -91,6 +92,7 @@ fn a_ram_maps_shadow_does_not_straddle_d000() {
                 continue;
             }
         };
+        lowered += 1;
         let shadow = lir
             .memory
             .symbols
@@ -101,4 +103,5 @@ fn a_ram_maps_shadow_does_not_straddle_d000() {
         assert!(!(a < 0xD000 && a + b > 0xD000), "{name}: ${a:04X}+{b}");
         assert_eq!(b, (cols * rows) as u32, "{name}");
     }
+    assert!(lowered > 0, "no size lowered, so no shadow was placed");
 }

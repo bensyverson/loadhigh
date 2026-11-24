@@ -23,7 +23,7 @@ use crate::built_roms::build;
 use crate::support::{Case, gbcli, interpret, workdir};
 
 /// `source` checked and lowered, optimized or not.
-fn lowered(name: &str, source: &str, optimize: bool) -> Program {
+pub(crate) fn lowered(name: &str, source: &str, optimize: bool) -> Program {
     let parses = vec![ldh_syntax::check(&format!("{name}.ldh"), source)];
     assert!(parses[0].errors().is_empty(), "{:?}", parses[0].errors());
     let checked = ldh_check::check(&parses);
@@ -75,7 +75,7 @@ fn handle(p: &Program, name: &str) -> usize {
 
 /// A `cols` × `rows` map's text over kinds a to d, each cell a function
 /// of its column and row.
-fn pattern(cols: usize, rows: usize, seed: usize) -> String {
+pub(crate) fn pattern(cols: usize, rows: usize, seed: usize) -> String {
     (0..rows)
         .map(|r| {
             (0..cols)
@@ -86,7 +86,7 @@ fn pattern(cols: usize, rows: usize, seed: usize) -> String {
         .join("\n")
 }
 
-const LEGEND: &str = "legend { 'a': a, 'b': b, 'c': c, 'd': d }";
+pub(crate) const LEGEND: &str = "legend { 'a': a, 'b': b, 'c': c, 'd': d }";
 
 /// Three small maps, two naming bank `Levels`; scene S shows `c`.
 fn three() -> String {
@@ -272,7 +272,7 @@ fn the_budget_counts_each_map_reads_switch() {
 
 /// The verdict's text where the ROM built from `lir` diverges from the
 /// interpreter on `source` for `n` ticks; None where it agrees.
-fn diverges(
+pub(crate) fn diverges(
     bin: &Path,
     work: &Path,
     name: &str,
@@ -417,7 +417,7 @@ fn a_handle_settile_in_a_banked_game_agrees() {
     hand_agrees(&bin, "handhandle", &hand_with_handles());
 }
 
-fn hand_agrees(bin: &Path, name: &str, src: &str) {
+pub(crate) fn hand_agrees(bin: &Path, name: &str, src: &str) {
     let p = lowered(name, src, false);
     assert!(!p.routines.is_empty(), "probe stays a routine");
     let mut places = BTreeMap::new();
@@ -462,7 +462,7 @@ fn hand_agrees(bin: &Path, name: &str, src: &str) {
 /// interpreter's after each tick of `at`: every cell the interpreter has
 /// drawn a map tile in holds that tile (the map's first tile plus its
 /// kind; both maps share one tileset).
-fn tiles_agree(
+pub(crate) fn tiles_agree(
     bin: &Path,
     work: &Path,
     name: &str,
