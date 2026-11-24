@@ -84,7 +84,6 @@ fn build(dir: &Path, sprite: &str, extra: &str, json: bool) -> (String, Vec<u8>)
 }
 
 #[test]
-#[ignore = "red probe: needs gbcli's art narrowed to what the target draws (leaf bUYajW's patch note)"]
 fn rv232_a_dmg_overrides_discarded_color_art_is_not_listed() {
     let dir = scratch("override");
     let (text, rom) = build(&dir, OVERRIDE, "", false);
