@@ -13,14 +13,17 @@
 //! `scroll_y_at`, a measurement anywhere else (a wait cannot be decided by
 //! a value the ROM reads a tick late), a `screen` mask the ROM side does
 //! not know, `sav`, a sprite's `pending` or a part the layout does not
-//! place, a call of game code (07: those run on the interpreter only), and
-//! a draw from a random stream. `power_cycle` runs on both
+//! place, a canvas's `ink_at`, `extent` or `pending` where the layout
+//! places no such canvas (it places each in `$canvases`, whose checksum
+//! and dirty count the record compares), a call of game code (07: those
+//! run on the interpreter only), and a draw from a random stream. `power_cycle` runs on both
 //! (Companion::power_cycle).
 
 use ldh_check::Checked;
 use ldh_ir::ast::{
-    Arg, Builtin, BuiltinValue, Callee, Clause, Expr, ExprKind, ForSource, Mask, Mutability, Name,
-    Place, PlaceBase, PlaceSeg, Program, Stmt, StmtKind, TemplatePart, TestDecl, TestStmt, Type,
+    Arg, Builtin, BuiltinValue, Callee, CanvasOp, Clause, Expr, ExprKind, ForSource, Mask,
+    Mutability, Name, Place, PlaceBase, PlaceSeg, Program, Stmt, StmtKind, TemplatePart, TestDecl,
+    TestStmt, Type,
 };
 use ldh_ir::{Layout, LayoutItem};
 
@@ -49,6 +52,15 @@ pub fn rom_refusal(
                 _ => None,
             })
             .collect(),
+        canvases: layout
+            .items
+            .iter()
+            .filter_map(|i| match i {
+                LayoutItem::Canvases(m) => Some(m.iter().map(|(name, _)| name)),
+                _ => None,
+            })
+            .flatten()
+            .collect(),
         entered: std::cell::RefCell::new(Vec::new()),
     };
     test.body
@@ -60,6 +72,10 @@ pub fn rom_refusal(
 struct Reads<'p> {
     p: &'p Program,
     paths: Vec<&'p str>,
+    /// The canvases the layout places (`$canvases`): the record's
+    /// `canvases.<name>.sum` and `.dirty` stand for what a condition reads
+    /// of one.
+    canvases: Vec<&'p str>,
     /// The `fn`s whose bodies were walked (a recursive one is walked once).
     entered: std::cell::RefCell<Vec<ldh_ir::ast::CallableId>>,
 }
@@ -433,6 +449,33 @@ impl Reads<'_> {
         }
     }
 
+    /// A read of a canvas's pixels or dirty tiles (`ink_at`, `extent`,
+    /// `pending`): the record carries a checksum of the buffer and the
+    /// count of dirty tiles for each canvas the layout places, so the read
+    /// is judged on the ROM where it does; a canvas held in a variable
+    /// could be any, so it needs the layout to place one at least.
+    fn canvas_read(&self, op: CanvasOp, c: &ldh_ir::ast::Call) -> Why {
+        let Some(Arg::Value(handle)) = c.args.first() else {
+            return None;
+        };
+        let (what, placed) = match &handle.kind {
+            ExprKind::Name(Name::Asset(id)) => {
+                let name = self.p.assets[id.index()].name.as_str();
+                (format!("canvas {name}"), self.canvases.contains(&name))
+            }
+            _ => (
+                "a canvas through a handle".to_owned(),
+                !self.canvases.is_empty(),
+            ),
+        };
+        (!placed).then(|| {
+            format!(
+                "it reads `{}` of {what}, which the layout does not place",
+                op.word()
+            )
+        })
+    }
+
     fn call(&self, c: &ldh_ir::ast::Call) -> Why {
         let args = || {
             c.args.iter().find_map(|a| match a {
@@ -458,6 +501,9 @@ impl Reads<'_> {
                     "it calls `{}`, which runs on the interpreter only",
                     builtin_word(b)
                 )),
+                Builtin::Canvas(op @ (CanvasOp::InkAt | CanvasOp::Extent | CanvasOp::Pending)) => {
+                    self.canvas_read(op, c).or_else(args)
+                }
                 _ => args(),
             },
             Callee::Fn(id) => self.fn_reads(id).or_else(|| {

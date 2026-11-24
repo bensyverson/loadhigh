@@ -734,6 +734,10 @@ catalog! {
         [("name", "pad"), ("need", "192"), ("scene", "Easel"), ("left", "64")],
         also "saved canvas {name} takes {bytes} bytes; a save slot holds {slot}",
         [("name", "pad"), ("bytes", "3,072"), ("slot", "2,044")];
+    BlitCanvasHandle = "D-BLIT-CANVAS-HANDLE", Never,
+        "{handle} holds a canvas in a variable or place; blit shows only a canvas named at the call",
+        "name the canvas in the blit, as blit(pad, 2, 1), in the scene that shows it",
+        [("handle", "c")];
     FixedRowUndeclared = "D-FIXED-ROW-UNDECLARED", Sometimes,
         "{what} at row {row} is on the fixed layer, outside the rows scene {scene} declares ({rows}), so it never shows",
         "declare row {row} in the HUD's overlay, hud top {hud} overlay {row}, or draw the text on bg",

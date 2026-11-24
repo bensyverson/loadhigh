@@ -506,3 +506,94 @@ fn a_part_the_layout_places_is_read_on_the_rom() {
         "{why:?}"
     );
 }
+
+const CANVASES: &str = "game G { target: dmg, edition: 1 }
+canvas pad 16x16
+canvas side 8x8
+var busy: bool = false
+scene S {
+  plot(pad, 1, 2, 3)
+  loop { yield }
+}
+start S
+";
+
+const CANVAS_LAYOUT: &str = r#"{
+  "ticks": { "address": "$C001", "type": "u32" },
+  "$canvases": {
+    "pad": { "buffer": "$C100", "bytes": 64, "dirty": "$C140", "tiles": 4 },
+    "side": { "buffer": "$C200", "bytes": 16, "dirty": "$C210", "tiles": 1 }
+  }
+}"#;
+
+fn canvas_refusal(json: &str, test: &str) -> Option<String> {
+    let text = format!("{CANVASES}{test}");
+    let parses = vec![ldh_syntax::check("g.ldh", &text)];
+    let checked = ldh_check::check(&parses);
+    let typed = checked.runnable().expect("runnable");
+    let layout = Layout::from_json(json).expect("the layout");
+    rom_refusal(&checked, &typed.tests[0], &layout).map(|(_, why)| why)
+}
+
+/// Leaf bclJUH (4): a canvas's `ink_at`, `extent` and `pending` are read
+/// on the ROM through the record's `canvases.<name>.sum` and `.dirty`
+/// (06 ▸ Trace format ▸ Canvases in the trace), compared at every tick, so
+/// a layout that places the canvas lets a condition read them; its sides
+/// are constants and read nothing.
+#[test]
+fn a_canvas_the_layout_places_is_read_on_the_rom() {
+    for test in [
+        "test T \"t\" {\n  tick 1\n  expect ink_at(pad, 1, 2) == 3\n}\n",
+        "test T \"t\" {\n  tick 1\n  expect !pad.pending\n}\n",
+        "test T \"t\" {\n  expect extent(side, 0, 0, 1) == 0\n}\n",
+        "test T \"t\" {\n  let h: canvas = pad\n  expect h.pending == false && ink_at(h, 0, 0) == 0\n}\n",
+        "test T \"t\" {\n  expect pad.width == 16\n}\n",
+    ] {
+        assert_eq!(canvas_refusal(CANVAS_LAYOUT, test), None, "{test}");
+    }
+}
+
+/// A layout that places no canvas, or not the one read, leaves the read to
+/// the interpreter alone, so the test is refused by name.
+#[test]
+fn a_canvas_the_layout_leaves_out_is_refused_by_name() {
+    let none = r#"{ "ticks": { "address": "$C001", "type": "u32" } }"#;
+    let only_side = r#"{ "$canvases": {
+  "side": { "buffer": "$C200", "bytes": 16, "dirty": "$C210", "tiles": 1 } } }"#;
+    let reads = [
+        ("ink_at(pad, 1, 2) == 3", "ink_at", "canvas pad"),
+        ("!pad.pending", "pending", "canvas pad"),
+        ("extent(pad, 0, 0, 1) == 0", "extent", "canvas pad"),
+    ];
+    for (cond, word, what) in reads {
+        let test = format!("test T \"t\" {{\n  expect {cond}\n}}\n");
+        for json in [none, only_side] {
+            let why = canvas_refusal(json, &test).unwrap_or_default();
+            assert!(
+                why.contains(what) && why.contains("layout does not place"),
+                "{word}: {why:?}"
+            );
+        }
+    }
+    // The canvas the layout does place is still read.
+    assert_eq!(
+        canvas_refusal(
+            only_side,
+            "test T \"t\" {\n  expect ink_at(side, 0, 0) == 0\n}\n"
+        ),
+        None
+    );
+    // A handle may hold any canvas: one placed canvas is not enough to
+    // say which, none is.
+    let why = canvas_refusal(
+        none,
+        "test T \"t\" {\n  let h: canvas = pad\n  expect !h.pending\n}\n",
+    )
+    .unwrap_or_default();
+    assert!(why.contains("a canvas through a handle"), "{why:?}");
+    // The sides read nothing, whatever the layout holds.
+    assert_eq!(
+        canvas_refusal(none, "test T \"t\" {\n  expect pad.width == 16\n}\n"),
+        None
+    );
+}

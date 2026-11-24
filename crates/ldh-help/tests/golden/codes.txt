@@ -129,6 +129,7 @@ ldh help <CODE> shows one code's page:
   D-TEXT-TOO-LONG                  error    {form} shows a text of {glyphs} glyphs; a say or dialog shows at most {limit}
   D-BLIT-OUTSIDE-MAP               error    {kind} {name} is {n} tiles {extent}; blitted from {axis} {value} it runs past the {target} tile map's last {axis}, {last}
   D-CANVAS-SIZE                    error    canvas {name} is {size}; each side is a multiple of 8 from 8 to 248
+  D-BLIT-CANVAS-HANDLE             error    {handle} holds a canvas in a variable or place; blit shows only a canvas named at the call
   D-FIXED-ROW-UNDECLARED           error    {what} at row {row} is on the fixed layer, outside the rows scene {scene} declares ({rows}), so it never shows
   D-HUD-OVERLAY                    error    overlay {rows} overlaps {other}'s rows
   D-ASM-NO-BODY-FOR-TARGET         error    asm proc {name} has no body for target {target} (it has {has})

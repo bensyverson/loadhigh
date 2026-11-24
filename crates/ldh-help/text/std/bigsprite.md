@@ -5,8 +5,8 @@ background over the map cells it stands on. It conforms to `Big` (a
 `cell`, a size in cells, an `art` picture and a `shown` flag). `show`,
 `hide`, `pose` and `move` draw and mend; the tasks `stride` (a move over
 two ticks) and `vanish` (a row a tick) suit a picture too big for one
-tick's writes; `covers`, `part` and `fits` ask where it stands. The module
-declares its own `Cell`, so import it from here, not from `std.grid`.
+tick's writes; `covers`, `part` and `fits` ask where it stands. Its `Cell`
+is `std.grid`'s, so import it from there.
 
 For now, two limits. `ldh check` reports two D-CHECKER-GAP at the module's
 `mend` (it cannot type `tile_at` and `settile` through a `map` parameter
@@ -16,7 +16,8 @@ the program. And `ldh build` is unsupported for it (a use of `self`).
 
 ```ldh
 game Lair { target: dmg, edition: 1 }
-use std.bigsprite { Big, Cell }
+use std.grid { Cell }
+use std.bigsprite { Big }
 tiles crypt (rock, floor)
 map lair cell 16 tiles crypt ram legend { '#': rock, '.': floor } """
 ##########
