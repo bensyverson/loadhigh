@@ -184,3 +184,73 @@ fn a_top_level_let_is_not_followed_to_its_value() {
     );
     assert_eq!(all(&src), Vec::<String>::new());
 }
+
+/// A frame is a number under the hood but not an enum: `match f` takes no
+/// member arms (matching by member would reach the members machinery of
+/// both checkers, leaf Nud4Sx), so the arm says so and names the remedy,
+/// instead of D-UNKNOWN-NAME for a frame that is declared.
+fn frame_match(arms: &str) -> String {
+    in_scene(
+        "var f: hero = hero.b\nvar n: u8 = 0",
+        &format!("match f {{\n{arms}\n  }}"),
+    )
+}
+
+#[test]
+fn a_frame_arm_by_member_says_a_frame_is_matched_by_its_index() {
+    for arm in [
+        "hero.a => { n = 1 }",
+        ".b => { n = 2 }",
+        "dot.lit => { n = 3 }",
+    ] {
+        let src = frame_match(&format!("    {arm}\n    _ => {{ n = 9 }}"));
+        let found = checked(&src);
+        assert_eq!(found.len(), 1, "{arm}: {found:#?}");
+        let d = &found[0];
+        assert_eq!(d.code.name(), "D-TYPE-MISMATCH", "{arm}: {found:#?}");
+        assert!(d.message.contains("index"), "{arm}: {}", d.message);
+        assert!(!d.message.contains("not declared"), "{arm}: {}", d.message);
+        let remedy = d.remedy.as_deref().unwrap_or("");
+        assert!(remedy.contains("match f as u8"), "{arm}: {remedy}");
+    }
+}
+
+#[test]
+fn a_frame_matched_by_its_index_is_clean() {
+    let src = in_scene(
+        "var f: hero = hero.b\nvar n: u8 = 0",
+        "match f as u8 {\n    0 => { n = 1 }\n    1 => { n = 2 }\n    _ => { n = 3 }\n  }",
+    );
+    assert_eq!(all(&src), Vec::<String>::new());
+}
+
+#[test]
+fn a_name_the_sprite_lacks_is_still_unknown() {
+    let src = frame_match("    hero.zz => { n = 1 }\n    _ => { n = 9 }");
+    assert_eq!(codes(&src), vec!["D-UNKNOWN-NAME"], "{:#?}", all(&src));
+    let src = frame_match("    .zz => { n = 1 }\n    _ => { n = 9 }");
+    assert_eq!(codes(&src), vec!["D-UNKNOWN-NAME"], "{:#?}", all(&src));
+}
+
+#[test]
+fn an_enum_match_by_member_is_unchanged() {
+    let src = in_scene(
+        "enum Mode { calm, cross }\nvar m: Mode = Mode.calm\nvar n: u8 = 0",
+        "match m {\n    Mode.calm => { n = 1 }\n    .cross => { n = 2 }\n  }",
+    );
+    assert_eq!(all(&src), Vec::<String>::new());
+}
+
+/// A sprite from a sheet, with animations and a part: the frame count the
+/// checker reads (`3 as lead` refused, `2 as lead` clean) is the three
+/// frames in parentheses, not the part's variants or the animations; the
+/// interpreter counts the same list (its frame_casts test).
+#[test]
+fn the_frame_count_is_the_listed_frames_of_a_sheet_sprite_with_animations() {
+    let head = "game D { target: dmg, edition: 1 }\nsprite lead 8x8 from \"lead.png\" (a, b, c) {\n  run: [a, b] every 4\n  idle: [c] every 4\n}\nvar f: lead = lead.a\n";
+    let past = format!("{head}scene S {{\n  f = 3 as lead\n  loop {{ yield }}\n}}\nstart S\n");
+    assert_eq!(codes(&past), vec!["D-LITERAL-RANGE"], "{:#?}", all(&past));
+    assert!(all(&past)[0].contains("max 2"), "{:#?}", all(&past));
+    let inside = format!("{head}scene S {{\n  f = 2 as lead\n  loop {{ yield }}\n}}\nstart S\n");
+    assert_eq!(all(&inside), Vec::<String>::new());
+}

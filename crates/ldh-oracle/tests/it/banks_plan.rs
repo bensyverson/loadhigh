@@ -452,8 +452,7 @@ fn rom0_with_free(free: u32, routine: u32) -> Result<ldh_gb::BankPlan, ldh_gb::R
 /// it is than behind one, so ROM0 with room for it but not for a
 /// trampoline is no overflow: the routine goes there.
 #[test]
-#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
-fn prerelease_a_routine_smaller_than_a_trampoline_fits_rom0_with_no_room_for_one() {
+fn a_routine_smaller_than_a_trampoline_fits_rom0_with_no_room_for_one() {
     let plan = rom0_with_free(10, 5).unwrap();
     assert_eq!(plan.place(Unit::Routine(0)), Place::Rom0, "{plan:?}");
     assert!(plan.used[0] <= BANK_BYTES, "{plan:?}");
@@ -462,8 +461,7 @@ fn prerelease_a_routine_smaller_than_a_trampoline_fits_rom0_with_no_room_for_one
 /// rv160 S1: a routine placed in ROM0 needs no trampoline, so the bytes
 /// reserved for its trampoline are room for it.
 #[test]
-#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
-fn prerelease_a_routine_may_use_its_own_trampolines_reserve_in_rom0() {
+fn a_routine_may_use_its_own_trampolines_reserve_in_rom0() {
     let plan = rom0_with_free(40, 30).unwrap();
     assert_eq!(plan.place(Unit::Routine(0)), Place::Rom0, "{plan:?}");
     assert!(!plan.far(0));

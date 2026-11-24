@@ -94,6 +94,39 @@ fn a_constant_cast_is_the_frame_it_names() {
     assert_eq!(last(&r, "n"), 1);
 }
 
+/// The frame count of a sprite from a sheet with animations is its listed
+/// frames, the list the checker's `3 as lead` is refused against (its
+/// frame_casts test): the last frame casts, the one past it stops.
+fn sheet_outcome(k: u8) -> Result<Vec<TraceRecord>, RunError> {
+    let source = format!(
+        "game T {{ target: dmg, edition: 1 }}\nsprite lead 8x8 from \"lead.png\" (a, b, c) {{\n  run: [a, b] every 4\n  idle: [c] every 4\n}}\nvar k: u8 = {k}\nvar f: lead = lead.a\nvar n: u8 = 9\nscene S {{\n  f = k as lead\n  n = f as u8\n  loop {{ yield }}\n}}\nstart S\n"
+    );
+    let files = parse_clean("t.ldh", &source);
+    run(&files, &input(2, &[]))
+}
+
+#[test]
+fn the_frame_count_of_a_sheet_sprite_with_animations_is_its_listed_frames() {
+    assert_eq!(last(&sheet_outcome(2).unwrap(), "n"), 2);
+    match sheet_outcome(3) {
+        Err(RunError::Debug {
+            check: DebugCheck::Bounds { index: 3, len: 3 },
+            ..
+        }) => {}
+        other => panic!("expected a bounds stop at 3 of 3, got {other:?}"),
+    }
+}
+
+/// A frame is matched by its index: `match f as u8` takes number arms.
+#[test]
+fn a_frame_matched_by_its_index_takes_the_arm() {
+    let items = "var f: hero = hero.b\nvar n: u8 = 9";
+    let script =
+        "match f as u8 {\n    0 => { n = 10 }\n    1 => { n = 11 }\n    _ => { n = 12 }\n  }";
+    let r = outcome(items, script).unwrap();
+    assert_eq!(last(&r, "n"), 11);
+}
+
 #[test]
 fn an_actors_frame_is_set_by_the_cast() {
     let items = "var k: u8 = 2\nvar seen: u8 = 9\nactor H 8x8 sprite hero {\n  every frame {\n    frame = k as hero\n    seen = frame as u8\n  }\n}";

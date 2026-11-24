@@ -29,6 +29,22 @@ Per module (one file in `tests/it/`), the warm suite keeps:
    bug without saying so in its comment is not kept, so a reviewer who knows of one
    should add it back by deleting its `prerelease_` and `#[ignore]`.
 
+> **Correction (2026-11-24, review rv274, leaf IA2hv1).** The matcher in rule 2 kept 13
+> probes but understated the finding probes: 11 more demoted tests have a doc comment
+> that cites a finding in other words (`rv160 S1` twice in `banks_plan`, `rv248` in
+> `copy_loops`, `rv153 F2` in `cut_fixes`, `rv192 F1` to `F3` in `for_snapshots`, `rv148`
+> in `lang_spills`, `rv174 F1` in `race_waits`, `rv187 F4` in `raster_hud`, and
+> `mul32s_bit_loop_reads_no_wram` (`rv219 F1`) in `rv219_probes`). They are warm again
+> (`prerelease_` and the `#[ignore]` dropped, no assertion changed), so the counts above
+> and the "Kept per module" table undercount those eight modules' kept tests by those
+> numbers, and the warm `ldh-oracle::it` count is 293. `cargo test --quiet --workspace`
+> (second run, `date +%s` around it, `LDH_GBCLI=/Users/ben/git/gbcli/target/debug/gbcli`)
+> took 23 s after, twice. The 496 `rv<N>_`-named tests stay pre-release. Four modules,
+> `plat_built`, `rv134_probes`, `sok_built` and `stored_refs`, have no warm test: every
+> test in them was ignored before the sample was cut, so "each module keeps its cheapest"
+> is false for them. The caller-store probe `mul32s_caller_stores_the_high_half_in_hram_not_wram`
+> also names `rv219 F1` and is still pre-release.
+
 Tests already ignored (126: the earlier pre-release tests and red probes) are untouched.
 
 ## Times

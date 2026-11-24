@@ -202,8 +202,7 @@ fn prerelease_a_run_stops_at_a_store_to_its_own_pointer_and_at_high_ram() {
 /// joins a run, since the inline path refuses it rather than copy the
 /// bytes raw (review rv248).
 #[test]
-#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
-fn prerelease_a_copy_across_fractions_never_joins_a_run() {
+fn a_copy_across_fractions_never_joins_a_run() {
     let wide = |address, ty| Operand::Abs { address, ty };
     let mixed: Vec<Op> = (0..10)
         .map(|i| {

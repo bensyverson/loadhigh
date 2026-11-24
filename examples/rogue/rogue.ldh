@@ -7,7 +7,7 @@
 // world.ldh grows the world, turn.ldh runs the overworld, lair.ldh the
 // ogre, screens.ldh the title and endings, tests.ldh the tests.
 // Controls: the pad walks (into a foe, or the ogre, strikes it), A waits a
-// turn, B drinks a potion, START saves. Art: art/*.pixels, rebuilt into
+// turn on the overworld (the lair has no wait), B drinks a potion, START saves. Art: art/*.pixels, rebuilt into
 // assets/ by tools/art.sh.
 
 game Rogue { target: dmg, edition: 1, sram: 8192 }

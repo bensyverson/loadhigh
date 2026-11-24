@@ -230,8 +230,7 @@ fn prerelease_kernels_words_in_wramx_agree_on_the_rom() {
 /// in HRAM with the operand (math32.rs ▸ bin), which this and the
 /// caller-store probe below pin.
 #[test]
-#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
-fn prerelease_mul32s_bit_loop_reads_no_wram() {
+fn mul32s_bit_loop_reads_no_wram() {
     let asm = fs::read_to_string(repo().join("crates/ldh-gb/src/math32.asm")).unwrap();
     let at = asm.find("\n.bit\n").expect("Mul32's .bit loop");
     let to = at + asm[at..].find("\tret\n").expect("its ret");

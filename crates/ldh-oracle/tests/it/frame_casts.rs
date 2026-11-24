@@ -97,3 +97,30 @@ fn prerelease_a_frame_past_the_count_agrees_to_the_stop_and_the_rom_runs_on() {
     let shown = last.vars["shown"];
     assert!((3..=8).contains(&shown), "the ROM did not run on: {last:?}");
 }
+
+/// A frame is matched by its index, `match f as u8` (a frame takes no member
+/// arm, leaf Nud4Sx): the arms run the same on the ROM and the interpreter.
+#[test]
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_frame_matched_by_its_index_agrees() {
+    let src = "game FrameMatch { target: dmg, edition: 1 }
+sprite hero 8x8 (a, b, c)
+var k: u8 = 0
+var f: hero = hero.a
+var n: u8 = 9
+scene S {
+  every frame {
+    f = k as hero
+    match f as u8 {
+      0 => { n = 10 }
+      1 => { n = 11 }
+      _ => { n = 12 }
+    }
+    if k == 2 { k = 0 } else { k += 1 }
+  }
+  loop { yield }
+}
+start S
+";
+    must_agree("frame-match", src, &ticks(8));
+}

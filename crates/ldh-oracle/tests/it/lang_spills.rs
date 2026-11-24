@@ -66,8 +66,7 @@ fn an_expression_past_eight_bytes_of_temporaries_agrees_with_the_interpreter() {
 /// at emit, never addressed past the eight HRAM bytes, wherever it is: a
 /// script's op, a routine's, a text hole, a two-byte one ending past them.
 #[test]
-#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
-fn prerelease_ldh_gb_refuses_a_temporary_past_the_eight_bytes() {
+fn ldh_gb_refuses_a_temporary_past_the_eight_bytes() {
     use ldh_ir::lir::{Op, Operand, TEMP_BYTES, TextPiece};
     use ldh_tables::Scalar;
 

@@ -347,8 +347,7 @@ start Main
 /// window in one scene and bands in another (the refusals of rv187 F4 and
 /// of a scene with both are lifted).
 #[test]
-#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
-fn prerelease_a_scene_with_both_and_a_program_with_both_lower_and_emit() {
+fn a_scene_with_both_and_a_program_with_both_lower_and_emit() {
     let one = still(
         "  hud top 1\n  raster wx",
         "raster wx scroll.x {\n  lines 0..144: WAVE[line & 31]\n}",

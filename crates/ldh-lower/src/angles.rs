@@ -8,7 +8,7 @@
 //! in; `aim` is `angle_of` of the whole-pixel offset, snapped to `dirs`
 //! directions (a constant), and `speed` times the angle's cosine and sine.
 
-use ldh_ir::ast::{self, Arg, Builtin, Callee, ExprKind, Origin};
+use ldh_ir::ast::{self, Arg, Builtin, Callee, Origin};
 use ldh_ir::lir::{Arith, ArrayAt, Compare, Cond, Op, Operand, Term};
 use ldh_tables::Scalar;
 
@@ -108,16 +108,14 @@ impl Lower<'_> {
     /// whole pixels (the `px` difference `as i16`), its angle snapped to
     /// `dirs` directions, and `speed` times the angle's cosine and sine.
     fn aim_parts(&mut self, c: &ast::Call, o: &Origin) -> Result<Vec<Operand>, LowerError> {
-        let dirs = match self.arg(c, 3, o)?.kind {
-            ExprKind::Const(v) if (1..=256).contains(&v.raw()) && v.raw().count_ones() == 1 => {
-                v.raw() as u16
-            }
-            ExprKind::Const(_) => {
+        let dirs = match crate::fold::fold(self.m.p, self.arg(c, 3, o)?) {
+            Some(v) if (1..=256).contains(&v.raw()) && v.raw().count_ones() == 1 => v.raw() as u16,
+            Some(_) => {
                 return Err(
                     self.unsupported("an `aim` whose `dirs` is not a power of two to 256", o)
                 );
             }
-            _ => return Err(self.unsupported("an `aim` whose `dirs` is computed", o)),
+            None => return Err(self.unsupported("an `aim` whose `dirs` is computed", o)),
         };
         let from = self.parts(self.arg(c, 0, o)?)?;
         let to = self.parts(self.arg(c, 1, o)?)?;

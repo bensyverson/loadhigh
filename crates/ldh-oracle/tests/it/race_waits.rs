@@ -10,8 +10,7 @@ const LOWER: &str = "the backend does not lower";
 /// branch: the trail stops, the race's `finally` runs, and a loser's
 /// suspension holds until phase 5 (rv174 F1's class).
 #[test]
-#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
-fn prerelease_kill_self_by_reference_in_a_race() {
+fn kill_self_by_reference_in_a_race() {
     agrees_or_is_refused(
         "racew-zap-race",
         r#"game T { target: dmg, edition: 1 }

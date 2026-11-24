@@ -34,7 +34,6 @@ enum Outcome { racing, won, wrecked }
 var outcome: Outcome = Outcome.racing
 var rank: u8 = 1
 var planted: u8 = 0
-var clock: u16 = 0
 
 // Refreshes eight lines of the sway table a tick, so a change of bend spreads over nine
 // ticks: a 16-bit multiply per line is 250 M-cycles, and doing all 72 in one tick would
@@ -153,7 +152,6 @@ proc reset() {
   hits = 0
   outcome = Outcome.racing
   planted = 0
-  clock = 0
   trip = 0
 }
 
@@ -183,7 +181,6 @@ scene Race {
   }
   every frame {
     let pad = racer.Controls(gas: held.a, brake: held.b, steer: held.right as i8 - held.left as i8)
-    clock += 1
     racer.drive(&car, TUNE, pad, view.bend)
     racer.travel(&run, TRACK[run.seg], 8, car.speed)
     racer.look(&view, TRACK[run.seg], run.odo, car.speed)

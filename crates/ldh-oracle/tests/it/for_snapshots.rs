@@ -35,8 +35,7 @@ fn buffers(p: &ldh_ir::lir::Program) -> usize {
 /// An `emit` in the body runs the scene's handler at once, which writes
 /// the walked array (rv192 F1).
 #[test]
-#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
-fn prerelease_an_emit_whose_handler_writes_the_array_walks_the_copy() {
+fn an_emit_whose_handler_writes_the_array_walks_the_copy() {
     must_agree(
         "snap-emit",
         r"game SnapEmit { target: dmg, edition: 1 }
@@ -61,8 +60,7 @@ start S
 
 /// `restore` in a condition puts the saved array back mid-walk (rv192 F2).
 #[test]
-#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
-fn prerelease_a_restore_in_a_condition_walks_the_copy() {
+fn a_restore_in_a_condition_walks_the_copy() {
     must_agree(
         "snap-restore",
         r"game SnapRestore { target: dmg, edition: 1, sram: 8192 }
@@ -93,8 +91,7 @@ start S
 /// A spawn runs every field default of its kind, one of which calls a
 /// proc that writes the array (rv192 F3).
 #[test]
-#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
-fn prerelease_a_spawn_whose_default_writes_the_array_walks_the_copy() {
+fn a_spawn_whose_default_writes_the_array_walks_the_copy() {
     must_agree(
         "snap-spawn",
         r"game SnapSpawn { target: dmg, edition: 1 }

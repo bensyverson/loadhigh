@@ -32,10 +32,10 @@ and a half a tick, keeps up; showing a column before it is drawn stops ldh run.
 On an actor: frame = stand picks a frame of its sprite (hero.stand from
 elsewhere), frame = k as hero frame k of its list (ldh run stops past the
 last), frame as u8 the index; a sprite's name types its frames, two
-sprites' never mix. anim walk plays an animation (the one already playing
-goes on; a new one starts over); anim none stops it; flip, visible and pal
-do what they say. A sprite part, part hat (bare, cap), swaps tiles in
-every frame: hero.hat = .cap.
+sprites' never mix; match f as u8 { 0 => .. } picks by index (no hero.a arm).
+anim walk plays an animation (the one already playing goes on; a new one
+starts over); anim none stops it; flip, visible and pal do what they say. A
+sprite part, part hat (bare, cap), swaps tiles in every frame: hero.hat = .cap.
 
 Each tick may write about 170 bytes of background (a write of n bytes costs
 n + 5). A scene's first tick, and the body of a cut, are free. For a bigger

@@ -30,3 +30,8 @@ fn types_says_a_sprites_name_is_its_frames_type() {
     has(&["types"], "k as hero");
     has(&["types"], "a sprite's frame only by as");
 }
+
+#[test]
+fn drawing_says_a_frame_is_matched_by_its_index() {
+    has(&["drawing"], "match f as u8");
+}
