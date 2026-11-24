@@ -33,7 +33,8 @@ floor, ceil and round are explicit. >> on a signed value floors, which is
 not division for negatives. A fixed-point literal that is not a whole
 number of 256ths is rounded to the nearest and warned about. Dividing by a
 constant 0 is refused, and so is a constant shift count at or past the
-width (hp << 8 on a u8): a shift never masks its count.
+width (hp << 8 on a u8): a shift never masks its count. fx stops at
+127.996, so 256 / cos(a) overflows: divide in px, 256 / (c as px).
 
   min max clamp            one type, as for +;  abs keeps its type
   sign(x)                  an i8: -1, 0 or 1

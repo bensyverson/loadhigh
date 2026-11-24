@@ -396,6 +396,9 @@ pub fn build_verb(a: &BuildArgs) -> Result<Output, CliError> {
         .map_or_else(|| default_out(path), PathBuf::from);
     let rom = std::path::absolute(&named).unwrap_or_else(|_| named.clone());
     let made = build_into(path, &g, &checked, &rom, &a.passes)?;
+    if a.out.is_none() {
+        ignore_build_folder(&rom)?;
+    }
     // The colors a `shade` pin can move beside the art's: the hex entries
     // of each palette a `bg.pal` write names, whose bytes the LIR's
     // `Op::BgPal` sites embed (the shade table ▸ 4).
@@ -422,6 +425,25 @@ pub fn build_verb(a: &BuildArgs) -> Result<Output, CliError> {
         )
     };
     Ok(Output::stdout(text, ExitCode::Success))
+}
+
+/// The default `build/` folder holds a `.gitignore` of `*`, so the ROM
+/// and its companions never show as untracked in the game's repository
+/// (leaf OESdXA); a file already there is the author's and stays.
+fn ignore_build_folder(rom: &Path) -> Result<(), CliError> {
+    let Some(dir) = rom.parent() else {
+        return Ok(());
+    };
+    let file = dir.join(".gitignore");
+    match std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&file)
+    {
+        Ok(mut f) => std::io::Write::write_all(&mut f, b"*\n").map_err(|e| io_error(&file, &e)),
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Ok(()),
+        Err(e) => Err(io_error(&file, &e)),
+    }
 }
 
 /// ldh-gb's refusal of the game at `path`: exit 5, unsupported, either

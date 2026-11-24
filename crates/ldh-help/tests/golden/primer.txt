@@ -17,7 +17,7 @@ First:  ldh check game.ldh    (or a game directory; default .)
 Learn:  ldh help recipes (goal, code, command), ldh help traps
 Help:   ldh VERB --help (one worked example each)
         ldh help TOPIC: types numbers scripts waiting actors scenes events
-                        input drawing canvas text raster palettes sound saving
-                        tests hardware traps exit-codes
+                        input drawing pixels canvas text raster palettes sound
+                        saving tests hardware traps exit-codes
         ldh help codes, ldh help CODE (as ldh help D-LOOP-UNBOUNDED)
 Exit:   0 ok, 1 no, 2 usage, 3 conflict/budget, 4 unreadable, 5 environment

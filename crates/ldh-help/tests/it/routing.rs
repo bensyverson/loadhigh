@@ -93,7 +93,7 @@ fn an_unknown_topic_names_the_nearest_and_lists_the_topics() {
         panic!("{e:?}");
     };
     assert_eq!(near, &["traps"]);
-    assert_eq!(topics.len(), 19);
+    assert_eq!(topics.len(), 20);
     assert_eq!(e.text(), golden("error-unknown-topic.txt"));
 }
 

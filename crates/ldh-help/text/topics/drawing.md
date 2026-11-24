@@ -8,7 +8,7 @@ assets/sprites/NAME.png, assets/tiles or assets/bg; the toolchain converts it.
   tileprops garden { solid: [wall], pickup: [seed] }
   map field cell 8 ram legend { '#': wall, '@': grass spawn Hero } """..."""
   sprite hero 8x8 (stand, walk1, walk2) { walk: [walk1, walk2] every 8 }
-  sprite dot 8x8 from "assets/sprites/dot.pixels" (d)   .pixels needs from
+  sprite dot 8x8 from "assets/sprites/dot.pixels" (d)   ldh help pixels
   animtiles waves (water, water2) every 16   swap a kind's pixels in place
 
 A map is text with a legend; {#*10} repeats # ten times. cell 16 makes each
@@ -79,4 +79,4 @@ start Play
 ```
 
 Codes: D-MAP-NEEDS-STORAGE, D-WRITES-EXCEED-BUDGET, D-UNKNOWN-FRAME, D-TILE-AT-TILESETS, D-ANIMTILES-FRAME-PLACED, D-ANIMTILES-OVER-BUDGET, D-DOUBLE-WINDOW-ROWS, W-OAM-OVERSUBSCRIBED, D-ASSET-MISSING
-See also: text, palettes, raster, actors
+See also: pixels, canvas, text, palettes, raster, actors

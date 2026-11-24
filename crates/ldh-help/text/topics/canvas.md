@@ -24,13 +24,16 @@ stop ldh run, as does an ink past 3. A read sees every call before it.
 A stamp's shades are inks (shade 0 is clear: it leaves the pad as it was),
 and it stops at the sprite's declared size, not the padded 8 by 16 objects.
 Frame k counts from 0, as the sprite lists its frames; one past the last
-stops ldh run. Name the sprite in the call; ldh run, trace and test then
-convert its art, which needs gbcli.
+stops ldh run. Name the sprite in the call: ldh run, trace and test then
+convert its art, so ldh run needs gbcli for any game that stamps.
 
 blit(pad, 2, 1) puts the canvas on the background at tile column 2, row 1,
 once; after that, drawing changes pixels and never the map. Name the canvas
 in the call: blit of a variable or parameter is refused (D-BLIT-CANVAS-HANDLE).
-Its tiles count against the 256 the background holds, with the scene's own.
+Its tiles count against the 256 the background holds, with the scene's own,
+and the ROM places every canvas, blitted or not: 128 by 96 pixels is 192
+tiles. ldh check refuses (D-CANVAS-SIZE) a scene's blits past 256; ldh build
+stops past it.
 
 A parameter of type canvas takes any canvas, so a tool is one proc:
 proc dab(c: canvas, x: u8, y: u8) { plot(c, x, y, 3) }. A handle can be
@@ -47,11 +50,11 @@ scene's first tick, land every tile at once with no budget.
 
 Cost: a tick is 17,556 M-cycles. hline across 128 pixels is about 2,000,
 vline down 96 about 2,600, plot 300 to 400, stamp of 8 by 8 about 4,200,
-and the trickle about 5,000.
-fill across 128 by 96 is about 15,000 to 20,000, most of a frame: do it
-in a cut. A shape over many ticks is a task, std.draw (ldh help std draw).
+and the trickle about 5,000. fill across 128 by 96 is about 15,000 to
+20,000, most of a frame: do it in a cut. A shape over many ticks is a task, std.draw (ldh help std draw).
 
-ldh run --shot draws a canvas blank for now; test pixels with ink_at.
+ldh run --shot draws a canvas blank; ldh run --on rom --shot pad.png shows
+the ROM's, a few ticks past the last key. Test pixels with ink_at.
 
 ```ldh
 game Canvas { target: dmg, edition: 1 }

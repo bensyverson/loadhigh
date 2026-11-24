@@ -55,6 +55,7 @@ mod ram_stream_both;
 mod raster_build;
 mod review_probes;
 mod rom0_overflow;
+mod rom_shot;
 mod rv102_fixes;
 mod rv102_probes;
 mod rv107_fixes;

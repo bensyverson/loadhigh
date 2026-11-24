@@ -7,7 +7,9 @@ Checks the game as ldh check does, lowers it to LIR, runs the optimization
 passes over it, emits RGBDS assembly and has gbcli build it. Writes the
 ROM (default build/<game>.gb in the game's folder), its .sym beside it as
 gbcli's --out FILE does, and FILE.layout.json, the map of every traced
-field's address that the oracle reads. A link error names an assembly
+field's address that the oracle reads. The default build/ folder gets a
+build/.gitignore of * (one already there stays), so the ROM never shows as
+untracked; a folder named with --out is left as it is. A link error names an assembly
 section; each is named for its .ldh line, so the error is reported there.
 LDH_GBCLI names the gbcli binary, else gbcli on PATH. A construct the
 backend does not lower yet is exit 5, named.

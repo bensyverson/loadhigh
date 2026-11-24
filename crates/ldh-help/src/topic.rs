@@ -45,6 +45,7 @@ topics! {
     Events = "events", "events.md";
     Input = "input", "input.md";
     Drawing = "drawing", "drawing.md";
+    Pixels = "pixels", "pixels.md";
     Canvas = "canvas", "canvas.md";
     Text = "text", "text.md";
     Raster = "raster", "raster.md";

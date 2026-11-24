@@ -20,8 +20,14 @@ tick over the frame is the warning
 W-TICK-OVERRAN, never an error, and the report then lists that tick's
 costliest routines under the scene (own and with callees, by the
 declaration each came from): the ROM runs again with gbcli's profile on
-for it. Choose keys that drive the costly paths: the figure covers only
-the ticks that ran. This is the authoritative
+for it: that list, where the cycles went after the inliner has folded
+the calls together, is what to read before rewriting anything. Choose keys
+that drive the costly paths: the figure covers only the ticks that ran,
+and a scene the keys never reach is "not reached". A script that visits
+every action is long, so keep it beside the game as keys.txt, one event
+or several a line, # starting a comment, and write ldh measure . --keys-file
+keys.txt (ldh run and ldh trace read the same file, and a quoted string of
+forty events is harder on a shell than a file). This is the authoritative
 cycle figure; gbcli measure FROM..TO times one address span.
 
 CLASS

@@ -1,6 +1,7 @@
 mod common;
 mod examples_check;
 mod names_resolve;
+mod paint_dx;
 mod raster_help;
 mod routing;
 mod rv257_probes;

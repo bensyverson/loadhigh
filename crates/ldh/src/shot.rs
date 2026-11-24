@@ -241,6 +241,11 @@ const VARIABLE: &str = "the run, which lays out text in the game's variable font
 /// canvas, as its errors name it.
 const STAMPS: &str = "the run, which stamps a sprite onto a canvas";
 
+/// What a missing gbcli costs a game that stamps: the interpreter draws a
+/// stamp from the sprite's converted art, which only gbcli makes.
+const STAMPS_NEED_GBCLI: &str = "; a game that stamps a sprite onto a canvas needs gbcli to run, \
+     trace and test (ldh check needs none)";
+
 /// Whether `typed` declares a variable font.
 fn has_variable_font(typed: &Program) -> bool {
     typed.assets.iter().any(|a| {
@@ -269,8 +274,13 @@ pub(crate) fn error(e: AssetError, purpose: &str) -> CliError {
             ErrorCode::ToolchainMissing,
             format!("cannot convert the game's art with gbcli for {purpose}: {h}"),
             format!(
-                "{}; LDH_GBCLI names the binary, else gbcli on PATH",
-                h.remedy()
+                "{}; LDH_GBCLI names the binary, else gbcli on PATH{}",
+                h.remedy(),
+                if purpose == STAMPS {
+                    STAMPS_NEED_GBCLI
+                } else {
+                    ""
+                }
             ),
         ),
         AssetError::Unreadable { path, why } => CliError::new(

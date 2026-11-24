@@ -21,7 +21,8 @@ the parameter inout and the argument &: proc step(inout v: vel2), called
 step(&vel). An actor or a pool is passed as itself and may be written.
 
 Loops: in a fn or proc, write while c max N { } (the interpreter stops at
-N + 1 rounds) and no loop. In a script or task, every loop must wait on
+N + 1 rounds) and no loop. A loop with no natural condition is while true
+max N { }: while max N, with no condition, is a syntax error. In a script or task, every loop must wait on
 every path, or carry max N. repeat n and for over an array, range or pool
 are bounded already. break leaves the nearest loop and continue starts
 its next round. There is no recursion.
@@ -45,6 +46,9 @@ spawn sprite start suspend table task test text tiles true union until use
 var wait when while with yield. Nor a built-in name (D-SHADOWS-BUILTIN):
 camera held pressed released it line ticks loading, and in an actor self
 pos frame flip pal visible. start, back, none, pool, cut and song bite.
+const is not a declaration (D-CONST-SPELLING): a constant is a top-level
+let NAME: T = value, written outside any scene, in a table's case
+let SIN: i16[64] = [for i in 0..64: …] (ldh help types).
 
 ```ldh
 game Scripts { target: dmg, edition: 1 }

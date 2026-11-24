@@ -32,6 +32,8 @@ pub struct PlayArgs {
     pub shot: Option<String>,
     /// `run --state`.
     pub state: bool,
+    /// `run --on`: the interpreter, or the built ROM for a `--shot` alone.
+    pub on: On,
 }
 
 /// `ldh test`.
@@ -227,9 +229,13 @@ pub fn play(verb: Verb, rest: &[String]) -> Result<PlayArgs, UsageError> {
             "--wall-guard" => out.wall_guard = Some(wall_guard(args.value(flag)?)?),
             "--trace" if run => out.trace = Some(args.value(flag)?.to_owned()),
             "--shot" if run => out.shot = Some(args.value(flag)?.to_owned()),
+            "--on" if run => out.on = on_for_run(args.value(flag)?)?,
             _ if verb.flags_not_built().contains(&flag) => return Err(args.not_built(flag)),
             _ => return Err(args.unknown(flag)),
         }
+    }
+    if out.on == On::Rom {
+        rom_run_flags(&out)?;
     }
     if verb == Verb::Trace && out.logic_ticks.is_none() {
         return Err(UsageError::NeedsLogicTicks {
@@ -237,6 +243,46 @@ pub fn play(verb: Verb, rest: &[String]) -> Result<PlayArgs, UsageError> {
         });
     }
     Ok(out)
+}
+
+/// `ldh run --on VALUE`: the interpreter or the ROM; `both` is `ldh
+/// test`'s, since a run prints one machine's outcome.
+fn on_for_run(value: &str) -> Result<On, UsageError> {
+    match value {
+        "interp" => Ok(On::Interp),
+        "rom" => Ok(On::Rom),
+        other => Err(bad(
+            "--on",
+            format!("--on takes interp or rom for ldh run, not `{other}` (both is ldh test's)"),
+        )),
+    }
+}
+
+/// What `ldh run --on rom` cannot do: its one output is the screenshot, and
+/// the flags that read the interpreter's state or steps mean nothing to a
+/// ROM (07 Revision 1870).
+fn rom_run_flags(a: &PlayArgs) -> Result<(), UsageError> {
+    if a.shot.is_none() {
+        return Err(bad(
+            "--on",
+            "--on rom needs --shot FILE: the ROM run's one output is a screenshot".into(),
+        ));
+    }
+    let given = [
+        ("--trace", a.trace.is_some()),
+        ("--state", a.state),
+        ("--scene", a.scene.is_some()),
+        ("--rand-seed", a.rand_seed.is_some()),
+        ("--allow-debug", a.allow_debug),
+        ("--step-budget", a.step_budget.is_some()),
+    ];
+    match given.iter().find(|(_, set)| *set) {
+        Some((flag, _)) => Err(bad(
+            flag,
+            format!("{flag} reads the interpreter, so --on rom does not take it"),
+        )),
+        None => Ok(()),
+    }
 }
 
 /// `ldh test …`.

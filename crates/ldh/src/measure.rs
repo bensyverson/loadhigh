@@ -120,10 +120,10 @@ pub fn parse(rest: &[String]) -> Result<MeasureArgs, UsageError> {
 }
 
 /// The folder a measurement builds and runs in, removed when it ends.
-struct Work(PathBuf);
+pub(crate) struct Work(pub(crate) PathBuf);
 
 impl Work {
-    fn new() -> Work {
+    pub(crate) fn new() -> Work {
         let nanos = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_or(0, |d| d.as_nanos());
