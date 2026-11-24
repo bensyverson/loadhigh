@@ -22,6 +22,8 @@ Pixel text was very pleasant for an agent. I could count columns, gbcli caught r
 | `examples/rogue/tools/art.sh` | It runs the two steps above and three `gbcli pixels --png` calls. |
 | scratchpad only (not in the repo) | Small zsh/Python helpers that cut parts out of a copy of the game to time them with `ldh measure`, and that drove the built ROM in gbcli (`run`, `read`, `view tiles`). |
 
+> Correction, 2026-11-24 (rogue99): `tools/fixed_font.py` and `assets/fonts/main.yaff` are gone. ldh-std now ships an original built-in font, and the ROM's title and world screens read as well with it (same ROM size, `ldh budget`). The game also split into six files in its folder (`ldh check` resolves siblings now), which clears `L-LONG-FILE`.
+
 ## What I'd want from the tools
 
 1. **A way to say "this image is N cells of WxH"** for tilesets, the way sprite sheets get `hero.16x16.png`. Today a `cell 16` tileset is a single row of kinds by convention. A 2D sheet (a 48x48 ogre laid out as 3x3 kinds) would remove `ogre_tiles.py` entirely.

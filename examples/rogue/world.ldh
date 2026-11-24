@@ -1,0 +1,217 @@
+// World generation: a seed grows the 56 by 48 cell world.
+
+// A rough disc of t around (cx, cy); each cell has chance in 10.
+task blob(cx: u8, cy: u8, r: u8, t: land.Tile, chance: u8) {
+  let span = r * 2 + 1
+  for dy in 0..span {
+    if (dy & 3) == 3 { yield }
+    for dx in 0..span {
+      let ox_ = (dx as i16) - (r as i16)
+      let oy_ = (dy as i16) - (r as i16)
+      let roll: u8 = gen.rand(0, 9)
+      let x = (cx as i16) + ox_
+      let y = (cy as i16) + oy_
+      if abs(ox_) + abs(oy_) <= (r as i16) + 1 && roll < chance && inner(x, y) {
+        settile(world, x as u8, y as u8, t)
+      }
+    }
+  }
+}
+
+// A river two cells wide, wandering from the top border to the bottom.
+task river() {
+  var x: u8 = gen.rand(12, 42)
+  for y in 1..47 {
+    settile(world, x, y, land.water1)
+    settile(world, x + 1, y, land.water1)
+    let turn: u8 = gen.rand(0, 3)
+    if turn == 0 && x > 4 { x -= 1 }
+    if turn == 1 && x < 50 { x += 1 }
+    if (y & 15) == 0 { yield }
+  }
+}
+
+// A ruin: walls around a stone floor, a door in the bottom wall, a torch at
+// each top corner, one item inside and a road home.
+task ruin() {
+  let rx: u8 = gen.rand(3, 46)
+  let ry: u8 = gen.rand(3, 38)
+  let w: u8 = gen.rand(5, 7)
+  let h: u8 = gen.rand(4, 6)
+  for y in 0..h {
+    for x in 0..w {
+      if x == 0 || y == 0 || x == w - 1 || y == h - 1 {
+        settile(world, rx + x, ry + y, land.wall)
+      } else {
+        settile(world, rx + x, ry + y, land.floor)
+      }
+    }
+  }
+  settile(world, rx, ry, land.torch1)
+  settile(world, rx + w - 1, ry, land.torch1)
+  let door = rx + w / 2
+  settile(world, door, ry + h - 1, land.floor)
+  yield
+  await road(START_X, START_Y, door, ry + h - 1)
+  item(rx + w / 2, ry + h / 2)
+}
+
+// The lair's compound in a corner of the world: a ring of wall with a gap
+// in each side, torches at the corners and the stairs down in the middle.
+task compound() {
+  let q: u8 = gen.rand(0, 3)
+  let jx: u8 = gen.rand(0, 4)
+  let jy: u8 = gen.rand(0, 4)
+  lair_x = if (q & 1) == 0 { 6 + jx } else { 44 + jx }
+  lair_y = if (q & 2) == 0 { 5 + jy } else { 37 + jy }
+  for dy in 0..7 {
+    for dx in 0..7 {
+      let x = lair_x + dx - 3
+      let y = lair_y + dy - 3
+      if (dx == 0 || dy == 0 || dx == 6 || dy == 6) && dx != 3 && dy != 3 {
+        settile(world, x, y, land.wall)
+      } else {
+        settile(world, x, y, land.floor)
+      }
+    }
+  }
+  settile(world, lair_x - 3, lair_y - 3, land.torch1)
+  settile(world, lair_x + 3, lair_y - 3, land.torch1)
+  settile(world, lair_x - 3, lair_y + 3, land.torch1)
+  settile(world, lair_x + 3, lair_y + 3, land.torch1)
+  settile(world, lair_x, lair_y, land.stairs)
+  yield
+  if lair_y > START_Y {
+    await road(START_X, START_Y, lair_x, lair_y - 3)
+  } else {
+    await road(START_X, START_Y, lair_x, lair_y + 3)
+  }
+}
+
+// A road from a to b in straight runs of 3 to 8 cells, bridging water.
+task road(ax: u8, ay: u8, bx: u8, by: u8) {
+  var x = ax
+  var y = ay
+  var run: u8 = 0
+  var across = true
+  while x != bx || y != by max 250 {
+    if run == 0 {
+      let roll: u8 = gen.rand(0, 1)
+      let n: u8 = gen.rand(3, 8)
+      across = roll == 0
+      run = n
+    }
+    if across && x == bx { across = false }
+    if !across && y == by { across = true }
+    if across {
+      if x < bx { x += 1 } else { x -= 1 }
+    } else {
+      if y < by { y += 1 } else { y -= 1 }
+    }
+    run -= 1
+    pave(x, y)
+    if run == 0 { yield }
+  }
+}
+
+proc pave(x: u8, y: u8) {
+  let t = tile_at(world, x, y)
+  if t == land.water1 || t == land.bridge {
+    settile(world, x, y, land.bridge)
+  } else if t != land.floor && t != land.stairs {
+    settile(world, x, y, land.road)
+  }
+}
+
+// Item i of the world sits at (x, y) unless the hero has taken it already.
+// The roll is drawn either way, so a taken item leaves the rest unchanged.
+proc item(x: u8, y: u8) {
+  let roll: u8 = gen.rand(0, 19)
+  if item_n >= MAX_ITEMS { return }
+  let i = item_n
+  item_x[i] = x
+  item_y[i] = y
+  item_n += 1
+  if is_taken(i) { return }
+  if roll < 7 {
+    settile(world, x, y, land.potion)
+  } else if roll < 13 {
+    settile(world, x, y, land.gold)
+  } else if roll < 15 {
+    settile(world, x, y, land.sword)
+  } else if roll < 17 {
+    settile(world, x, y, land.shield)
+  } else {
+    settile(world, x, y, land.heart)
+  }
+}
+
+task scatter_items(n: u8) {
+  repeat n {
+    yield
+    var sx: u8 = 0
+    var sy: u8 = 0
+    for i in 0..24 {
+      if sx != 0 { break }
+      if (i & 7) == 7 { yield }
+      let x: u8 = gen.rand(1, 54)
+      let y: u8 = gen.rand(1, 46)
+      if open_ground(x, y) && dist(x, y, START_X, START_Y) > 2 {
+        sx = x
+        sy = y
+      }
+    }
+    if sx != 0 { item(sx, sy) }
+  }
+}
+
+// Grow the world from the seed, one feature a tick. In one tick the whole
+// world took about 95 frames on the cartridge, past what `ldh test --on rom`
+// waits for a tick; a feature a tick keeps each tick short and each tick's
+// writes inside the write queue (the screen is blank meanwhile).
+task build_world() {
+  gen.reseed(seed)
+  item_n = 0
+  repeat 14 {
+    let cx: u8 = gen.rand(4, 51)
+    let cy: u8 = gen.rand(4, 43)
+    let r: u8 = gen.rand(2, 4)
+    await blob(cx, cy, r, land.tree, 6)
+    yield
+  }
+  repeat 4 {
+    let cx: u8 = gen.rand(5, 50)
+    let cy: u8 = gen.rand(5, 42)
+    let r: u8 = gen.rand(2, 3)
+    await blob(cx, cy, r, land.water1, 10)
+    yield
+  }
+  await river()
+  yield
+  repeat 6 {
+    let cx: u8 = gen.rand(4, 51)
+    let cy: u8 = gen.rand(4, 43)
+    await blob(cx, cy, 1, land.rock, 7)
+  }
+  repeat 7 {
+    repeat 10 {
+      let x: u8 = gen.rand(1, 54)
+      let y: u8 = gen.rand(1, 46)
+      if tile_at(world, x, y) == land.grass { settile(world, x, y, land.flowers) }
+    }
+    yield
+  }
+  yield
+  repeat 4 {
+    await ruin()
+    yield
+  }
+  await compound()
+  yield
+  // The hero's clearing, last, so no ruin walls the start in.
+  for dy in 0..5 {
+    for dx in 0..5 { settile(world, START_X + dx - 2, START_Y + dy - 2, land.grass) }
+  }
+  yield
+  await scatter_items(18)
+}

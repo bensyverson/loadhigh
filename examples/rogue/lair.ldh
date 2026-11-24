@@ -1,0 +1,190 @@
+// The lair, where the ogre waits.
+
+// Open the lair half a row a tick, copying the plan into the RAM map.
+task open_lair() {
+  for y in 0..9 {
+    for x in 0..5 { settile(lair, x, y, tile_at(lair_plan, x, y)) }
+    yield
+    for x in 5..10 { settile(lair, x, y, tile_at(lair_plan, x, y)) }
+    yield
+  }
+}
+
+fn ogre_covers(x: u8, y: u8) -> bool { return x >= ox && x < ox + 3 && y >= oy && y < oy + 3 }
+
+fn ogre_beside(x: u8, y: u8) -> bool {
+  let across = y >= oy && y < oy + 3 && (x + 1 == ox || x == ox + 3)
+  let along = x >= ox && x < ox + 3 && (y + 1 == oy || y == oy + 3)
+  return across || along
+}
+
+// Could the ogre stand with its top left at (x, y)?
+fn ogre_fits(x: u8, y: u8) -> bool {
+  if x < 1 || y < 1 || x + 3 > 9 || y + 3 > 8 { return false }
+  if hx >= x && hx < x + 3 && hy >= y && hy < y + 3 { return false }
+  return true
+}
+
+fn ogre_part(p: Pose, i: u8) -> land.Tile {
+  match p {
+    .idle => { return OGRE_IDLE[i] }
+    .swing => { return OGRE_SWING[i] }
+  }
+}
+
+proc ogre_row(p: Pose, r: u8) {
+  for c in 0..3 { settile(lair, ox + c, oy + r, ogre_part(p, r * 3 + c)) }
+}
+
+// Draw a pose over two ticks, to stay inside a tick's writes.
+task ogre_pose(p: Pose) {
+  ogre_row(p, 0)
+  ogre_row(p, 1)
+  yield
+  ogre_row(p, 2)
+}
+
+// Put the lair's own floor back under the ogre's row r, but for the cells
+// its box at (kx, ky) still covers.
+proc ogre_mend(r: u8, kx: u8, ky: u8) {
+  let y = oy + r
+  for c in 0..3 {
+    let x = ox + c
+    if !(x >= kx && x < kx + 3 && y >= ky && y < ky + 3) { settile(lair, x, y, tile_at(lair_plan, x, y)) }
+  }
+}
+
+task ogre_step(nx: u8, ny: u8) {
+  for r in 0..3 { ogre_mend(r, nx, ny) }
+  ox = nx
+  oy = ny
+  yield
+  await ogre_pose(Pose.idle)
+}
+
+task ogre_turn() {
+  if ogre_beside(hx, hy) {
+    await ogre_pose(Pose.swing)
+    wait 8
+    let roll: u8 = rand(0, 2)
+    clear_log()
+    if roll == 0 {
+      text "THE OGRE MISSES" at (0, LOG_ROW)
+    } else {
+      let d = if def < 4 { 5 - def } else { 1 }
+      hp = hp -| d
+      if Hero.alive { Hero.hurt = 16 }
+      text "THE OGRE SMASHES {d}" at (0, LOG_ROW)
+    }
+    draw_hud()
+    wait 6
+    await ogre_pose(Pose.idle)
+    return
+  }
+  if (turns & 1) == 1 { return }
+  let dx = hx as i16 - (ox as i16 + 1)
+  let dy = hy as i16 - (oy as i16 + 1)
+  var nx = ox
+  var ny = oy
+  if abs(dx) >= abs(dy) {
+    nx = ((ox as i16) + (sign(dx) as i16)) as u8
+  } else {
+    ny = ((oy as i16) + (sign(dy) as i16)) as u8
+  }
+  if ogre_fits(nx, ny) { await ogre_step(nx, ny) }
+}
+
+task lair_turn(d: Dir) {
+  if Hero.alive { Hero.face = d }
+  let nx = step_x(hx, d)
+  let ny = step_y(hy, d)
+  if ogre_covers(nx, ny) {
+    let roll: u8 = rand(0, 1)
+    let dmg = atk + roll
+    ohp = ohp -| dmg
+    clear_log()
+    text "YOU HIT THE OGRE {dmg}" at (0, LOG_ROW)
+    await flash()
+  } else if !props_at(lair, nx, ny).solid {
+    hero_glide(nx, ny)
+    wait 8
+  } else {
+    return
+  }
+  turns += 1
+  draw_hud()
+}
+
+// A blow lands: the screen flashes inverted for a moment.
+task flash() {
+  bg.pal = inverted
+  wait 4
+  bg.pal = normal
+  wait 4
+}
+
+// The fallen ogre leaves the floor a row a tick.
+task ogre_fall() {
+  repeat 3 { await flash() }
+  for r in 0..3 {
+    ogre_mend(r, 0, 0)
+    yield
+  }
+}
+
+scene Lair {
+  map lair
+  hud top 1
+  hud bottom 1
+  acted: bool = false
+  back_x = hx
+  back_y = hy
+  hx = 1
+  hy = 7
+  ox = 3
+  oy = 2
+  ohp = OGRE_HP
+  hero_hidden = true
+  spawn Hero(pos: (cell_px(hx), cell_px(hy)))
+  draw_hud()
+  await open_lair()
+  hero_hidden = false
+  await ogre_pose(Pose.idle)
+  clear_log()
+  text "THE OGRE AWAKES!" at (0, LOG_ROW)
+  loop {
+    yield
+    acted = false
+    if held.up {
+      await lair_turn(Dir.up)
+      acted = true
+    } else if held.down {
+      await lair_turn(Dir.down)
+      acted = true
+    } else if held.left {
+      await lair_turn(Dir.left)
+      acted = true
+    } else if held.right {
+      await lair_turn(Dir.right)
+      acted = true
+    } else if pressed.b {
+      drink()
+      draw_hud()
+      acted = true
+    }
+    if ohp == 0 {
+      clear_log()
+      text "THE OGRE FALLS!" at (0, LOG_ROW)
+      await ogre_fall()
+      wait 60
+      goto Victory
+    }
+    if tile_at(lair, hx, hy) == land.exit {
+      hx = back_x
+      hy = back_y + 1
+      goto World
+    }
+    if acted { await ogre_turn() }
+    if hp == 0 { goto GameOver }
+  }
+}
