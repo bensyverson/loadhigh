@@ -133,7 +133,7 @@ pub(crate) fn lines_differ(name: &str, source: &str, samples: &[u32]) -> Option<
 /// and every whole frame of the first 90 shows some tick's picture
 /// (rv187_probes.rs ▸ every_frame), which covers the ticks the samples
 /// leave out: scene changes and lag frames among them.
-fn agrees_at(name: &str, source: &str, samples: &[u32]) {
+pub(crate) fn agrees_at(name: &str, source: &str, samples: &[u32]) {
     must_agree(name, source, &ticks(60));
     if let Some(differ) = lines_differ(name, source, samples) {
         assert!(differ.is_empty(), "{name}:\n{}", differ.join("\n"));

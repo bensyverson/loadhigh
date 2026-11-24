@@ -33,7 +33,8 @@ value per stretch, or an HBlank table and its cost per line. A stretch of
 lines costs by its kind: all values fixed, nothing a line; scroll.x by
 line, 54 M-cycles; scroll.y by line, about 60; both by line, about 66 (the
 last two estimated, not yet measured). A frame is 17,556 M-cycles. A test
-reads the scroll a line was drawn with: expect scroll_x_at(120) == curve[120].
+reads the scroll a line was drawn with: expect scroll_x_at(120) == curve[120]
+(on the interpreter; --on rom skips a test that reads it).
 
 Four recipes, all without library code:
   wave      lines 96..144: WAVE[(line +% t) & 31] as! u8, t +%= 1 each tick
@@ -42,8 +43,9 @@ Four recipes, all without library code:
             speed: lines 16..48: far_x, lines 48..80: near_x. No per-line cost.
   split     a constant range holds part of the screen still while the
             camera scrolls the rest: lines 0..16: 0
-  road      use std.racer, or BOW[(pick as u16) * 144 + line] over tables
-            built with std.bands' bow_at and the [for i in 0..N: e] rule
+  road      use std.racer (racer.SWAY and racer.ROLL, read at a u16 row plus
+            (line as u16)), or BOW[(pick as u16) * 144 + (line as u16)]
+            over tables built with std.bands' bow_at and [for i in 0..N: e]
 
 Traps: a band nobody names does nothing; name it in the scene. Writing a
 scroll register yourself (std.hw.gb.reg) fights the band schedule and warns.

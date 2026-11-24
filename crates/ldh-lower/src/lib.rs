@@ -55,6 +55,7 @@ mod finally_stmts;
 mod finals;
 mod fixed_mul;
 mod fold;
+mod fold_fn;
 mod for_arrays;
 mod frames;
 mod glyphs;

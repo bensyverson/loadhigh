@@ -263,6 +263,30 @@ fn run_without_logic_ticks_runs_600() {
     assert_eq!(out(&o), "ran 600 of 600 logic ticks; scene Title\n");
 }
 
+/// Leaf 16wyem: `--state` shows a `var` array's elements, `vars.a[i]`, as
+/// the trace's record names them, and a run without `--state` is as it was.
+#[test]
+fn run_state_includes_array_vars() {
+    let game = "game Arr { target: dmg, edition: 1 }\nvar a: u8[3] = [1, 2, 3]\nvar w: u16[2] = [300, 400]\nvar n: u8 = 0\nscene S {\n  every frame {\n    a[n % 3] +%= 1\n    n += 1\n  }\n  loop { yield }\n}\nstart S\n";
+    let dir = scratch("run-state-arrays", &[("arr.ldh", game)]);
+    let o = ldh(&dir, &["run", "arr.ldh", "--logic-ticks", "2", "--state"]);
+    exits(&o, 0);
+    let text = out(&o);
+    for row in [
+        "vars.a[0] 2\n",
+        "vars.a[1] 3\n",
+        "vars.a[2] 3\n",
+        "vars.w[0] 300\n",
+        "vars.w[1] 400\n",
+        "vars.n 2\n",
+    ] {
+        assert!(text.contains(row), "missing {row:?} in {text}");
+    }
+    let plain = ldh(&dir, &["run", "arr.ldh", "--logic-ticks", "2"]);
+    exits(&plain, 0);
+    assert_eq!(out(&plain), "ran 2 of 2 logic ticks; scene S\n");
+}
+
 #[test]
 fn run_state_prints_the_compared_state_as_rows_that_poke() {
     let dir = pong_dir("run-state");

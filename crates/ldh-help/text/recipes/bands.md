@@ -1,7 +1,9 @@
 # Test a raster effect line by line
 
-scroll_x_at(line) gives the scroll a screen line was drawn with, on the
-interpreter and on the ROM, so a band is tested by its values.
+scroll_x_at(line) gives the scroll a screen line was drawn with, so a band
+is tested by its values. It reads the interpreter only: ldh test --on rom or
+--on both reports a test that reads it skipped, since the ROM side does not
+observe it yet.
 
 ```ldh
 game Road { target: dmg, edition: 1 }
@@ -21,6 +23,6 @@ test R1 "the road follows its table" in Race {
 }
 ```
 
-Run: ldh test road.ldh --on both
+Run: ldh test road.ldh
 Words: raster, scroll, scanline, band
 See also: raster, tests

@@ -333,6 +333,7 @@ fn one<'a>(
         // through its placement (`ldh test`): a restored scalar past the
         // BMP draws itself, as on the ROM (05 ▸ Save/SRAM).
         save_glyphs: placement.save_glyphs.clone(),
+        arrays: false,
     };
     // A copy, so a power-on that stops loses none of the earlier tests'.
     let interp = Interp::ready(checked, &start).and_then(|mut i| {

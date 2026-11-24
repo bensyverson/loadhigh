@@ -219,7 +219,7 @@ fn prerelease_rv184_f3_assigned_spawn_whose_default_kills_the_spawner_still_assi
 const BINDER_256: &str = r#"game Rv184Binder256 { target: dmg, edition: 1 }
 var g: u8 = 1
 fn f(x: u8) -> u8 {
-  return x + 1
+  return x +% 1
 }
 let b: u8[256] = [for i in 0..256: f(i)]
 var b0: u8 = 0

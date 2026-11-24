@@ -78,6 +78,7 @@ fn play(a: &PlayArgs, record_each: bool) -> Result<Played, CliError> {
         // it (05 ▸ Save/SRAM); the walk reads the typed AST, so `ldh run`
         // stays clear of lowering.
         save_glyphs: checked.runnable().map(ldh_ir::sav::save_glyphs),
+        arrays: a.state,
     };
     let input = Input {
         ticks: logic_ticks,

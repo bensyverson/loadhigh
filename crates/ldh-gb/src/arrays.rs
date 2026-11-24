@@ -24,9 +24,19 @@ fn direct(o: &Operand) -> bool {
 
 /// `HL` = element `index` of the array at `base`, `w` bytes each.
 fn element(a: &mut Asm, base: &str, index: &Operand, w: u16) {
-    load_byte(a, index, 0);
-    a.op("ld l, a");
-    a.op("ld h, 0");
+    if width(index) == 2 {
+        // A `u16` index (a table past 256 rows): the high byte waits in
+        // `B`, which only a load through `HL` cannot touch.
+        load_byte(a, index, 1);
+        a.op("ld b, a");
+        load_byte(a, index, 0);
+        a.op("ld l, a");
+        a.op("ld h, b");
+    } else {
+        load_byte(a, index, 0);
+        a.op("ld l, a");
+        a.op("ld h, 0");
+    }
     // index × w by its bits, high to low: a shift for 1, 2 or 4 bytes
     // (review rv132 F1: this doubled `w - 1` times, eight bytes a `u32`),
     // and for a `px`'s 3, index × 2 + index (review rv160 S2: a shift

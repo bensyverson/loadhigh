@@ -8,6 +8,7 @@
 
 use ldh_ir::ast::{self, ExprKind, Name, Origin, PlaceBase, PlaceSeg};
 use ldh_ir::lir::{ArrayAt, Op, Operand};
+use ldh_tables::Scalar;
 
 use crate::LowerError;
 use crate::array_args::Indexed;
@@ -69,6 +70,16 @@ impl Lower<'_> {
         Ok(i)
     }
 
+    /// The index operand of a `LoadAt` or `StoreAt`: a byte or a `u16`
+    /// (a table past 256 rows, 06 Revision 1850).
+    fn wide_index_operand(&mut self, index: &ast::Expr, o: &Origin) -> Result<Operand, LowerError> {
+        let i = self.expr(index)?;
+        if i.ty().bytes() != 1 && i.ty() != Scalar::U16 {
+            return Err(self.unsupported("an index wider than a u16", o));
+        }
+        Ok(i)
+    }
+
     /// `dst = base[index]`.
     pub(crate) fn index_into(
         &mut self,
@@ -123,7 +134,7 @@ impl Lower<'_> {
             },
         };
         let mark = self.next_temp;
-        let index = self.index_operand(index, o)?;
+        let index = self.wide_index_operand(index, o)?;
         if direct(&dst) {
             self.op(o, Op::LoadAt { dst, array, index });
         } else {
@@ -177,7 +188,7 @@ impl Lower<'_> {
         // The index first, as 04 reads left to right (Revision 999): a
         // statement that can run an effectful default has it copied
         // (pinned.rs), so the value cannot move it.
-        let index = self.index_operand(index, o)?;
+        let index = self.wide_index_operand(index, o)?;
         let mut src = self.expr(value)?;
         if !direct(&src) && !matches!(src, Operand::Imm { .. }) {
             let t = self.temp_of(src.ty(), o)?;

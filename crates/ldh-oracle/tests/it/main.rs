@@ -278,5 +278,6 @@ mod voices;
 mod wait_walks;
 mod walk_banks;
 mod wide_compares;
+mod wide_index;
 mod wide_row_texts;
 mod window_screens;

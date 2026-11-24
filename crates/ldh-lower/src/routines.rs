@@ -4,6 +4,7 @@
 
 use std::collections::HashMap;
 
+use ldh_ir::ast::Origin;
 use ldh_ir::lir::{self, EndAction, Op, ScriptOwner, Term};
 
 use crate::LowerError;
@@ -58,8 +59,14 @@ pub(crate) fn lower_all(
     let trails = code.len();
     let sites = (*site_count, site_pooled.clone());
     let mut routine_ids: Vec<usize> = Vec::new();
+    let mut from: HashMap<usize, (Option<usize>, Origin)> = HashMap::new();
     let mut next = 0;
     loop {
+        for c in &code[next..] {
+            for &(caller, callee, o) in &c.call_sites {
+                from.entry(callee).or_insert((caller, o));
+            }
+        }
         let fresh: Vec<usize> = code[next..]
             .iter()
             .flat_map(|c| c.called.iter().copied())
@@ -74,15 +81,10 @@ pub(crate) fn lower_all(
                 continue;
             }
             routine_ids.push(id);
-            code.push(lower_routine(
-                m,
-                statics,
-                id,
-                None,
-                site_count,
-                site_pooled,
-                literals,
-            )?);
+            code.push(
+                lower_routine(m, statics, id, None, site_count, site_pooled, literals)
+                    .map_err(|e| called_from(m, &from, id, e))?,
+            );
         }
     }
     let scenes = routine_scenes(code, trails, &routine_ids);
@@ -99,20 +101,23 @@ pub(crate) fn lower_all(
             .filter(|((r, _), _)| *r == id)
             .map(|((_, i), n)| (*i, n.clone()))
             .collect();
-        code.push(lower_routine(
-            m,
-            statics,
-            id,
-            Some(Known {
-                scenes,
-                params,
-                callers,
-                stage_base,
-            }),
-            site_count,
-            site_pooled,
-            literals,
-        )?);
+        code.push(
+            lower_routine(
+                m,
+                statics,
+                id,
+                Some(Known {
+                    scenes,
+                    params,
+                    callers,
+                    stage_base,
+                }),
+                site_count,
+                site_pooled,
+                literals,
+            )
+            .map_err(|e| called_from(m, &from, id, e))?,
+        );
     }
     for c in code.iter_mut() {
         for b in &mut c.blocks {
@@ -127,6 +132,44 @@ pub(crate) fn lower_all(
         }
     }
     Ok(routine_ids)
+}
+
+/// `e`, where a refusal in routine `id` names a place in another file than
+/// the program's call of it (a std module's lines have no `.ldh` name at
+/// all), with that call: the first call of `id` made from the program's own
+/// files, found through the std routines that call it in turn.
+fn called_from(
+    m: &Model<'_>,
+    from: &HashMap<usize, (Option<usize>, Origin)>,
+    id: usize,
+    e: LowerError,
+) -> LowerError {
+    let (LowerError::Unsupported { what, at } | LowerError::Unbuilt { what, at }) = &e else {
+        return e;
+    };
+    let own = |o: &Origin| (o.file.0 as usize) < m.own_files();
+    let mut cur = id;
+    let site = loop {
+        match from.get(&cur) {
+            Some(&(_, o)) if own(&o) => break Some(o),
+            Some(&(Some(caller), _)) => cur = caller,
+            _ => break None,
+        }
+    };
+    let Some(o) = site else { return e };
+    let call = m.at(&o);
+    let file = |s: &str| {
+        s.rsplit_once(':')
+            .map_or(s.to_owned(), |(f, _)| f.to_owned())
+    };
+    if file(at) == file(&call) {
+        return e;
+    }
+    let (what, at) = (what.clone(), format!("{at} (called from {call})"));
+    match e {
+        LowerError::Unbuilt { .. } => LowerError::Unbuilt { what, at },
+        _ => LowerError::Unsupported { what, at },
+    }
 }
 
 /// Each routine's scenes (in `routine_ids`' order): every scene a script

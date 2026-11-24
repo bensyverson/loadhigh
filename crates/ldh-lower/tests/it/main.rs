@@ -75,6 +75,7 @@ mod rv243_probes;
 mod rv244_probes;
 mod text_stages;
 
+mod refusal_callers;
 mod rv180_opt_probes;
 mod rv199_probes;
 mod rv247_probes;

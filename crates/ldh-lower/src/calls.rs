@@ -158,6 +158,7 @@ impl Lower<'_> {
         );
         if !self.called.contains(&id) {
             self.called.push(id);
+            self.call_sites.push((self.routine, id, *o));
         }
         // Its arguments' staging values stay live across the call.
         self.stage_calls.push((id, self.literals.stage));

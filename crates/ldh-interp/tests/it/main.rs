@@ -103,6 +103,7 @@ mod scroll_at;
 mod show_blank;
 mod sin_calls;
 
+mod rule_binder_type;
 mod rv171_probes;
 mod rv189_probes;
 mod rv203_probes;

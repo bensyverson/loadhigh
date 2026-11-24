@@ -21,8 +21,9 @@ runs the same inputs on it.
   power_cycle              restart; only the save memory survives
 
 Test-only reads: scroll_x_at(line) and scroll_y_at(line) give the scroll a
-screen line was drawn with (expect scroll_x_at(120) == ROAD[120]); played(s)
-is true when play s ran in the tick just run. Use them only in tests.
+screen line was drawn with (expect scroll_x_at(120) == ROAD[120]), on the
+interpreter only; played(s) is true when play s ran in the tick just run.
+Use them only in tests.
 
 After a tick: a var, a field and tile_at hold the tick's state, and expect
 within n: cond returns in the first tick where cond holds. The screen
