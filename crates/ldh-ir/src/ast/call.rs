@@ -123,6 +123,7 @@ pub enum Builtin {
     AngleOf,
     ScrollXAt,
     ScrollYAt,
+    ShowAt,
     /// A canvas's built-in or read-only field (03 ▸ A canvas; 04 §7 ▸
     /// Canvases): the canvas is `args[0]`, by value, then the built-in's
     /// own arguments in parameter order; a field takes none of its own.

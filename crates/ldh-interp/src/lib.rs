@@ -106,7 +106,7 @@ pub use art::{Art, ConvertedImage, FrameObject};
 pub use cell_art::cell_tile;
 pub use change::Placement;
 pub use check_game::check_game;
-pub use companion::{Cmp, Companion, Measure, Observation, RomOutcome};
+pub use companion::{Cmp, Companion, LineRead, Measure, Observation, RomOutcome};
 pub use const_check::{constant_faults, constant_faults_within};
 pub use cycle::Cycle;
 pub use error::{

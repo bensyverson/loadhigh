@@ -156,6 +156,7 @@ impl<'a> Exec<'_, 'a> {
             (Builtin::ScrollXAt | Builtin::ScrollYAt, [line]) => {
                 self.scroll_at(b == Builtin::ScrollXAt, line.int(at)?, result()?)
             }
+            (Builtin::ShowAt, [line]) => self.show_at(line.int(at)?, result()?),
             (Builtin::Restore, [slot]) => self.restore_slot(slot, at),
             (Builtin::Canvas(op), vals) => self.canvas_op(op, vals, at),
             (Builtin::HasSave, [slot]) => self.has_save(slot, at),

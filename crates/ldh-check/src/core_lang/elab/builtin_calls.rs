@@ -497,6 +497,7 @@ fn builtin_of(name: &str) -> Option<Builtin> {
         "angle_of" => Builtin::AngleOf,
         "scroll_x_at" => Builtin::ScrollXAt,
         "scroll_y_at" => Builtin::ScrollYAt,
+        "show_at" => Builtin::ShowAt,
         _ => return super::canvas_members::built_in(name).map(Builtin::Canvas),
     })
 }

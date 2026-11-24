@@ -94,6 +94,7 @@ fn every_builtin_callable_has_its_name() {
         (Builtin::AngleOf, "angle_of"),
         (Builtin::ScrollXAt, "scroll_x_at"),
         (Builtin::ScrollYAt, "scroll_y_at"),
+        (Builtin::ShowAt, "show_at"),
     ];
     for (b, want) in names {
         let e = call(Callee::Builtin(b), vec![Arg::Value(x())], Type::U8);

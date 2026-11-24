@@ -1,9 +1,9 @@
 # Test a raster effect line by line
 
 scroll_x_at(line) gives the scroll a screen line was drawn with, so a band
-is tested by its values. It reads the interpreter only: ldh test --on rom or
---on both reports a test that reads it skipped, since the ROM side does not
-observe it yet.
+is tested by its values; scroll_y_at(line) is the vertical one, show_at(line)
+is false on a blanked line. On the ROM (--on rom, --on both) each is read from
+the frame the tick drew; a read before the first tick is skipped there.
 
 ```ldh
 game Road { target: dmg, edition: 1 }

@@ -21,9 +21,11 @@ runs the same inputs on it.
   power_cycle              restart; only the save memory survives
 
 Test-only reads: scroll_x_at(line) and scroll_y_at(line) give the scroll a
-screen line was drawn with (expect scroll_x_at(120) == ROAD[120]), on the
-interpreter only; played(s) is true when play s ran in the tick just run.
-Use them only in tests.
+screen line was drawn with (expect scroll_x_at(120) == ROAD[120]), and
+show_at(line) is false on a line a show band blanks; on the ROM they are
+read from the frame the tick drew. A read before the first tick is skipped
+there. played(s) is true when play s ran in the tick just run. Use them only
+in tests.
 
 After a tick: a var, a field and tile_at hold the tick's state, and expect
 within n: cond returns in the first tick where cond holds. The screen
@@ -34,9 +36,9 @@ executors. After expect within 10: done, poll the screen too:
 expect within 10: shown("X").
 
 A test that calls game code (save(0), a proc), writes what the trace does
-not carry (a whole array, a reference) or reads scroll_x_at runs on the
-interpreter only; --on rom reports it skipped, never passed. The rest runs
-on both, shown, played and tile_at included. expect lag == 0, expect tear
+not carry (a whole array, a reference) runs on the interpreter only; --on
+rom reports it skipped, never passed. The rest runs on both, shown, played,
+tile_at and the line reads included. expect lag == 0, expect tear
 == 0 and screen "file.png" masking sprites (compares map cells with the
 interpreter's, not pixels) are measured on the ROM only; the interpreter
 reports them rom-only.

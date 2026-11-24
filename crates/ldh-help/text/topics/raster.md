@@ -34,7 +34,7 @@ lines costs by its kind: all values fixed, nothing a line; scroll.x by
 line, 54 M-cycles; scroll.y by line, about 60; both by line, about 66 (the
 last two estimated, not yet measured). A frame is 17,556 M-cycles. A test
 reads the scroll a line was drawn with: expect scroll_x_at(120) == curve[120]
-(on the interpreter; --on rom skips a test that reads it).
+(show_at(line) is false on a blanked line; both run on the ROM too).
 
 Four recipes, all without library code:
   wave      lines 96..144: WAVE[(line +% t) & 31] as! u8, t +%= 1 each tick

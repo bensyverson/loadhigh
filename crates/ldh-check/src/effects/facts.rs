@@ -87,7 +87,9 @@ pub(crate) const RESEED: &str = "reseed";
 pub fn builtin_reads(name: &str) -> &'static [Device] {
     match name {
         // A line's scroll is what the screen shows there.
-        "tile_at" | "props_at" | "shown" | "scroll_x_at" | "scroll_y_at" => &[Device::Background],
+        "tile_at" | "props_at" | "shown" | "scroll_x_at" | "scroll_y_at" | "show_at" => {
+            &[Device::Background]
+        }
         "played" => &[Device::Sound, Device::Music],
         "has_save" | "restore" => &[Device::Save],
         n if crate::builtins::CANVAS_READS.contains(&n) => &[Device::Canvas],

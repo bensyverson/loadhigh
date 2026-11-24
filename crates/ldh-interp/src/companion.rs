@@ -67,6 +67,13 @@ pub enum Observation {
         row: u16,
         kind: u16,
     },
+    /// `scroll_x_at(line)`, `scroll_y_at(line)` or `show_at(line)` read on
+    /// a line of the screen (07 ▸ `ldh test`, Revision 1557), and the
+    /// interpreter's answer: the scroll byte, or 1 for a shown line and 0
+    /// for a blank one. The ROM's answer is gbcli's entry for that line in
+    /// the frame the tick just run published. A line past the screen's last
+    /// is a bounds check on the interpreter and never reaches the ROM.
+    Line { read: LineRead, line: u8, value: u8 },
     /// `screen "file" masking …`: the screen's cells the comparison
     /// covers and what the interpreter's screen holds in each.
     Screen {
@@ -86,6 +93,28 @@ pub enum Observation {
         other: i64,
         measure_left: bool,
     },
+}
+
+/// What a line read asks of a drawn line ([`Observation::Line`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LineRead {
+    /// `scroll_x_at`: SCX as the line began drawing.
+    ScrollX,
+    /// `scroll_y_at`: SCY as the line began drawing.
+    ScrollY,
+    /// `show_at`: LCDC's background bit as the line began drawing.
+    Show,
+}
+
+impl LineRead {
+    /// The built-in's name as a test writes it.
+    pub fn word(self) -> &'static str {
+        match self {
+            LineRead::ScrollX => "scroll_x_at",
+            LineRead::ScrollY => "scroll_y_at",
+            LineRead::Show => "show_at",
+        }
+    }
 }
 
 /// The ROM's measurements a test reads (07 ▸ `ldh test`).

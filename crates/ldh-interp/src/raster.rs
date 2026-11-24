@@ -20,6 +20,7 @@ use ldh_ir::ast::{RasterTarget, SceneSetting};
 use ldh_ir::{BandLine, RawValue};
 use ldh_tables::{Scalar, Value};
 
+use crate::companion::LineRead;
 use crate::error::{DebugCheck, R, Unsupported};
 use crate::exec::{Exec, Running};
 use crate::memory::{OwnerId, World};
@@ -57,14 +58,10 @@ impl Exec<'_, '_> {
     /// shown band's value on it, else the camera's, the scene's own, as
     /// the framebuffer draws it (frame.rs); a line past the screen's last
     /// is a bounds check, since none is drawn there.
-    pub(crate) fn scroll_at(&self, x: bool, line: i64, ty: Scalar) -> R<Val> {
+    pub(crate) fn scroll_at(&mut self, x: bool, line: i64, ty: Scalar) -> R<Val> {
+        let l = self.screen_line(line)?;
         let bands = &self.world.bands;
         let per_line = if x { &bands.scroll_x } else { &bands.scroll_y };
-        let len = usize::from(self.model.profile().screen.height_px());
-        let l = usize::try_from(line)
-            .ok()
-            .filter(|&l| l < len)
-            .ok_or(DebugCheck::Bounds { index: line, len })?;
         let (cx, cy) = crate::oam::camera_px(&self.world.camera);
         let own = if x { cx } else { cy };
         // The register is the camera's low byte: the map wraps at 256.
@@ -73,7 +70,40 @@ impl Exec<'_, '_> {
             .copied()
             .flatten()
             .unwrap_or_else(|| own.rem_euclid(256) as u8);
+        let read = if x {
+            LineRead::ScrollX
+        } else {
+            LineRead::ScrollY
+        };
+        crate::observe::line(self.world, read, l as u8, v);
         Ok(Val::Num(Value::new(i64::from(v), ty)))
+    }
+
+    /// `show_at(line)` in a test (07 ▸ Test statements, Revision 1557): the
+    /// value of the `show` band naming screen line `line`, true where none
+    /// does, as the framebuffer blanks it (frame.rs); a line past the
+    /// screen's last is a bounds check, as `scroll_x_at`'s.
+    pub(crate) fn show_at(&mut self, line: i64, ty: Scalar) -> R<Val> {
+        let l = self.screen_line(line)?;
+        let shown = self
+            .world
+            .bands
+            .show
+            .get(l)
+            .copied()
+            .flatten()
+            .unwrap_or(true);
+        crate::observe::line(self.world, LineRead::Show, l as u8, u8::from(shown));
+        Ok(Val::Num(Value::new(i64::from(shown), ty)))
+    }
+
+    /// `line` as a screen line, or the bounds check a line past the last.
+    fn screen_line(&self, line: i64) -> R<usize> {
+        let len = usize::from(self.model.profile().screen.height_px());
+        Ok(usize::try_from(line)
+            .ok()
+            .filter(|&l| l < len)
+            .ok_or(DebugCheck::Bounds { index: line, len })?)
     }
 }
 

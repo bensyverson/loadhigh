@@ -2,15 +2,16 @@
 //! `ldh test`, `--on rom`): its inputs, its writes as pokes, and its
 //! conditions judged on the compared state, which the layout map names,
 //! or on what the ROM side observes beside it (observe.rs: `shown`,
-//! `played`, a map cell, `screen`, and `lag` or `tear` compared with a
-//! value in a plain `expect`). A `fn` a condition calls is read through:
+//! `played`, a map cell, `screen`, a line's `scroll_x_at`, `scroll_y_at` or
+//! `show_at`, which it reads from gbcli's drawn lines, and `lag` or `tear`
+//! compared with a value in a plain `expect`). A `fn` a condition calls is read through:
 //! its body's reads are the condition's. A test that reads or does
 //! anything else is refused by name before it runs, never judged on the
 //! interpreter's state alone: a read of what the layout does not place (an
 //! untraced var, an element of an array it places none of, below a field
 //! or not, a ring), a write of a value the record does not carry (a
-//! reference, an array whose elements it does not place), `scroll_x_at` and
-//! `scroll_y_at`, a measurement anywhere else (a wait cannot be decided by
+//! reference, an array whose elements it does not place), a measurement
+//! anywhere else (a wait cannot be decided by
 //! a value the ROM reads a tick late), a `screen` mask the ROM side does
 //! not know, `sav`, a sprite's `pending` or a part the layout does not
 //! place, a canvas's `ink_at`, `extent` or `pending` where the layout
@@ -485,10 +486,6 @@ impl Reads<'_> {
         };
         match c.callee {
             Callee::Builtin(b) => match b {
-                Builtin::ScrollXAt | Builtin::ScrollYAt => Some(format!(
-                    "it reads `{}`, which the ROM side does not observe yet",
-                    builtin_word(b)
-                )),
                 Builtin::Rand(_)
                 | Builtin::Center
                 | Builtin::Settile
@@ -601,6 +598,7 @@ fn builtin_word(b: Builtin) -> &'static str {
         Builtin::Played => "played",
         Builtin::ScrollXAt => "scroll_x_at",
         Builtin::ScrollYAt => "scroll_y_at",
+        Builtin::ShowAt => "show_at",
         Builtin::TileAt => "tile_at",
         Builtin::PropsAt => "props_at",
         Builtin::Rand(_) => "rand",

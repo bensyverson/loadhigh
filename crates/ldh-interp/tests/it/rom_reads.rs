@@ -181,12 +181,36 @@ fn a_screen_mask_the_rom_side_does_not_know_is_refused_by_name() {
     );
 }
 
+/// Leaf qMT4Z1: a line's scroll and whether a line is shown are read from
+/// gbcli's raster result (`drawn`), so the ROM side runs them, in a wait
+/// too, as `shown` is; the line's expression is read through, so one that
+/// reads what the layout does not place is still refused.
 #[test]
-fn a_line_scroll_is_refused_by_name() {
+fn a_line_scroll_and_show_at_are_not_refused() {
+    for read in [
+        "scroll_x_at(3) == 0",
+        "scroll_y_at(3) == 0",
+        "show_at(3)",
+        "!show_at(lives)",
+    ] {
+        let one = format!("test T \"t\" {{\n  tick 1\n  expect {read}\n}}\n");
+        assert_eq!(refusal(&one), None, "{read}");
+        let within = format!("test T \"t\" {{\n  expect within 3: {read}\n}}\n");
+        assert_eq!(refusal(&within), None, "{read} in a wait");
+    }
+}
+
+#[test]
+fn a_line_read_still_reads_its_argument_through() {
     refused(
-        "test T \"t\" {\n  expect scroll_x_at(3) == 0\n}\n",
+        "test T \"t\" {\n  expect show_at(hidden)\n}\n",
         BODY,
-        "`scroll_x_at`",
+        "var hidden",
+    );
+    refused(
+        "test T \"t\" {\n  expect scroll_x_at(hidden) == 0\n}\n",
+        BODY,
+        "var hidden",
     );
 }
 

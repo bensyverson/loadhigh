@@ -196,8 +196,8 @@ impl<'a> Walker<'_, 'a> {
             }
             // Reads only (facts.rs ▸ builtin_reads, recorded above): the
             // background, sound and music, the save slots, a canvas.
-            "tile_at" | "props_at" | "shown" | "scroll_x_at" | "scroll_y_at" | "played"
-            | "has_save" => {}
+            "tile_at" | "props_at" | "shown" | "scroll_x_at" | "scroll_y_at" | "show_at"
+            | "played" | "has_save" => {}
             n if builtins::CANVAS_READS.contains(&n) => {}
             // Drawing writes the canvas its first argument names, a
             // proc-level effect (03 ▸ A canvas).

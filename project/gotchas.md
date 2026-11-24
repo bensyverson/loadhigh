@@ -394,3 +394,7 @@ ldh-oracle's `every_frame_with` asks only that each frame be *some* tick's pictu
 ## 2026-11-24 — A kernel measure after editing an .asm needs `cargo build -p ldh` and a fresh gbcli session
 
 ldh-gb embeds each kernel with `include_str!`, so `ldh build` run from `target/debug/ldh` after an edit to canvas_stamp.asm still builds the old kernel until `cargo build -p ldh` (the suite rebuilds it, a bare `ldh` call does not); and `gbcli measure --rom` on an existing session keeps the ROM it was created with, so `rm -rf` the scratch `.gbcli` before re-measuring. Both gave an unchanged figure after a change (leaf bclJUH).
+
+## 2026-11-24 — gbcli's `drawn.frame` counts from the run's start, and a tick's picture is two frames after its stop
+
+`RasterFrameScroll.frame` is relative to the `run --raster` call (0 at its first line), not the absolute VBlank count, and a stop splits a frame into two entries (one ending a run, `first_line` past 0 at the next). A tick's picture is the second visible frame to complete after its stop, so a test's line read (`show_at`, `scroll_x_at`) is answered two ticks later (crates/ldh/src/test_rom_lines.rs, 07 Revision 1922); matching "the frame after the stop" by index reads the previous tick's picture. Separately, `ldh test --on rom` of a file whose program has no scene (`ldh test examples/rogue/rogue.ldh --on both`, a lone module file) panics at test_rom.rs `machine` (`lir.scenes[lir.start]`): pass the folder.

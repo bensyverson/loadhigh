@@ -7,6 +7,7 @@
 //! ldh-gb names `file:line:owner`, so it is reported at that `.ldh` line.
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use ldh_check::Checked;
@@ -163,10 +164,7 @@ pub(crate) fn build_rom(
     if let Some(dir) = rom.parent() {
         std::fs::create_dir_all(dir).map_err(|e| io_error(dir, &e))?;
     }
-    let nanos = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_nanos());
-    let work = std::env::temp_dir().join(format!("ldh-build-{}-{nanos}", std::process::id()));
+    let work = scratch_dir("ldh-build");
     let mut made = ldh_gbcli::build_asm_with(&gbcli(), &work, &asm, &sources, rom);
     let mut refused = None;
     // A song bigger than a bank is its own problem on either layout, and
@@ -500,4 +498,16 @@ fn build_error(e: BuildError) -> CliError {
             "LDH_GBCLI names the binary, else gbcli on PATH",
         ),
     }
+}
+
+/// A scratch folder's path that no other call makes: the process, the clock
+/// and a count, since two calls in one clock tick (parallel tests) got the
+/// same path by the clock alone.
+pub fn scratch_dir(prefix: &str) -> PathBuf {
+    static MADE: AtomicU64 = AtomicU64::new(0);
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos());
+    let n = MADE.fetch_add(1, Ordering::Relaxed);
+    std::env::temp_dir().join(format!("{prefix}-{}-{nanos}-{n}", std::process::id()))
 }

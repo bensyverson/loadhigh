@@ -1,7 +1,7 @@
 //! Leaf 16wyem: what `ldh help raster` and its recipes say about bands
 //! holds. The topic's road recipe is an expression a reader types into a
 //! band, so it must type-check; and the pages say which executor reads
-//! `scroll_x_at`.
+//! `scroll_x_at` (both).
 
 use std::fs;
 use std::path::Path;
@@ -42,24 +42,26 @@ fn the_road_recipes_band_expression_type_checks() {
     assert!(errors.is_empty(), "{expr}: {errors:?}");
 }
 
+/// Leaf qMT4Z1: the ROM side reads a line's scroll and `show_at` from gbcli's
+/// drawn lines, so no page says a test that reads one is skipped there or
+/// that it reads the interpreter only; this guarded the opposite until then.
 #[test]
-fn no_page_says_the_rom_reads_scroll_x_at() {
+fn no_page_says_the_line_reads_are_interpreter_only() {
     for rel in ["recipes/bands.md", "topics/tests.md", "topics/raster.md"] {
         let t = text(rel);
         let flat = t.split_whitespace().collect::<Vec<_>>().join(" ");
-        assert!(
-            !flat.contains("on the interpreter and on the ROM"),
-            "{rel} says the ROM reads scroll_x_at"
-        );
+        for stale in [
+            "reads the interpreter only",
+            "skips a test that reads it",
+            "does not observe it yet",
+            "reads scroll_x_at runs on the interpreter only",
+        ] {
+            assert!(!flat.contains(stale), "{rel} still says: {stale}");
+        }
     }
     let recipe = text("recipes/bands.md");
     assert!(
-        recipe.contains("interpreter only"),
-        "the recipe says which executor"
-    );
-    let run = recipe.lines().find(|l| l.starts_with("Run:")).unwrap();
-    assert!(
-        !run.contains("--on"),
-        "the recipe's run line must not promise a ROM verdict: {run}"
+        recipe.contains("show_at(line)") && recipe.contains("the frame the tick drew"),
+        "the recipe says what the ROM reads"
     );
 }

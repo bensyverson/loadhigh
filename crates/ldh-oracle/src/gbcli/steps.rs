@@ -10,7 +10,7 @@ use std::collections::BTreeSet;
 use gbcli_protocol::{Op, PowerCycleArgs, ViewArgs, ViewKind, WriteArg, WriteArgs, WriteKind};
 use ldh_ir::{Button, Poke, TraceRecord};
 
-use super::{HarnessError, Plan, Serve, boundary_run, keys};
+use super::{Boundary, HarnessError, Plan, Serve, boundary_run, keys};
 use crate::compare::{FieldValue, flatten, owner_of};
 
 /// A ROM run's position: the next tick and the buttons held into it.
@@ -29,7 +29,7 @@ impl Steps {
     pub fn start(serve: &mut Serve, plan: &Plan) -> Result<(Steps, TraceRecord), HarnessError> {
         let mut args = plan.ready();
         args.read = plan.reads();
-        let (record, _, _) = boundary_run(serve, plan, 0, args)?;
+        let record = boundary_run(serve, plan, 0, args)?.record;
         let steps = Steps {
             tick: 0,
             held: BTreeSet::new(),
@@ -64,6 +64,22 @@ impl Steps {
         raw: &[(u16, u8)],
         reads: &[u16],
     ) -> Result<Stop, HarnessError> {
+        self.tick_drawing(serve, plan, held, pokes, (raw, reads), false)
+    }
+
+    /// [`Steps::tick_writing`] (`raw` and `reads` as a pair), with `draw`
+    /// asking gbcli for the raster timeline of the run, so the stop's
+    /// `drawn` lists the lines the machine drew from the last stop to this
+    /// one: LCDC and the scroll each line began with.
+    pub fn tick_drawing(
+        &mut self,
+        serve: &mut Serve,
+        plan: &Plan,
+        held: &[Button],
+        pokes: &[Poke],
+        (raw, reads): (&[(u16, u8)], &[u16]),
+        draw: bool,
+    ) -> Result<Stop, HarnessError> {
         let now: BTreeSet<Button> = held.iter().copied().collect();
         let events = keys::changes(&self.held, &now);
         let mut args = plan.boundary_at(self.tick, events, pokes, self.last.as_ref())?;
@@ -74,7 +90,13 @@ impl Steps {
         }));
         args.read
             .extend(reads.iter().map(|a| format!("[${a:04X}]")));
-        let (record, frame, extra) = boundary_run(serve, plan, self.tick, args)?;
+        args.raster = draw;
+        let Boundary {
+            record,
+            frame,
+            extra,
+            drawn,
+        } = boundary_run(serve, plan, self.tick, args)?;
         self.held = now;
         self.tick += 1;
         self.last = plan.tracks_variants().then(|| record.clone());
@@ -83,6 +105,7 @@ impl Steps {
             record,
             frame,
             reads,
+            drawn,
         })
     }
 
@@ -106,7 +129,7 @@ impl Steps {
         }
         let mut args = plan.ready();
         args.read = plan.reads();
-        let (record, _, _) = boundary_run(serve, plan, 0, args)?;
+        let record = boundary_run(serve, plan, 0, args)?.record;
         self.tick = 0;
         self.last = plan.tracks_variants().then(|| record.clone());
         Ok(record)
@@ -126,6 +149,10 @@ pub struct Stop {
     pub frame: i64,
     /// The bytes `tick_writing` was asked to read, in order.
     pub reads: Vec<u8>,
+    /// The frames drawn since the last stop, gbcli's `drawn` (a frame at
+    /// each end may be partial: `first_line` past 0, or fewer than 144
+    /// lines); empty unless the tick was asked to draw (`tick_drawing`).
+    pub drawn: Vec<gbcli_protocol::RasterFrameScroll>,
 }
 
 /// `len` bytes from `at` where the ROM stands, as gbcli's `view memory`

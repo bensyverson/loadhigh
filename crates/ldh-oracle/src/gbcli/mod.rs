@@ -63,7 +63,7 @@ pub fn run_rom_observed(
     if plan.tracks_variants() {
         let mut args = plan.ready();
         args.read = plan.reads();
-        ready = Some(boundary_run(serve, plan, 0, args)?.0);
+        ready = Some(boundary_run(serve, plan, 0, args)?.record);
     } else {
         serve.call(Op::Run(plan.ready()))?;
     }
@@ -111,18 +111,27 @@ pub(super) fn boundary_record(
     at: Option<&TraceRecord>,
 ) -> Result<TraceRecord, HarnessError> {
     let args = plan.boundary_at(tick, keys, pokes, at)?;
-    boundary_run(serve, plan, tick, args).map(|(r, _, _)| r)
+    boundary_run(serve, plan, tick, args).map(|b| b.record)
 }
 
-/// A boundary's run of `args` decoded, the frame its stop fell in
-/// (gbcli's VBlanks since power-on), and the values of the reads `args`
-/// adds past the plan's.
+/// A boundary's run, decoded: the record, the frame its stop fell in
+/// (gbcli's VBlanks since power-on), the values of the reads its args
+/// add past the plan's, and the lines drawn during it when it asked for
+/// gbcli's raster timeline (`RunArgs::raster`).
+pub(super) struct Boundary {
+    pub record: TraceRecord,
+    pub frame: i64,
+    pub extra: Vec<i64>,
+    pub drawn: Vec<gbcli_protocol::RasterFrameScroll>,
+}
+
+/// A boundary's run of `args` decoded ([`Boundary`]).
 pub(super) fn boundary_run(
     serve: &mut Serve,
     plan: &Plan,
     tick: u32,
     args: gbcli_protocol::RunArgs,
-) -> Result<(TraceRecord, i64, Vec<i64>), HarnessError> {
+) -> Result<Boundary, HarnessError> {
     let boundary = args.frames == Some(plan::BOUNDARY_FRAMES);
     let result = serve.call(Op::Run(args)).map_err(|e| match e {
         HarnessError::Gbcli { error, .. }
@@ -137,6 +146,7 @@ pub(super) fn boundary_run(
         e => e,
     })?;
     let frame = result.stop.as_ref().map_or(0, |s| s.time.frame);
+    let drawn = result.raster.map(|r| r.drawn).unwrap_or_default();
     let log = result.audio.as_ref().and_then(|a| a.log.as_deref());
     let sound = plan.sound_writes(log.unwrap_or_default());
     let values = result
@@ -178,5 +188,10 @@ pub(super) fn boundary_run(
         }
         record.canvases = Some(out);
     }
-    Ok((record, frame, extra))
+    Ok(Boundary {
+        record,
+        frame,
+        extra,
+        drawn,
+    })
 }

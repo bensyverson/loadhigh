@@ -136,6 +136,8 @@ pub const CALLABLES: &[&str] = &[
     // A line's scroll, which tests read (07 ▸ Tests).
     "scroll_x_at",
     "scroll_y_at",
+    // Whether a line is shown, which tests read (07 ▸ Tests, Revision 1557).
+    "show_at",
     // A canvas's pixels (03 ▸ A canvas, Revision 1542).
     "plot",
     "hline",
@@ -159,8 +161,7 @@ pub const CANVAS_READS: &[&str] = &["ink_at", "extent"];
 pub const CANVAS_FIELDS: [&str; 3] = ["width", "height", "pending"];
 
 /// The test observables, read only in a `test` block (D-TEST-ONLY; rulings
-/// ▸ Fortieth round 7). `show_at` lands with the `show` raster target
-/// (05-kernel-rogue.md) and is no callable until then.
+/// ▸ Fortieth round 7).
 pub const TEST_ONLY: &[&str] = &["scroll_x_at", "scroll_y_at", "shown", "played", "show_at"];
 
 /// The parameters and result of a built-in whose signature is fixed (05 ▸
@@ -197,6 +198,7 @@ pub fn signature(name: &str) -> Option<(Vec<FieldSig<'static>>, Ty)> {
         "rotated" => (vec![param("v", Ty::Vel2), param("by", angle)], Ty::Vel2),
         "angle_of" => (vec![param("v", Ty::Vel2)], angle),
         "scroll_x_at" | "scroll_y_at" => (vec![param("line", angle.clone())], angle),
+        "show_at" => (vec![param("line", angle)], Ty::Bool),
         // A map's cell, in cells from its top-left (05 ▸ std.platformer:
         // `props_at(m: map, cx: i16, cy: i16) -> TileProps`, rulings ▸
         // Forty-fourth round 2). tile_at's result is the checker's: the
