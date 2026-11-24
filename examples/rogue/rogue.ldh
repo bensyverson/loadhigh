@@ -12,6 +12,9 @@
 
 game Rogue { target: dmg, edition: 1, sram: 8192 }
 
+use std.bigsprite { Big }
+use std.grid { Cell }
+
 // ---- art --------------------------------------------------------------------
 
 sprite hero 16x16 (down1, down2, up1, up2, side1, side2) {
@@ -25,20 +28,12 @@ sprite foes 16x16 (slime1, slime2, bat1, bat2, skel1, skel2) {
   skel: [skel1, skel2] every 24
 }
 
-// The ogre is 18 kinds: two poses of a 3x3 block of cells. A `picture`
-// would be the natural form (std.bigsprite), but picture tiles sit in ROM
-// bank 0, which three 48x48 pictures overflowed; a tileset's are banked.
-tiles land (grass, flowers, tree, rock, water1, water2, road, bridge, wall, floor, torch1, torch2, stairs, void, potion, sword, shield, gold, heart, bones, exit, oi0, oi1, oi2, oi3, oi4, oi5, oi6, oi7, oi8, os0, os1, os2, os3, os4, os5, os6, os7, os8)
+tiles land (grass, flowers, tree, rock, water1, water2, road, bridge, wall, floor, torch1, torch2, stairs, void, potion, sword, shield, gold, heart, bones, exit)
 tileprops land {
-  solid: [tree, rock, water1, wall, torch1, void, oi0, oi1, oi2, oi3, oi4, oi5, oi6, oi7, oi8, os0, os1, os2, os3, os4, os5, os6, os7, os8],
+  solid: [tree, rock, water1, wall, torch1, void],
 }
 animtiles waves (water1, water2) every 24
 animtiles flames (torch1, torch2) every 10
-
-let OGRE_IDLE: land.Tile[9] = [land.oi0, land.oi1, land.oi2, land.oi3, land.oi4, land.oi5, land.oi6,
-  land.oi7, land.oi8]
-let OGRE_SWING: land.Tile[9] = [land.os0, land.os1, land.os2, land.os3, land.os4, land.os5,
-  land.os6, land.os7, land.os8]
 
 // ---- maps -------------------------------------------------------------------
 
@@ -140,7 +135,17 @@ table foe_kinds: FoeKind (name, hp, atk, xp) {
   SKELETON: "SKELETON" 7 3 4
 }
 
-enum Pose { idle, swing }
+// The ogre is a std.bigsprite: two 48x48 poses drawn on the background over
+// the 3x3 map cells it stands on.
+picture ogre_idle 48x48 from "art/ogre_idle.pixels"
+picture ogre_swing 48x48 from "art/ogre_swing.pixels"
+actor Ogre: Big 48x48 {
+  cell: Cell = Cell(x: 3, y: 2)
+  wide: u8 = 3
+  tall: u8 = 3
+  art: picture = ogre_idle
+  shown: bool = false
+}
 
 palette normal (white, lightgray, darkgray, black)
 palette inverted (black, darkgray, lightgray, white)

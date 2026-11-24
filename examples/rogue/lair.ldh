@@ -1,5 +1,8 @@
 // The lair, where the ogre waits.
 
+use std.bigsprite
+use std.grid { Cell }
+
 // Open the lair half a row a tick, copying the plan into the RAM map.
 task open_lair() {
   for y in 0..9 {
@@ -25,46 +28,9 @@ fn ogre_fits(x: u8, y: u8) -> bool {
   return true
 }
 
-fn ogre_part(p: Pose, i: u8) -> land.Tile {
-  match p {
-    .idle => { return OGRE_IDLE[i] }
-    .swing => { return OGRE_SWING[i] }
-  }
-}
-
-proc ogre_row(p: Pose, r: u8) {
-  for c in 0..3 { settile(lair, ox + c, oy + r, ogre_part(p, r * 3 + c)) }
-}
-
-// Draw a pose over two ticks, to stay inside a tick's writes.
-task ogre_pose(p: Pose) {
-  ogre_row(p, 0)
-  ogre_row(p, 1)
-  yield
-  ogre_row(p, 2)
-}
-
-// Put the lair's own floor back under the ogre's row r, but for the cells
-// its box at (kx, ky) still covers.
-proc ogre_mend(r: u8, kx: u8, ky: u8) {
-  let y = oy + r
-  for c in 0..3 {
-    let x = ox + c
-    if !(x >= kx && x < kx + 3 && y >= ky && y < ky + 3) { settile(lair, x, y, tile_at(lair_plan, x, y)) }
-  }
-}
-
-task ogre_step(nx: u8, ny: u8) {
-  for r in 0..3 { ogre_mend(r, nx, ny) }
-  ox = nx
-  oy = ny
-  yield
-  await ogre_pose(Pose.idle)
-}
-
-task ogre_turn() {
+task ogre_turn(og: Ogre) {
   if ogre_beside(hx, hy) {
-    await ogre_pose(Pose.swing)
+    bigsprite.pose(og, ogre_swing)
     wait 8
     let roll: u8 = rand(0, 2)
     clear_log()
@@ -78,7 +44,7 @@ task ogre_turn() {
     }
     draw_hud()
     wait 6
-    await ogre_pose(Pose.idle)
+    bigsprite.pose(og, ogre_idle)
     return
   }
   if (turns & 1) == 1 { return }
@@ -91,7 +57,11 @@ task ogre_turn() {
   } else {
     ny = ((oy as i16) + (sign(dy) as i16)) as u8
   }
-  if ogre_fits(nx, ny) { await ogre_step(nx, ny) }
+  if ogre_fits(nx, ny) {
+    await bigsprite.stride(og, lair, Cell(x: nx as i8, y: ny as i8))
+    ox = nx
+    oy = ny
+  }
 }
 
 task lair_turn(d: Dir) {
@@ -124,12 +94,9 @@ task flash() {
 }
 
 // The fallen ogre leaves the floor a row a tick.
-task ogre_fall() {
+task ogre_fall(og: Ogre) {
   repeat 3 { await flash() }
-  for r in 0..3 {
-    ogre_mend(r, 0, 0)
-    yield
-  }
+  await bigsprite.vanish(og, lair)
 }
 
 scene Lair {
@@ -146,10 +113,11 @@ scene Lair {
   ohp = OGRE_HP
   hero_hidden = true
   spawn Hero(pos: (cell_px(hx), cell_px(hy)))
+  let og = spawn Ogre(pos: (cell_px(ox), cell_px(oy))) else { goto Lair }
   draw_hud()
   await open_lair()
   hero_hidden = false
-  await ogre_pose(Pose.idle)
+  bigsprite.show(og)
   clear_log()
   text "THE OGRE AWAKES!" at (0, LOG_ROW)
   loop {
@@ -175,7 +143,7 @@ scene Lair {
     if ohp == 0 {
       clear_log()
       text "THE OGRE FALLS!" at (0, LOG_ROW)
-      await ogre_fall()
+      await ogre_fall(og)
       wait 60
       goto Victory
     }
@@ -184,7 +152,7 @@ scene Lair {
       hy = back_y + 1
       goto World
     }
-    if acted { await ogre_turn() }
+    if acted { await ogre_turn(og) }
     if hp == 0 { goto GameOver }
   }
 }

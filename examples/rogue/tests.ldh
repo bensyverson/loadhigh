@@ -88,7 +88,8 @@ test L3 "the ogre steps toward the hero" in Lair {
   set turns = 0
   press b
   expect within 20: oy == 3
-  expect within 3: tile_at(lair, 3, 5) == land.oi6
+  expect within 3: Ogre.cell.y == 3 && ogre_covers(3, 5)
+  expect Ogre.shown
   expect tile_at(lair, 3, 2) == land.floor
 }
 
