@@ -87,6 +87,21 @@ fn frame(s: &Scene) -> (u8, &'static str) {
     }
 }
 
+/// The LCDC scene `s` has on a shown line `line`, as an assembler
+/// expression: [`frame`]'s, and objects on from the line below a top HUD's
+/// rows (hud.asm turns them on in the HBlank of the line before). A `show`
+/// band writes LCDC whole, so it needs the bits a split would otherwise
+/// have set (raster_show.rs).
+pub(crate) fn shown_lcdc(s: &Scene, line: u8) -> &'static str {
+    if s.window_rows == 0 {
+        "LCDC_SHOWN"
+    } else if s.hud_rows > 0 && u16::from(line) >= 8 * u16::from(s.hud_rows.min(SCREEN_ROWS)) {
+        "LCDC_SHOWN | LCDC_WINDOW"
+    } else {
+        frame(s).1
+    }
+}
+
 /// `HUD`, which runtime.asm and queue.asm read, when a scene shows a
 /// window.
 pub(crate) fn constants(a: &mut Asm, p: &Program) -> Result<(), EmitError> {

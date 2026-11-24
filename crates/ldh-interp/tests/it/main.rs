@@ -100,6 +100,7 @@ mod rv165_probes;
 mod rv170_probes;
 mod rv220_probes;
 mod scroll_at;
+mod show_blank;
 mod sin_calls;
 
 mod rv171_probes;

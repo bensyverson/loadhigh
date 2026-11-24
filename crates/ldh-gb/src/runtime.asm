@@ -474,6 +474,10 @@ IF DEF(HUD)
 	ld a, [wHudNext + 2]
 	ldh [rLCDC], a
 ENDC
+IF DEF(RASTER_S)
+	ld a, [wRasterStage + RS_L0S]  ; its line 0 LCDC, a `show` band's
+	ldh [rLCDC], a
+ENDC
 	ld b, DRAIN_B           ; step 3, whose bookkeeping main code does
 	call DrainCore          ; (raster.asm ▸ RasterSettle)
 	ld d, a

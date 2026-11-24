@@ -8,8 +8,8 @@
 //! it (the second hardware map, a row at its row, as `shown` reads it),
 //! else the background at the line's scroll: a raster band's `scroll.x`
 //! and `scroll.y` where one names the line, else the camera's; a `show`
-//! band's false blanks the line, sprites and all, to shade 0 (question
-//! 79 (a)). Then, below a top `hud`'s rows (above its split the cartridge
+//! band's false blanks the line, sprites and all, to the palette's index 0
+//! (question 79 (a); 04 Revision 1790). Then, below a top `hud`'s rows (above its split the cartridge
 //! has OBJ off, 05 ▸ HUD), the objects the profile lets the line show, the first
 //! `per_line` of the table that cover it, the profile's priority picking
 //! which draws where two overlap, a transparent pixel letting the next
@@ -96,10 +96,13 @@ pub fn render(model: &Model<'_>, world: &World<'_>, art: &Art) -> Framebuffer {
     let mut missing_glyphs = Vec::new();
     for line in 0..height {
         let l = usize::from(line);
+        let row = &mut shades[l * usize::from(width)..(l + 1) * usize::from(width)];
         if world.bands.show.get(l).copied().flatten() == Some(false) {
+            // The disabled background draws index 0 through BGP.
+            let blank = (bgp & 3).saturating_sub(world.screen.shift);
+            row.fill(blank);
             continue;
         }
-        let row = &mut shades[l * usize::from(width)..(l + 1) * usize::from(width)];
         let on_fixed = fixed[usize::from(line / tile)];
         let sx = world
             .bands

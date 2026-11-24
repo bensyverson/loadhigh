@@ -55,6 +55,8 @@ mod math32;
 pub mod music;
 mod pictures;
 mod raster;
+mod raster_pieces;
+mod raster_show;
 
 mod parts;
 mod peep;

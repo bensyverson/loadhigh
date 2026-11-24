@@ -89,6 +89,7 @@ mod races;
 mod rand_streams;
 mod ranges;
 mod raster;
+mod raster_fill;
 mod reach;
 mod recycle_refs;
 mod recycles;

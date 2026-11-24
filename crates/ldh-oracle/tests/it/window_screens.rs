@@ -43,6 +43,17 @@ fn coded_font(chars: &[char]) -> FontAsset {
 /// that differ, each as "(x, y): ROM s, interpreter t", at most a few;
 /// None when the test skips.
 pub(crate) fn screen_differences(name: &str, source: &str, ticks: u32) -> Option<Vec<String>> {
+    screen_differences_with(name, source, ticks, &[])
+}
+
+/// [`screen_differences`] with the BGP byte each declared palette is, as
+/// gbcli would answer them (`bg.pal` draws through it on both sides).
+pub(crate) fn screen_differences_with(
+    name: &str,
+    source: &str,
+    ticks: u32,
+    palettes: &[(&str, u8)],
+) -> Option<Vec<String>> {
     let Some(bin) = gbcli() else {
         eprintln!("skipped: no gbcli (set LDH_GBCLI)");
         return None;
@@ -52,7 +63,19 @@ pub(crate) fn screen_differences(name: &str, source: &str, ticks: u32) -> Option
         &coded_game(source),
     )];
     let checked = ldh_check::check(&parses);
-    let lir = crate::built_roms::optimized(ldh_lower::lower(&checked).expect("lowers"));
+    let bytes: Vec<lir::PaletteArt> = palettes
+        .iter()
+        .map(|&(name, byte)| lir::PaletteArt {
+            name: name.into(),
+            byte,
+        })
+        .collect();
+    let host = ldh_lower::HostArt {
+        palettes: &bytes,
+        ..Default::default()
+    };
+    let lir =
+        crate::built_roms::optimized(ldh_lower::lower_with_host(&checked, &host).expect("lowers"));
     let asm = ldh_gb::emit(&lir).expect("emits");
     let work = workdir("window-screens", name);
     let rom = build(&bin, &work, name, &asm)?;
@@ -95,6 +118,9 @@ pub(crate) fn screen_differences(name: &str, source: &str, ticks: u32) -> Option
     }
     let mut art = ldh_interp::Art::default();
     art.fonts.insert("coded".into(), coded_font(&lir.font));
+    for &(name, byte) in palettes {
+        art.palettes.insert(name.into(), byte);
+    }
     let want = interp.frame(&art);
     assert_eq!(got.len(), want.shades.len(), "{name}: the screens' sizes");
     let width = usize::from(want.width);

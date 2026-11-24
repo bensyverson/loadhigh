@@ -231,7 +231,7 @@ fn lower_once(
     code.extend(default_code);
     // Each scene's raster fill, likewise (raster.rs).
     let fill_scenes: Vec<Option<usize>> = {
-        let fills = crate::raster::fills(
+        let fills = crate::raster_fill::fills(
             &m,
             &statics,
             &mut site_count,

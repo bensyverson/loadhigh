@@ -1,31 +1,22 @@
 //! Raster bands (04 §7 ▸ Raster bands; 06 ▸ Interrupts ▸ STAT handler,
 //! ▸ Band fill): each scene's schedule, cut at every range boundary of
-//! every band it names into stretches of four kinds by what each axis
+//! every band it names into stretches by what each axis
 //! needs (the camera's scroll, one value, or a value per line), and the
 //! routine phase 6 runs to fill the bands' pages (ldh-gb raster.asm).
 //!
-//! The fill writes the page that is not shown, and only on a tick when
-//! something its bands read has changed since it last filled, or when its
-//! scene has started since: each `var` of a number a band reads is kept
-//! in a snapshot word and compared. A band that reads anything else (a
-//! call, a record, a built-in other than `line`) refills every tick, which
-//! gives the same values, the bands being `fn`-pure. A band that does not
-//! read `line` is evaluated once, and its value stored at the first line
-//! of each stretch it covers, which is all an LYC entry reads.
+//! The fill itself is raster_fill.rs; this file places its words and pages
+//! and cuts the schedule. A `show` band has a source of its own on each
+//! stretch (Camera: every line shown).
 
 use ldh_ir::ast::{self, BuiltinValue, ExprKind, Name, RasterTarget, SceneSetting};
-use ldh_ir::lir::{
-    Arith, Axis, Compare, Cond, EndAction, Op, Operand, ScriptOwner, Source, Stretch, Symbol, Term,
-};
+use ldh_ir::lir::{Source, Stretch, Symbol};
 use ldh_tables::Scalar;
 
 use crate::LowerError;
-use crate::code::{Lower, ScriptCode, Turn};
 use crate::model::Model;
-use crate::statics::Statics;
 
 /// The screen's lines (dmg); the checker holds every band within them.
-const LINES: u8 = 144;
+pub(crate) const LINES: u8 = 144;
 
 /// The fill's words, placed with the program's fixed words.
 #[derive(Clone, Debug)]
@@ -41,11 +32,19 @@ pub(crate) struct Words {
     pub snaps: Vec<(u16, u16, Scalar)>,
     /// Some band reads what no snapshot covers: refill every tick.
     pub always: bool,
+    /// Whether every line of a `show` band's fill so far came out shown;
+    /// placed only when some scene names a `show` band.
+    pub all_shown: Option<u16>,
 }
 
 /// The names of the words ldh-gb's raster.asm reads.
 pub(crate) const FILLED: &str = "wBandFilled";
 pub(crate) const SWAP: &str = "wBandSwap";
+
+/// The bytes of a scene's staged head (ldh-gb raster_stage.asm's RS_SIZE),
+/// and with a `show` band's three more.
+const STAGE_BYTES: u16 = 16;
+const STAGE_BYTES_SHOW: u16 = 19;
 
 /// raster.asm's own words, placed here: the running stretch's next line
 /// and end (two bytes, in that order, which the handlers read through
@@ -59,13 +58,13 @@ const HANDLER_WORDS: [(&str, u16); 7] = [
     ("wRasterAfter", 2),
     ("wRasterNext", 1),
     ("wRasterCam", 2),
-    ("wRasterStage", 16),
-    ("wRasterKept", 16),
+    ("wRasterStage", STAGE_BYTES),
+    ("wRasterKept", STAGE_BYTES),
     ("wTakeDrain", 2),
 ];
 
 /// The bands scene `s` names, in its settings' order.
-fn bands<'p>(m: &Model<'p>, s: usize) -> Vec<(&'p ast::RasterDecl, &'p ast::Band)> {
+pub(crate) fn bands<'p>(m: &Model<'p>, s: usize) -> Vec<(&'p ast::RasterDecl, &'p ast::Band)> {
     let d = &m.p.scenes[m.scenes[s].index()];
     d.settings
         .iter()
@@ -75,6 +74,15 @@ fn bands<'p>(m: &Model<'p>, s: usize) -> Vec<(&'p ast::RasterDecl, &'p ast::Band
         })
         .flat_map(|r| r.bands.iter().map(move |b| (r, b)))
         .collect()
+}
+
+/// Whether some scene names a `show` band.
+fn any_show(m: &Model<'_>) -> bool {
+    (0..m.scenes.len()).any(|s| {
+        bands(m, s)
+            .iter()
+            .any(|(r, _)| r.target == RasterTarget::Show)
+    })
 }
 
 /// Every band some scene names, once each scene names it.
@@ -90,7 +98,7 @@ pub(crate) fn any(m: &Model<'_>) -> bool {
 }
 
 /// Whether `e` reads `line`.
-fn reads_line(e: &ast::Expr) -> bool {
+pub(crate) fn reads_line(e: &ast::Expr) -> bool {
     let mut stack = vec![e];
     while let Some(e) = stack.pop() {
         if matches!(e.kind, ExprKind::Name(Name::Builtin(BuiltinValue::Line))) {
@@ -114,10 +122,15 @@ pub(crate) fn place(
     let line = word("wBandLine".into(), 1);
     let filled = word(FILLED.into(), 1);
     let swap = word(SWAP.into(), 1);
+    let all_shown = any_show(m).then(|| word("wBandAllShown".into(), 1));
     // ldh-gb raster.asm's words its HBlank handlers can afford to read
     // from WRAM, since HRAM is full in a game the size of the scroller
     // (review rv187 F3).
     for (name, bytes) in HANDLER_WORDS {
+        let bytes = match bytes {
+            STAGE_BYTES if any_show(m) => STAGE_BYTES_SHOW,
+            n => n,
+        };
         word(name.into(), bytes);
     }
     let mut snaps: Vec<(u16, u16, Scalar)> = Vec::new();
@@ -161,27 +174,35 @@ pub(crate) fn place(
         swap,
         snaps,
         always,
+        all_shown,
     })
+}
+
+/// Whether a stretch names no band on any axis.
+fn quiet(st: &Stretch) -> bool {
+    [st.x, st.y, st.show].iter().all(|s| *s == Source::Camera)
 }
 
 /// Scene `s`'s schedule: the screen cut at every band's range
 /// boundaries, each stretch with each axis's source; neighbors that both
-/// keep the camera's scroll on both axes are one stretch, since an entry
-/// between them would write nothing new.
+/// keep the camera's scroll and show every line are one stretch, since an
+/// entry between them would write nothing new.
 pub(crate) fn schedule(m: &Model<'_>, s: usize) -> Result<Vec<Stretch>, LowerError> {
     let bands = bands(m, s);
     if bands.is_empty() {
         return Ok(Vec::new());
     }
     let mut cuts: Vec<u8> = vec![0, LINES];
-    for (r, b) in &bands {
-        if r.target == RasterTarget::Show {
-            return Err(LowerError::Unsupported {
-                what: "a `show` band on the cartridge".into(),
-                at: m.at(&b.origin),
-            });
-        }
+    for (_, b) in &bands {
         cuts.extend([b.from.min(LINES), b.to.min(LINES)]);
+    }
+    // A top HUD turns objects on at the line below its rows, which a
+    // `show` band's LCDC byte carries: no stretch crosses that line, so a
+    // stretch of one value has one byte (ldh-gb hud.rs ▸ shown_lcdc).
+    if bands.iter().any(|(r, _)| r.target == RasterTarget::Show) {
+        let d = &m.p.scenes[m.scenes[s].index()];
+        let hud = ast::fixed_layer(&d.settings).hud_top;
+        cuts.push((u16::from(hud) * 8).min(u16::from(LINES)) as u8);
     }
     cuts.sort_unstable();
     cuts.dedup();
@@ -205,230 +226,44 @@ pub(crate) fn schedule(m: &Model<'_>, s: usize) -> Result<Vec<Stretch>, LowerErr
             end,
             x: source(RasterTarget::ScrollX),
             y: source(RasterTarget::ScrollY),
+            show: source(RasterTarget::Show),
         };
         match out.last_mut() {
-            Some(prev)
-                if (prev.x, prev.y, st.x, st.y)
-                    == (
-                        Source::Camera,
-                        Source::Camera,
-                        Source::Camera,
-                        Source::Camera,
-                    ) =>
-            {
-                prev.end = end;
-            }
+            Some(prev) if quiet(prev) && quiet(&st) => prev.end = end,
             _ => out.push(st),
         }
     }
-    Ok(out)
-}
-
-/// Each scene's fill code (None for a scene with no band), lowered with
-/// the trails so the `fn`s its bands call are lowered as routines, as
-/// power-on's code is (power_on.rs).
-pub(crate) fn fills(
-    m: &Model<'_>,
-    statics: &Statics,
-    site_count: &mut usize,
-    site_pooled: &mut Vec<bool>,
-    literals: &mut crate::text::Literals,
-) -> Result<Vec<Option<ScriptCode>>, LowerError> {
-    let Some(w) = statics.raster.as_ref() else {
-        return Ok(Vec::new());
-    };
-    let mut out = Vec::new();
-    for s in 0..m.scenes.len() {
-        let bands = bands(m, s);
-        if bands.is_empty() {
-            out.push(None);
-            continue;
-        }
-        let stretches = schedule(m, s)?;
-        let o = &bands[0].1.origin;
-        let mut l = Lower::new(
-            m,
-            statics,
-            ScriptOwner::Scene(s),
-            EndAction::Ret,
-            site_count,
-            site_pooled,
-            literals,
-        );
-        l.turn = Turn::NESTED;
-        l.run_scenes = Some(vec![s]);
-        l.band_line = Some(byte(w.line));
-        let entry = l.new_block(o);
-        let fill = l.new_block(o);
-        let done = l.ret_block(o);
-        l.enter(entry);
-        // A scene start zeroes the filled byte, so a new scene fills.
-        let tag = Operand::Imm {
-            value: s as i64 + 1,
-            ty: Scalar::U8,
-        };
-        let mut next = l.new_block(o);
-        l.finish(
-            o,
-            Term::If {
-                cond: Cond::Compare {
-                    op: Compare::Ne,
-                    a: byte(w.filled),
-                    b: tag.clone(),
-                },
-                then: fill,
-                otherwise: next,
-            },
-        );
-        for &(at, snap, ty) in &w.snaps {
-            l.enter(next);
-            next = l.new_block(o);
-            l.finish(
-                o,
-                Term::If {
-                    cond: Cond::Compare {
-                        op: Compare::Ne,
-                        a: Operand::Abs { address: at, ty },
-                        b: Operand::Abs { address: snap, ty },
-                    },
-                    then: fill,
-                    otherwise: next,
-                },
-            );
-        }
-        l.enter(next);
-        l.finish(o, Term::Goto(if w.always { fill } else { done }));
-        l.enter(fill);
-        l.op(
-            o,
-            Op::Copy {
-                dst: byte(w.filled),
-                src: tag,
-            },
-        );
-        for &(at, snap, ty) in &w.snaps {
-            l.op(
-                o,
-                Op::Copy {
-                    dst: Operand::Abs { address: snap, ty },
-                    src: Operand::Abs { address: at, ty },
-                },
-            );
-        }
-        for (r, b) in &bands {
-            let axis = match r.target {
-                RasterTarget::ScrollX => Axis::X,
-                _ => Axis::Y,
-            };
-            let to = b.to.min(LINES);
-            if b.from >= to {
-                continue;
-            }
-            let o = &b.origin;
-            let mark = l.next_temp;
-            if reads_line(&b.value) {
-                l.op(
-                    o,
-                    Op::Copy {
-                        dst: byte(w.line),
-                        src: imm(b.from),
-                    },
-                );
-                let body = l.new_block(o);
-                let after = l.new_block(o);
-                l.finish(o, Term::Goto(body));
-                l.enter(body);
-                let t = l.temp_of(Scalar::U8, o)?;
-                l.expr_into(&b.value, t.clone())?;
-                l.op(
-                    o,
-                    Op::BandStore {
-                        axis,
-                        line: byte(w.line),
-                        src: t,
-                    },
-                );
-                l.next_temp = mark;
-                l.op(
-                    o,
-                    Op::Bin {
-                        op: Arith::Add,
-                        dst: byte(w.line),
-                        a: byte(w.line),
-                        b: imm(1),
-                    },
-                );
-                l.finish(
-                    o,
-                    Term::If {
-                        cond: Cond::Compare {
-                            op: Compare::Lt,
-                            a: byte(w.line),
-                            b: imm(to),
-                        },
-                        then: body,
-                        otherwise: after,
-                    },
-                );
-                l.enter(after);
-            } else {
-                let t = l.temp_of(Scalar::U8, o)?;
-                l.expr_into(&b.value, t.clone())?;
-                for st in stretches
-                    .iter()
-                    .filter(|st| b.from <= st.first && st.first < to)
-                {
-                    l.op(
-                        o,
-                        Op::BandStore {
-                            axis,
-                            line: imm(st.first),
-                            src: t.clone(),
-                        },
-                    );
-                }
-                l.next_temp = mark;
-            }
-        }
-        l.op(
-            o,
-            Op::Copy {
-                dst: byte(w.swap),
-                src: imm(1),
-            },
-        );
-        l.finish(o, Term::Goto(done));
-        out.push(Some(l.finish_script(entry)));
+    // Three registers a line do not fit: the entry that follows such a
+    // stretch (a HUD's split, another band) arrives so late that its first
+    // handler's write lands in the line's drawing (ldh-oracle show_drain.rs;
+    // 05 Revision 1790). A `show` band beside one scroll band does.
+    let by_line = |s: Source| s == Source::Lines;
+    if out
+        .iter()
+        .any(|st| by_line(st.x) && by_line(st.y) && by_line(st.show))
+    {
+        let show = bands.iter().find(|(r, _)| r.target == RasterTarget::Show);
+        return Err(LowerError::Unsupported {
+            what: "a `show` band over lines where `scroll.x` and `scroll.y` both change every line"
+                .into(),
+            at: show.map_or(String::new(), |(_, b)| m.at(&b.origin)),
+        });
     }
     Ok(out)
-}
-
-fn byte(address: u16) -> Operand {
-    Operand::Abs {
-        address,
-        ty: Scalar::U8,
-    }
-}
-
-fn imm(v: u8) -> Operand {
-    Operand::Imm {
-        value: i64::from(v),
-        ty: Scalar::U8,
-    }
 }
 
 /// The pages each moved axis keeps, two of 256 bytes on a 512-byte
 /// boundary (so the shown one is the other's high byte with bit 0
 /// flipped), from `end`; returns the new end.
 pub(crate) fn place_pages(
-    axes: [bool; 2],
+    axes: [bool; 3],
     symbols: &mut Vec<Symbol>,
     end: u16,
     wram_end: u16,
     stack: u16,
 ) -> Result<u16, LowerError> {
     let mut at = u32::from(end);
-    for (moved, name) in axes.iter().zip(["wRasterX", "wRasterY"]) {
+    for (moved, name) in axes.iter().zip(["wRasterX", "wRasterY", "wRasterS"]) {
         if !moved {
             continue;
         }
@@ -449,9 +284,9 @@ pub(crate) fn place_pages(
     Ok(at as u16)
 }
 
-/// The axes some scene's bands move, [x, y].
-pub(crate) fn axes(scenes: &[Vec<Stretch>]) -> [bool; 2] {
+/// The axes some scene's bands move, [x, y, show].
+pub(crate) fn axes(scenes: &[Vec<Stretch>]) -> [bool; 3] {
     let moved =
         |f: fn(&Stretch) -> Source| scenes.iter().flatten().any(|st| f(st) != Source::Camera);
-    [moved(|s| s.x), moved(|s| s.y)]
+    [moved(|s| s.x), moved(|s| s.y), moved(|s| s.show)]
 }

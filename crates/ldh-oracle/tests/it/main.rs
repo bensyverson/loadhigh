@@ -231,6 +231,8 @@ mod serve_ephemeral;
 mod sfx_handles;
 mod shadows_timer;
 mod shared_waits;
+mod show_margin;
+mod show_rom;
 mod sin_pair_pools;
 mod slot_tables;
 mod sok_built;
