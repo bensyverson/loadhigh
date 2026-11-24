@@ -349,3 +349,7 @@ ldh-oracle's boundary k stops at tick k's `wTicks` write, but the ROM writes VRA
 ## 2026-11-23 — A gbcli worktree under loadhigh's `.claude/worktrees/` lints with loadhigh's clippy.toml
 
 clippy walks up to find its configuration and gbcli has none, so `cargo clippy` in a gbcli worktree under this repo applies loadhigh's `disallowed_methods` and fails on gbcli's build scripts. Lint with `CLIPPY_CONF_DIR` pointing at a directory holding an empty `clippy.toml`. Such a worktree also lacks gbcli's fetched corpus: symlink `tests/corpus/fetched` to the main checkout's (gitignored).
+
+## 2026-11-23 — A line inserted in a design part moves its frozen fixtures
+
+`scripts/test_freeze_fixtures.py` names each frozen design block by its line (`05-kernel-rogue.L186`), so a new line above one fails it ("re-run `python3 -B -I scripts/freeze_fixtures.py syntax`") though no block changed. Put a correction on the end of an existing revision's line, as a quote's continuation, rather than on new lines, or re-freeze and read the fixture diff.

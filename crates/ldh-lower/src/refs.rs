@@ -168,19 +168,12 @@ impl Lower<'_> {
             _ => {}
         }
         // A `for` item is the base (patterns.md Errata 39): its address
-        // through the scratch word, its generation at the base.
-        if self.item_ref(e) {
+        // through the scratch word, its generation at the base. `self` is
+        // its own slot's, the base or inside a `for` the saved base.
+        if self.base_ref(e) {
             let at = self.ref_at(o)?;
-            self.op(
-                o,
-                Op::Addr {
-                    dst: at,
-                    of: Operand::Base {
-                        offset: 0,
-                        ty: Scalar::U8,
-                    },
-                },
-            );
+            let (slot, generation) = self.own_slot(e);
+            self.op(o, Op::Addr { dst: at, of: slot });
             let addr = self.temp_of(Scalar::U16, o)?;
             self.op(
                 o,
@@ -192,12 +185,6 @@ impl Lower<'_> {
                     },
                 },
             );
-            // Its generation as its iteration began where the body can
-            // replace it (recycle_refs.rs), else its slot's now.
-            let generation = self.item_gen.clone().unwrap_or(Operand::Base {
-                offset: SLOT_GEN,
-                ty: Scalar::U8,
-            });
             return Ok(Held::Place { addr, generation });
         }
         let parts = match &e.kind {

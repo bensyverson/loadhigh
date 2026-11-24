@@ -102,18 +102,66 @@ impl Lower<'_> {
         }
     }
 
-    /// Whether `e` is the `for` item as a reference, or made an
-    /// optional one.
-    pub(crate) fn item_ref(&self, e: &ast::Expr) -> bool {
+    /// Whether `n` is `self` in a script or handler, whose reference is
+    /// the owner's own slot: the base, or inside a `for` the saved base
+    /// (values.rs ▸ actor_at), since there the base is the item. A proc
+    /// or `fn` has no `self`.
+    pub(crate) fn is_self(&self, n: &Name) -> bool {
+        matches!(n, Name::SelfActor) && self.routine.is_none()
+    }
+
+    /// Whether `e` is the `for` item or `self` as a reference, or made an
+    /// optional one: a value that is an actor's slot address, its slot's
+    /// first byte (see [`Lower::own_slot`]).
+    pub(crate) fn base_ref(&self, e: &ast::Expr) -> bool {
         match &e.kind {
-            ExprKind::Name(n) => self.is_item(n),
+            ExprKind::Name(n) => self.is_item(n) || self.is_self(n),
             ExprKind::Convert { value, .. } => {
                 scalar(&e.ty) == Some(Scalar::U16)
                     && scalar(&value.ty) == Some(Scalar::U16)
-                    && self.item_ref(value)
+                    && self.base_ref(value)
             }
             _ => false,
         }
+    }
+
+    /// Whether `e` is [`Lower::base_ref`] and `self`.
+    pub(crate) fn self_ref(&self, e: &ast::Expr) -> bool {
+        let mut e = e;
+        while let ExprKind::Convert { value, .. } = &e.kind {
+            e = value;
+        }
+        self.base_ref(e) && matches!(e.kind, ExprKind::Name(Name::SelfActor))
+    }
+
+    /// The slot the base reference `e` ([`Lower::base_ref`]) names, as the
+    /// operand at its first byte and the operand at its generation byte:
+    /// the base for a `for` item (its generation as its iteration began
+    /// where the body can replace it, recycle_refs.rs) and for `self`
+    /// outside a `for`; the saved base for `self` inside one.
+    pub(crate) fn own_slot(&self, e: &ast::Expr) -> (Operand, Operand) {
+        let mut e = e;
+        while let ExprKind::Convert { value, .. } = &e.kind {
+            e = value;
+        }
+        let at = |offset: u16| {
+            if matches!(&e.kind, ExprKind::Name(Name::SelfActor)) && self.item.is_some() {
+                Operand::Saved {
+                    offset,
+                    ty: Scalar::U8,
+                }
+            } else {
+                Operand::Base {
+                    offset,
+                    ty: Scalar::U8,
+                }
+            }
+        };
+        let generation = match (&e.kind, &self.item_gen) {
+            (ExprKind::Name(Name::SelfActor), _) | (_, None) => at(crate::refs::SLOT_GEN),
+            (_, Some(g)) => g.clone(),
+        };
+        (at(0), generation)
     }
 }
 

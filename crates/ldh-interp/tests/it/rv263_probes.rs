@@ -361,15 +361,13 @@ fn rv263_a_cut_lands_only_the_scenes_canvases() {
     assert_eq!((pad(last, "mine").dirty, pad(last, "other").dirty), (0, 4));
 }
 
-/// Review rv263 F5, filed and not built: a saved canvas (1,984 bytes)
-/// beside a saved var (200) under
-/// `save_slots: 4` (2,044 a slot): D-CANVAS-SIZE counts the canvas alone
-/// and D-SAVE-SLOTS the vars alone, so the checker accepts it, and `save`
-/// stops as Unsupported ("does not run ... yet").
+/// Review rv263 F5: a saved canvas (1,984 bytes) beside a saved var (200)
+/// under `save_slots: 4` (2,044 a slot). D-CANVAS-SIZE counted the canvas
+/// alone and D-SAVE-SLOTS the vars alone, so the checker accepted it and
+/// `save` stopped Unsupported; D-SAVE-SLOTS now counts both (04 Revision
+/// 1710), so the checker refuses it and the interpreter never runs it.
 #[test]
-#[ignore = "rv263 F5: filed, not built"]
-fn rv263_a_saved_canvas_beside_saved_vars_past_a_slot_is_refused_or_runs() {
+fn rv263_a_saved_canvas_beside_saved_vars_past_a_slot_is_refused() {
     let src = "game G { target: dmg, edition: 1, sram: 8192, save_slots: 4 }\ncanvas pad 248x32 saved\nvar big: u8[200] saved\nscene S {\n  save(0)\n  loop { yield }\n}\nstart S\n";
-    let r = outcome(src, 2);
-    assert!(r.is_ok(), "{:?}", r.err());
+    crate::support::not_run(&parse_clean("t.ldh", src), "D-SAVE-SLOTS");
 }

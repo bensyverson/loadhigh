@@ -15,7 +15,7 @@ until the game calls restore.
 The record is laid out for you and carries a check value, so a blank or
 damaged slot reads as no save: has_save and restore give false.
 With save_slots: N each slot keeps its place when an update adds saved
-vars; without it the slot count follows the saved vars.
+vars; without it the slot count follows the saved vars and canvases.
 A slot is a u8. save and restore are procs: call them as statements
 or as the whole right side, let ok = restore(0).
 

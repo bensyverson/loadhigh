@@ -56,6 +56,12 @@ impl Unsaveable {
 /// refuses (ldh-lower saves.rs), the interpreter keeps it beside the image
 /// (ldh-interp save.rs), and both write the bytes this counts.
 pub fn image_len(p: &Program, t: &Type) -> Result<u16, Unsaveable> {
+    image_len_in(p, t, &mut Vec::new())
+}
+
+/// [`image_len`] below the records and unions in `open`: one met again
+/// holds itself (D-TYPE-HOLDS-ITSELF's), so it has no bytes to count.
+fn image_len_in(p: &Program, t: &Type, open: &mut Vec<Type>) -> Result<u16, Unsaveable> {
     let n = |bytes: usize| u16::try_from(bytes).map_err(|_| Unsaveable::NoValue);
     match t {
         Type::Scalar(s) => n(s.bytes()),
@@ -84,7 +90,7 @@ pub fn image_len(p: &Program, t: &Type) -> Result<u16, Unsaveable> {
             if **elem == Type::Text {
                 return Err(Unsaveable::TextArray);
             }
-            let one = image_len(p, elem)?;
+            let one = image_len_in(p, elem, open)?;
             u16::try_from(*count)
                 .ok()
                 .and_then(|c| one.checked_mul(c))
@@ -92,23 +98,41 @@ pub fn image_len(p: &Program, t: &Type) -> Result<u16, Unsaveable> {
         }
         Type::Record(id) => {
             let d = p.records.get(id.index()).ok_or(Unsaveable::NoValue)?;
-            fields_len(p, d.fields.iter().map(|f| &f.ty))
+            if open.contains(t) {
+                return Err(Unsaveable::NoValue);
+            }
+            open.push(t.clone());
+            let len = fields_len(p, d.fields.iter().map(|f| &f.ty), open);
+            open.pop();
+            len
         }
         Type::Union(id) => {
             let d = p.unions.get(id.index()).ok_or(Unsaveable::NoValue)?;
+            if open.contains(t) {
+                return Err(Unsaveable::NoValue);
+            }
             // A variant's text has no record: the payload area is shared
             // by every variant, so the record's byte transform would read
             // another variant's field as a glyph count.
-            if d.variants
-                .iter()
-                .any(|v| v.fields.iter().any(|f| holds_text(p, &f.ty)))
-            {
+            if d.variants.iter().any(|v| {
+                v.fields
+                    .iter()
+                    .any(|f| holds_text(p, &f.ty, &mut Vec::new()))
+            }) {
                 return Err(Unsaveable::UnionText);
             }
+            open.push(t.clone());
             let mut most = 0u16;
             for v in &d.variants {
-                most = most.max(fields_len(p, v.fields.iter().map(|f| &f.ty))?);
+                match fields_len(p, v.fields.iter().map(|f| &f.ty), open) {
+                    Ok(len) => most = most.max(len),
+                    Err(e) => {
+                        open.pop();
+                        return Err(e);
+                    }
+                }
             }
+            open.pop();
             most.checked_add(1).ok_or(Unsaveable::NoValue)
         }
         Type::Unit
@@ -122,11 +146,15 @@ pub fn image_len(p: &Program, t: &Type) -> Result<u16, Unsaveable> {
 }
 
 /// The bytes of fields of types `tys`, one after another.
-fn fields_len<'t>(p: &Program, tys: impl Iterator<Item = &'t Type>) -> Result<u16, Unsaveable> {
+fn fields_len<'t>(
+    p: &Program,
+    tys: impl Iterator<Item = &'t Type>,
+    open: &mut Vec<Type>,
+) -> Result<u16, Unsaveable> {
     let mut sum = 0u16;
     for t in tys {
         sum = sum
-            .checked_add(image_len(p, t)?)
+            .checked_add(image_len_in(p, t, open)?)
             .ok_or(Unsaveable::NoValue)?;
     }
     Ok(sum)
@@ -134,20 +162,33 @@ fn fields_len<'t>(p: &Program, tys: impl Iterator<Item = &'t Type>) -> Result<u1
 
 /// Whether a value of type `t` holds a text anywhere. A saved union's
 /// payload may not: the area a variant's bytes sit in is shared by every
-/// variant, so a text leaf there has no one byte transform.
-fn holds_text(p: &Program, t: &Type) -> bool {
+/// variant, so a text leaf there has no one byte transform. `open` holds
+/// the records and unions being read, which one that holds itself is not
+/// read twice.
+fn holds_text(p: &Program, t: &Type, open: &mut Vec<Type>) -> bool {
     match t {
         Type::Text => true,
-        Type::Record(id) => p
-            .records
-            .get(id.index())
-            .is_some_and(|d| d.fields.iter().any(|f| holds_text(p, &f.ty))),
-        Type::Union(id) => p.unions.get(id.index()).is_some_and(|d| {
-            d.variants
-                .iter()
-                .any(|v| v.fields.iter().any(|f| holds_text(p, &f.ty)))
-        }),
-        Type::Array(elem, _) => holds_text(p, elem),
+        Type::Record(_) | Type::Union(_) if open.contains(t) => false,
+        Type::Record(id) => {
+            open.push(t.clone());
+            let held = p
+                .records
+                .get(id.index())
+                .is_some_and(|d| d.fields.iter().any(|f| holds_text(p, &f.ty, open)));
+            open.pop();
+            held
+        }
+        Type::Union(id) => {
+            open.push(t.clone());
+            let held = p.unions.get(id.index()).is_some_and(|d| {
+                d.variants
+                    .iter()
+                    .any(|v| v.fields.iter().any(|f| holds_text(p, &f.ty, open)))
+            });
+            open.pop();
+            held
+        }
+        Type::Array(elem, _) => holds_text(p, elem, open),
         _ => false,
     }
 }

@@ -960,7 +960,11 @@ catalog! {
         "write save_slots as 1 to {most}, or save fewer or smaller vars",
         [("slots", "255"), ("stride", "30"), ("need", "46"), ("most", "170")],
         also "save_slots: {value} is no slot count from 1 to 255",
-        [("value", "0"), ("most", "255")];
+        [("value", "0"), ("most", "255")],
+        also "save_slots: {slots} leaves each slot {stride} bytes, fewer than the {need} the saved vars and canvases take",
+        [("slots", "4"), ("stride", "2044"), ("need", "2194"), ("most", "3")],
+        also "the saved vars and canvases take {need} bytes; with no save_slots, one slot of the first bank holds {stride}",
+        [("need", "8306"), ("stride", "8182"), ("most", "0")];
     CheckerGap = "D-CHECKER-GAP", Never,
         "the checker cannot type this yet: {what}",
         "write it another way for now: this is a gap in ldh check, not a rule of the language",

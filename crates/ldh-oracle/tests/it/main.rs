@@ -219,6 +219,7 @@ mod saves;
 mod say_wrap66;
 mod scroller_rom;
 mod seamless;
+mod self_values;
 mod serve_ephemeral;
 mod sfx_handles;
 mod shadows_timer;

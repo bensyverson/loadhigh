@@ -193,6 +193,17 @@ impl Lower<'_> {
         let last = c.len().saturating_sub(1);
         for (n, (param, arg)) in frame.params.iter().zip(c).enumerate() {
             let store = match (param, arg) {
+                // `self` into a task's frame: its slot's address, two
+                // bytes, where the frame keeps a reference as its address
+                // (the checked form's two leaves come through `parts`).
+                (Param::Value(slot), Arg::Value(e))
+                    if self.self_ref(e) && !self.checked_ref(&e.ty) =>
+                {
+                    match abs_leaves(slot).as_slice() {
+                        [Operand::Abs { address, .. }] => Store::Addr(*address, self.own_slot(e).0),
+                        _ => return Err(self.unsupported("`self` into this parameter", &e.origin)),
+                    }
+                }
                 (Param::Value(slot), Arg::Value(e)) => {
                     let dst = abs_leaves(slot);
                     let src = self.parts(e)?;

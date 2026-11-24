@@ -135,6 +135,10 @@ impl Lower<'_> {
             Name::Local(_) if self.is_item(n) => {
                 Err(self.unsupported("a `for` item as a value other than into a frame's place", o))
             }
+            Name::SelfActor => Err(self.unsupported(
+                "`self` as a value other than a call's argument or into a frame's place",
+                o,
+            )),
             Name::Local(slot) if self.framed() => one(self.frame_local(*slot, o)?)
                 .ok_or_else(|| self.unsupported("a whole record or vector here", o)),
             Name::SceneField(s, f) => {
@@ -304,22 +308,21 @@ impl Lower<'_> {
         let o = &e.origin;
         match &e.kind {
             // A `for` item (or `it`) as a reference: its slot's address,
-            // the base (patterns.md Errata 39).
-            _ if self.item_ref(e) => {
+            // the base (patterns.md Errata 39); `self`'s, the base or
+            // inside a `for` the saved base.
+            _ if self.base_ref(e) => {
                 let Operand::Abs { address, .. } = dst else {
                     return Err(self.unsupported(
-                        "a `for` item as a value other than into a frame's place",
+                        "a `for` item or `self` as a value other than into a frame's place",
                         o,
                     ));
                 };
+                let (slot, _) = self.own_slot(e);
                 self.op(
                     o,
                     Op::Addr {
                         dst: address,
-                        of: Operand::Base {
-                            offset: 0,
-                            ty: Scalar::U8,
-                        },
+                        of: slot,
                     },
                 );
             }

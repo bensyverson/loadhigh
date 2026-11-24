@@ -4,6 +4,7 @@ mod assets_part_shades;
 mod assets_parts;
 mod assets_plan;
 mod banks;
+mod bigsprite_build;
 mod budget_map;
 mod budget_wram;
 mod canvas_cli;
