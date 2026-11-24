@@ -70,6 +70,7 @@ test L1 "the stairs lead through a wipe to the lair" in World {
   set hy = 7
   press up
   expect within 40: hx == 1
+  expect veil == 255
   expect within 30: tile_at(lair, 0, 7) == land.exit
   expect within 10: shown("THE OGRE AWAKES!")
 }

@@ -792,3 +792,103 @@ scene Two {
 }
 start One
 ";
+
+/// A game with a map, whose flag table is a page-aligned ROM0 section.
+const MAPPED: &str = r#"game Mapped { target: dmg, edition: 1 }
+tiles ts (a, b)
+tileprops ts { solid: [b] }
+map m cell 8 legend { 'a': a, 'b': b } """
+ab
+ba
+"""
+var x: u8 = 0
+proc bump(n: u8) { x += n }
+scene S {
+  map m
+  loop {
+    bump(1)
+    yield
+  }
+}
+start S
+"#;
+
+/// `banked`'s measuring `.map` as the real linker writes it: every aligned
+/// ROM0 section at its own page from `first_page`, the rest in ROMX.
+fn map_with_aligned_in_rom0(
+    banked: &Banked,
+    first_page: u32,
+    size: impl Fn(&str) -> u32,
+) -> String {
+    let mut rom0 = String::from("SUMMARY:\n\nROM0 bank #0:\n");
+    let mut romx = String::from("\nROMX bank #1:\n");
+    let mut page = first_page;
+    for line in banked.asm.lines().filter(|l| l.starts_with("SECTION ")) {
+        if line.contains("RAM") {
+            continue;
+        }
+        let name = line.split('"').nth(1).unwrap();
+        let bytes = size(name);
+        if line.contains("ROM0, ALIGN[8]") {
+            rom0.push_str(&format!(
+                "\tSECTION: ${page:02x}00-${page:02x}{:02x} (${bytes:04x} bytes) [\"{name}\"]\n",
+                bytes.saturating_sub(1)
+            ));
+            page += 1;
+        } else {
+            romx.push_str(&format!(
+                "\tSECTION: $4000-$4000 (${bytes:04x} bytes) [\"{name}\"]\n"
+            ));
+        }
+    }
+    format!(
+        "{rom0}{romx}\nWRAM0 bank #0:\n\tSECTION: $c000-$c0ff ($0100 bytes) [\"p.ldh:1:state\"]\n"
+    )
+}
+
+/// The estimate counts the padding the map shows, not 255 bytes for every
+/// aligned section: a page-aligned section's hole is only the gap below
+/// it, and the real link fills it with the sections that fit (leaf zirPjv;
+/// the rogue with a `show` band was refused by 204 bytes it did not
+/// overflow by). MAPPED is sized to pass the old estimate's limit by 50.
+#[test]
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_aligned_sections_cost_the_padding_the_map_shows() {
+    let p = lowered(MAPPED);
+    let banked = ldh_gb::emit_measuring(&p).unwrap();
+    let fixed: Vec<&str> = banked
+        .asm
+        .lines()
+        .filter(|l| l.starts_with("SECTION ") && !l.contains("RAM"))
+        .filter(|l| {
+            let name = l.split('"').nth(1).unwrap();
+            unit(&banked, name).is_none() && !name.ends_with(":trampolines")
+        })
+        .collect();
+    let aligned = fixed.iter().filter(|l| l.contains("ALIGN[8]")).count() as u32;
+    assert!(aligned >= 1, "MAPPED has no aligned section to test");
+    let start_up = fixed
+        .iter()
+        .find(|l| l.starts_with("SECTION \"p.ldh:1:start-up\""))
+        .and_then(|l| l.split('"').nth(1))
+        .unwrap()
+        .to_owned();
+    let reserved = TRAMPOLINE_BYTES * p.routines.len() as u32;
+    let fill = BANK_BYTES + 50 - reserved - (fixed.len() as u32 - 1) - 255 * aligned - 256;
+    let size = |name: &str| match unit(&banked, name) {
+        Some(_) => 200,
+        None if name == start_up => fill,
+        None => 1,
+    };
+    let plan = ldh_gb::plan_banks(&p, &banked, &map_with_aligned_in_rom0(&banked, 0, size));
+    let plan = plan.unwrap_or_else(|e| panic!("{e:?}"));
+    assert!(plan.used[0] <= BANK_BYTES, "{plan:?}");
+    // A hole no section fills costs at most the worst case, never more.
+    let holey = map_with_aligned_in_rom0(&banked, 2, size);
+    let e = ldh_gb::plan_banks(&p, &banked, &holey).unwrap_err();
+    assert_eq!((e.bank, e.over), (0, 50), "{e:?}");
+    // The same sizes with the map giving the aligned sections no address
+    // keep the worst-case padding, so the fallback still refuses.
+    let e = ldh_gb::plan_banks(&p, &banked, &map(&banked, size)).unwrap_err();
+    assert_eq!((e.bank, e.over), (0, 50), "{e:?}");
+}

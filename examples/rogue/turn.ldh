@@ -1,6 +1,7 @@
 // The overworld: the hero, the foes, and the world's turn.
 
 use std.framing
+use std.wipes
 
 actor Hero 16x16 sprite hero {
   face: Dir = Dir.down
@@ -300,33 +301,17 @@ task end_turn() {
   wait 8
 }
 
-// Close the screen from the top, half a cell row a tick (a whole row of 11
-// cells is past one tick's writes), hiding what stands there.
-// It blacks out the world map's own cells: the world is grown again from
-// the seed when the hero comes back.
-task wipe_shut(cam: v2) {
-  let col0 = (cam.x as i16 / 16) as u8
-  let row0 = (cam.y as i16 / 16) as u8
-  for r in 0..10 {
-    let y = row0 + r
-    if y < H {
-      for c in 0..6 {
-        let x = col0 + c
-        if x < W { settile(world, x, y, land.void) }
-      }
-      yield
-      for c in 6..11 {
-        let x = col0 + c
-        if x < W { settile(world, x, y, land.void) }
-      }
-      for f in foes_here {
-        if f.cy == y {
-          f.hidden = true
-          f.visible = false
-        }
-      }
-      if hy == y { hero_hidden = true }
-    }
+// The wipe: a `show` band over the map's lines that blanks each tile row once
+// the veil passes its roll value, top first. The HUD rows stay.
+raster curtain show {
+  lines 8..136: wipes.ROLL[line >> 3] >= veil
+}
+
+// Close the screen from the top over 20 ticks.
+task wipe_shut() {
+  veil = wipes.OPEN
+  while veil < wipes.SHUT {
+    veil +|= wipes.pace(20)
     yield
   }
 }
@@ -337,11 +322,13 @@ scene World allow tear {
   map world
   hud top 1
   hud bottom 1
+  raster curtain
   every frame {
     if Hero.alive { camera = framing.centered(Hero.pos + (8, 8), WORLD_PX) }
   }
   world_ready = false
   hero_hidden = false
+  veil = wipes.OPEN
   camera = framing.centered((cell_px(hx) + 8, cell_px(hy) + 8), WORLD_PX)
   await fade out 1
   await build_world()
@@ -383,7 +370,7 @@ scene World allow tear {
       save(0)
       clear_log()
       text "DOWN INTO THE DARK" at (0, LOG_ROW)
-      await wipe_shut(camera)
+      await wipe_shut()
       goto Lair
     }
   }

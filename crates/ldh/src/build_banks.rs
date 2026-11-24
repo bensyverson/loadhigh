@@ -90,7 +90,7 @@ fn overflow(at: &ManifestAt, o: &ldh_gb::RomOverflow) -> CliError {
     let message = ldh_diag::fill(template, &args).unwrap_or_else(|_| template.to_owned());
     // A map group's group is `bank NAME` or `map NAME` (bank_plan.rs).
     let remedy = if o.bank == 0 {
-        "ROM0 holds the hardware layer, the actors' walks and the data the backend does not bank (map descriptors, text, sprite tiles): shrink the largest".to_owned()
+        "ROM0 holds the hardware layer, the actors' walks and the data the backend does not bank (map descriptors, text, sprite tiles): shrink the largest. The figure counts the padding of aligned sections and 256 bytes of headroom, so the linked size is smaller; `ldh budget` prints the figure and its largest contents".to_owned()
     } else if let Some(name) = o.group.strip_prefix("bank ") {
         format!(
             "the maps naming bank {name} share one 16 KB bank: name another bank for some of them"
@@ -108,4 +108,5 @@ fn overflow(at: &ManifestAt, o: &ldh_gb::RomOverflow) -> CliError {
         format!("{}: {}: {message}", at.0, Code::RomOverflow.name()),
         remedy,
     )
+    .with_rom_overflow(o.clone())
 }

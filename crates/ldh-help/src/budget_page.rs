@@ -60,8 +60,9 @@ rows end with one rev FILE h-... line per file.",
             ),
             exit(
                 ExitCode::No,
-                "a bank, the WRAM or the HRAM is over its limit, or the game's state \
-                 does not fit WRAM and nothing was built",
+                "a bank, the WRAM or the HRAM is over its limit, the game's state \
+                 does not fit WRAM, or the bank plan cannot place the game (D-ROM-OVERFLOW: \
+                 the report gives the plan's figure); nothing was built in the last two",
             ),
             exit(
                 ExitCode::Usage,

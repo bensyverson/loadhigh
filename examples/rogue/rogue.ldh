@@ -179,6 +179,7 @@ var back_y: u8 = 0
 var ox: u8 = 3
 var oy: u8 = 2
 var ohp: u8 = 30
+var veil: u8 = 0
 
 rng gen seeded 1
 

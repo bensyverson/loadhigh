@@ -137,7 +137,7 @@ impl fmt::Display for DebugCheck {
             ),
             DebugCheck::QueueFull { bytes } => write!(
                 f,
-                "a background write of {bytes} queue bytes finds no room in the write queue, which holds only this tick's writes, so no drain can make room"
+                "a background write of {bytes} queue bytes finds no room in the write queue, which holds only this tick's writes, so no drain can make room: a first scene needs a `cut` first, whose body runs with the display off and lands what it holds"
             ),
             DebugCheck::TextOutsideMap { col, row, glyphs } => write!(
                 f,

@@ -154,7 +154,17 @@ pub fn budget_verb(a: &BudgetArgs) -> Result<Output, CliError> {
                     g.target.name(),
                 ));
             }
-            _ => return Err(e),
+            _ => match e.rom_overflow.as_deref() {
+                Some(o) if a.shows_rom() => {
+                    return Ok(crate::budget_overrun::rom_report(
+                        o,
+                        &files,
+                        a.json,
+                        g.target.name(),
+                    ));
+                }
+                _ => return Err(e),
+            },
         },
     };
     let map_file = rom.with_extension("map");

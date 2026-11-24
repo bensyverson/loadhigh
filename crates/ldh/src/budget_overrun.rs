@@ -95,6 +95,82 @@ pub(crate) fn report(
     Output::stdout(text, ExitCode::No)
 }
 
+/// The report of a game the bank plan cannot place: the bank, what it
+/// would hold against its 16,384 bytes, and its largest contents, with
+/// the verdict "no". The figure is the plan's estimate, which counts the
+/// padding of aligned sections and 256 bytes of headroom; nothing linked.
+pub(crate) fn rom_report(
+    o: &ldh_gb::RomOverflow,
+    files: &[FileRev],
+    json: bool,
+    target: &str,
+) -> Output {
+    let held = ldh_gb::BANK_BYTES + o.over;
+    let text = if json {
+        envelope::ok(&RomOverBudget {
+            target,
+            files,
+            rom_over: RomOver {
+                bank: o.bank,
+                held,
+                limit: ldh_gb::BANK_BYTES,
+                over: o.over,
+                group: &o.group,
+                contents: o
+                    .contents
+                    .iter()
+                    .map(|(symbol, bytes)| SymbolBytes {
+                        symbol,
+                        bytes: *bytes,
+                    })
+                    .collect(),
+            },
+            over: true,
+        })
+    } else {
+        let mut out = format!(
+            "rom over: bank {} would hold {} of its {} bytes, {} over\n",
+            o.bank,
+            n(held),
+            n(ldh_gb::BANK_BYTES),
+            n(o.over)
+        );
+        out.push_str(
+            "  the figure is the plan's estimate: it counts the padding of aligned sections and 256 bytes of headroom, so the linked size is smaller\n",
+        );
+        out.push_str(&format!(
+            "  to move: {}\n  the largest contents:\n",
+            o.group
+        ));
+        for (name, bytes) in &o.contents {
+            out.push_str(&format!("    {}  {name}\n", n(*bytes)));
+        }
+        for file in files {
+            out.push_str(&format!("rev {} {}\n", file.file, file.rev));
+        }
+        out
+    };
+    Output::stdout(text, ExitCode::No)
+}
+
+#[derive(Serialize)]
+struct RomOver<'a> {
+    bank: u16,
+    held: u32,
+    limit: u32,
+    over: u32,
+    group: &'a str,
+    contents: Vec<SymbolBytes<'a>>,
+}
+
+#[derive(Serialize)]
+struct RomOverBudget<'a> {
+    target: &'a str,
+    files: &'a [FileRev],
+    rom_over: RomOver<'a>,
+    over: bool,
+}
+
 #[derive(Serialize)]
 struct HalfRow {
     name: &'static str,

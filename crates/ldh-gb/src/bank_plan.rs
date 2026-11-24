@@ -143,6 +143,59 @@ fn aligned(line: &str) -> bool {
     line.contains("ALIGN[")
 }
 
+/// Whether the section line `line` sits at an address of its own, which
+/// the linker places before any floating section.
+fn placed(line: &str) -> bool {
+    aligned(line) || line.contains("ROM0[")
+}
+
+/// The most padding one aligned section can cost: its alignment less one
+/// byte (every aligned section here is `ALIGN[8]` at most).
+const WORST_PADDING: u32 = 255;
+
+/// ROM0's bytes the linker leaves empty around the sections it places at
+/// addresses of their own, from the measuring build's `.map`: `obstacles`
+/// are those sections as `(name, bytes, aligned)`, `floating` the other sections
+/// that stay in ROM0, with their bytes. rgblink puts the aligned and
+/// fixed sections first and then each floating one, largest first, at the
+/// lowest address it fits, so a hole below an aligned section is filled by
+/// the floating sections that fit it, and what none fits is the cost
+/// (units placed in ROM0 later fill more, which this leaves as slack). A
+/// map with no address for an aligned section (the measuring build
+/// linked it elsewhere) costs [`WORST_PADDING`] each, and the estimate
+/// is never above that.
+fn padding(map: &str, obstacles: &[(String, u32, bool)], aligned: u32, floating: &[u32]) -> u32 {
+    let worst = WORST_PADDING * aligned;
+    let starts = crate::banks::rom0_starts(map);
+    let mut spans = Vec::new();
+    for (name, bytes, is_aligned) in obstacles {
+        let Some(&start) = starts.get(name) else {
+            if *is_aligned {
+                return worst;
+            }
+            continue;
+        };
+        spans.push((start, start + bytes));
+    }
+    spans.sort_unstable();
+    let mut holes = Vec::new();
+    let mut end = 0;
+    for (start, stop) in spans {
+        if start > end {
+            holes.push(start - end);
+        }
+        end = end.max(stop);
+    }
+    let mut floating = floating.to_vec();
+    floating.sort_unstable_by(|a, b| b.cmp(a));
+    for bytes in floating {
+        if let Some(hole) = holes.iter_mut().find(|h| **h >= bytes) {
+            *hole -= bytes;
+        }
+    }
+    holes.iter().sum::<u32>().min(worst)
+}
+
 /// The banked layout of `p`, from `banked` (its measuring assembly and its
 /// units) and the `.map` of that assembly's build.
 pub fn plan(p: &Program, banked: &Banked, map: &str) -> Result<BankPlan, RomOverflow> {
@@ -179,6 +232,7 @@ pub fn plan(p: &Program, banked: &Banked, map: &str) -> Result<BankPlan, RomOver
     // ROM0's fixed bytes: every ROM section that is no unit and no
     // trampoline, each aligned one's worst padding, and the headroom.
     let mut fixed: Vec<(String, u32)> = Vec::new();
+    let mut obstacles: Vec<(String, u32, bool)> = Vec::new();
     let mut aligned_sections = 0;
     for line in banked.asm.lines().filter(|l| l.starts_with("SECTION ")) {
         let Some(name) = line.split('"').nth(1) else {
@@ -189,8 +243,9 @@ pub fn plan(p: &Program, banked: &Banked, map: &str) -> Result<BankPlan, RomOver
         }
         if let Some(&bytes) = sizes.get(name) {
             fixed.push((name.to_owned(), bytes));
-            if aligned(line) {
-                aligned_sections += 1;
+            if placed(line) {
+                obstacles.push((name.to_owned(), bytes, aligned(line)));
+                aligned_sections += u32::from(aligned(line));
             }
         }
     }
@@ -239,10 +294,18 @@ pub fn plan(p: &Program, banked: &Banked, map: &str) -> Result<BankPlan, RomOver
     // now (a routine smaller than a trampoline never needs one; rv160 S1).
     let reserve = |r: usize| size(Unit::Routine(r)).min(TRAMPOLINE_BYTES);
     let reserved: u32 = (0..p.routines.len()).map(reserve).sum();
-    let rom0_fixed: u32 = fixed.iter().map(|(_, b)| b).sum::<u32>()
-        + 255 * aligned_sections
-        + ROM0_HEADROOM
-        + reserved;
+    let floating: Vec<u32> = fixed
+        .iter()
+        .filter(|(name, _)| !obstacles.iter().any(|(o, ..)| o == name))
+        .map(|(_, b)| *b)
+        .collect();
+    let padding = if aligned_sections > 0 {
+        padding(map, &obstacles, aligned_sections, &floating)
+    } else {
+        0
+    };
+    let rom0_fixed: u32 =
+        fixed.iter().map(|(_, b)| b).sum::<u32>() + padding + ROM0_HEADROOM + reserved;
     if rom0_fixed > BANK_BYTES {
         let mut contents = largest(fixed);
         if !p.routines.is_empty() {

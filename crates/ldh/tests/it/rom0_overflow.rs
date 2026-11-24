@@ -298,3 +298,48 @@ fn a_pool_past_rom0s_room_is_d_rom_overflow_naming_its_spawn() {
     let (code, v, _) = build(&bin, "pool12", &big_pool(12));
     assert_eq!(code, Some(0), "{v}");
 }
+
+/// Leaf zirPjv: `ldh budget` of a game the plan refuses prints the figure
+/// instead of only an error: the bank, its bytes against the 16,384 and the
+/// largest contents, with exit 1 as any bank over its limit has; `--json`
+/// carries them as `rom_over`; and the build's remedy says what the figure
+/// counts.
+#[test]
+fn a_budget_of_a_game_past_rom0_prints_the_figure() {
+    let Some(bin) = gbcli() else {
+        eprintln!("skipped: no gbcli (set LDH_GBCLI)");
+        return;
+    };
+    let dir = scratch("budget-pool200");
+    fs::write(dir.join("g.ldh"), big_pool(200)).unwrap();
+    let run = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_ldh"))
+            .args(args)
+            .current_dir(&dir)
+            .env("LDH_GBCLI", &bin)
+            .output()
+            .unwrap()
+    };
+    let out = run(&["budget", "g.ldh"]);
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(out.status.code(), Some(1), "{text}");
+    assert!(text.starts_with("rom over: bank 0 would hold "), "{text}");
+    assert!(text.contains(" of its 16,384 bytes"), "{text}");
+    assert!(text.contains("g.ldh:3:dots spawn"), "{text}");
+    assert!(text.contains("padding of aligned sections"), "{text}");
+    let out = run(&["budget", "g.ldh", "--json"]);
+    let v: serde_json::Value =
+        serde_json::from_str(String::from_utf8_lossy(&out.stdout).trim()).unwrap();
+    assert_eq!(out.status.code(), Some(1), "{v}");
+    assert_eq!(v["result"]["rom_over"]["bank"], 0, "{v}");
+    assert!(v["result"]["rom_over"]["over"].as_u64().unwrap() > 0, "{v}");
+    assert_eq!(v["result"]["over"], true, "{v}");
+    // `build` still refuses with the error, whose remedy names the padding
+    // and the headroom the figure includes.
+    let out = run(&["build", "g.ldh", "--out", "g.gb"]);
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(4), "{err}");
+    assert!(err.contains("padding of aligned sections"), "{err}");
+    assert!(err.contains("256 bytes of headroom"), "{err}");
+    assert!(err.contains("ldh budget"), "{err}");
+}
