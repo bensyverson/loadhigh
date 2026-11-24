@@ -309,8 +309,8 @@ fn write_shot(
     if !f.missing_glyphs.is_empty() {
         let chars: String = f.missing_glyphs.iter().collect();
         warnings.push(format!(
-            "the shot draws {chars:?} blank: the game's font has no glyph for them, \
-             or the game names no fixed font (ldh-std ships no built-in font yet)"
+            "the shot draws {chars:?} blank: the game's font has no glyph for them \
+             (the built-in font draws ASCII and the say and menu marks)"
         ));
     }
     match fs::write(file, ldh_assets::png::encode(f.width, f.height, &f.shades)) {

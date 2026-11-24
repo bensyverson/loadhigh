@@ -36,8 +36,9 @@ pub struct FontRun {
     pub len: u16,
     /// Each glyph's tile, 16 bytes a glyph in number order, ink in both
     /// bit planes (shade 3, as the interpreter draws ink) and a glyph the
-    /// font lacks blank; empty for the built-in font, or when the host gave
-    /// no art. Loaded at tile `first` with the display off at power-on.
+    /// font lacks blank; the built-in font's are ldh-std's, a declared
+    /// font's the host's art, and empty when the host gave none. Loaded
+    /// at tile `first` with the display off at power-on.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tiles: Vec<u8>,
     /// Each game-font glyph number a hole routine writes (a digit, `-`,

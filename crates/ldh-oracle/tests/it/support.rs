@@ -111,3 +111,27 @@ pub fn mutate(source: &str, from: &str, to: &str) -> String {
     );
     source.replacen(from, to, 1)
 }
+
+/// `source` with a declared game font named `coded` and no art for it:
+/// the screen-reading probes draw their own glyphs (each glyph's top row
+/// spells its character's code), so a program that names no `font:`
+/// stands on the same footing as before ldh-std shipped the built-in font
+/// (the ROM's tiles are poked, the interpreter's art holds `coded`). A
+/// source that already names a game font is returned as it is.
+pub fn coded_game(source: &str) -> String {
+    let Some(at) = source.find("game ") else {
+        return source.to_owned();
+    };
+    let Some(close) = source[at..].find('}').map(|i| at + i) else {
+        return source.to_owned();
+    };
+    if source[at..close].contains("font:") {
+        return source.to_owned();
+    }
+    format!(
+        "{}, font: coded {}{}font coded fixed from \"assets/fonts/coded.yaff\"\n",
+        source[..close].trim_end(),
+        &source[close..],
+        if source.ends_with('\n') { "" } else { "\n" }
+    )
+}

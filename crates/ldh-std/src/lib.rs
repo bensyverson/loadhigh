@@ -14,6 +14,7 @@
     clippy::disallowed_types
 )]
 
+pub mod font;
 pub mod reg;
 
 /// A std module written in LoadHigh, which a game reaches with `use` and

@@ -254,8 +254,7 @@ fn font_of<'g>(
     crate::cell_art::font_of(model.typed, art, game, f)
 }
 
-/// The game font: the game's `font:`, else the one the art holds when it
-/// holds one (ldh-std ships no built-in font yet).
+/// The game font: the game's `font:`, else ldh-std's built-in font.
 fn font<'g>(model: &Model<'_>, art: &'g Art) -> Option<&'g FontAsset> {
     crate::cell_art::game_font(model.typed, art)
 }

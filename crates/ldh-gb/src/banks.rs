@@ -78,6 +78,9 @@ pub enum Unit {
     /// copies to video memory with the run's bank mapped, so any bank is
     /// right (tilesets.rs).
     Tiles(usize),
+    /// Font run `i`'s tiles, `FontTiles<i>`, copied by ProgramInit with
+    /// the run's bank mapped (fonts.rs), so any bank is right.
+    FontTiles(usize),
     /// Scene `si`'s walk, `Tick_<si>` with its phases 3 and 4, which
     /// `TickScene` enters only while the scene is current and its bank
     /// mapped (patterns.md Errata 431).

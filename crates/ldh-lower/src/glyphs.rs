@@ -188,7 +188,8 @@ pub(crate) fn number(
         }
         runs[k + 1].remap = remap;
     }
-    if fonts == 1 && game.is_none() {
+    // A program that draws nothing in any font has no run to load.
+    if fonts == 1 && game.is_none() && font.is_empty() {
         runs.clear();
     }
     let texts = literals
@@ -235,16 +236,32 @@ fn stored_glyphs(literals: &Literals) -> BTreeSet<char> {
     out
 }
 
-/// Each run's tiles from the host's art (`fonts`, by declaration name):
-/// 16 bytes a glyph, a row's ink in both bit planes, a glyph the art
-/// lacks blank. A run with no art keeps none.
+/// ldh-std's built-in font as the host's art would hold it: the game font
+/// of a program whose `game` names no `font:` (04 ▸ Which font).
+fn builtin() -> ldh_ir::lir::FontArt {
+    ldh_ir::lir::FontArt {
+        name: ldh_std::font::NAME.to_owned(),
+        glyphs: ldh_std::font::glyphs()
+            .map(|(c, rows)| ldh_ir::lir::FontArtGlyph {
+                key: c.to_string(),
+                width: 8,
+                rows,
+            })
+            .collect(),
+    }
+}
+
+/// Each run's tiles from the host's art (`fonts`, by declaration name),
+/// the game font's from ldh-std when it is the built-in one: 16 bytes a
+/// glyph, a row's ink in both bit planes, a glyph the art lacks blank. A
+/// declared font's run with no art keeps none.
 pub(crate) fn tiles(runs: &mut [FontRun], font: &[char], fonts: &[ldh_ir::lir::FontArt]) {
+    let built_in = builtin();
     for run in runs {
-        let Some(art) = run
-            .font
-            .as_ref()
-            .and_then(|n| fonts.iter().find(|f| &f.name == n))
-        else {
+        let Some(art) = (match &run.font {
+            Some(n) => fonts.iter().find(|f| &f.name == n),
+            None => Some(&built_in),
+        }) else {
             continue;
         };
         let start = usize::from(run.first) - usize::from(FIRST_GLYPH);
@@ -257,6 +274,18 @@ pub(crate) fn tiles(runs: &mut [FontRun], font: &[char], fonts: &[ldh_ir::lir::F
                 .find(|g| g.key == *key)
                 .map_or([0; 8], |g| g.rows);
             run.tiles.extend(rows.iter().flat_map(|&r| [r, r]));
+        }
+        if run.font.is_none() {
+            // The glyphs the built-in font lacks, last in the run, are not
+            // loaded: a blank tile each is 16 bytes of ROM0, and a text
+            // in another font's box (a CJK picked say) numbers hundreds
+            // with nothing of the built-in font to show (var_rom0.rs).
+            let lacked = font[start..start + usize::from(run.len)]
+                .iter()
+                .rev()
+                .take_while(|&&c| !ldh_std::font::has(c))
+                .count();
+            run.tiles.truncate(run.tiles.len() - 16 * lacked);
         }
     }
 }

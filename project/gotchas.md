@@ -376,3 +376,7 @@ ldh-oracle's boundary is 120 frames (leaf `ld7Mtd`; 07 Revision 1781), but `ldh 
 
 rv75b_fixes and rv76_fixes (crates/ldh/tests/it) need a construct `ldh check` accepts and the interpreter stops on in the middle of a tick, with the tick's earlier writes not shown. A `cut` in a `race` branch stops at its tick's end, after the tick ran (state shows the whole tick); `await say` in a scene with no `messages` box stops mid-tick (question 495), and is what they use. When the checker refuses that or the interpreter runs it, find another that stops mid-tick (`Unsupported::new` in crates/ldh-interp/src).
 
+
+## 2026-11-24 — A screen probe that draws its own glyphs must declare them as the game font
+
+ldh-oracle's `coded_font` probes (window_screens, text_cells, text_waits, rv163, rv204, rv226, rv234) poke made-up glyph tiles into the ROM and hand the interpreter the same as art named `coded`. Since ldh-std ships the built-in font, a program with no `font:` draws that, and the interpreter ignores `coded` (the old "one declared font is the game font" fallback is gone), so every such probe read 0 against the ROM's ink. Parse the source through `support::coded_game`, which names `coded` the game font; a probe of the real built-in font hands neither side anything (oracle builtin_font.rs).

@@ -424,7 +424,6 @@ mod task_copies;
 mod test_task_calls;
 mod test_waits;
 mod text_equality;
-mod text_no_font;
 mod text_overflows;
 mod thirty_ninth_round;
 mod thirty_seventh_round;

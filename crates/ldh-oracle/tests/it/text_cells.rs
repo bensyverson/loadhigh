@@ -12,7 +12,7 @@ use ldh_ir::{Input, lir};
 use ldh_oracle::gbcli::{Plan, Serve, Symbols, run_rom};
 
 use crate::built_roms::build;
-use crate::support::{gbcli, workdir};
+use crate::support::{coded_game, gbcli, workdir};
 
 const TEXTS: &str = r#"game TextCells { target: dmg, edition: 1 }
 var a: u8 = 7
@@ -84,7 +84,10 @@ pub fn cell_differences(name: &str, source: &str, ticks: u32) -> Option<Vec<Stri
         eprintln!("skipped: no gbcli (set LDH_GBCLI)");
         return None;
     };
-    let parses = vec![ldh_syntax::check(&format!("{name}.ldh"), source)];
+    let parses = vec![ldh_syntax::check(
+        &format!("{name}.ldh"),
+        &coded_game(source),
+    )];
     let checked = ldh_check::check(&parses);
     let lir = crate::built_roms::optimized(ldh_lower::lower(&checked).expect("lowers"));
     let asm = ldh_gb::emit(&lir).expect("emits");

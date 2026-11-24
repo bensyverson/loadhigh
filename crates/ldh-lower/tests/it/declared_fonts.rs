@@ -78,17 +78,72 @@ fn a_declared_fonts_glyphs_follow_the_game_fonts() {
     assert_eq!(glyphs(&p, lit(&t[1])), vec![5, 4, 3]);
 }
 
-/// A program with no declared font has no runs: its numbering, and so its
-/// ROM, is what it was before fonts (R7's platformer must not move).
+/// A program with no declared font numbers as it always did, in one run
+/// of the built-in game font, whose tiles are ldh-std's glyphs.
 #[test]
-fn a_program_without_a_declared_font_has_no_font_runs() {
+fn a_program_without_a_declared_font_has_one_run_in_the_built_in_font() {
     let p = lower_text(
         "f",
         "game P { target: dmg, edition: 1 }\nscene S {\n  text \"HI\" at (0, 0)\n  loop { yield }\n}\nstart S\n",
     )
     .unwrap();
     assert_eq!(p.font, vec!['H', 'I']);
+    assert_eq!(p.fonts.len(), 1, "{:?}", p.fonts);
+    assert_eq!(p.fonts[0].font, None);
+    assert_eq!((p.fonts[0].first, p.fonts[0].len), (1, 2));
+    assert_eq!(p.fonts[0].tiles, built_in_tiles("HI"));
+}
+
+/// A program that draws no text has no run to load.
+#[test]
+fn a_program_that_draws_no_text_has_no_font_runs() {
+    let p = lower_text(
+        "f",
+        "game P { target: dmg, edition: 1 }\nscene S {\n  loop { yield }\n}\nstart S\n",
+    )
+    .unwrap();
     assert!(p.fonts.is_empty(), "{:?}", p.fonts);
+}
+
+/// ldh-std's tiles for `chars`, 16 bytes a glyph, ink in both planes.
+fn built_in_tiles(chars: &str) -> Vec<u8> {
+    chars
+        .chars()
+        .flat_map(|c| {
+            ldh_std::font::rows(c)
+                .unwrap()
+                .into_iter()
+                .flat_map(|r| [r, r])
+        })
+        .collect()
+}
+
+/// A glyph the built-in font lacks is not loaded when it is last in the
+/// run, and one before a glyph it has is loaded blank, so every number
+/// that draws holds its tile.
+#[test]
+fn the_built_in_fonts_missing_glyphs_load_only_before_one_it_has() {
+    let program = |text: &str| {
+        lower_text(
+            "f",
+            &format!(
+                "game P {{ target: dmg, edition: 1 }}\nscene S {{\n  text \"{text}\" at (0, 0)\n  loop {{ yield }}\n}}\nstart S\n"
+            ),
+        )
+        .unwrap()
+    };
+    // Most used first, ties by code point: A twice, then B and \u{e9}.
+    let last = program("AAB\\u{e9}");
+    assert_eq!(last.font, vec!['A', 'B', '\u{e9}']);
+    assert_eq!(last.fonts[0].tiles, built_in_tiles("AB"), "the é is last");
+    let first = program("\\u{e9}\\u{e9}AB");
+    assert_eq!(first.font, vec!['\u{e9}', 'A', 'B']);
+    let blank = [0u8; 16];
+    assert_eq!(
+        first.fonts[0].tiles,
+        [blank.to_vec(), built_in_tiles("AB")].concat(),
+        "the é before A and B is loaded blank"
+    );
 }
 
 /// `text … font NAME` naming the game font is the game font's text.
@@ -363,7 +418,7 @@ fn a_declared_fonts_tiles_are_its_converted_glyphs() {
         glyphs: vec![glyph("H", 0x81), glyph("!", 0x18)],
     }];
     let p = ldh_lower::lower_with_fonts(&checked, &[], &[], &[], &fonts).unwrap();
-    assert!(p.fonts[0].tiles.is_empty(), "the built-in font has no art");
+    assert_eq!(p.fonts[0].tiles, built_in_tiles("HI"), "ldh-std's glyphs");
     let tile = |row: u8| [row, row].repeat(8);
     // talk's '!', 'H', 'I' (no glyph: blank).
     assert_eq!(p.fonts[1].tiles, [tile(0x18), tile(0x81), tile(0)].concat());

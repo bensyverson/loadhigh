@@ -245,7 +245,7 @@ pub(crate) fn passes_on_both_in(dir: &Path) {
 }
 
 /// The ROM loads talk's glyphs at their numbers with the display off, and
-/// none for the built-in game font (no `.yaff` ships yet).
+/// ldh-std's glyphs for the built-in game font.
 #[test]
 fn the_rom_holds_a_declared_fonts_glyphs_at_their_numbers() {
     let Some(bin) = gbcli() else {
@@ -282,6 +282,6 @@ fn the_rom_holds_a_declared_fonts_glyphs_at_their_numbers() {
         .iter()
         .map(|r| r["value"].as_i64().unwrap_or(-1))
         .collect();
-    // The game font's H: no tile; talk's H, I, ▼ and 7.
-    assert_eq!(got, vec![0x00, 0xC3, 0x18, 0xFF, 0x7E], "{v}");
+    // The built-in game font's H (its top row, 0x88); talk's H, I, ▼, 7.
+    assert_eq!(got, vec![0x88, 0xC3, 0x18, 0xFF, 0x7E], "{v}");
 }

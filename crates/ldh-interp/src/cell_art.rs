@@ -9,13 +9,11 @@ use ldh_ir::ast::{AssetId, Program};
 use crate::art::Art;
 use crate::screen::Cell;
 
-/// The game font: the game's `font:`, else the one the art holds when it
-/// holds one (ldh-std ships no built-in font yet).
+/// The game font: the game's `font:`, else ldh-std's built-in font.
 pub(crate) fn game_font<'g>(typed: &Program, art: &'g Art) -> Option<&'g FontAsset> {
     match typed.game.as_ref().and_then(|g| g.font) {
         Some(f) => art.fonts.get(&typed.assets[f.index()].name),
-        None if art.fonts.len() == 1 => art.fonts.values().next(),
-        None => None,
+        None => Some(crate::builtin_font::builtin()),
     }
 }
 
@@ -37,16 +35,11 @@ pub(crate) fn font_of<'g>(
 /// both planes for a glyph (shade 3, as the framebuffer draws it), a
 /// glyph the font lacks and a tile the art does not hold blank. None for
 /// a cell with no pixels to compare: a canvas's, which the screen keeps
-/// none of, a variable font's owned tile, which the screen holds itself,
-/// and a glyph of the built-in game font (a game that names no `font:`),
-/// which the ROM has no art for, though the framebuffer borrows the one
-/// declared font's when the art holds exactly one (frame.rs).
+/// none of, and a variable font's owned tile, which the screen holds
+/// itself.
 pub fn cell_tile(typed: &Program, art: &Art, cell: Cell) -> Option<[u8; 16]> {
     let mut out = [0u8; 16];
     match cell {
-        Cell::Glyph(_, None) if typed.game.as_ref().is_none_or(|g| g.font.is_none()) => {
-            return None;
-        }
         Cell::Glyph(ch, f) => {
             let mut key = [0u8; 4];
             let key = ch.encode_utf8(&mut key);

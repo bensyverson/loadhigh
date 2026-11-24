@@ -1,7 +1,7 @@
 //! Leaf VP90fG: the fixed layer's window segments on the ROM, compared
 //! with the interpreter's screen pixel for pixel (04 §7; patterns.md
 //! Errata 229): a top HUD's overlay, a bottom HUD, a `messages` box beside
-//! a top HUD or above the last row. The ROM holds no font's tiles yet, so
+//! a top HUD or above the last row. The program is given a `coded` game font with no art (support::coded_game), so
 //! after it runs the test pokes a made-up font's glyphs into its tile
 //! data (each glyph's top row spells its character's code, as
 //! text_cells.rs's), and draws the interpreter's frame in the same font:
@@ -14,7 +14,7 @@ use ldh_oracle::gbcli::{Plan, Serve, Symbols, run_rom};
 
 use crate::built_roms::build;
 use crate::rv114_probes::must_agree;
-use crate::support::{gbcli, workdir};
+use crate::support::{coded_game, gbcli, workdir};
 
 /// A glyph's eight rows: its code, then a full row, so no written cell
 /// reads as blank.
@@ -47,7 +47,10 @@ pub(crate) fn screen_differences(name: &str, source: &str, ticks: u32) -> Option
         eprintln!("skipped: no gbcli (set LDH_GBCLI)");
         return None;
     };
-    let parses = vec![ldh_syntax::check(&format!("{name}.ldh"), source)];
+    let parses = vec![ldh_syntax::check(
+        &format!("{name}.ldh"),
+        &coded_game(source),
+    )];
     let checked = ldh_check::check(&parses);
     let lir = crate::built_roms::optimized(ldh_lower::lower(&checked).expect("lowers"));
     let asm = ldh_gb::emit(&lir).expect("emits");

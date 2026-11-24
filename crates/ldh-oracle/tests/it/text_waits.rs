@@ -12,7 +12,7 @@ use ldh_oracle::gbcli::{Plan, Serve, Symbols, run_rom, run_rom_observed};
 use crate::built_roms::build;
 use crate::cuts::{RBGP, lowered, register_trace};
 use crate::rv114_probes::must_agree;
-use crate::support::{gbcli, workdir};
+use crate::support::{coded_game, gbcli, workdir};
 
 /// An input of `ticks` with A pressed for one tick at each of `a`, and
 /// the other `held` sets as given (tick, buttons).
@@ -64,7 +64,7 @@ fn an_await_fade_steps_with_its_trail_as_the_interpreters_does() {
 /// The shift each tick leaves on the interpreter's frame, read from the
 /// "HI" text's full second row (shade 3 unshifted), with a coded font.
 fn interp_shifts(source: &str, ticks: u32) -> Vec<u8> {
-    let parses = vec![ldh_syntax::check("shifts.ldh", source)];
+    let parses = vec![ldh_syntax::check("shifts.ldh", &coded_game(source))];
     let checked = ldh_check::check(&parses);
     let lir = ldh_lower::lower(&checked).expect("lowers");
     let mut art = ldh_interp::Art::default();
@@ -342,7 +342,10 @@ pub(crate) fn box_series(
         eprintln!("skipped: no gbcli (set LDH_GBCLI)");
         return None;
     };
-    let parses = vec![ldh_syntax::check(&format!("{name}.ldh"), source)];
+    let parses = vec![ldh_syntax::check(
+        &format!("{name}.ldh"),
+        &coded_game(source),
+    )];
     let checked = ldh_check::check(&parses);
     let lir = crate::built_roms::optimized(ldh_lower::lower(&checked).expect("lowers"));
     let asm = ldh_gb::emit(&lir).expect("emits");

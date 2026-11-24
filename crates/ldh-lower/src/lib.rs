@@ -282,7 +282,7 @@ pub fn lower_with_options(
 /// [`lower_with_pictures`] with each declared font's converted glyphs
 /// (ldh-assets' `fonts`), whose tiles the ROM loads at their glyph
 /// numbers (04 §7 ▸ Fonts in text); a font whose art is not given loads
-/// none, as the built-in font loads none.
+/// none; the built-in game font's tiles are ldh-std's.
 pub fn lower_with_fonts(
     checked: &ldh_check::Checked<'_>,
     art: &[lir::SheetArt],

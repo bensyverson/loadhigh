@@ -37,8 +37,8 @@ wrap, axis horizontal, disabled [1], start i. menu targets foes lists the
 names in an array of records with name and hp, leaving out those at hp 0;
 .Pick, start and disabled name the array's own indexes.
 
-Fonts: ldh ships none. Declare a fixed 8 by 8 font and name it in the header,
-or the ROM shows blank cells (W-TEXT-NO-FONT; ldh run draws a lone one):
+Fonts: with none in the header, text uses the built-in 8 by 8 font (ASCII, and
+the say and menu marks). To use your own, declare a fixed font and name it:
   font arcade fixed from "assets/fonts/arcade.yaff"
   game Shop { target: dmg, edition: 1, font: arcade }
 A box may name another: messages rows 4 at row 14 font talk, with
@@ -78,5 +78,5 @@ scene Shop {
 start Shop
 ```
 
-Codes: W-TEXT-NO-FONT, D-TEMPLATE-HOLE-NOT-ADDRESSABLE, D-PROC-IN-EXPRESSION, D-VARIABLE-FONT-NO-WAIT, D-VARIABLE-FONT-FIXED-ONLY, D-SPEED-FIXED-FONT, D-TARGETS-SHAPE, D-FONT-MISSING-GLYPH, D-TEXT-TOO-LONG, W-TEXT-OVERFLOWS, L-WORD-WIDER-THAN-BOX
+Codes: D-TEMPLATE-HOLE-NOT-ADDRESSABLE, D-PROC-IN-EXPRESSION, D-VARIABLE-FONT-NO-WAIT, D-VARIABLE-FONT-FIXED-ONLY, D-SPEED-FIXED-FONT, D-TARGETS-SHAPE, D-FONT-MISSING-GLYPH, D-TEXT-TOO-LONG, W-TEXT-OVERFLOWS, L-WORD-WIDER-THAN-BOX
 See also: drawing, scenes, saving

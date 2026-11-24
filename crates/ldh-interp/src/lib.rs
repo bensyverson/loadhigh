@@ -27,6 +27,7 @@ mod array_rule;
 mod art;
 mod assets;
 mod blit;
+mod builtin_font;
 mod builtins;
 mod call;
 mod canvas;

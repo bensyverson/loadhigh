@@ -10,6 +10,8 @@ use gbcli_protocol::{FontAsset, FontGlyph, GlyphOrigin};
 use ldh_interp::{Art, Interp, RunOptions};
 use ldh_ir::sav;
 
+use crate::support::coded_game;
+
 const TEXT: &str = r#"game Rv234Field { target: dmg, edition: 1, sram: 8192 }
 var t: text = "" saved
 scene S {
@@ -48,7 +50,7 @@ fn coded_font(chars: &[char]) -> FontAsset {
 /// The cell at (0, 0) after the restore, as the glyph's low byte, None for
 /// an empty cell.
 fn drawn(glyphs: Option<Vec<ldh_ir::ast::Glyph>>) -> Option<u8> {
-    let parses = vec![ldh_syntax::check("rv234.ldh", TEXT)];
+    let parses = vec![ldh_syntax::check("rv234.ldh", &coded_game(TEXT))];
     let checked = ldh_check::check(&parses);
     assert!(
         checked.runnable().is_some(),
@@ -85,7 +87,7 @@ fn drawn(glyphs: Option<Vec<ldh_ir::ast::Glyph>>) -> Option<u8> {
 /// `Q`, a same-build save whose restore this commit made wrong.
 #[test]
 fn a_scene_field_defaults_glyph_is_the_hosts_or_it_restores_blank() {
-    let parses = vec![ldh_syntax::check("rv234.ldh", TEXT)];
+    let parses = vec![ldh_syntax::check("rv234.ldh", &coded_game(TEXT))];
     let checked = ldh_check::check(&parses);
     let lir = ldh_lower::lower(&checked).expect("lowers");
     let table = sav::game_glyphs(&lir.font, &lir.fonts);

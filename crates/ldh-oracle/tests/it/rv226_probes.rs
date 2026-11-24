@@ -15,7 +15,7 @@ use ldh_ir::{Input, Layout, TraceRecord};
 use ldh_oracle::gbcli::{Plan, Serve, Symbols, run_rom};
 
 use crate::built_roms::build;
-use crate::support::{gbcli, workdir};
+use crate::support::{coded_game, gbcli, workdir};
 
 struct Built {
     bin: PathBuf,
@@ -429,7 +429,7 @@ scene S {
 }
 start S
 "#;
-    let parses = vec![ldh_syntax::check("rv226.ldh", ASTRAL)];
+    let parses = vec![ldh_syntax::check("rv226.ldh", &coded_game(ASTRAL))];
     let checked = ldh_check::check(&parses);
     let lir = crate::built_roms::optimized(ldh_lower::lower(&checked).expect("lowers"));
     let drawn = |glyphs: Option<Vec<ldh_ir::ast::Glyph>>| -> Option<u8> {

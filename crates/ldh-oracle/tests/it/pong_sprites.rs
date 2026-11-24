@@ -295,7 +295,7 @@ fn prerelease_pong_rom_shows_the_interpreters_sprites() {
             .unwrap();
         let (w, h, got) = shades_of(&std::fs::read_to_string(&text).unwrap());
         assert_eq!((w, h), (u32::from(want.width), u32::from(want.height)));
-        // Title draws only text, blank without a font; Play draws sprites.
+        // Title draws only text, in the built-in font; Play draws sprites.
         assert!(
             ticks < 40 || got.iter().any(|&s| s != 0),
             "tick {ticks}: the ROM's screen is blank"

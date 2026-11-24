@@ -22,7 +22,6 @@ fn checked(src: &str) -> (Vec<(String, u32, String)>, bool) {
     let found = c
         .diagnostics
         .iter()
-        .filter(|d| d.code.name() != "W-TEXT-NO-FONT")
         .map(|d| (d.code.name().to_owned(), d.primary.line, d.message.clone()))
         .collect();
     (found, c.runnable().is_some())

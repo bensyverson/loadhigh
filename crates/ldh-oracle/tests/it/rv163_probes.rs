@@ -7,6 +7,7 @@ use gbcli_protocol::{FontAsset, FontGlyph, GlyphOrigin};
 
 use crate::cuts::{RBGP, lowered, register_trace};
 use crate::rv114_probes::must_agree;
+use crate::support::coded_game;
 
 fn coded_font(chars: &[char]) -> FontAsset {
     FontAsset {
@@ -28,7 +29,7 @@ fn coded_font(chars: &[char]) -> FontAsset {
 /// The BGP each tick's frame shows on the interpreter, from the shift
 /// read off cell (1, 1)'s full second row.
 pub(crate) fn interp_bgp(source: &str, ticks: u32) -> Vec<i64> {
-    let parses = vec![ldh_syntax::check("rv163.ldh", source)];
+    let parses = vec![ldh_syntax::check("rv163.ldh", &coded_game(source))];
     let checked = ldh_check::check(&parses);
     let lir = ldh_lower::lower(&checked).expect("lowers");
     let mut art = ldh_interp::Art::default();

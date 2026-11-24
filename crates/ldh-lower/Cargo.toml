@@ -18,6 +18,8 @@ ldh-check.workspace = true
 ldh-ir.workspace = true
 ldh-tables.workspace = true
 ldh-target.workspace = true
+# The built-in game font's glyphs (glyphs.rs).
+ldh-std.workspace = true
 
 [dev-dependencies]
 ldh-diag.workspace = true

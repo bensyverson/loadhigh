@@ -327,6 +327,9 @@ fn emit_from(
     if fonts::any(p) {
         embed(&mut a, fonts::FONTS);
     }
+    if fonts::needs_rows(p) {
+        embed(&mut a, fonts::ROWS);
+    }
     if pictures::any(p) {
         embed(&mut a, pictures::BLIT);
     }

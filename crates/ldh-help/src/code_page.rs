@@ -134,10 +134,6 @@ const EXAMPLES: &[(&str, &str)] = &[
         "W-TASK-COPIES-ARG",
         include_str!("../text/codes/W-TASK-COPIES-ARG.md"),
     ),
-    (
-        "W-TEXT-NO-FONT",
-        include_str!("../text/codes/W-TEXT-NO-FONT.md"),
-    ),
     ("D-SRAM-SIZE", include_str!("../text/codes/D-SRAM-SIZE.md")),
     (
         "D-ROM-LAYOUT",

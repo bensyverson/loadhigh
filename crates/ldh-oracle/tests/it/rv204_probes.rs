@@ -5,6 +5,7 @@
 //! shared by name.
 
 use crate::rv114_probes::{must_agree, ticks};
+use crate::support::coded_game;
 use crate::text_cells::cell_differences;
 use crate::text_waits::{box_series, input};
 
@@ -298,7 +299,7 @@ fn rv204_a_say_of_a_copied_text_agrees() {
 /// The interpreter's glyph pixels on screen rows `top` on after `ticks`
 /// ticks with no keys, so a box compare is not two blanks agreeing.
 fn box_inks(src: &str, ticks: u32, top: usize) -> usize {
-    let parses = vec![ldh_syntax::check("rv204-inks.ldh", src)];
+    let parses = vec![ldh_syntax::check("rv204-inks.ldh", &coded_game(src))];
     let checked = ldh_check::check(&parses);
     let lir = ldh_lower::lower(&checked).expect("lowers");
     let mut interp = ldh_interp::Interp::new(&checked).unwrap();

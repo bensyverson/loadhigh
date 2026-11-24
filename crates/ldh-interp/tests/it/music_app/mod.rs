@@ -87,11 +87,9 @@ fn the_program_is_05s_block() {
 fn the_app_checks_clean() {
     let files = files();
     let checked = check(&files);
-    // The app draws text with no art, so W-TEXT-NO-FONT is expected.
     let all: Vec<String> = checked
         .diagnostics
         .iter()
-        .filter(|d| d.code.name() != "W-TEXT-NO-FONT")
         .map(|d| format!("{} {}", d.code.name(), d.message))
         .collect();
     assert!(all.is_empty(), "{all:#?}");

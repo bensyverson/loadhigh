@@ -181,6 +181,7 @@ mod sin_rules;
 mod std_shmup;
 mod zero_handles;
 
+mod builtin_font;
 mod every_waits;
 mod more_blank;
 mod reach_positions_agree;

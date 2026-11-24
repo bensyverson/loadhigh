@@ -342,3 +342,12 @@ At least 64x52 cells (3,328 bytes of shadow) builds; the bound depends on the pr
 ## 2026-11-23 — A map handle is refused for a ram map nothing mentions
 
 rv267 F2: `var cur: ts.Map = r` with `settile(cur, ...)` is refused when another `ram` map of the same tileset exists that no scene shows or names, because the lowering's `no_shadow_reach` (run_scenes.rs) reasons by tileset type, not by what can flow into the handle. A clean refusal, and fewer refusals than before b969864f. Parked: no real program has an unused same-tileset `ram` map. What would un-park it: one does; then track what can flow into the handle. Red probe, ignored: rv267_unmentioned_unshown_ram_map_does_not_refuse_a_handle (ldh-oracle rv267_probes.rs).
+
+
+## 2026-11-24 — D-FONT-MISSING-GLYPH does not judge the built-in font
+
+What: a literal in the built-in game font (ldh-std's `font`, 09 Revision 1750) that uses a character it lacks (anything past ASCII 32 to 126, ▼ and ▶: `é`, `♥`, kana) draws blank on both executors, and `ldh check` says nothing; only `ldh run --shot` warns. D-FONT-MISSING-GLYPH (crates/ldh-check/src/font_glyphs.rs) judges declared fonts against their converted art, and its message and remedy name a `.yaff` file and `gbcli font import`. Judging the built-in font needs `Drawn` to carry a font that is none, a wording for it in 08's row and the catalog (both are byte-tied), and `ldh_std::font::has` as the lookup. Why it is parked: it is a checker rule with a new message, wider than the leaf that shipped the font, and nothing real meets it yet (the shipped games that draw non-ASCII declare a font). Un-park when a game with no `font:` draws an accented letter and the author sees blank cells.
+
+## 2026-11-24 — The built-in font's other symbols and names are not drawn
+
+What: 09 ▸ The built-in font lists `♥ ● ← ↑ → ↓`, the typographic punctuation, the no-break spaces and the button glyphs (`btn_a` …), each with a name for `\g{name}`. Revision 1750 ships ASCII and ▼ ▶ only. Why it is parked: Ben's ruling of 2026-11-24 named printable ASCII; the two marks were added because `say` and `menu` draw them, and without them a game with no font has an invisible cursor. Un-park when a game with no `font:` asks for a heart or an arrow; each is a picture in crates/ldh-std/font/builtin.txt plus a name table (the file's header names a character, not a glyph name).

@@ -456,10 +456,8 @@ fn check_diagnostics(path: &Path) -> Result<Vec<String>, String> {
     } else {
         parse.errors().to_vec()
     };
-    // The programs draw text with no art on purpose: W-TEXT-NO-FONT is expected.
     Ok(found
         .iter()
-        .filter(|d| d.code.name() != "W-TEXT-NO-FONT")
         .map(|d| {
             let (line, col) = (d.primary.line, d.primary.col);
             format!("{name}:{line}:{col}: {}: {}", d.code.name(), d.message)

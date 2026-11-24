@@ -17,7 +17,6 @@ fn diags(src: &str) -> Vec<(String, u32, String)> {
     ldh_check::check(&parses)
         .diagnostics
         .iter()
-        .filter(|d| d.code.name() != "W-TEXT-NO-FONT")
         .map(|d| (d.code.name().to_owned(), d.primary.line, d.message.clone()))
         .collect()
 }

@@ -169,6 +169,7 @@ pub fn plan(p: &Program, banked: &Banked, map: &str) -> Result<BankPlan, RomOver
             Unit::Map(h) => format!("map {}", p.maps[h].name),
             Unit::PartsStore(i) => format!("parts store {i}"),
             Unit::Tiles(i) => format!("tileset {}", p.tile_runs[i].tileset),
+            Unit::FontTiles(i) => format!("font tiles {i}"),
             Unit::Walk(si) => format!("{} walk", p.scenes[si].name),
             Unit::Music => "music".to_owned(),
         }
@@ -548,7 +549,7 @@ pub fn plan(p: &Program, banked: &Banked, map: &str) -> Result<BankPlan, RomOver
         .units
         .iter()
         .map(|(_, u)| *u)
-        .filter(|u| matches!(u, Unit::PartsStore(_) | Unit::Tiles(_)))
+        .filter(|u| matches!(u, Unit::PartsStore(_) | Unit::Tiles(_) | Unit::FontTiles(_)))
         .collect();
     stores.sort_by_key(|&u| (std::cmp::Reverse(size(u)), u));
     for u in stores {
