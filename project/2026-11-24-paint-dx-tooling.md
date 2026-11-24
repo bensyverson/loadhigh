@@ -1,0 +1,10 @@
+# Paint DX: tools around the language (paint106)
+
+What was missing or awkward in the art pipeline, the emulator and the harness while building examples/paint.
+
+- **No way to author sprite art.** I wrote `examples/paint/art/make_art.py` (a Python generator of `art/brush.pixels`: 4 shapes x 4 inks plus a 5x7 font A to Z as 8x8 frames). `gbcli pixels` and `gbcli font` exist (`gbcli --help` build row) and I did not try them; nothing in `ldh help` points at them. A line in `ldh help drawing`: "draw art with `gbcli pixels ...`" would settle that.
+- **Looking at the picture takes four commands.** `ldh build`, then `gbcli run build/paint.gb --session p --from boot --keys "START@20 ..." --shot play.png`, then reading the PNG; key times are frames there and logic ticks in `ldh run --keys`. A reused session name kept the old head until `--from boot` was given.
+- **`ldh measure` with the keys I needed is long.** I kept a 5-line `--keys-file` of 40 key events that visits stamp, letter, undo, menu, save and load; it should live beside the game as `keys.txt` and `ldh measure` could read a `measure` block from a test (`ldh test` already drives the same paths). The worst tick printed was 10,599 M-cycles (60.4%) only because the script reached every action; without it the figure was "scene Paint: not reached".
+- **Harness refusals.** A `Bash` call with a quoted multi-token `--keys "..."` assigned to a shell variable was refused ("names git in a form too complex to verify"); the same keys in a file passed. `sed -i` on macOS needs `-i ''`; I used Python for edits.
+- **Mutation check by hand.** To prove the tests could fail I copied the game, removed `save(0)` and the undo's `put_back_rows`, ran `ldh test --on both` (P2 and P7 failed as they should), and restored the copy. A `--mutate` option is too much, but `ldh test --on both` printing per-test `interp:`/`rom:` lines made it quick.
+- **Agent scratch.** `/private/tmp/claude-501/.../scratchpad` worked for gbcli sessions (`.gbcli/` is created in the cwd; I ran from the scratch folder so none appeared in the repo).

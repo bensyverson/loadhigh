@@ -1,0 +1,311 @@
+// A stamp-and-lettering paint toy. D-pad moves the brush, A stamps it,
+// B undoes the last stamp, SELECT picks the next shape or letter, START opens
+// a menu (ink, clear, save, load). Art: art/brush.pixels, from art/make_art.py.
+
+game Paint { target: dmg, edition: 1, sram: 8192 }
+
+sprite brush 8x8 from "art/brush.pixels" (f0, f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17, f18, f19, f20, f21, f22, f23, f24, f25, f26, f27, f28, f29, f30, f31, f32, f33, f34, f35, f36, f37, f38, f39, f40, f41)
+
+palette normal (white, lightgray, darkgray, black)
+palette flash (black, darkgray, lightgray, white)
+
+canvas pad 128x64 saved
+
+enum Tool { star, heart, smiley, tree, letter }
+
+let LETTER_FRAME: u8 = 16
+let UNDO_DEPTH: u8 = 8
+
+var tool: Tool = Tool.star
+var letter: u8 = 0
+var ink: u8 = 3
+var cx: u8 = 60
+var cy: u8 = 28
+var resume: bool = false
+var pick: u8 = 9
+var have_save: bool = false
+
+// Undo: the 8 by 8 pixels under each of the last 8 stamps.
+var under: u8[512]
+var undo_x: u8[8]
+var undo_y: u8[8]
+var undo_head: u8 = 0
+var undo_count: u8 = 0
+
+fn brush_frame() -> u8 {
+  if tool == Tool.letter { return LETTER_FRAME + letter }
+  return (tool as u8) * 4 + ink
+}
+
+// Two rows of the 8 by 8 under (x, y) go into slot's 64 bytes.
+proc remember_rows(slot: u8, x: u8, y: u8, row: u8) {
+  var at: u16 = (slot as u16) * 64 + (row as u16) * 8
+  var r: u8 = row
+  while r < row + 2 max 2 {
+    var c: u8 = 0
+    while c < 8 max 8 {
+      under[at] = ink_at(pad, x + c, y + r)
+      at += 1
+      c += 1
+    }
+    r += 1
+  }
+}
+
+proc put_back_rows(slot: u8, row: u8) {
+  var at: u16 = (slot as u16) * 64 + (row as u16) * 8
+  var r: u8 = row
+  while r < row + 2 max 2 {
+    var c: u8 = 0
+    while c < 8 max 8 {
+      plot(pad, undo_x[slot] + c, undo_y[slot] + r, under[at])
+      at += 1
+      c += 1
+    }
+    r += 1
+  }
+}
+
+proc wipe() {
+  fill(pad, 0)
+  hline(pad, 0, 127, 0, 3)
+  hline(pad, 0, 127, 63, 3)
+  vline(pad, 0, 0, 63, 3)
+  vline(pad, 127, 0, 63, 3)
+  undo_count = 0
+  undo_head = 0
+}
+
+// Ticks are short, so the undo copy and the stamp take four ticks.
+task place() {
+  let x = cx
+  let y = cy
+  let f = brush_frame()
+  let slot = undo_head
+  undo_x[slot] = x
+  undo_y[slot] = y
+  remember_rows(slot, x, y, 0)
+  yield
+  remember_rows(slot, x, y, 2)
+  yield
+  remember_rows(slot, x, y, 4)
+  yield
+  remember_rows(slot, x, y, 6)
+  undo_head = (slot + 1) % UNDO_DEPTH
+  undo_count = min(undo_count + 1, UNDO_DEPTH)
+  yield
+  stamp(pad, brush, f, x, y)
+  if tool == Tool.letter {
+    letter = (letter + 1) % 26
+    cx = min(cx + 8, 119)
+  }
+}
+
+task undo() {
+  if undo_count == 0 { return }
+  let slot = (undo_head + UNDO_DEPTH - 1) % UNDO_DEPTH
+  undo_head = slot
+  undo_count -= 1
+  put_back_rows(slot, 0)
+  yield
+  put_back_rows(slot, 2)
+  yield
+  put_back_rows(slot, 4)
+  yield
+  put_back_rows(slot, 6)
+}
+
+proc next_tool() {
+  if tool == Tool.letter {
+    letter = (letter + 1) % 26
+    if letter == 0 { tool = Tool.star }
+  } else {
+    tool = ((tool as u8) + 1) as Tool
+  }
+}
+
+actor Cursor 8x8 sprite brush {
+  every 10 { visible = !visible }
+  every frame {
+    let dx = held.right as i8 - held.left as i8
+    let dy = held.down as i8 - held.up as i8
+    if dx > 0 { cx = min(cx + 2, 119) }
+    if dx < 0 { cx = max(cx, 3) - 2 }
+    if dy > 0 { cy = min(cy + 2, 55) }
+    if dy < 0 { cy = max(cy, 3) - 2 }
+    pos = ((cx + 16) as px, (cy + 24) as px)
+    let k = brush_frame()
+    if k == 0 { frame = brush.f0 } else if k == 1 { frame = brush.f1 } else if k == 2 { frame = brush.f2 } else if k == 3 { frame = brush.f3 } else if k == 4 { frame = brush.f4 } else if k == 5 { frame = brush.f5 } else if k == 6 { frame = brush.f6 } else if k == 7 { frame = brush.f7 } else if k == 8 { frame = brush.f8 } else if k == 9 { frame = brush.f9 } else if k == 10 { frame = brush.f10 } else if k == 11 { frame = brush.f11 } else if k == 12 { frame = brush.f12 } else if k == 13 { frame = brush.f13 } else if k == 14 { frame = brush.f14 } else if k == 15 { frame = brush.f15 } else if k == 16 { frame = brush.f16 } else if k == 17 { frame = brush.f17 } else if k == 18 { frame = brush.f18 } else if k == 19 { frame = brush.f19 } else if k == 20 { frame = brush.f20 } else if k == 21 { frame = brush.f21 } else if k == 22 { frame = brush.f22 } else if k == 23 { frame = brush.f23 } else if k == 24 { frame = brush.f24 } else if k == 25 { frame = brush.f25 } else if k == 26 { frame = brush.f26 } else if k == 27 { frame = brush.f27 } else if k == 28 { frame = brush.f28 } else if k == 29 { frame = brush.f29 } else if k == 30 { frame = brush.f30 } else if k == 31 { frame = brush.f31 } else if k == 32 { frame = brush.f32 } else if k == 33 { frame = brush.f33 } else if k == 34 { frame = brush.f34 } else if k == 35 { frame = brush.f35 } else if k == 36 { frame = brush.f36 } else if k == 37 { frame = brush.f37 } else if k == 38 { frame = brush.f38 } else if k == 39 { frame = brush.f39 } else if k == 40 { frame = brush.f40 } else { frame = brush.f41 }
+  }
+}
+
+scene Title {
+  messages rows 4 at row 14
+  cut {
+    wipe()
+    stamp(pad, brush, 3, 8, 6)
+    stamp(pad, brush, 6, 110, 6)
+    stamp(pad, brush, 10, 8, 48)
+    stamp(pad, brush, 15, 110, 48)
+    stamp(pad, brush, 14, 24, 24)
+    stamp(pad, brush, 9, 96, 24)
+    stamp(pad, brush, 31, 44, 24)
+    stamp(pad, brush, 16, 54, 24)
+    stamp(pad, brush, 24, 64, 24)
+    stamp(pad, brush, 29, 74, 24)
+    stamp(pad, brush, 35, 84, 24)
+    blit(pad, 2, 3)
+  }
+  center("A TINY PAINT TOY", 12)
+  have_save = has_save(0)
+  if have_save {
+    let c = await menu ["NEW PICTURE", "CONTINUE"] at (4, 14)
+    match c {
+      .Pick(i) => { resume = i == 1 }
+      .Back => { resume = false }
+    }
+  } else {
+    center("PRESS START", 14)
+    wait press start
+  }
+  goto Paint
+}
+
+scene Paint {
+  hud top 2
+  messages rows 4 at row 14
+  cut {
+    wipe()
+    blit(pad, 2, 3)
+    text "A STAMP   B UNDO" at (2, 12) on bg
+    text "SEL SHAPE START MENU" at (0, 13) on bg
+  }
+  spawn Cursor(pos: (76, 52))
+  if resume && has_save(0) {
+    let ok = restore(0)
+    if !ok { resume = false }
+  }
+  loop {
+    text "INK {ink} UNDO {undo_count} {tool}     " at (0, 0)
+    wait until pressed.a || pressed.b || pressed.select || pressed.start
+    if pressed.a { await place() }
+    if pressed.select { next_tool() }
+    if pressed.b { await undo() }
+    if pressed.start {
+      let c = await menu ["INK", "CLEAR", "SAVE", "LOAD"] at (2, 14)
+      pick = 9
+      match c {
+        .Pick(i) => { pick = i }
+        .Back => {}
+      }
+      clear(fixed)
+      if pick == 0 { ink = (ink + 1) % 4 }
+      if pick == 1 {
+        bg.pal = flash
+        wait 4
+        bg.pal = normal
+        cut { wipe() }
+      }
+      if pick == 2 {
+        cut { save(0) }
+        have_save = true
+      }
+      if pick == 3 && have_save { cut { have_save = restore(0) } }
+    }
+    yield
+  }
+}
+
+start Title
+
+// A star (frame 3, ink 3) has a black pixel at its column 3, row 0.
+test P1 "A stamps the star where the brush is" in Paint {
+  tick 2
+  expect ink_at(pad, 63, 28) == 0
+  press a
+  tick 8
+  expect ink_at(pad, 63, 28) == 3
+  expect undo_count == 1
+}
+
+test P2 "B undoes the stamp and nothing else" in Paint {
+  tick 2
+  press a
+  tick 8
+  hold right for 20
+  press a
+  tick 8
+  expect undo_count == 2
+  press b
+  tick 8
+  expect undo_count == 1
+  expect ink_at(pad, 63, 28) == 3
+  expect ink_at(pad, 103, 28) == 0
+}
+
+test P3 "SELECT walks the four shapes, then the letters" in Paint {
+  tick 2
+  press select
+  tick 1
+  expect tool == Tool.heart
+  press select
+  tick 1
+  press select
+  tick 1
+  press select
+  tick 1
+  expect tool == Tool.letter
+  expect letter == 0
+}
+
+test P4 "a letter prints and the brush moves on" in Paint {
+  tick 2
+  set tool = Tool.letter
+  press a
+  tick 8
+  expect ink_at(pad, 61, 28) == 3
+  expect cx == 68
+  expect letter == 1
+}
+
+test P5 "the brush stays inside the canvas" in Paint {
+  tick 2
+  hold left for 80
+  hold up for 80
+  expect cx == 1
+  expect cy == 1
+  hold right for 120
+  hold down for 80
+  expect cx == 119
+  expect cy == 55
+}
+
+test P6 "START then A turns the ink over" in Paint {
+  tick 2
+  expect ink == 3
+  press start
+  tick 3
+  press a
+  tick 3
+  expect ink == 0
+}
+
+test P7 "a saved picture survives the power" in Paint {
+  tick 2
+  press a
+  tick 8
+  press start
+  tick 3
+  press down
+  tick 1
+  press down
+  tick 1
+  press a
+  tick 3
+  power_cycle
+  tick 2
+  press down
+  tick 1
+  press a
+  expect within 120: ink_at(pad, 63, 28) == 3
+}
