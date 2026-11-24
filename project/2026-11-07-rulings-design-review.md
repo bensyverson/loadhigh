@@ -1332,3 +1332,14 @@ Ben, to the main thread's proposal ([the plan](2026-11-23-example-games-plan.md)
 4. **The shmup keeps its background clean**, readable in the DMG's shades.
 5. **`std.bigsprite`'s checker gap: option (a)**, the built-in `repaint(m, x, y)` (leaf `av7bXi`).
 6. **Rogue's open world is procedural**, generated from a seed into a `ram` map and streamed, not a hand-drawn ROM map; the boss's lair stays hand-made.
+
+## Hundred-thirtieth round: session 88's open calls (2026-11-24, eighty-eighth session)
+
+Ben, answering the main thread's opening questions and the reports that followed.
+
+1. **A `rand(..)` into a `px` is refused and teaches the integer local** (DzahHM 1). Ben said "as px is god"; the build found `rand(40, 104) as px` is itself refused (an effectful call nested in a cast, D-PROC-IN-EXPRESSION), so the remedy teaches `let r: u8 = rand(40, 104)` then `r as px`; `fx` is refused too (04 Revision 1760). **Not ruled:** whether to allow a narrow exception for a `rand` that is the direct operand of `as` (Ben asked for the argument against; undecided).
+2. **ldh ships a built-in fixed 8x8 ASCII font, drawn for this project** (nWOptG; 09 Revision 1750), not copied from an existing font.
+3. **The oracle's warm sample is intentional**: one cheapest full-path smoke per module plus tests that found a bug; the rest `prerelease_` with `#[ignore]` (AGENTS.md ▸ The suite; [the sample](2026-11-24-oracle-sample.md)).
+4. **Builders run on Sonnet where possible** ("we're in an executional moment"); no cap on concurrent agents.
+5. **Made by the main thread while Ben was away, two-way doors:** the oracle's tick boundary is 120 frames (07 Revision 1781; `ldh measure` keeps its own 10); a `show` band by line beside a by-line `scroll.y` band is refused (05 Revision 1830).
+6. **Parked, not ruled:** a test-language `let` or snapshot (ExgF1S 1; one test needed it); `ldh measure`'s 10-frame bound (Ben has no context; plan: raise or report).
