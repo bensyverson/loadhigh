@@ -1117,7 +1117,13 @@ catalog! {
     DivideInLoop = "L-DIVIDE-IN-LOOP", Never,
         "{expr} in every frame at :{line} divides by a non-constant, a software loop on the SM83, every tick",
         "divide by a constant or a power of two, or compute it only when {divisor} changes",
-        [("expr", "score / rate"), ("line", "88"), ("divisor", "rate")];
+        [("expr", "score / rate"), ("line", "88"), ("divisor", "rate")],
+        also "{expr} in a loop at :{line} divides by a non-constant, a software loop on the SM83, every round",
+        [("expr", "n % d"), ("line", "40"), ("divisor", "d")];
+    WaitUntilSpin = "L-WAIT-UNTIL-SPIN", Never,
+        "wait until {cond} at :{line} reads only buttons, which hold all tick, so once it holds the loop around it never leaves the tick",
+        "end the loop's body with yield, so it comes round once a tick",
+        [("cond", "pressed.a"), ("line", "5")];
     SharedCursor = "L-SHARED-CURSOR", Never,
         "menu results at :{a} and :{b} are both assigned to field {field}",
         "give each menu its own field (pick_action, pick_target)",

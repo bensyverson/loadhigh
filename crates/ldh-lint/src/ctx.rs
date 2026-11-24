@@ -56,4 +56,16 @@ impl<'a> Ctx<'a> {
         Diagnostic::from_catalog(code, self.span(origin), args)
             .expect("08's template, filled with its holes")
     }
+
+    /// As [`Ctx::diag`] with 08's further wording `n` (0 is the second).
+    pub fn diag_alternative(
+        &self,
+        code: Code,
+        n: usize,
+        origin: Origin,
+        args: &[(&str, &str)],
+    ) -> Diagnostic {
+        Diagnostic::from_catalog_alternative(code, n, self.span(origin), args)
+            .expect("08's template, filled with its holes")
+    }
 }

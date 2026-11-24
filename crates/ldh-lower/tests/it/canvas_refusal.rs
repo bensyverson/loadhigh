@@ -38,6 +38,27 @@ fn a_scenes_own_canvas_is_in_its_arm_and_a_saved_one_with_the_statics() {
     assert!(p.queue.is_some(), "a canvas's tiles go through the queue");
 }
 
+/// Paint DX: two canvases of two scenes each fit the background (128 tiles
+/// of 256) and pass the checker, but the lowering places every canvas
+/// after the last, across scenes, so the second runs past tile 255. The
+/// refusal says so with the arithmetic, so the author knows to shrink a
+/// canvas or share one, not that the backend lacks a construct.
+#[test]
+fn canvases_of_two_scenes_past_the_background_say_where_the_tiles_run_out() {
+    let err = lower_text(
+        "p",
+        "game P { target: dmg, edition: 1 }\ncanvas a 128x64\ncanvas b 128x64\nscene A {\n  plot(a, 0, 0, 1)\n  wait 1\n  goto B\n}\nscene B {\n  plot(b, 0, 0, 1)\n  loop { yield }\n}\nstart A\n",
+    )
+    .expect_err("the second canvas runs past tile 255");
+    let ldh_lower::LowerError::Unsupported { what, .. } = err else {
+        panic!("{err:?}");
+    };
+    assert_eq!(
+        what,
+        "canvas `b`'s 128 tiles, from tile 129, past the 256 one background map indexes: every canvas of every scene is placed at once, after the 1 tiles the blank, font, sprites and pictures hold, so all the canvases together must fit in 255 (make a canvas smaller, or draw into one canvas from both scenes)"
+    );
+}
+
 /// Review rv264 F1 (04 §7 ▸ Canvases, Revision 1660): a canvas one scene
 /// names whose handle is stored elsewhere is program state, with the
 /// statics, so another scene drawing it through the handle never writes

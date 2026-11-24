@@ -161,6 +161,73 @@ fn a_remainder_by_a_variable_every_frame_is_flagged_too() {
     );
 }
 
+/// A `proc` that divides by a variable inside a loop of `rounds` rounds.
+fn spinner(loop_head: &str, body: &str) -> String {
+    format!(
+        "{GAME}var n: u8 = 77\nvar d: u8 = 3\nvar q: u8 = 0\nproc go() {{\n  var i: u8 = 0\n  {loop_head} {{\n{body}    i += 1\n  }}\n}}\nscene S {{\n  go()\n  loop {{ wait 1 }}\n}}\nstart S\n"
+    )
+}
+
+#[test]
+fn a_division_by_a_variable_in_a_procs_loop_is_flagged_each_round() {
+    let src = spinner("while i < 64 max 64", "    q = n / d\n");
+    let d = one(&src, "L-DIVIDE-IN-LOOP");
+    assert_eq!(
+        d.message,
+        "n / d in a loop at :8 divides by a non-constant, a software loop on the SM83, every round"
+    );
+    assert_eq!(
+        d.remedy.as_deref(),
+        Some("divide by a constant or a power of two, or compute it only when d changes")
+    );
+    assert_eq!(d.item.as_deref(), Some("proc go"));
+    let rem = spinner("repeat 64", "    q = n % d\n");
+    assert!(
+        one(&rem, "L-DIVIDE-IN-LOOP")
+            .message
+            .starts_with("n % d in a loop at :")
+    );
+    let each = spinner("for k in 0..64", "    q = n / d\n");
+    one(&each, "L-DIVIDE-IN-LOOP");
+}
+
+#[test]
+fn a_division_in_a_procs_loop_is_flagged_once_however_deep_the_loops_nest() {
+    let src = spinner(
+        "while i < 8 max 8",
+        "    for k in 0..8 {\n      q = n / d\n    }\n",
+    );
+    one(&src, "L-DIVIDE-IN-LOOP");
+}
+
+#[test]
+fn a_division_by_a_constant_or_outside_a_loop_in_a_proc_is_not_flagged() {
+    silent(
+        &spinner("while i < 64 max 64", "    q = n / 4\n"),
+        "L-DIVIDE-IN-LOOP",
+    );
+    let once = format!(
+        "{GAME}var n: u8 = 77\nvar d: u8 = 3\nvar q: u8 = 0\nproc go() {{\n  q = n / d\n}}\nscene S {{\n  go()\n  loop {{ wait 1 }}\n}}\nstart S\n"
+    );
+    silent(&once, "L-DIVIDE-IN-LOOP");
+}
+
+#[test]
+fn a_division_in_a_scripts_loop_that_waits_each_round_is_not_flagged() {
+    let src = format!(
+        "{GAME}var n: u8 = 77\nvar d: u8 = 3\nvar q: u8 = 0\nscene S {{\n  loop {{\n    q = n / d\n    wait 1\n  }}\n}}\nstart S\n"
+    );
+    silent(&src, "L-DIVIDE-IN-LOOP");
+}
+
+#[test]
+fn a_division_in_a_scripts_loop_that_does_not_wait_is_flagged() {
+    let src = format!(
+        "{GAME}var n: u8 = 77\nvar d: u8 = 3\nvar q: u8 = 0\nscene S {{\n  var i: u8 = 0\n  while i < 16 max 16 {{\n    q = n / d\n    i += 1\n  }}\n  loop {{ wait 1 }}\n}}\nstart S\n"
+    );
+    one(&src, "L-DIVIDE-IN-LOOP");
+}
+
 // ---- L-HARDCODED-MAP ------------------------------------------------------
 
 const LEVELS: &str = "tiles cells (empty, wall)\nmap level1 cell 8 ram legend { '.': empty, '#': wall } \"\"\"\n.#\n\"\"\"\n";

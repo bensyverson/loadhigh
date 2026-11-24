@@ -206,3 +206,59 @@ start S
 fn calls_passing_a_record_and_a_vector_agree_with_the_interpreter() {
     must_agree("frames-composite-args", COMPOSITE_ARGS, &ticks(12));
 }
+
+/// A menu's `.Pick(i)` binder, an `if let` binder and a `guard let` binder
+/// each read after a wait (paint DX: this checked and ran on the
+/// interpreter, then `ldh build` refused it): kept in the scene's record
+/// across the wait, as a `let`'s local is.
+const BINDERS: &str = r#"game Binders { target: dmg, edition: 1 }
+var a: u8 = 0
+var b: u8 = 0
+var c: u8 = 0
+scene S {
+  messages rows 4 at row 14
+  wait 1
+  loop {
+    let m = await menu ["ONE", "TWO", "THREE"] at (4, 14)
+    match m {
+      .Pick(i) => {
+        wait 4
+        a = a *% 4 +% i
+      }
+      .Back => { a +%= 100 }
+    }
+    let n = await menu ["ONE", "TWO", "THREE"] at (4, 14)
+    if let .Pick(j) = n {
+      yield
+      b = b *% 4 +% j
+    }
+    let o = await menu ["ONE", "TWO", "THREE"] at (4, 14)
+    guard let .Pick(k) = o else {
+      c +%= 100
+      continue
+    }
+    wait 2
+    c = c *% 4 +% k
+  }
+}
+start S
+"#;
+
+#[test]
+#[ignore = "pre-release: a binder across a wait, three forms, one full-path build"]
+fn prerelease_pattern_binders_live_across_waits_agree_with_the_interpreter() {
+    let keys: Vec<(u32, &[&str])> = vec![
+        (8, &["down"]),
+        (16, &["a"]),
+        (40, &["a"]),
+        (56, &["down"]),
+        (64, &["a"]),
+        (88, &["b"]),
+        (104, &["a"]),
+    ];
+    must_agree(
+        "frames-binders",
+        BINDERS,
+        &crate::text_waits::input(140, &keys),
+    );
+}

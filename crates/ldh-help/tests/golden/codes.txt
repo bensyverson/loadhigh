@@ -211,6 +211,7 @@ ldh help <CODE> shows one code's page:
   L-WAIT-IN-LOOP-NO-GUARD          lint     {wait} in {owner}'s loop at :{line} counts on while task {task} suspends {set}, a set that leaves {name} out
   L-SPAWN-ORDER-DEPENDENCE         lint     {a} and {b} read each other's pos in {phase}; which sees the other's new value depends on kind order
   L-DIVIDE-IN-LOOP                 lint     {expr} in every frame at :{line} divides by a non-constant, a software loop on the SM83, every tick
+  L-WAIT-UNTIL-SPIN                lint     wait until {cond} at :{line} reads only buttons, which hold all tick, so once it holds the loop around it never leaves the tick
   L-SHARED-CURSOR                  lint     menu results at :{a} and :{b} are both assigned to field {field}
   L-SAVE-WITHOUT-HAS               lint     restore({slot}) in scene {scene} at :{line} is not guarded by has_save({slot})
   L-TEXT-ON-BG-SCROLLING           lint     {stmt} on bg in scene {scene}, whose camera moves; the text scrolls away

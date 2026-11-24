@@ -42,6 +42,7 @@ mod unused;
 mod var_never_mutated;
 mod var_reset;
 mod wait_in_loop;
+mod wait_spin;
 mod walk;
 mod word_wider;
 
@@ -171,6 +172,7 @@ pub fn lint(parses: &[Parse], typed: &Program) -> Vec<Diagnostic> {
     out.extend(var_reset::check(&cx));
     out.extend(wait_in_loop::check(&cx));
     out.extend(spawn_order::check(&cx));
+    out.extend(wait_spin::check(&cx));
     out
 }
 

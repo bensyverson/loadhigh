@@ -110,8 +110,12 @@ pub(crate) fn lir(
         if next + tiles > 256 {
             return Err(LowerError::Unsupported {
                 what: format!(
-                    "canvas `{}`'s tiles past the 256 one background map indexes (from tile {next}, {tiles} tiles)",
-                    e.name
+                    "canvas `{}`'s {tiles} tiles, from tile {next}, past the 256 one background map indexes: \
+                     every canvas of every scene is placed at once, after the {first} tiles the blank, font, \
+                     sprites and pictures hold, so all the canvases together must fit in {} \
+                     (make a canvas smaller, or draw into one canvas from both scenes)",
+                    e.name,
+                    256usize.saturating_sub(first)
                 ),
                 at: String::new(),
             });
