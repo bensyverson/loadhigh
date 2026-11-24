@@ -4,6 +4,7 @@ mod deletions;
 mod diff;
 mod fix;
 mod kept_meaning;
+mod rand_hoist_px;
 mod rv214_probes;
 mod rv217_probes;
 mod rv231_probes;

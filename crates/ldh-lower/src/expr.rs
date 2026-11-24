@@ -139,6 +139,12 @@ impl Lower<'_> {
                 "`self` as a value other than a call's argument or into a frame's place",
                 o,
             )),
+            // `let o = spawn K else` names K's one slot and writes no
+            // frame slot, so a read of it would be of a slot nothing wrote.
+            Name::Local(slot) if self.single_refs.contains_key(&slot.0) => Err(self.unsupported(
+                "a `let o = spawn K else` local as a value other than a call's argument or an actor's field (it names its kind's one slot)",
+                o,
+            )),
             Name::Local(slot) if self.framed() => one(self.frame_local(*slot, o)?)
                 .ok_or_else(|| self.unsupported("a whole record or vector here", o)),
             Name::SceneField(s, f) => {

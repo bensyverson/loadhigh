@@ -112,6 +112,7 @@ mod rv76_fixes;
 mod rv76_probes;
 mod std_kernels;
 mod std_sequencer;
+mod task_names_on_both;
 mod test_on_rom;
 mod test_on_rom_arrays;
 mod test_on_rom_fonts;

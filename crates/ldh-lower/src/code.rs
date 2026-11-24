@@ -145,7 +145,7 @@ pub(crate) struct Lower<'a> {
     pub in_race: Vec<crate::finals::RaceScope>,
     /// The locals each `race` or `par` with a `finally` in this trail
     /// sees, by the statement's origin (finals.rs ▸ scopes).
-    pub final_scopes: HashMap<Origin, Vec<(u32, Origin)>>,
+    pub final_scopes: HashMap<Origin, Vec<crate::finals::Bound>>,
     /// The block after each `finally` body being lowered, innermost last:
     /// where a `return` in it goes (finally_stmts.rs).
     pub final_exits: Vec<BlockId>,

@@ -45,6 +45,11 @@ pub(crate) struct Final {
     /// The `await`s that reach its statement, when it is in a task: its
     /// body names that call site's frame wherever it runs (tasks.rs).
     pub task_path: crate::frames::TaskPath,
+    /// For a statement in a task: the body's locals bound by `let o =
+    /// spawn K else`, as (slot, kind), each naming that kind's one slot
+    /// wherever the body runs (empty outside a task, whose names are the
+    /// live ones there).
+    pub spawns: Vec<(u32, usize)>,
 }
 
 /// A `race` or `par` whose branches are being lowered.
@@ -69,19 +74,38 @@ pub(crate) struct RaceScope {
     pub sites: Vec<usize>,
 }
 
+/// A binder in scope at a `finally`'s statement.
+#[derive(Clone, Debug)]
+pub(crate) struct Bound {
+    pub slot: u32,
+    pub origin: Origin,
+    /// The kind it names when it is bound by `let o = spawn K else`.
+    pub spawn: Option<ast::KindId>,
+}
+
+impl Bound {
+    fn plain(slot: u32, origin: Origin) -> Self {
+        Self {
+            slot,
+            origin,
+            spawn: None,
+        }
+    }
+}
+
 /// The locals each `race` or `par` with a `finally` in `block` sees, by
-/// the statement's origin: every binder in scope at it, as (slot,
-/// origin), the later of two of one slot last.
-pub(crate) fn scopes(block: &ast::Block) -> HashMap<Origin, Vec<(u32, Origin)>> {
+/// the statement's origin: every binder in scope at it, the later of two
+/// of one slot last.
+pub(crate) fn scopes(block: &ast::Block) -> HashMap<Origin, Vec<Bound>> {
     let mut out = HashMap::new();
     let mut scope = Vec::new();
     scope_block(block, &mut scope, &mut out);
     out
 }
 
-fn pattern_binders(p: &ast::Pattern, scope: &mut Vec<(u32, Origin)>) {
+fn pattern_binders(p: &ast::Pattern, scope: &mut Vec<Bound>) {
     match &p.kind {
-        PatternKind::Bind(b) => scope.push((b.slot.0, b.origin)),
+        PatternKind::Bind(b) => scope.push(Bound::plain(b.slot.0, b.origin)),
         PatternKind::Tuple(ps) | PatternKind::Variant { fields: ps, .. } => {
             for q in ps {
                 pattern_binders(q, scope);
@@ -91,19 +115,35 @@ fn pattern_binders(p: &ast::Pattern, scope: &mut Vec<(u32, Origin)>) {
     }
 }
 
-fn clause_binders(clauses: &[Clause], scope: &mut Vec<(u32, Origin)>) {
+/// The kind `e` spawns into its own slot, as `let o = spawn K(..) else`
+/// binds a local of (stmts.rs ▸ guard_let: `single_refs`).
+fn single_spawn(e: &ast::Expr) -> Option<ast::KindId> {
+    match &e.kind {
+        ast::ExprKind::Spawn(s) => match (s.kind, s.into) {
+            (ast::Spawned::Kind(k), ast::SpawnTarget::Single) => Some(k),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+fn clause_binders(clauses: &[Clause], scope: &mut Vec<Bound>) {
     for c in clauses {
-        if let Clause::Let { pattern, .. } = c {
-            pattern_binders(pattern, scope);
+        let Clause::Let { pattern, value } = c else {
+            continue;
+        };
+        match (&pattern.kind, single_spawn(value)) {
+            (PatternKind::Bind(b), Some(k)) => scope.push(Bound {
+                slot: b.slot.0,
+                origin: b.origin,
+                spawn: Some(k),
+            }),
+            _ => pattern_binders(pattern, scope),
         }
     }
 }
 
-fn scope_block(
-    block: &ast::Block,
-    scope: &mut Vec<(u32, Origin)>,
-    out: &mut HashMap<Origin, Vec<(u32, Origin)>>,
-) {
+fn scope_block(block: &ast::Block, scope: &mut Vec<Bound>, out: &mut HashMap<Origin, Vec<Bound>>) {
     let len = scope.len();
     for s in block {
         scope_stmt(s, scope, out);
@@ -111,15 +151,15 @@ fn scope_block(
     scope.truncate(len);
 }
 
-fn scope_stmt(
-    s: &ast::Stmt,
-    scope: &mut Vec<(u32, Origin)>,
-    out: &mut HashMap<Origin, Vec<(u32, Origin)>>,
-) {
+fn scope_stmt(s: &ast::Stmt, scope: &mut Vec<Bound>, out: &mut HashMap<Origin, Vec<Bound>>) {
     match &s.kind {
-        StmtKind::Let { binder, .. } => scope.push((binder.slot.0, binder.origin)),
+        StmtKind::Let { binder, .. } => scope.push(Bound::plain(binder.slot.0, binder.origin)),
         StmtKind::Destructure { bindings } => {
-            scope.extend(bindings.iter().map(|(b, _)| (b.slot.0, b.origin)));
+            scope.extend(
+                bindings
+                    .iter()
+                    .map(|(b, _)| Bound::plain(b.slot.0, b.origin)),
+            );
         }
         StmtKind::If {
             clauses,
@@ -149,7 +189,7 @@ fn scope_stmt(
         StmtKind::For { source, body } => {
             let len = scope.len();
             if let ast::ForSource::Range { binder, .. } = source {
-                scope.push((binder.slot.0, binder.origin));
+                scope.push(Bound::plain(binder.slot.0, binder.origin));
             }
             scope_block(body, scope, out);
             scope.truncate(len);
@@ -193,6 +233,18 @@ pub(crate) fn refused_in_finally(body: &ast::Block) -> Option<&'static str> {
 impl Lower<'_> {
     /// The `finally` of the statement `s`, its byte the owner's.
     pub(crate) fn final_of(&self, s: &ast::Stmt) -> Result<Option<Final>, LowerError> {
+        self.final_in(s, None)
+    }
+
+    /// [`Self::final_of`] for a statement in the task body whose locals
+    /// `body_scopes` gives, when this is not lowering that body (an
+    /// abort walks into it from the awaiting code, whose names are not
+    /// the body's).
+    fn final_in(
+        &self,
+        s: &ast::Stmt,
+        body_scopes: Option<&HashMap<Origin, Vec<Bound>>>,
+    ) -> Result<Option<Final>, LowerError> {
         let (StmtKind::Race { finally, .. } | StmtKind::Par { finally, .. }) = &s.kind else {
             return Ok(None);
         };
@@ -202,13 +254,43 @@ impl Lower<'_> {
         if let Some(what) = refused_in_finally(body) {
             return Err(self.unsupported(what, &s.origin));
         }
+        let spawns = match body_scopes {
+            Some(scopes) => self.static_spawns(scopes.get(&s.origin).map_or(&[], Vec::as_slice)),
+            None => self.live_spawns(),
+        };
         Ok(Some(Final {
             origin: s.origin,
             flag: Some(self.repeat_counter(&s.origin)?),
             body: body.clone(),
             tear: self.tear.depth > 0,
             task_path: self.task_path.clone(),
+            spawns,
         }))
+    }
+
+    /// The spawn locals the task body being lowered holds now (none
+    /// outside a task: a trail's `finally` reads its own through the
+    /// live names).
+    pub(crate) fn live_spawns(&self) -> Vec<(u32, usize)> {
+        if self.tasks.is_empty() {
+            return Vec::new();
+        }
+        let mut out: Vec<(u32, usize)> = self.single_refs.iter().map(|(&s, &k)| (s, k)).collect();
+        out.sort_unstable();
+        out
+    }
+
+    /// The spawn locals among `visible`, a later binder of a slot
+    /// replacing an earlier.
+    fn static_spawns(&self, visible: &[Bound]) -> Vec<(u32, usize)> {
+        let mut out: Vec<(u32, usize)> = Vec::new();
+        for b in visible {
+            out.retain(|(slot, _)| *slot != b.slot);
+            if let Some(k) = b.spawn {
+                out.push((b.slot, self.m.kind_ix(k)));
+            }
+        }
+        out
     }
 
     /// The `finally` of each `race` and `par` in `blocks` (not in a
@@ -222,22 +304,29 @@ impl Lower<'_> {
     ) -> Result<Vec<Final>, LowerError> {
         let mut out = Vec::new();
         for b in blocks {
-            self.walk_finals(b, &mut out)?;
+            self.walk_finals(b, None, &mut out)?;
         }
         Ok(out)
     }
 
-    fn walk_finals(&mut self, block: &ast::Block, out: &mut Vec<Final>) -> Result<(), LowerError> {
+    /// `body_scopes`: the locals of the task body `block` is in, when
+    /// the walk went into one from the awaiting code.
+    fn walk_finals(
+        &mut self,
+        block: &ast::Block,
+        body_scopes: Option<&HashMap<Origin, Vec<Bound>>>,
+        out: &mut Vec<Final>,
+    ) -> Result<(), LowerError> {
         for s in block {
             match &s.kind {
                 StmtKind::Race { branches, .. } | StmtKind::Par { branches, .. } => {
                     for b in branches {
-                        self.walk_finals(b, out)?;
+                        self.walk_finals(b, body_scopes, out)?;
                     }
                     // A shared body's statements are walked at each of
                     // its sites (shares.rs): the first place is the one
                     // inside every statement around any of them.
-                    let fresh: Vec<Final> = (self.final_of(s)?.into_iter())
+                    let fresh: Vec<Final> = (self.final_in(s, body_scopes)?.into_iter())
                         .filter(|f| {
                             !out.iter()
                                 .any(|g| g.origin == f.origin && g.task_path == f.task_path)
@@ -259,14 +348,15 @@ impl Lower<'_> {
                     let body = &self.m.p.callables[id.index()].body.block;
                     let was = std::mem::replace(&mut self.task_path, path);
                     self.tasks.push(frame.clone());
-                    let r = self.walk_finals(body, out);
+                    let scopes = scopes(body);
+                    let r = self.walk_finals(body, Some(&scopes), out);
                     self.tasks.pop();
                     self.task_path = was;
                     r?;
                 }
                 _ => {
                     for b in crate::races::inner_blocks(s) {
-                        self.walk_finals(b, out)?;
+                        self.walk_finals(b, body_scopes, out)?;
                     }
                 }
             }
@@ -346,9 +436,14 @@ impl Lower<'_> {
             std::mem::replace(&mut self.task_path, f.task_path.clone()),
         );
         // A task's `finally` numbers its locals from 0 again, as its body
-        // does (tasks.rs): the awaiting code's names are not its own.
+        // does (tasks.rs): the awaiting code's names are not its own, but
+        // the body's spawn locals are.
         let names = (!self.tasks.is_empty()).then(|| self.mask_names());
-        if self.tasks.is_empty() {
+        if names.is_some() {
+            for &(slot, kind) in &f.spawns {
+                self.single_refs.insert(slot, kind);
+            }
+        } else {
             let visible = self
                 .final_scopes
                 .get(&f.origin)
@@ -393,8 +488,8 @@ impl Lower<'_> {
     }
 
     /// Binds each of `visible` kept in its owner's storage.
-    fn bind_visible(&mut self, visible: &[(u32, Origin)]) {
-        for (slot, origin) in visible {
+    fn bind_visible(&mut self, visible: &[Bound]) {
+        for Bound { slot, origin, .. } in visible {
             let Some(l) = self.statics.repeats(self.owner).locals.get(origin) else {
                 continue;
             };

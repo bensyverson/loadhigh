@@ -65,6 +65,7 @@ impl Lower<'_> {
             body: body.clone(),
             tear: self.tear.depth > 0,
             task_path: self.task_path.clone(),
+            spawns: self.live_spawns(),
         });
         self.in_race.push(RaceScope {
             loops: self.loops.len(),

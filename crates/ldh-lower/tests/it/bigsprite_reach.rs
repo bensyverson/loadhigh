@@ -334,3 +334,53 @@ start S
         names(&p)
     );
 }
+
+// ---- a task's spawn local read as a value --------------------------------------
+
+/// A task's `let o = spawn Orc(..) else` names the kind's one slot and
+/// writes no frame slot, so copying it into another local (`let p = o`)
+/// would read a slot nothing wrote: the build refuses it, as in a scene
+/// (review rv272 M3).
+#[test]
+fn a_tasks_spawn_local_copied_into_another_local_is_refused() {
+    let src = "game G { target: dmg, edition: 1 }
+actor Orc 8x8 { hp: u8 = 1 }
+var seen: u8 = 0
+task look() {
+  let o = spawn Orc(pos: (4, 4)) else { return }
+  let p: Orc? = o
+  if let b = p { seen = b.hp }
+  yield
+}
+scene S {
+  await look()
+  loop { yield }
+}
+start S
+";
+    let what = refusal(src);
+    assert!(what.contains("spawn K else"), "{what}");
+}
+
+#[test]
+fn a_tasks_spawn_local_still_goes_to_a_call_and_to_field_reads() {
+    let src = "game G { target: dmg, edition: 1 }
+actor Orc 8x8 { hp: u8 = 1 }
+var seen: u8 = 0
+task bump(w: Orc?) {
+  wait 1
+  if let b = w { b.hp += 2 }
+}
+task look() {
+  let o = spawn Orc(pos: (4, 4)) else { return }
+  await bump(o)
+  seen = o.hp
+}
+scene S {
+  await look()
+  loop { yield }
+}
+start S
+";
+    lower_text("p", src).expect("lowers");
+}

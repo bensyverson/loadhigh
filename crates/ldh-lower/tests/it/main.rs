@@ -18,6 +18,7 @@ mod half_crossing;
 mod hitboxes;
 mod kernel_words;
 mod layout_map;
+mod live_callable_routes;
 mod lowers;
 mod map_banks;
 mod map_values;
