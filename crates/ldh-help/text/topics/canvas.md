@@ -14,13 +14,18 @@ Draw with statements, x and y in canvas pixels, (0, 0) the top left:
   hline(pad, x0, x1, y, ink)       x0 to x1, both ends in; start past end draws nothing
   vline(pad, x, y0, y1, ink)       the same, down
   fill(pad, ink)                   every pixel
+  stamp(pad, brush, k, x, y)       frame k of sprite brush, top left at x, y
   ink_at(pad, x, y)                read a pixel (an fn may call it)
   extent(pad, x, y, 1)             x of the last pixel of the run of x, y's
                                    ink going right; -1 goes left (a fn)
 
 A pixel off the canvas is skipped, quietly, but ink_at and extent off it
 stop ldh run, as does an ink past 3. A read sees every call before it.
-stamp(pad, sprite, frame, x, y) is declared, and ldh run stops at it for now.
+A stamp's shades are inks (shade 0 is clear: it leaves the pad as it was),
+and it stops at the sprite's declared size, not the padded 8 by 16 objects.
+Frame k counts from 0, as the sprite lists its frames; one past the last
+stops ldh run. Name the sprite in the call; ldh run, trace and test then
+convert its art, which needs gbcli.
 
 blit(pad, 2, 1) puts the canvas on the background at tile column 2, row 1,
 once; after that, drawing changes pixels and never the map. Name the canvas
@@ -41,7 +46,8 @@ about 7 to the screen. pad.pending is true while any wait; wait until
 scene's first tick, land every tile at once with no budget.
 
 Cost: a tick is 17,556 M-cycles. hline across 128 pixels is about 2,000,
-vline down 96 about 2,600, plot 300 to 400, and the trickle about 5,000.
+vline down 96 about 2,600, plot 300 to 400, stamp of 8 by 8 about 4,200,
+and the trickle about 5,000.
 fill across 128 by 96 is about 15,000 to 20,000, most of a frame: do it
 in a cut. A shape over many ticks is a task, std.draw (ldh help std draw).
 

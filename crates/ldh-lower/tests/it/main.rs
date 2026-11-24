@@ -7,6 +7,7 @@ mod bigsprite_reach;
 mod blit_handles;
 mod call_reach;
 mod canvas_refusal;
+mod canvas_stamp;
 mod composites;
 mod declared_fonts;
 mod default_reach;

@@ -28,6 +28,7 @@ mod sound;
 mod sprite_cycle;
 mod sprite_parts;
 mod sprites;
+mod stamps;
 mod term;
 mod text_store;
 mod text_waits;
@@ -61,6 +62,7 @@ pub use sound::Sound;
 pub use sprite_cycle::{SpriteCycle, cycle_step};
 pub use sprite_parts::{Look, LookPart, PartSlot, PartsArt, SlotObject, SpriteParts, UNIT_BYTES};
 pub use sprites::{Anim, ArtObject, Object, Sheet, SheetArt, Sprites};
+pub use stamps::{StampObject, StampSheet, bake_frame};
 pub use term::{EndAction, Seamless, Term};
 pub use text_store::{DescPiece, ElemAt, ElemBase, ElemIndex, GLYPH_COPY, HOLE_GLYPHS, TextDesc};
 pub use text_waits::{
@@ -169,6 +171,11 @@ pub struct Program {
     /// Canvases).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub canvases: Vec<Canvas>,
+    /// The sprites a `stamp` draws, one entry for each sprite in the typed AST's
+    /// order, by name (the sprite operand of [`CanvasDraw::Stamp`]), None for one no
+    /// `stamp` names; empty when no `stamp` is in the program.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub stamps: Vec<Option<StampSheet>>,
     /// Every declared palette, in the typed AST's order, when code sets
     /// `bg.pal`; [`Op::BgPal`]'s index. Empty otherwise.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

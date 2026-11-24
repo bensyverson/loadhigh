@@ -248,6 +248,7 @@ mod spawns;
 mod sprite_cycle_rom;
 mod sprite_parts_rom;
 mod sprite_parts_stream;
+mod stamp_rom;
 mod steps_pokes;
 mod stored_refs;
 mod stored_text;

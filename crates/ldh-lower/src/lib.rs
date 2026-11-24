@@ -121,6 +121,7 @@ mod spills;
 mod sprite_cycle;
 mod sprite_looks;
 mod sprites;
+mod stamps;
 mod statics;
 mod stmts;
 mod stored_says;

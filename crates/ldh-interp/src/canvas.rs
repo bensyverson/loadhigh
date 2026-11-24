@@ -34,8 +34,9 @@
 //! The interpreter's screen keeps no canvas pixels: a `blit` lands cells
 //! naming the canvas's tiles, and the trickle's entries land no cell.
 
-use ldh_ir::ast::{AssetId, CanvasOp, Program, SceneId};
+use ldh_ir::ast::{AssetData, AssetId, CanvasOp, Program, SceneId};
 use ldh_ir::canvas::{Canvas, TILE_BYTES};
+use ldh_ir::lir::{ArtObject, StampObject, bake_frame};
 use ldh_ir::{CanvasRecord, RawValue};
 use ldh_tables::{Scalar, Value};
 use ldh_target::Write;
@@ -47,9 +48,14 @@ use crate::model::Model;
 use crate::queue::Append;
 use crate::value::{MISTYPED, Val};
 
-/// What `stamp` stops as: the interpreter is handed no sprite's pixels by
-/// `ldh test` or `ldh trace`.
-const STAMP: &str = "`stamp` (a sprite's frame drawn on a canvas)";
+/// What `stamp` stops as when the run was handed no sheet for its sprite
+/// (`Placement::sheets`: the host converts the art when the program
+/// stamps, so only a host that did not, a test's, meets this).
+const STAMP_NO_SHEET: &str = "`stamp` of a sprite the run was handed no art for (Placement::sheets; ldh run, trace and test convert it)";
+
+/// What `stamp` stops as for a parted sprite, whose look changes at run
+/// time where the cartridge's table holds its power-on look.
+const STAMP_PARTED: &str = "`stamp` of a parted sprite (its look changes at run time)";
 
 /// The program's canvases and where each is named.
 #[derive(Clone, Debug, Default)]
@@ -290,6 +296,7 @@ impl Exec<'_, '_> {
         };
         let i = self.canvas_place(handle, at)?;
         let c = self.model.canvases.list[i];
+        let sprite = (op == CanvasOp::Stamp).then(|| args.first()).flatten();
         let mut ints = Vec::with_capacity(args.len());
         for (k, a) in args.iter().enumerate() {
             // `stamp`'s sprite is a handle, not a number.
@@ -305,6 +312,22 @@ impl Exec<'_, '_> {
                 .ok_or_else(|| DebugCheck::CanvasInk { ink: v }.into())
         };
         let px = |v: i64| u16::try_from(v).unwrap_or(u16::MAX);
+        if let (CanvasOp::Stamp, Some(sprite), &[frame, x, y]) = (op, sprite, ints.as_slice()) {
+            let objects = self.stamp_objects(sprite, frame, at)?;
+            let pixels = &mut self.world.canvases[i];
+            for o in &objects {
+                for (r, row) in o.rows.chunks(2).enumerate() {
+                    let py = px(y + i64::from(o.dy) + r as i64);
+                    for bit in 0..8u16 {
+                        let ink = ((row[1] >> (7 - bit)) & 1) << 1 | ((row[0] >> (7 - bit)) & 1);
+                        if ink != 0 {
+                            pixels.set(&c, px(x + i64::from(o.dx)) + bit, py, ink);
+                        }
+                    }
+                }
+            }
+            return Ok(Val::Unit);
+        }
         let pixels = &mut self.world.canvases[i];
         match (op, ints.as_slice()) {
             (CanvasOp::Plot, &[x, y, k]) => {
@@ -327,7 +350,6 @@ impl Exec<'_, '_> {
                 let k = ink(k)?;
                 pixels.fill(k);
             }
-            (CanvasOp::Stamp, _) => return Err(Unsupported::new(STAMP, at).into()),
             (CanvasOp::InkAt, &[x, y]) => {
                 let (x, y) = inside(&c, x, y)?;
                 return Ok(u8_val(i64::from(pixels.ink(&c, x, y))));
@@ -360,6 +382,48 @@ impl Exec<'_, '_> {
             _ => return Err(Unsupported::new(MISTYPED, at).into()),
         }
         Ok(Val::Unit)
+    }
+
+    /// Frame `frame` of the sprite `sprite` names, baked from the sheet the
+    /// run was handed (ldh-ir's `bake_frame`, the reading the cartridge's
+    /// table is made by), cut at the sprite's declared frame.
+    fn stamp_objects(&self, sprite: &Val, frame: i64, at: &str) -> R<Vec<StampObject>> {
+        let Val::Asset(a) = sprite else {
+            return Err(Unsupported::new(MISTYPED, at).into());
+        };
+        let decl = &self.model.typed.assets[a.index()];
+        let AssetData::Sprite { size, .. } = &decl.data else {
+            return Err(Unsupported::new(MISTYPED, at).into());
+        };
+        if !decl.parts.is_empty() {
+            return Err(Unsupported::new(STAMP_PARTED, at).into());
+        }
+        let Some(image) = self.world.placement.sheets.get(&decl.name) else {
+            return Err(Unsupported::new(STAMP_NO_SHEET, at).into());
+        };
+        let frames = image.asset.frames.unwrap_or(1).max(1);
+        let Some(frame) = u32::try_from(frame).ok().filter(|&f| f < frames) else {
+            return Err(DebugCheck::Bounds {
+                index: frame,
+                len: frames as usize,
+            }
+            .into());
+        };
+        let declared = (size.width, size.height);
+        let ow = i32::from(self.model.profile().oam.object_width);
+        let objects: Vec<ArtObject> = image
+            .frame_objects(frame, image.frame_px(declared, ow), ow)
+            .into_iter()
+            .map(|o| ArtObject {
+                dx: o.dx as u16,
+                dy: o.dy as u16,
+                tile: o.tile as u16,
+                flip_x: o.flip_x,
+                flip_y: o.flip_y,
+            })
+            .collect();
+        let tall = image.object_tiles() as usize * 8;
+        Ok(bake_frame(&image.data, &objects, tall, declared))
     }
 
     /// `save`'s records of the `saved` canvases, after the vars', in

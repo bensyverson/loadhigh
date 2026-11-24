@@ -390,3 +390,7 @@ ldh-oracle tests that stop the ROM at a tick with `run_rom`, then `Run frames: 2
 ## 2026-11-24 — A raster compare that passes a ROM which never does the thing
 
 ldh-oracle's `every_frame_with` asks only that each frame be *some* tick's picture, so a ROM that never blanks a line passes beside an interpreter whose veil is open at some tick (show_rom.rs needs a band that is blank at every tick), and a still pixel compare on the `coded` font sees ink in only the top three lines of each tile row, so a pattern by line has to blank one of those and show another to tell a stuck handler from a working one. Mutate the code under test (drop the write) and see each test go red before trusting it. Separately, a raster entry has to finish its writes before the line it is for begins and its arming before that line's HBlank: a few M-cycles added to an entry (a second load, a convert) moved the next handler's SCY write into the drawing only beside a HUD split, a full drain and ten objects, which no plain margin test shows.
+
+## 2026-11-24 — A kernel measure after editing an .asm needs `cargo build -p ldh` and a fresh gbcli session
+
+ldh-gb embeds each kernel with `include_str!`, so `ldh build` run from `target/debug/ldh` after an edit to canvas_stamp.asm still builds the old kernel until `cargo build -p ldh` (the suite rebuilds it, a bare `ldh` call does not); and `gbcli measure --rom` on an existing session keeps the ROM it was created with, so `rm -rf` the scratch `.gbcli` before re-measuring. Both gave an unchanged figure after a change (leaf bclJUH).

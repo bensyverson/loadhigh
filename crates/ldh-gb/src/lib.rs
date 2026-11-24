@@ -389,6 +389,9 @@ fn emit_from(
         for file in canvases::CANVAS {
             embed(&mut a, file);
         }
+        if canvases::stamps(p) {
+            embed(&mut a, canvases::STAMP);
+        }
     }
     if sound::timed(p) {
         embed(&mut a, sound::TIMER);

@@ -11,6 +11,7 @@ mod budget_overrun;
 mod budget_wram;
 mod builtin_font_shot;
 mod canvas_cli;
+mod canvas_stamp_cli;
 mod cartridge;
 mod check_once;
 mod cli;

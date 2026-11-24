@@ -55,7 +55,10 @@ impl Canvas {
 
 /// What a drawing built-in does, its arguments after the canvas in
 /// parameter order: `plot(x, y, ink)`, `hline(x0, x1, y, ink)`,
-/// `vline(x, y0, y1, ink)`, `fill(ink)`, each a `u8`.
+/// `vline(x, y0, y1, ink)`, `fill(ink)`, each a `u8`, and
+/// `stamp(sprite, frame, x, y)`, whose sprite is the index of the sprite
+/// among the program's sprites in the typed AST's order (by name), a constant
+/// ([`super::Program::stamps`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum CanvasDraw {
@@ -63,6 +66,7 @@ pub enum CanvasDraw {
     Hline,
     Vline,
     Fill,
+    Stamp,
 }
 
 /// What a reading built-in or field gives, its arguments after the canvas:
@@ -83,7 +87,7 @@ impl CanvasDraw {
     pub fn arity(self) -> usize {
         match self {
             CanvasDraw::Plot => 3,
-            CanvasDraw::Hline | CanvasDraw::Vline => 4,
+            CanvasDraw::Hline | CanvasDraw::Vline | CanvasDraw::Stamp => 4,
             CanvasDraw::Fill => 1,
         }
     }

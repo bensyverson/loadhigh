@@ -10,6 +10,7 @@ mod bool_fixed_casts;
 mod builtin_font;
 mod canvas;
 mod canvas_shared;
+mod canvas_stamp;
 mod chain_writes;
 mod check_game;
 mod clear;

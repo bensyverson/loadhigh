@@ -27,6 +27,7 @@
 
 pub mod handles;
 mod naming;
+pub mod stamps;
 
 use std::collections::HashSet;
 

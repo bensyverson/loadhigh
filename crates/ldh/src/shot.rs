@@ -176,8 +176,10 @@ pub fn placement(
 /// from `art` when the caller converted it (`--shot`), else from the art
 /// converted here when the program has a parted sprite, since a part
 /// change streams by its slots' tiles whatever the flags (question 803
-/// (a)), or a variable font, whose glyphs' widths lay its text out (leaf
-/// Wd6vYo); none for a program without either, which needs no gbcli.
+/// (a)), a variable font, whose glyphs' widths lay its text out (leaf
+/// Wd6vYo), or a `stamp`, which draws the sprite's frame from its sheet
+/// (04 §7 ▸ Canvases, Revision 1860); none for a program without any of
+/// them, which needs no gbcli.
 pub fn placement_for(
     path: &str,
     checked: &ldh_check::Checked<'_>,
@@ -188,6 +190,7 @@ pub fn placement_for(
     };
     let converted;
     let shot = art.is_some();
+    let stamps = ldh_ir::canvas::stamps::any(typed);
     let (art, purpose) = match art {
         Some(art) => (art, "--shot"),
         None if typed.assets.iter().any(|a| !a.parts.is_empty()) => {
@@ -198,6 +201,10 @@ pub fn placement_for(
             converted = art_for(&crate::build::gbcli(), path, checked, VARIABLE)?;
             (&converted, VARIABLE)
         }
+        None if ldh_ir::canvas::stamps::any(typed) => {
+            converted = art_for(&crate::build::gbcli(), path, checked, STAMPS)?;
+            (&converted, STAMPS)
+        }
         None => return Ok(ldh_interp::Placement::default()),
     };
     let parts = parts_for(Some(typed), art, purpose)?;
@@ -207,8 +214,9 @@ pub fn placement_for(
         .map(|f| (f.name.clone(), f))
         .collect();
     // A `sprites cycle` scene's order counts the objects of the sheets the
-    // shot draws (ldh-interp cycle.rs).
-    if shot {
+    // shot draws (ldh-interp cycle.rs), and a `stamp` draws from its
+    // sprite's sheet (ldh-interp canvas.rs).
+    if shot || stamps {
         p.sheets = art
             .images
             .iter()
@@ -228,6 +236,10 @@ const PARTED: &str = "the run, which composes the game's parted sprites";
 /// What a run converts the game's art for when it draws in a variable
 /// font, as its errors name it.
 const VARIABLE: &str = "the run, which lays out text in the game's variable fonts";
+
+/// What a run converts the game's art for when it stamps a sprite onto a
+/// canvas, as its errors name it.
+const STAMPS: &str = "the run, which stamps a sprite onto a canvas";
 
 /// Whether `typed` declares a variable font.
 fn has_variable_font(typed: &Program) -> bool {

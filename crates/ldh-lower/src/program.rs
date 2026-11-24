@@ -576,6 +576,7 @@ fn lower_once(
         .map(|p| usize::from(p.first_tile) + p.tiles.len() / tile_bytes)
         .fold(pictures_from, usize::max);
     let canvases = crate::canvases::lir(&statics.canvases, &union.canvases, canvases_from)?;
+    let stamps = crate::stamps::place(m.p, art)?;
     let saves = crate::saves::saves(&m, &statics, &canvases)?;
     let mut pictures = pictures;
     pictures.extend(crate::canvases::pictures(&canvases));
@@ -793,6 +794,7 @@ fn lower_once(
         anim_tiles,
         pictures,
         canvases,
+        stamps,
         palettes: crate::bg_pal::palettes(&m, palette_art),
         tables,
         sound,
