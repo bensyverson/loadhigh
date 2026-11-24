@@ -62,7 +62,7 @@ IF DEF(STREAM)
 	call StreamStep
 ENDC
 IF DEF(CANVASES)
-	call CanvasCutEnd       ; every dirty canvas tile, the display off (canvas.asm)
+	call CanvasCutEnd       ; every dirty canvas tile, the display off (canvas_trickle.asm)
 ENDC
 	call Publish
 	call FlushPublished

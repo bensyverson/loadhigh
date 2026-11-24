@@ -2,7 +2,8 @@
 //! each program is lowered, built through gbcli and compared with the
 //! interpreter tick by tick. F1 and F2 are fixed (leaf GIlcAG) and stay
 //! as regressions; F4's two probes are canvas_rom.rs's backlog and cursor
-//! tests; F3 and F5 are filed, not built, and stay red under `#[ignore]`.
+//! tests; F3 is fixed (leaf 3THajO) and stays as a regression; F5 is
+//! filed, not built, and stays red under `#[ignore]`.
 
 use crate::rv114_probes::{must_agree, ticks};
 
@@ -79,11 +80,11 @@ start S
 }
 
 /// F3: a full-width line and a scan of it in the first tick of a 248x8
-/// canvas: tick 0 takes about 21 frames on the ROM (pixel-by-pixel draws
+/// canvas: tick 0 took about 21 frames on the ROM (pixel-by-pixel draws
 /// with a multiply loop per pixel), past the oracle's boundary, so the
-/// run fails as `budget_exhausted … never held` though nothing hangs.
+/// run failed as `budget_exhausted … never held` though nothing hung.
+/// canvas.asm draws and scans a byte at a time now (leaf 3THajO).
 #[test]
-#[ignore = "rv264 F3: filed (leaf 3THajO), not built"]
 fn rv264_a_wide_line_and_extent_in_the_first_tick() {
     must_agree(
         "rv264-wide-first",

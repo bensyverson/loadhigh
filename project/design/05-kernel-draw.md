@@ -294,19 +294,30 @@ task bomb(c: canvas, x: u8, y: u8, reach: u8) {             // blow a hole: debr
 
 ### Cost
 
-Estimates [I: instruction counts for routines that are not yet written, in the manner of 05 ▸ `props_at`; not measured; ±40%]. The built-ins are `std.hw`: asm with a Rust model, because they are the innermost loop of everything above them. A frame is 17,556 M-cycles.
+**Revision 1670 (2026-11-23, leaf `3THajO`; review rv264 F3):** measured, on canvas.asm as rewritten then. This read "Estimates [I: instruction counts for routines that are not yet written …; ±40%]", with the third column's estimates alone; the first cartridge build (leaf `rGCEBO`) drew pixel by pixel, with a multiply loop and a shift loop for every pixel, and cost 10 to 150 times them (the "before" figures below). The rewrite draws a byte of 8 pixels at a time, finds a pixel's column of tiles in a ROM table, and keeps the descriptor between calls. Three estimates cannot hold, each for a reason the estimate predates:
 
-| piece | cost | from |
-|---|---|---|
-| `plot`, `ink_at` | ≈ 110 M, ≈ 80 M | the row address from a table, a bit mask from a table, two bit planes, the dirty bit, and the call |
-| `hline` | ≈ 60 M + 30 per tile crossed | whole bytes inside the run, masks at its two ends; at most 540 M across `pad` |
-| `vline` | ≈ 60 M + 12 per pixel | tiles are numbered column by column, so a column of pixels is one run of bytes two apart; ≈ 1,200 M down `pad` |
-| `extent` | ≈ 60 M + 10 per 8 pixels | whole-byte compares, then the last byte bit by bit |
-| `stamp`, 8 × 8 | ≈ 450 M | eight rows, each shifted across two tiles |
-| `fill` | ≈ 9,000 M | 3,072 bytes at about 3 M each; half a frame, so fill inside a `cut` or accept one slow tick |
-| the trickle | ≈ 150 M + 136 per tile queued | the dirty scan, then the copy `animtiles` makes per 8 × 8 tile (05 ▸ Tile animation); ≈ 1,100 M at 7 tiles |
+- *Dirty marks.* Revision 1620 (04 §7) marks a tile only where its bytes change, so every byte is compared before it is written, and each changed tile sets its dirty bit. A row's tiles are `rows` apart in the column-by-column numbering, so `hline` finds each tile's bit afresh (≈ 60 M); a column's tiles are consecutive, so `vline` and `fill` walk theirs.
+- *The layout.* A row's bytes are a column of tiles apart (`rows × 16` bytes), so each tile an `hline` or `extent` crosses costs a 16-bit add, not the next byte.
+- *The queue.* A tile the trickle queues costs the write queue's `QAppendEntry` ≈ 375 M and its drain ≈ 100 M (queue.asm), not the ≈ 136 M this table assumed for "the copy `animtiles` makes"; the canvas's own share is ≈ 210 M a tile.
 
-So per tick: a held pen (`dab` at size 2) is about 250 M; `line` at 16 pixels a tick about 2,300 M; `block` at 4 rows a tick across `pad` about 2,200 M; `flood` at 4 rows a tick about 4,000 M on open ground [I: per row, two `extent`s, an `hline` and two `seed_row`s of one run each]; a `bomb` tick about 4,300 M [I: 32 `put`s and 64 `rand`s]. Each fits beside the trickle's 1,100 M with room for the app's own work. The author's lever is `rate`.
+Measured with `ldh measure m.ldh --logic-ticks 80` on dmg (M-cycles, so independent of the host's load), each program `canvas pad 128x96`, `wait 40`, then the statement, which the worst tick (tick 40) holds with the trickle of up to 7 of the tiles it dirtied; an idle tick 40 is 604 M. The routine's own span is `gbcli measure <Routine>..<its end label>` on the same ROM. A frame is 17,556 M-cycles.
+
+| piece | estimate | worst tick before | worst tick after | the routine alone, after |
+|---|---|---|---|---|
+| `plot` that changes nothing | ≈ 110 M | 1,644 | 1,092 | ≤ 312 (to the trickle's start) |
+| `plot` that changes a pixel | ≈ 110 M | 6,678 | 3,156 | ≤ 402 |
+| `ink_at` | ≈ 80 M | 1,598 | 1,046 | ≤ 272 |
+| `hline(pad, 0, 127, 50, 3)` | ≤ 540 M | 57,725 | 8,018 | 1,764: ≈ 200 + ≈ 100 a tile crossed and changed |
+| `vline(pad, 60, 0, 95, 3)` | ≈ 1,200 M | 41,945 | 7,942 | 2,605: ≈ 16 a pixel + ≈ 70 a tile |
+| `extent` across 128 px, either way (a line drawn in tick 0) | ≈ 220 M | 33,081 / 32,700 | 1,436 / 1,425 | 524 / 513: ≈ 15 M a byte of 8 pixels |
+| `fill(pad, 2)` on ink 0 | ≈ 9,000 M | 67,633 | 19,927 | ≤ 15,172: ≈ 3 M a byte written, ≈ 20 a tile |
+| `stamp`, 8 × 8 | ≈ 450 M | not built | | |
+| the trickle, 7 tiles a tick (a `goto T seamless` to a scene naming the dirty pad) | ≈ 1,100 M | 7,751 | 5,934 | 4,106 for the canvas, of which 7 × ≈ 375 is `QAppendEntry` |
+| tick 0, the display off, landing the whole pad (tile copies straight to video memory) | ≈ 28,000 M | 84,722 | 36,092 | ≈ 185 a tile: 80 the copy |
+
+`stamp` keeps its estimate, unbuilt (leaf `bclJUH`). The programs and the scripts that run them were scratch (target/c87 in the leaf's worktree); each is the statement in the row's first column on the program above.
+
+So per tick: a held pen (`dab` at size 2) is about 250 M; `line` at 16 pixels a tick about 2,300 M; `block` at 4 rows a tick across `pad` about 2,200 M; `flood` at 4 rows a tick about 4,000 M on open ground [I: per row, two `extent`s, an `hline` and two `seed_row`s of one run each]; a `bomb` tick about 4,300 M [I: 32 `put`s and 64 `rand`s]. Each fits beside the trickle's 1,100 M with room for the app's own work. The author's lever is `rate`. (**Revision 1670 (2026-11-23, leaf `3THajO`):** these sums are the estimates', not measured; with the table's measured figures a tick that trickles 7 tiles spends ≈ 5,300 M on them, about a third of the frame, and a `flood` row of two `extent`s and an `hline` across `pad` ≈ 2,800 M, so `flood` at 4 rows a tick is nearer two thirds of a frame than a quarter; `rate` is still the lever, and a lower one keeps a tick in its frame. `fill` across `pad` is ≈ 15,000 M, most of a frame by itself: fill inside a `cut`, as above.)
 
 ### Where it lands
 

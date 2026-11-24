@@ -371,7 +371,9 @@ fn emit_from(
         embed(&mut a, bg_pal::BG_PAL);
     }
     if canvases::any(p) {
-        embed(&mut a, canvases::CANVAS);
+        for file in canvases::CANVAS {
+            embed(&mut a, file);
+        }
     }
     if sound::timed(p) {
         embed(&mut a, sound::TIMER);

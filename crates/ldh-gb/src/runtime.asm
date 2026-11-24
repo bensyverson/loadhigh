@@ -274,7 +274,7 @@ IF DEF(STREAM)
 	call StreamStep ; the camera streamer, last of the tick's writes (stream.asm)
 ENDC
 IF DEF(CANVASES)
-	call CanvasTrickle      ; the canvases' dirty tiles, in the room left (canvas.asm)
+	call CanvasTrickle      ; the canvases' dirty tiles, in the room left (canvas_trickle.asm)
 ENDC
 IF DEF(PARTS)
 	call PartsStep  ; parted sprites' tiles, in the room left (parts.asm)

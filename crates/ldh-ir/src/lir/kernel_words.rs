@@ -86,14 +86,16 @@ impl Kernel {
             // The remainder just above the dividend: one shift moves both.
             Kernel::Math32 => &[("wM32A", 4), ("wM32R", 4), ("wM32B", 4)],
             // canvas.asm: a built-in's arguments, the canvas's descriptor
-            // (CanvasDesc_<i>, CV_DESC bytes), the ink, the pixel's tile,
-            // and whether a scene started in this tick.
+            // (CanvasDesc_<i>, CV_DESC bytes), the ink, two bytes of
+            // scratch, whether a scene started in this tick, and the
+            // handle whose descriptor wCvDesc holds, plus one (0: none).
             Kernel::Canvas => &[
                 ("wCvArgs", 4),
-                ("wCvDesc", 12),
+                ("wCvDesc", 19),
                 ("wCvInk", 1),
                 ("wCvTile", 2),
                 ("wCvFresh", 1),
+                ("wCvLoaded", 1),
             ],
             Kernel::Music => &[
                 ("wMusicSong", 1),
