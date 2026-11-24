@@ -94,7 +94,7 @@ use ldh_ir::lir::{Program, Raise, ScriptOwner, Song};
 
 use crate::asm::{Asm, hex};
 
-pub use bank_plan::plan as plan_banks;
+pub use bank_plan::{plan as plan_banks, rom0_padding};
 pub use banks::{
     BANK_BYTES, BankPlan, Banked, MAX_BANK, Place, RomOverflow, TRAMPOLINE_BYTES, Unit,
     script_scenes, section_sizes,

@@ -68,7 +68,33 @@ pub(crate) fn build(
     let sources = ldh_gb::hugedriver::placed_sources(lir, sources, &plan)
         .map_err(|e| crate::build::emit_error(path, e))?;
     let made = ldh_gbcli::build_asm_with(gbcli, &work.join("banked"), &asm, &sources, rom);
+    // A link that finds no room in ROM0 for a game the plan admitted means
+    // the plan's padding estimate fell short: D-ROM-OVERFLOW, not gbcli's
+    // raw placement error.
+    if let Some(ldh_gb::Rom0Overflow::Placement { section }) = crate::build_rom0::overflow(&made) {
+        let planned = plan.used.first().copied().unwrap_or(0);
+        return Ok(Banked::Overflow(link_overflow(&at.0, &section, planned)));
+    }
     Ok(Banked::Built(Box::new(made), asm))
+}
+
+/// D-ROM-OVERFLOW at `at` for a banked link that placed `section` nowhere
+/// in ROM0, which the plan had counted at `planned` bytes of its 16,384.
+pub fn link_overflow(at: &str, section: &str, planned: u32) -> CliError {
+    let owner = ldh_gb::section_source(&format!("\"{section}\"")).map_or_else(
+        || section.to_owned(),
+        |s| format!("{} ({}:{})", s.owner, s.file, s.line),
+    );
+    let message = format!(
+        "bank 0 overflows: the linker found no room in ROM0 for {owner}, though the plan counted ROM0 at {} of {} bytes (the padding of aligned sections ran past its estimate)",
+        thousands(u64::from(planned)),
+        thousands(u64::from(ldh_gb::BANK_BYTES)),
+    );
+    CliError::new(
+        ErrorCode::BuildFailed,
+        format!("{at}: {}: {message}", Code::RomOverflow.name()),
+        "shrink what ROM0 holds by a few hundred bytes (`ldh budget` prints its largest contents), or declare fewer aligned tables and maps".to_owned(),
+    )
 }
 
 /// D-ROM-OVERFLOW at the manifest, `build_failed` (exit 4): its message

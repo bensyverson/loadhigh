@@ -14,7 +14,7 @@ pub mod budget;
 mod budget_canvas;
 mod budget_overrun;
 pub mod build;
-mod build_banks;
+pub mod build_banks;
 mod build_rom0;
 pub mod check;
 mod check_fonts;
