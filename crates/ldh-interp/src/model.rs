@@ -198,15 +198,26 @@ impl<'a> Model<'a> {
         let text = |o: &ast::Origin| origin_text(program, o);
         // What the backend refuses at the asset's declaration, the
         // interpreter refuses too, with the same name (05 ▸ Camera and
-        // streaming; ldh-lower edit_logs.rs): a `cell 16` `edits` map's
-        // log of cells cannot be drawn as its four tiles from a `cell 8`
-        // log entry, so neither executor runs one, shown or not.
+        // streaming; ldh-lower edit_logs.rs): the camera streamer's ring
+        // does not draw a logged `cell 16` cell, so neither executor runs
+        // a `cell 16` `edits` map past the hardware map, shown or not.
+        let profile = typed
+            .game
+            .as_ref()
+            .map_or(ast::Target::Dmg, |g| g.target)
+            .profile();
         for d in &typed.assets {
             if let ast::AssetData::Map(map) = &d.data
                 && matches!(map.storage.cells, ast::MapCells::Edits(_))
                 && map.cell != 8
             {
-                return Err(Unsupported::new("a `cell 16` `edits` map", text(&d.origin)));
+                let (cols, rows) = crate::stream::tiles(map);
+                if cols > profile.maps.width_tiles || rows > profile.maps.height_tiles {
+                    return Err(Unsupported::new(
+                        "a `cell 16` `edits` map past the hardware map (the camera streamer's ring)",
+                        text(&d.origin),
+                    ));
+                }
             }
         }
         let mut m = Model {

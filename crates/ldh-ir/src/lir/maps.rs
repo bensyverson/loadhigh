@@ -31,6 +31,10 @@ pub struct Map {
     /// An `edits N` map's log; None for a map with none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub edits: Option<EditLog>,
+    /// Hardware tiles a cell is on a side: 1 for a `cell 8` map, 2 for a
+    /// `cell 16` one (as [`SceneMap::tiles`], whichever scene shows it).
+    #[serde(default = "one", skip_serializing_if = "is_one")]
+    pub tiles: u8,
     /// Its `bank NAME` option: in a banked game the plan keeps the maps
     /// naming one bank in one ROM bank (06 ▸ Banking; question 753 (a)).
     #[serde(default, skip_serializing_if = "Option::is_none")]

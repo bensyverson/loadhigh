@@ -272,19 +272,16 @@ mod camera {
         assert_eq!(cameras(&src, 2), [(10 << 8, 10 << 8), (0, 0)]);
     }
 
-    /// A map wider than the hardware's 32 columns needs the camera
-    /// streamer, which is not built: a camera write there stops the run.
+    /// A `ram` map wider than the hardware's 32 columns is held as a ring
+    /// by the camera streamer, drawn from its shadow (question 80 (4);
+    /// leaf MbIu2X), so a camera write there runs.
     #[test]
-    fn a_camera_write_in_a_map_past_the_hardware_map_is_not_run() {
+    fn a_camera_write_in_a_ram_map_past_the_hardware_map_runs() {
         let src = format!(
             "{GAME}{}scene Level {{\n  map m\n  camera.x = 8\n  wait 9\n}}\nstart Level\n",
             map(40, 18)
         );
-        let files = parse_clean("t.ldh", &src);
-        match run(&files, &input(1, &[])) {
-            Err(RunError::Unsupported(u)) => assert!(u.what.contains("streamer"), "{u:?}"),
-            other => panic!("expected Unsupported, got {other:?}"),
-        }
+        assert_eq!(cameras(&src, 2), [(8 << 8, 0), (8 << 8, 0)]);
     }
 
     #[test]

@@ -31,8 +31,13 @@ fn pattern(cols: usize, rows: usize) -> String {
 
 /// A program of `cell 16` map `big`, `cols` × `rows` cells, then `rest`.
 pub(crate) fn program(cols: usize, rows: usize, rest: &str) -> String {
+    program_in(cols, rows, "", rest)
+}
+
+/// [`program`] with the map's `storage` (`""`, `ram` or `edits N`).
+pub(crate) fn program_in(cols: usize, rows: usize, storage: &str, rest: &str) -> String {
     format!(
-        "game Stream16 {{ target: dmg, edition: 1 }}\ntiles ts (a, b, c, d)\nmap big cell 16 legend {{ 'a': a, 'b': b, 'c': c, 'd': d }} \"\"\"\n{}\n\"\"\"\n{rest}",
+        "game Stream16 {{ target: dmg, edition: 1 }}\ntiles ts (a, b, c, d)\nmap big cell 16 {storage} legend {{ 'a': a, 'b': b, 'c': c, 'd': d }} \"\"\"\n{}\n\"\"\"\n{rest}",
         pattern(cols, rows)
     )
 }
@@ -265,4 +270,35 @@ fn a_scene_that_places_the_camera_in_the_far_corner_in_its_first_tick_agrees() {
     let src = program(40, 40, CORNER);
     let at = every(5, 25, &[1, 2, 3, 21, 24]);
     streams_as_the_interpreter("corner16", &src, 25, &at);
+}
+
+/// A `ram` map of `cell 16` is streamed from its shadow as a ROM one is
+/// (question 80 (4); leaf MbIu2X): the gather reads through the row table,
+/// which a `ram` map points at its shadow. Cells written in the start
+/// body (one outside the ring, one inside it) and while the camera runs,
+/// one in the ring at its ring cell, one past it.
+const RAM16: &str = "var t: u16 = 0
+var k: ts.Tile = ts.a
+scene Level {
+  map big
+  settile(big, 30, 3, ts.d)
+  settile(big, 4, 2, ts.d)
+  every frame {
+    t += 1
+    if t == 6 { settile(big, 10, 2, ts.b) }
+    if t == 20 { settile(big, 25, 5, ts.c) }
+    if t == 50 { settile(big, 3, 4, ts.d) }
+    if t <= 40 { camera.x += 4 } else { camera.x -= 4 }
+    k = tile_at(big, 30, 3)
+  }
+  wait 9999
+}
+start Level
+";
+
+#[test]
+fn a_cell_16_ram_map_streams_from_its_shadow_as_the_interpreter() {
+    let src = program_in(40, 12, "ram", RAM16);
+    let at = every(5, 80, &[1, 2, 3, 7, 21, 41, 51, 79]);
+    streams_as_the_interpreter("ram16", &src, 80, &at);
 }

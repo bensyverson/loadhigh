@@ -176,8 +176,12 @@ pub(crate) fn union(
             continue;
         };
         let bytes = u32::from(*bytes);
+        let h = u32::from(half);
         let mut a = u32::from(start).div_ceil(u32::from(page)) * u32::from(page);
-        while used[si].iter().any(|&(lo, hi)| a < hi && a + bytes > lo) {
+        // On one side of WRAM's half, as one symbol is (a shadow of a map
+        // past the hardware map's size can be a bank long).
+        while used[si].iter().any(|&(lo, hi)| a < hi && a + bytes > lo) || (a < h && a + bytes > h)
+        {
             a += u32::from(page);
         }
         if a + bytes > limit {

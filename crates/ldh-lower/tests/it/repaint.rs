@@ -109,23 +109,32 @@ fn a_repaint_of_a_map_with_neither_ram_nor_edits_is_refused_as_a_settile_is() {
     refused(&src, "a `settile` on a map not named beside a `ram` map");
 }
 
+/// A handle beside a `ram` map the scene shows lowers, `repaint` as
+/// `settile` (leaf DDhKVq; edits_maps.rs holds the refusals).
 #[test]
-fn a_repaint_through_a_handle_beside_a_ram_map_is_refused_as_a_settile_is() {
+fn a_repaint_through_a_handle_beside_a_ram_map_lowers() {
     let src = format!(
         "{HEAD}{}{}let MS: map[2] = [a, b]\nvar k: u8 = 0\nfn pick() -> map {{ return MS[k] }}\nscene S {{\n  map a\n  repaint(pick(), 0, 0)\n  loop {{ yield }}\n}}\nstart S\n",
         map("a", "ram"),
         map("b", "edits 2")
     );
-    refused(&src, "beside a `ram` map");
+    let p = lower_text("p", &src).expect("lowers");
+    let words: Vec<&str> = cell_ops(&p).iter().map(|g| g.0).collect();
+    assert_eq!(words, ["TileAt", "SetTile"]);
 }
 
+/// A `ram` map past the hardware map is the streamer's ring, and its cell
+/// past the map's hardware columns is the shadow's alone until its line
+/// comes in (leaf MbIu2X): `repaint` lowers as a `settile` does.
 #[test]
-fn a_repaint_past_the_hardware_map_is_refused_as_a_settile_is() {
+fn a_repaint_past_the_hardware_map_of_a_streamed_ram_map_lowers() {
     let wide = ".".repeat(33);
     let src = format!(
         "{HEAD}map lv cell 8 ram legend {{ '.': empty, 'o': coin }} \"\"\"\n{wide}\n\"\"\"\nscene S {{\n  map lv\n  repaint(lv, 32, 0)\n  loop {{ yield }}\n}}\nstart S\n"
     );
-    refused(&src, "past the hardware's tile map");
+    let p = lower_text("p", &src).expect("lowers");
+    let words: Vec<&str> = cell_ops(&p).iter().map(|g| g.0).collect();
+    assert_eq!(words, ["TileAt", "SetTile"]);
 }
 
 /// A `ram` map the scene does not show has its shadow in another scene's

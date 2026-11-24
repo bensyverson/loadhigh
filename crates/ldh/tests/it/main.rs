@@ -44,6 +44,7 @@ mod measure_s7;
 mod music_rom;
 mod palette_builtin_names;
 mod palette_pin_merges;
+mod ram_stream_both;
 mod raster_build;
 mod review_probes;
 mod rom0_overflow;

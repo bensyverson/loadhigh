@@ -9,9 +9,9 @@ tick's writes; `covers`, `part` and `fits` ask where it stands. Its `Cell`
 is `std.grid`'s, so import it from there.
 
 Mending a cell is `repaint(level, x, y)`, which needs no tile type, so the
-module works with any number of tilesets. For now, one limit: `ldh build`
-stops at `mend`'s `repaint` through a map handle where the map is `ram`,
-and at an `edits` map of `cell 16`; `ldh run` runs it.
+module works with any number of tilesets. Its map is `cell 16`, `ram` or
+`edits`, and one the camera does not stream: the streamer would redraw a
+column from the map and cut the picture.
 
 ```ldh
 game Lair { target: dmg, edition: 1 }

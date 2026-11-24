@@ -479,11 +479,10 @@ fn a_fast_scroll_splits_its_lines_across_ticks_as_the_interpreter() {
     streams_as_the_interpreter("fast", &src, 90, &at);
 }
 
-/// A `ram` map past the hardware map is drawn from its shadow by ruling
-/// (question 80 (4)), which neither executor builds: a camera over one is
-/// refused by name.
+/// A `ram` map past the hardware map is the streamer's ring too (question
+/// 80 (4); leaf MbIu2X, streamer_ram.rs): a camera over one lowers.
 #[test]
-fn a_camera_over_a_ram_map_past_the_hardware_map_is_refused() {
+fn a_camera_over_a_ram_map_past_the_hardware_map_lowers() {
     let src = program(
         40,
         18,
@@ -492,8 +491,7 @@ fn a_camera_over_a_ram_map_past_the_hardware_map_is_refused() {
     );
     let parses = vec![ldh_syntax::check("ramwide.ldh", &src)];
     let checked = ldh_check::check(&parses);
-    let e = ldh_lower::lower(&checked).expect_err("refused").to_string();
-    assert!(e.contains("`ram` map"), "{e}");
+    ldh_lower::lower(&checked).expect("lowers");
 }
 
 /// A `cell 8` map's far corner placed in the start body: the jump passes

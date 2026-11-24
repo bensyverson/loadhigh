@@ -1,11 +1,11 @@
 //! Leaf av7bXi, item 3: `std.bigsprite`'s tasks pass the actor's own `self`
 //! (`bigsprite.stride(self, level, cell)`), which the backend refused as "a
 //! use of `self`". The same program, with the picture and tiles the RPG
-//! example draws, now builds, and the ROM and the interpreter agree on its
-//! test. The map is an `edits` map of 8-pixel cells: `repaint` through a
-//! map handle needs an `edits` log and no `ram` map, and an `edits` map of
-//! 16-pixel cells is not built yet (the help page's example, a `ram` map
-//! of 16-pixel cells, still stops there). The build needs gbcli: without
+//! example draws, builds, and the ROM and the interpreter agree on its
+//! test. Leaf DDhKVq: it builds over each map `std.bigsprite` is meant
+//! for, the module's own 16-pixel cells included: an `edits` map of
+//! 16-pixel cells, and a `ram` one (the help page's example), whose
+//! `repaint` goes through a map handle. The build needs gbcli: without
 //! one the case says so and passes.
 
 use std::fs;
@@ -18,7 +18,7 @@ const GAME: &str = r#"game Lair { target: dmg, edition: 1 }
 use std.grid { Cell }
 use std.bigsprite { Big }
 tiles world_tiles (wall, water, floor, grass, inn, save_crystal, town_floor)
-map lair cell 8 tiles world_tiles edits 16 legend { '#': wall, '.': floor } """
+map lair MAP tiles world_tiles legend { '#': wall, '.': floor } """
 ##########
 #........#
 #........#
@@ -63,10 +63,10 @@ test T "the ogre is shown, strides to the next cell and back" in Hall {
 }
 "#;
 
-fn scratch() -> PathBuf {
+fn scratch(name: &str, game: &str) -> PathBuf {
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
         .join("bigsprite-build")
-        .join("lair");
+        .join(name);
     let _ = fs::remove_dir_all(&dir);
     for sub in ["bg", "tiles"] {
         fs::create_dir_all(dir.join("assets").join(sub)).unwrap();
@@ -75,17 +75,18 @@ fn scratch() -> PathBuf {
     for file in ["bg/golem.png", "tiles/world_tiles.png"] {
         fs::copy(art.join(file), dir.join("assets").join(file)).unwrap();
     }
-    fs::write(dir.join("g.ldh"), GAME).unwrap();
+    fs::write(dir.join("g.ldh"), game).unwrap();
     dir
 }
 
-#[test]
-fn a_bigsprite_that_strides_builds_and_agrees_on_both() {
+/// Builds `GAME` over `map` (a `map lair` declaration's cell size and
+/// storage) and runs its test on the interpreter and the ROM.
+fn agrees_on_both(name: &str, map: &str) {
     let Some(bin) = gbcli() else {
         eprintln!("skipped: no gbcli (set LDH_GBCLI)");
         return;
     };
-    let dir = scratch();
+    let dir = scratch(name, &GAME.replace("MAP", map));
     let out = Command::new(env!("CARGO_BIN_EXE_ldh"))
         .args(["test", "g.ldh", "--on", "both"])
         .current_dir(&dir)
@@ -105,4 +106,65 @@ fn a_bigsprite_that_strides_builds_and_agrees_on_both() {
         ),
         "{text}"
     );
+}
+
+#[test]
+fn a_bigsprite_that_strides_builds_and_agrees_on_both() {
+    agrees_on_both("cell8-edits", "cell 8 edits 16");
+}
+
+/// The module's own cells: 16 pixels, over an `edits` log (leaf DDhKVq).
+#[test]
+fn a_bigsprite_over_an_edits_map_of_16_pixel_cells_builds_and_agrees() {
+    agrees_on_both("cell16-edits", "cell 16 edits 16");
+}
+
+/// The help page's example: a `ram` map of 16-pixel cells, mended through
+/// a map handle (leaf DDhKVq).
+#[test]
+fn a_bigsprite_over_a_ram_map_of_16_pixel_cells_builds_and_agrees() {
+    agrees_on_both("cell16-ram", "cell 16 ram");
+}
+
+/// The `ldh` block of `std.bigsprite`'s help page: its one checked example.
+fn help_example() -> String {
+    let page = include_str!("../../../ldh-help/text/std/bigsprite.md");
+    let (_, rest) = page.split_once("```ldh\n").expect("an example");
+    let (code, _) = rest.split_once("```").expect("its end");
+    code.to_owned()
+}
+
+/// The help page's example builds with `ldh build` (leaf DDhKVq): its
+/// `ram` map of 16-pixel cells, mended through a map handle.
+#[test]
+fn the_help_pages_example_builds() {
+    let Some(bin) = gbcli() else {
+        eprintln!("skipped: no gbcli (set LDH_GBCLI)");
+        return;
+    };
+    let dir = scratch("help-example", &help_example());
+    fs::copy(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/it/data/crypt.png"),
+        dir.join("assets/tiles/crypt.png"),
+    )
+    .unwrap();
+    fs::copy(
+        dir.join("assets/bg/golem.png"),
+        dir.join("assets/bg/ogre_idle.png"),
+    )
+    .unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_ldh"))
+        .args(["build", "g.ldh"])
+        .current_dir(&dir)
+        .env("LDH_GBCLI", bin)
+        .output()
+        .unwrap();
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(dir.join("build/g.gb").is_file(), "the ROM");
 }

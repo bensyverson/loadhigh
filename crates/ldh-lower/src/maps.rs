@@ -132,6 +132,7 @@ pub(crate) fn maps(
             shadow,
             first_tile,
             edits,
+            tiles: (m.cell / 8).max(1),
             bank: m.bank.clone(),
         });
     }
@@ -322,13 +323,10 @@ impl Lower<'_> {
         );
     }
 
-    /// `settile(m, cx, cy, t)` of a `ram` map a scene shows, `m` a
-    /// constant, whose shadow's place is the emitter's (the map's rows);
-    /// or of an `edits` map, named or any handle in a program with no
-    /// `ram` map, whose log the emitter finds through the handle (ldh-gb
-    /// maps.asm ▸ MapSetTileEdits, which stops at a map with no log, as
-    /// the interpreter stops a `settile` on a map with neither `ram` nor
-    /// `edits`).
+    /// `settile(m, cx, cy, t)` of a `ram` map a scene shows or an `edits`
+    /// map, named, or a handle the emitter looks the map's storage up
+    /// through (ldh-gb maps.asm ▸ MapSetTileAny, which stops at a map with
+    /// neither, as the interpreter stops a `settile` on one).
     pub(crate) fn settile(&mut self, o: &Origin, c: &ast::Call) -> Result<(), LowerError> {
         let [Arg::Value(_), _, _, Arg::Value(t)] = c.args.as_slice() else {
             return Err(LowerError::Internal(
@@ -366,13 +364,16 @@ impl Lower<'_> {
             ast::ExprKind::Name(ast::Name::Asset(a)) => {
                 crate::scene_maps::ram_shown(self.m, a) || crate::edit_logs::is_edits(self.m, a)
             }
-            _ => self.any_handle_logs(),
+            _ => self.any_handle_stores(),
         };
         if !shown {
             return Err(self.unsupported(
                 "a `settile` on a map not named beside a `ram` map, or on a map with no `edits` log and no scene's `ram` map (its shadow)",
                 o,
             ));
+        }
+        if !matches!(m.kind, ast::ExprKind::Name(ast::Name::Asset(_))) {
+            self.no_shadow_reach(m, what, o)?;
         }
         self.settile_in_hardware(m, &args[1..3], o)?;
         let allow_tear = self.allow_tear(&format!("`{what}`"), o)?;
@@ -406,22 +407,26 @@ impl Lower<'_> {
         Ok(())
     }
 
-    /// Whether a `settile` or `clear_edits` of a map handle not named can
-    /// go through the `edits` routines: the program has an `edits` map
-    /// and no `ram` map, whose shadow those routines do not write.
-    fn any_handle_logs(&self) -> bool {
-        let maps = || {
-            self.m.p.assets.iter().filter_map(|d| match &d.data {
-                AssetData::Map(m) => Some(m),
-                _ => None,
-            })
-        };
-        maps().any(|m| matches!(m.storage.cells, ast::MapCells::Edits(_)))
-            && !maps().any(|m| m.storage.cells == ast::MapCells::Ram)
+    /// Whether a `settile` of a map handle not named can go through the
+    /// ROM's routine for handles (ldh-gb map_settile.rs ▸ settile): a map has an
+    /// `edits` log, or a scene shows a `ram` map, whose shadow it writes.
+    fn any_handle_stores(&self) -> bool {
+        self.any_edits_map()
+            || (0..self.m.p.assets.len() as u32)
+                .any(|a| crate::scene_maps::ram_shown(self.m, AssetId(a)))
+    }
+
+    /// Whether the program has an `edits` map, so a `clear_edits` of a map
+    /// handle not named can go through ldh-gb maps.asm ▸ MapClearEdits,
+    /// which stops at a map with no log, as the interpreter does.
+    fn any_edits_map(&self) -> bool {
+        self.m.p.assets.iter().any(|d| {
+            matches!(&d.data, AssetData::Map(m) if matches!(m.storage.cells, ast::MapCells::Edits(_)))
+        })
     }
 
     /// `clear_edits(m)` (question 730 (b)) of an `edits` map, named or any
-    /// handle where [`Self::any_handle_logs`]; one naming a map with no
+    /// handle where [`Self::any_edits_map`]; one naming a map with no
     /// log, which the interpreter stops, is refused.
     pub(crate) fn clear_edits(&mut self, o: &Origin, c: &ast::Call) -> Result<(), LowerError> {
         let [Arg::Value(m)] = c.args.as_slice() else {
@@ -431,13 +436,10 @@ impl Lower<'_> {
         };
         let logs = match m.kind {
             ast::ExprKind::Name(ast::Name::Asset(a)) => crate::edit_logs::is_edits(self.m, a),
-            _ => self.any_handle_logs(),
+            _ => self.any_edits_map(),
         };
         if !logs {
-            return Err(self.unsupported(
-                "a `clear_edits` on a map with no `edits N` log, or of a handle beside a `ram` map",
-                o,
-            ));
+            return Err(self.unsupported("a `clear_edits` on a map with no `edits N` log", o));
         }
         let allow_tear = self.allow_tear("`clear_edits`", o)?;
         let map = self.expr(m)?;
@@ -446,11 +448,12 @@ impl Lower<'_> {
     }
 
     /// Refuses a `settile` at a constant cell of the map past the hardware
-    /// map's columns or rows, which the interpreter stops (the camera
-    /// streamer's ring; ldh-interp assets.rs ▸ queue_cell); one known only
-    /// at run time stops the ROM there (ldh-gb maps.asm ▸ MapSetTile). An
-    /// `edits` map's cell past it is logged, and drawn while the ring
-    /// holds it (ldh-gb maps.asm ▸ MapEditQueue).
+    /// map's columns or rows where the camera streamer does not hold the
+    /// map as a ring, which the interpreter stops (ldh-interp assets.rs ▸
+    /// queue_cell); one known only at run time stops the ROM there (ldh-gb
+    /// maps.asm ▸ MapSetTile). An `edits` or `ram` map's cell past it is
+    /// logged or written to the shadow, and drawn while the ring holds it
+    /// (ldh-gb maps.asm ▸ MapEditQueue, MapSetTileRing).
     fn settile_in_hardware(&self, m: &ast::Expr, xy: &[Arg], o: &Origin) -> Result<(), LowerError> {
         let ast::ExprKind::Name(ast::Name::Asset(a)) = m.kind else {
             return Ok(());
@@ -461,6 +464,12 @@ impl Lower<'_> {
         let Some(AssetData::Map(d)) = self.m.p.assets.get(a.index()).map(|d| &d.data) else {
             return Ok(());
         };
+        // A streamed `ram` map's cell past the hardware map is its
+        // shadow's, drawn while the ring holds it (ldh-gb maps.asm ▸
+        // MapSetTileRing).
+        if crate::stream::ringed(self.m.profile(), d) == Ok(true) {
+            return Ok(());
+        }
         let hw = self.m.profile().maps;
         // A `cell 16` map's cell is two hardware tiles a side.
         let side = u16::from(d.cell / 8).max(1);

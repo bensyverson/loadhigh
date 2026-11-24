@@ -53,6 +53,9 @@ pub(crate) fn data(a: &mut Asm, p: &Program, file: &str) -> Result<(), EmitError
             let (n, log) = m.edits.map_or((0, 0), |l| (l.capacity, l.at));
             a.op(format!("db {n}"));
             a.op(format!("dw {}", hex(log)));
+            // The cell's tiles a side, for the log's queue (maps.asm ▸
+            // MapEditQueue).
+            a.op(format!("db {}", m.tiles));
         }
         if !banked {
             cells(a, h, m);

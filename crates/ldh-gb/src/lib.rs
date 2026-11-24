@@ -48,6 +48,7 @@ pub mod hugedriver;
 mod kernel_words;
 mod lifecycle;
 mod map_data;
+mod map_settile;
 mod maps;
 mod math32;
 pub mod music;
@@ -423,6 +424,7 @@ fn emit_from(
     points::data(&mut a, p, &file)?;
     map_data::data(&mut a, p, &file)?;
     maps::picture(&mut a, p, &file);
+    map_settile::settile_table(&mut a, p, &file);
     anims::step(&mut a, p, &file)?;
     text::data(&mut a, p, &file);
     fonts::data(&mut a, p, &file);

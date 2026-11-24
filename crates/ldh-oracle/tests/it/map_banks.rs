@@ -371,6 +371,29 @@ start Level
     )
 }
 
+/// [`hand`] with each `settile` of a map written through a handle, a `map`
+/// parameter of a `proc` (leaf DDhKVq): MapSetTileAny looks the map's
+/// storage up, then the `ram` map's routine switches its bank in.
+fn hand_with_handles() -> String {
+    let src = hand()
+        .replace(
+            "if t == 4 { settile(wide, 40, 3, ts.d) }",
+            "if t == 4 { put(wide, 40, ts.d) }",
+        )
+        .replace(
+            "if t == 76 { settile(room, 2, 2, ts.b) }",
+            "if t == 76 { put(room, 2, ts.b) }",
+        );
+    assert!(
+        src.contains("put(room"),
+        "the replacements found their text"
+    );
+    src.replace(
+        "proc probe(cx: i16) {",
+        "proc put(m: map, cx: i16, k: ts.Tile) {\n  var row: i16 = 3\n  repeat 1 {\n    settile(m, cx, row, k)\n    row += 1\n  }\n}\nproc probe(cx: i16) {",
+    )
+}
+
 /// Criterion Tzb's mechanism, placed by hand: the scripts in bank 2, the
 /// routines in bank 3 (behind their trampolines), both maps in bank 4,
 /// so every map read crosses a bank, from banked code and from a routine
@@ -381,8 +404,21 @@ fn maps_in_their_own_bank_read_from_banked_code_agree() {
         eprintln!("skipped: no gbcli (set LDH_GBCLI)");
         return;
     };
-    let src = hand();
-    let p = lowered("hand", &src, false);
+    hand_agrees(&bin, "hand", &hand());
+}
+
+/// The same game with its `settile`s through a handle.
+#[test]
+fn a_handle_settile_in_a_banked_game_agrees() {
+    let Some(bin) = gbcli() else {
+        eprintln!("skipped: no gbcli (set LDH_GBCLI)");
+        return;
+    };
+    hand_agrees(&bin, "handhandle", &hand_with_handles());
+}
+
+fn hand_agrees(bin: &Path, name: &str, src: &str) {
+    let p = lowered(name, src, false);
     assert!(!p.routines.is_empty(), "probe stays a routine");
     let mut places = BTreeMap::new();
     for s in 0..p.scripts.len() {
@@ -403,8 +439,8 @@ fn maps_in_their_own_bank_read_from_banked_code_agree() {
         used: Vec::new(),
     };
     let asm = ldh_gb::emit_banked(&p, &plan).expect("banked assembly");
-    let work = workdir("mapbanks", "hand");
-    let Some(rom) = build(&bin, &work, "hand", &asm) else {
+    let work = workdir("mapbanks", name);
+    let Some(rom) = build(bin, &work, name, &asm) else {
         return;
     };
     for h in 0..p.maps.len() {
@@ -414,20 +450,12 @@ fn maps_in_their_own_bank_read_from_banked_code_agree() {
             "MapCells{h}"
         );
     }
-    if let Some(v) = diverges(&bin, &work, "hand", &src, &p, &rom, 110) {
+    if let Some(v) = diverges(bin, &work, name, src, &p, &rom, 110) {
         panic!("diverges:\n{v}");
     }
     // The picture, the streamed columns (cell 40's logged kind among
     // them) and the seamless draw of the `ram` map, by the tile map.
-    tiles_agree(
-        &bin,
-        &work,
-        "hand",
-        &src,
-        &p,
-        &rom,
-        &[1, 30, 60, 69, 80, 100],
-    );
+    tiles_agree(bin, &work, name, src, &p, &rom, &[1, 30, 60, 69, 80, 100]);
 }
 
 /// The hardware tile map of the ROM built from `lir` agrees with the

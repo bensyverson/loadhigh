@@ -684,7 +684,7 @@ QAppendTile:
 	inc [hl]
 	ret
 
-IF DEF(SETTILE16) || DEF(STREAM16)
+IF DEF(SETTILE16) || DEF(STREAM16) || DEF(EDITS16) || DEF(RINGRAM16)
 ; A two-byte entry — a `cell 16` settile's tile row — as QAppendEntry
 ; queues one of length 2, without its copier arithmetic and copy loop.
 ; In: B = the byte for DE, C = the byte after it, DE = the destination

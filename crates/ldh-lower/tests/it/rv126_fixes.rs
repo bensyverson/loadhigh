@@ -188,24 +188,21 @@ fn a_routines_default_layer_is_its_callers_scenes() {
     assert_eq!(text_addresses(&p), vec![0x9C01]);
 }
 
+/// A `ram` map past the hardware map is the camera streamer's ring (leaf
+/// MbIu2X): a `settile` at a constant cell past the hardware map's columns
+/// writes the shadow, and lowers.
 #[test]
-fn a_settile_at_a_constant_cell_past_the_hardware_map_is_refused() {
+fn a_settile_at_a_constant_cell_past_the_hardware_map_of_a_streamed_map_lowers() {
     let wide = "#".repeat(40);
     let head = format!(
         "game W {{ target: dmg, edition: 1 }}\ntiles tt (empty, wall)\ntileprops tt {{ solid: [wall] }}\n\
          map lv cell 8 ram legend {{ '.': empty, '#': wall }} \"\"\"\n{wide}\n{wide}\n\"\"\"\n"
     );
-    for (cell, ok) in [("32, 0", false), ("31, 1", true)] {
+    for cell in ["32, 0", "31, 1", "39, 1"] {
         let text = format!(
             "{head}scene S {{\n  map lv\n  settile(lv, {cell}, tt.empty)\n  loop {{ yield }}\n}}\nstart S\n"
         );
-        match lower_text("w", &text) {
-            Err(LowerError::Unsupported { what, .. }) if !ok => {
-                assert!(what.contains("past the hardware's tile map"), "{what}")
-            }
-            Ok(_) if ok => {}
-            other => panic!("{cell}: {other:?}"),
-        }
+        lower_text("w", &text).unwrap_or_else(|e| panic!("{cell}: {e:?}"));
     }
 }
 

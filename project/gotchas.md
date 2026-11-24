@@ -353,3 +353,11 @@ clippy walks up to find its configuration and gbcli has none, so `cargo clippy` 
 ## 2026-11-23 — A line inserted in a design part moves its frozen fixtures
 
 `scripts/test_freeze_fixtures.py` names each frozen design block by its line (`05-kernel-rogue.L186`), so a new line above one fails it ("re-run `python3 -B -I scripts/freeze_fixtures.py syntax`") though no block changed. Put a correction on the end of an existing revision's line, as a quote's continuation, rather than on new lines, or re-freeze and read the fixture diff.
+
+## 2026-11-23 — A test of a map handle's `settile` passes while testing the constant path
+
+A `proc` that takes a `map` and is called with one map, or the same one at every site, is specialized: the optimizer makes the handle a constant, so the ROM calls `MapSetTile` and a test meant for `MapSetTileAny` (ldh-gb map_settile.rs) never reaches it. Keep the proc a routine with a loop in it (`repeat 1 { … }`), give the program a second map the proc is also called with, and assert the optimized LIR still has a `SetTile` whose map is not an `Imm` (crates/ldh-oracle/tests/it/handle_maps.rs ▸ `handle_settiles`). A banked or unoptimized lowering (`lowered(…, false)`) keeps the value too. Separately, `Asm::label` appends its own colon: `a.label("X:")` writes the exported `X::`, and `"X::"` writes `X:::`, a syntax error that shows only in a program that emits the routine.
+
+## 2026-11-23 — A banner in 05-kernel-rogue.md moves the frozen design-block fixtures
+
+fixtures/parse/design/05-kernel-rogue.L<n>.ldh are named by the line each code block starts at, so any line added above a block fails scripts' `test_freeze_fixtures` until `python3 -B -I scripts/freeze_fixtures.py syntax` renames them (delete the old names, add the new ones, in the same commit).

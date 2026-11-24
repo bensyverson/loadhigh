@@ -251,12 +251,13 @@ start S
     );
 }
 
-/// `settile` past the hardware map's 32 columns: the interpreter stops it
-/// as Unsupported (the camera streamer's ring; ldh-interp assets.rs ▸
-/// queue_cell), but ldh-lower and ldh-gb build it, and MapSetTile's
-/// origin + 32 cy + cx lands the write on the next row.
+/// `settile` past the hardware map's 32 columns on a `ram` map: the
+/// camera streamer's ring holds it (leaf MbIu2X, question 80 (4)), so the
+/// write is the shadow's alone and `props_at` reads it back on both
+/// executors; before the streamer drew a shadow, the interpreter stopped it
+/// and the ROM's origin + 32 cy + cx landed it on the next row.
 #[test]
-fn rv126_settile_past_the_hardware_map_is_refused() {
+fn rv126_settile_past_the_hardware_map_agrees() {
     let wide = "#".repeat(48);
     let src = format!(
         r#"game Wide {{ target: dmg, edition: 1 }}
@@ -278,28 +279,7 @@ scene Level {{
 start Level
 "#
     );
-    let parses = vec![ldh_syntax::check("wide.ldh", &src)];
-    assert!(parses[0].errors().is_empty(), "{:?}", parses[0].errors());
-    let checked = ldh_check::check(&parses);
-    assert!(
-        !checked
-            .diagnostics
-            .iter()
-            .any(|d| d.severity == ldh_diag::Severity::Error),
-        "the checker accepts it"
-    );
-    let input = ldh_ir::Input::from_json(&ticks(3)).unwrap();
-    let interp = ldh_interp::trace(&checked, &input);
-    let stop = format!("{:?}", interp.expect_err("the interpreter stops it"));
-    assert!(stop.contains("hardware"), "{stop}");
-    let built = ldh_lower::lower(&checked)
-        .map(crate::built_roms::optimized)
-        .map_err(|e| e.to_string())
-        .and_then(|l| ldh_gb::emit(&l).map_err(|e| e.to_string()));
-    assert!(
-        built.is_err(),
-        "the backend builds what the interpreter stops"
-    );
+    must_agree("rv126-settile-past", &src, &ticks(6));
 }
 
 /// A `text` with no layer in an actor kind that two scenes hold, one with

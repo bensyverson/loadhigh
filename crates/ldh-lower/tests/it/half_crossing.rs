@@ -70,3 +70,35 @@ fn a_state_ending_just_below_ffff_is_refused_by_name() {
     }
     assert!(refused > 0 && bad.is_empty(), "{refused} refused; {bad:?}");
 }
+
+/// A `ram` map's shadow is one symbol of `cols` × `rows` bytes, so it stays
+/// on one side of $D000 as a `var` does (leaf MbIu2X): a generated floor of
+/// 64 × 64 cells, the whole second bank, lowers with its shadow at $D000,
+/// and every size in between lowers with none across it.
+#[test]
+fn a_ram_maps_shadow_does_not_straddle_d000() {
+    for (cols, rows) in [(64usize, 64usize), (64, 48), (60, 50), (48, 64), (32, 33)] {
+        let row = ".".repeat(cols);
+        let rows_s = vec![row; rows].join("\n");
+        let src = format!(
+            "game Floor {{ target: dmg, edition: 1 }}\ntiles t (empty, wall)\nvar pad: u8[3000]\nmap lv cell 8 ram legend {{ '.': empty, '#': wall }} \"\"\"\n{rows_s}\n\"\"\"\nscene S {{\n  map lv\n  every frame {{ pad[0] +%= 1 }}\n  wait 9999\n}}\nstart S\n"
+        );
+        let name = format!("shadow-{cols}x{rows}");
+        let lir = match lower_text(&name, &src) {
+            Ok(lir) => lir,
+            Err(e) => {
+                assert!(e.to_string().contains("WRAM"), "{name}: {e}");
+                continue;
+            }
+        };
+        let shadow = lir
+            .memory
+            .symbols
+            .iter()
+            .find(|s| s.name.starts_with("wMapShadow"))
+            .expect("a shadow");
+        let (a, b) = (u32::from(shadow.address), u32::from(shadow.bytes));
+        assert!(!(a < 0xD000 && a + b > 0xD000), "{name}: ${a:04X}+{b}");
+        assert_eq!(b, (cols * rows) as u32, "{name}");
+    }
+}

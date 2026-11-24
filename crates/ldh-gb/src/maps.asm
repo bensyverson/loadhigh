@@ -437,6 +437,17 @@ IF DEF(STREAM)
 	ldh a, [hMapH]
 ENDC
 	call MapDesc
+IF DEF(EDITS16)
+	ld a, l
+	add 11
+	ld e, a
+	adc h
+	sub e
+	ld d, a
+	ld a, [de]              ; the cell's tiles a side
+	cp 2
+	jr z, MapEditQueue16
+ENDC
 	ld a, l
 	add 5
 	ld l, a
@@ -468,14 +479,54 @@ ENDC
 	ld e, l
 	ldh a, [hMapT]
 	jp QAppendTile
+
+IF DEF(EDITS16)
+; MapEditQueue's `cell 16` map: HL = the descriptor, C the cell's column
+; and B its row, which the hardware map holds whole (no ring). The cell's
+; four tiles queued as MapSetTile16 queues them: kind k shows C + 4k to
+; + 3, at origin + 64 row + 2 column and a row below.
+MapEditQueue16:
+	ld a, l
+	add 5
+	ld l, a
+	adc h
+	sub l
+	ld h, a                 ; the first tile
+	ldh a, [hMapT]
+	add a
+	add a
+	add [hl]                ; C + 4k
+	ldh [hMapT], a
+	inc hl
+	ld a, [hl+]
+	ld e, a
+	ld d, [hl]              ; DE = the picture's origin
+	ld l, b
+	ld h, 0
+	add hl, hl
+	add hl, hl
+	add hl, hl
+	add hl, hl
+	add hl, hl
+	add hl, hl              ; 64 rows: two hardware rows a cell
+	ld a, c
+	add a                   ; 2 columns
+	add l
+	ld l, a
+	adc h
+	sub l
+	ld h, a
+	add hl, de
+	ld d, h
+	ld e, l                 ; DE = the cell's top-left tile
+	jp MapQueue16
+ENDC
 ENDC
 
-; With the display off, map A's logged cells written over its picture
-; (MapPictureRow's), as the interpreter's scene start draws the map's
-; cells patched by the log (ldh-interp edits.rs ▸ restore); with the
-; camera streamer, only the cells in the hardware map's 32 columns and
-; rows, the ring's lines at the scene's start.
-MapPictureEdits::
+; Map A's log opened for a scene start's picture: hMapH = A, hMapT = the
+; map's first tile, DE = the picture's origin, HL = the log's first entry
+; and B = its cells; or Z set where it holds none.
+MapEditsOpen:
 	ldh [hMapH], a
 	call MapDesc
 	ld a, l
@@ -500,6 +551,16 @@ MapPictureEdits::
 	and a
 	ret z
 	ld b, a
+	ret
+
+; With the display off, map A's logged cells written over its picture
+; (MapPictureRow's), as the interpreter's scene start draws the map's
+; cells patched by the log (ldh-interp edits.rs ▸ restore); with the
+; camera streamer, only the cells in the hardware map's 32 columns and
+; rows, the ring's lines at the scene's start.
+MapPictureEdits::
+	call MapEditsOpen
+	ret z
 .cell
 	push bc
 	push de
@@ -547,6 +608,68 @@ IF DEF(STREAM)
 .skip
 	inc hl                  ; past its kind
 	jr .next
+ENDC
+
+IF DEF(EDITS16)
+; MapPictureEdits for a `cell 16` map, which the hardware map holds
+; whole: each logged cell's four tiles, kind k showing C + 4k to + 3.
+MapPictureEdits16::
+	call MapEditsOpen
+	ret z
+.cell
+	push bc
+	push de
+	ld a, [hl+]
+	ld c, a                 ; the column
+	ld a, [hl+]
+	push hl
+	ld l, a
+	ld h, 0
+	add hl, hl
+	add hl, hl
+	add hl, hl
+	add hl, hl
+	add hl, hl
+	add hl, hl              ; 64 rows
+	ld a, c
+	add a                   ; 2 columns
+	add l
+	ld l, a
+	adc h
+	sub l
+	ld h, a
+	add hl, de
+	ld d, h
+	ld e, l                 ; DE = the cell's top-left tile
+	pop hl
+	ldh a, [hMapT]
+	ld b, a
+	ld a, [hl+]             ; its kind
+	add a
+	add a
+	add b                   ; C + 4k
+	ld [de], a
+	inc a
+	inc de
+	ld [de], a
+	inc a
+	ld c, a
+	ld a, e
+	add 31
+	ld e, a
+	adc d
+	sub e
+	ld d, a                 ; a row below, a column back
+	ld a, c
+	ld [de], a
+	inc a
+	inc de
+	ld [de], a
+	pop de
+	pop bc
+	dec b
+	jr nz, .cell
+	ret
 ENDC
 
 MapNoLog:
@@ -716,6 +839,16 @@ ENDC
 	add hl, de
 	ld d, h
 	ld e, l                 ; DE = the cell's top-left tile
+	call MapQueue16
+	pop de
+	ret
+ENDC
+
+IF DEF(SETTILE16) || DEF(EDITS16) || DEF(RINGRAM16)
+; A `cell 16` cell's two tile rows queued, each a two-byte entry, top
+; first: hMapT = its top-left tile (C + 4k), DE = the hardware map address
+; of that tile. DE clobbered.
+MapQueue16:
 	ldh a, [hMapT]
 	ld b, a
 	inc a
@@ -732,9 +865,132 @@ ENDC
 	ld b, a
 	inc a
 	ld c, a
-	call QAppendPair
+	jp QAppendPair
+ENDC
+
+IF DEF(RINGRAM)
+; settile on a `ram` map the camera streams as a ring (question 80 (4)):
+; the shadow cell = the kind, as MapSetTile writes it but at any cell of
+; the map, then the cell queued where the ring holds it (MapRingQueue),
+; as the interpreter's queue_cell queues it. The scene shows the map: the
+; lowering refuses a `settile` from a scene that does not (ldh-lower
+; run_scenes.rs ▸ ram_map_reach). DE kept.
+MapSetTileRing::
+IF DEF(MAP_BANKS)
+	MAP_IN_BANK MapSetTileRingIn
+MapSetTileRingIn:
+ENDC
+	MAP_SET_SHADOW 255, .done
+	call MapRingQueue
+.done
 	pop de
 	ret
+
+; The tile of kind hMapT queued at map cell (C, B) of the streamed map
+; hMapH where the ring holds it, at the cell's ring cell (column C mod the
+; ring's cells, row B mod them; a `cell 16` cell is its two tile rows,
+; MapQueue16); nothing where it does not. On an axis the map is not ringed
+; along every cell is held, at its own index (the mask changes nothing).
+; Everything clobbered.
+MapRingQueue:
+	ld a, [wStream + ST_RING]
+	ld d, a
+	ld a, [wStream + ST_LASTX]
+	inc a
+	jr z, .rows
+	ld a, [wStream + ST_RX]
+	ld e, a
+	ld a, c
+	sub e
+	cp d
+	ret nc                  ; the ring does not hold the column
+.rows
+	ld a, [wStream + ST_LASTY]
+	inc a
+	jr z, .held
+	ld a, [wStream + ST_RY]
+	ld e, a
+	ld a, b
+	sub e
+	cp d
+	ret nc
+.held
+	dec d                   ; the ring's cells are a power of two
+	ld a, c
+	and d
+	ld c, a
+	ld a, b
+	and d
+	ld b, a                 ; the ring cell
+	ldh a, [hMapH]
+	call MapDesc
+	ld a, l
+	add 5
+	ld l, a
+	adc h
+	sub l
+	ld h, a                 ; the first tile
+IF DEF(RINGRAM16)
+	ld a, [wStream + ST_CELL]
+	and a
+	jr nz, .wide
+ENDC
+	ldh a, [hMapT]
+	add [hl]
+	ldh [hMapT], a
+	inc hl
+	ld a, [hl+]
+	ld e, a
+	ld d, [hl]              ; DE = the picture's origin
+	ld l, b
+	ld h, 0
+	add hl, hl
+	add hl, hl
+	add hl, hl
+	add hl, hl
+	add hl, hl              ; 32 rows
+	ld a, c
+	add l
+	ld l, a
+	adc h
+	sub l
+	ld h, a
+	add hl, de
+	ld d, h
+	ld e, l
+	ldh a, [hMapT]
+	jp QAppendTile
+IF DEF(RINGRAM16)
+.wide
+	ldh a, [hMapT]
+	add a
+	add a
+	add [hl]                ; C + 4k
+	ldh [hMapT], a
+	inc hl
+	ld a, [hl+]
+	ld e, a
+	ld d, [hl]              ; DE = the picture's origin
+	ld l, b
+	ld h, 0
+	add hl, hl
+	add hl, hl
+	add hl, hl
+	add hl, hl
+	add hl, hl
+	add hl, hl              ; 64 rows: two hardware rows a cell
+	ld a, c
+	add a                   ; 2 columns
+	add l
+	ld l, a
+	adc h
+	sub l
+	ld h, a
+	add hl, de
+	ld d, h
+	ld e, l
+	jp MapQueue16
+ENDC
 ENDC
 
 MapPastHardware:

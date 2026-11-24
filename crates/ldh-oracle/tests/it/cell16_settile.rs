@@ -4,8 +4,8 @@
 //! maps.asm ▸ MapSetTile16), as the scene start's picture draws it
 //! (MapPictureRow16). rv141_probes.rs holds the review's case; these reach
 //! the hardware map's right and bottom edges, check the bytes the ROM
-//! lands against the picture's own, and the refusal one cell past the
-//! hardware map.
+//! lands against the picture's own, and agree one cell past the hardware
+//! map, where the camera streamer's ring holds the map.
 
 use gbcli_protocol::{Op, ReadArgs};
 use ldh_ir::Input;
@@ -143,10 +143,12 @@ fn a_set_cell_lands_the_tiles_the_picture_draws() {
 }
 
 /// Column 16 of a `cell 16` map is tiles 32 and 33, past the hardware
-/// map: the interpreter stops it (the camera streamer's ring), so the
-/// backend must not build it.
+/// map: the camera streamer's ring holds 16 cells, so the write is the
+/// shadow's alone while the ring is at the map's start (leaf MbIu2X,
+/// question 80 (4)), and both executors agree on what `tile_at` reads; the
+/// ROM no longer builds it onto the next row's tiles.
 #[test]
-fn a_settile_one_cell_past_the_hardware_map_is_refused() {
+fn a_settile_one_cell_past_the_hardware_map_agrees() {
     let wide = ".".repeat(18);
     let src = format!(
         r#"game Cell16Wide {{ target: dmg, edition: 1 }}
@@ -155,36 +157,15 @@ map lv cell 16 ram legend {{ '.': empty, 'o': coin }} """
 {wide}
 {wide}
 """
+var k: t.Tile = t.empty
 scene Level {{
   map lv
   settile(lv, 16, 0, t.coin)
-  loop {{ yield }}
+  every frame {{ k = tile_at(lv, 16, 0) }}
+  wait 9999
 }}
 start Level
 "#
     );
-    let parses = vec![ldh_syntax::check("cell16wide.ldh", &src)];
-    assert!(parses[0].errors().is_empty(), "{:?}", parses[0].errors());
-    let checked = ldh_check::check(&parses);
-    assert!(
-        !checked
-            .diagnostics
-            .iter()
-            .any(|d| d.severity == ldh_diag::Severity::Error),
-        "the checker accepts it"
-    );
-    let input = Input::from_json(&ticks(3)).unwrap();
-    let stop = format!(
-        "{:?}",
-        ldh_interp::trace(&checked, &input).expect_err("the interpreter stops it")
-    );
-    assert!(stop.contains("hardware"), "{stop}");
-    let built = ldh_lower::lower(&checked)
-        .map(crate::built_roms::optimized)
-        .map_err(|e| e.to_string())
-        .and_then(|l| ldh_gb::emit(&l).map_err(|e| e.to_string()));
-    assert!(
-        built.is_err(),
-        "the backend builds what the interpreter stops"
-    );
+    must_agree("cell16-past", &src, &ticks(6));
 }

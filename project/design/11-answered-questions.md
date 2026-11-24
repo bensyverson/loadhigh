@@ -433,7 +433,7 @@ The whole proposal is [05-kernel-rogue.md](05-kernel-rogue.md); "this part" in q
 
 ### 80. Four things 04 does not say about writing a map (found 2026-11-10, leaf ETnBkt) — ruled
 
-**Ruled 2026-11-10: all four sentences as first worded** (rulings ▸ Thirty-fourth round 3, Thirty-fifth round 2); the diagnostic recommended for sentence 4 is dropped. Applied 2026-11-22 (leaf `ETnBkt`): 04 Revision 1554, all four sentences as worded below (§7 ▸ What a map write does; sentence 2 also at §8's `blit`); [05-kernel-rogue.md](05-kernel-rogue.md) Revision 1559. Both executors already followed sentences 1 to 3, and 05 ▸ Camera and streaming cited 3 and 4; sentence 4, a `ram` map larger than the hardware map streamed from its shadow, is not built.
+**Ruled 2026-11-10: all four sentences as first worded** (rulings ▸ Thirty-fourth round 3, Thirty-fifth round 2); the diagnostic recommended for sentence 4 is dropped. Applied 2026-11-22 (leaf `ETnBkt`): 04 Revision 1554, all four sentences as worded below (§7 ▸ What a map write does; sentence 2 also at §8's `blit`); [05-kernel-rogue.md](05-kernel-rogue.md) Revision 1559. Both executors already followed sentences 1 to 3, and 05 ▸ Camera and streaming cited 3 and 4; sentence 4, a `ram` map larger than the hardware map streamed from its shadow, was not built then. **Built 2026-11-23 (leaf `MbIu2X`, 04 Revision 1721, 05 Revisions 1720 and 1721):** sentence 4 on both executors; the shadow's size is bounded by the ROM's WRAM, patterns.md Errata 440.
 
 > Sentences 1 to 3 are ruled (rulings ▸ Thirty-fourth round 3). Sentence 4 is pending: Ben asked why a generated map should be limited more than an authored one, and the integrator now recommends the streamer read a `ram` map's shadow.
 

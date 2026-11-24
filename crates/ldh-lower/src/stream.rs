@@ -42,18 +42,15 @@ fn cells(d: &MapData) -> (u16, u16) {
 /// Whether map `d` is held as a ring: true for one longer than the
 /// hardware map on an axis that the streamer runs, false for one the
 /// hardware map holds whole, and what is not built for one past the
-/// hardware map it does not run (a `ram` map, drawn from its shadow by
-/// question 80 (4); a `double` one; a `cell 16` one with an `edits` log).
+/// hardware map it does not run (a `double` one; a `cell 16` one with an
+/// `edits` log). A `ram` map is a ring too, its lines read from its shadow
+/// (question 80 (4); leaf MbIu2X).
 pub(crate) fn ringed(profile: &Profile, d: &MapData) -> Result<bool, &'static str> {
     let (cols, rows) = tiles(d);
     if !profile.ringed(Axis::X, cols) && !profile.ringed(Axis::Y, rows) {
         return Ok(false);
     }
-    if d.storage.cells == MapCells::Ram {
-        Err(
-            "a `ram` map larger than the hardware's tile map (the camera streamer drawing its shadow, question 80 (4))",
-        )
-    } else if d.storage.double {
+    if d.storage.double {
         Err("a `double` map larger than the hardware's tile map (the camera streamer's)")
     } else if matches!(d.storage.cells, MapCells::Edits(_)) && d.cell != 8 {
         Err("a `cell 16` `edits` map larger than the hardware's tile map (the camera streamer's)")
