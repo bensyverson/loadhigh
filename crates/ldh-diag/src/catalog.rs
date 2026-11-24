@@ -1116,7 +1116,7 @@ catalog! {
         [("a", "Lift"), ("b", "Hero"), ("phase", "every frame")];
     DivideInLoop = "L-DIVIDE-IN-LOOP", Never,
         "{expr} in every frame at :{line} divides by a non-constant, a software loop on the SM83, every tick",
-        "divide by a constant or a power of two, or compute it only when {divisor} changes",
+        "divide by a constant power of two, which an unsigned value does by shifting, or compute it only when {divisor} changes",
         [("expr", "score / rate"), ("line", "88"), ("divisor", "rate")],
         also "{expr} in a loop at :{line} divides by a non-constant, a software loop on the SM83, every round",
         [("expr", "n % d"), ("line", "40"), ("divisor", "d")];

@@ -23,6 +23,13 @@ pub enum LowerError {
         at: String,
     },
     Internal(String),
+    /// A real limit of the machine, reached by the program as written: not
+    /// a construct the backend lacks, so no later edition lowers it. `what`
+    /// names the arithmetic; `remedy` is the author's way out.
+    Limit {
+        what: String,
+        remedy: String,
+    },
     /// A placement that runs past WRAM, with the figures that say why.
     /// The backend's limit, not a construct it lacks: the program is too
     /// big for the machine as written.
@@ -78,6 +85,7 @@ impl fmt::Display for LowerError {
             LowerError::Unsupported { what, at } | LowerError::Unbuilt { what, at } => {
                 write!(f, "{at}: the backend does not lower {what} yet")
             }
+            LowerError::Limit { what, .. } => f.write_str(what),
             LowerError::Internal(why) => write!(f, "internal lowering error: {why}"),
             LowerError::Overrun(o) => f.write_str(&o.message()),
         }

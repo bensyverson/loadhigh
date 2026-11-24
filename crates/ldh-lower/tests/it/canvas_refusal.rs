@@ -50,12 +50,16 @@ fn canvases_of_two_scenes_past_the_background_say_where_the_tiles_run_out() {
         "game P { target: dmg, edition: 1 }\ncanvas a 128x64\ncanvas b 128x64\nscene A {\n  plot(a, 0, 0, 1)\n  wait 1\n  goto B\n}\nscene B {\n  plot(b, 0, 0, 1)\n  loop { yield }\n}\nstart A\n",
     )
     .expect_err("the second canvas runs past tile 255");
-    let ldh_lower::LowerError::Unsupported { what, .. } = err else {
+    let ldh_lower::LowerError::Limit { what, remedy } = err else {
         panic!("{err:?}");
     };
     assert_eq!(
+        remedy,
+        "make a canvas smaller, or draw into one canvas from both scenes"
+    );
+    assert_eq!(
         what,
-        "canvas `b`'s 128 tiles, from tile 129, past the 256 one background map indexes: every canvas of every scene is placed at once, after the 1 tiles the blank, font, sprites and pictures hold, so all the canvases together must fit in 255 (make a canvas smaller, or draw into one canvas from both scenes)"
+        "canvas `b`'s 128 tiles, from tile 129, run past the 256 tiles one background map indexes: every canvas of every scene is placed at once, after the 1 tile the blank tile, font glyphs, maps, sprites and pictures take, so all the canvases together must fit in 255"
     );
 }
 

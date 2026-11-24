@@ -30,10 +30,10 @@ convert its art, so ldh run needs gbcli for any game that stamps.
 blit(pad, 2, 1) puts the canvas on the background at tile column 2, row 1,
 once; after that, drawing changes pixels and never the map. Name the canvas
 in the call: blit of a variable or parameter is refused (D-BLIT-CANVAS-HANDLE).
-Its tiles count against the 256 the background holds, with the scene's own,
-and the ROM places every canvas, blitted or not: 128 by 96 pixels is 192
-tiles. ldh check refuses (D-CANVAS-SIZE) a scene's blits past 256; ldh build
-stops past it.
+A canvas takes a tile of the 256 for each 8 by 8 block (128 by 96 pixels is 192
+tiles), after the blank, font, map, sprite and picture tiles. The ROM places
+every canvas, blitted or not, of every scene at once, so all scenes' canvases
+share what is left; ldh check sees one scene's, ldh build (build_failed) all.
 
 A parameter of type canvas takes any canvas, so a tool is one proc:
 proc dab(c: canvas, x: u8, y: u8) { plot(c, x, y, 3) }. A handle can be

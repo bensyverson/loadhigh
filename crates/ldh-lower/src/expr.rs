@@ -381,6 +381,9 @@ impl Lower<'_> {
                     self.operands(lhs, rhs)?
                 };
                 let op = arith(*op).unwrap_or(Arith::Add);
+                if self.pow2_division(o, op, &dst, &a, &b) {
+                    return Ok(());
+                }
                 self.op(o, Op::Bin { op, dst, a, b });
             }
             // `&&` and `||` as a value, `==` or `!=` of records, and of
@@ -432,6 +435,72 @@ impl Lower<'_> {
             _ => self.value_into(e, dst)?,
         }
         Ok(())
+    }
+
+    /// An unsigned integer `/` or `%` by a constant power of two as the
+    /// shift or mask that gives the same result, instead of the backend's
+    /// software division; whether it did. Signed types truncate toward
+    /// zero, which a shift does not, and `fx` and `px` are signed, so
+    /// neither is touched.
+    fn pow2_division(
+        &mut self,
+        o: &Origin,
+        op: Arith,
+        dst: &Operand,
+        a: &Operand,
+        b: &Operand,
+    ) -> bool {
+        let ty = dst.ty();
+        let Operand::Imm { value, ty: bty } = b else {
+            return false;
+        };
+        let divisor_ok = *value > 0 && value & (value - 1) == 0;
+        if !matches!(op, Arith::Div | Arith::Rem)
+            || !ty.integer()
+            || ty.signed()
+            || a.ty() != ty
+            || *bty != ty
+            || !divisor_ok
+        {
+            return false;
+        }
+        if op == Arith::Rem {
+            let mask = Operand::Imm {
+                value: value - 1,
+                ty,
+            };
+            self.op(
+                o,
+                Op::Bin {
+                    op: Arith::And,
+                    dst: dst.clone(),
+                    a: a.clone(),
+                    b: mask,
+                },
+            );
+            return true;
+        }
+        if a != dst {
+            self.op(
+                o,
+                Op::Copy {
+                    dst: dst.clone(),
+                    src: a.clone(),
+                },
+            );
+        }
+        let n = value.trailing_zeros() as u8;
+        if n > 0 {
+            self.op(
+                o,
+                Op::Shift {
+                    dst: dst.clone(),
+                    left: false,
+                    n,
+                },
+            );
+        }
+        true
     }
 
     /// A condition the next terminator consumes. `and`, `or` and `not` go

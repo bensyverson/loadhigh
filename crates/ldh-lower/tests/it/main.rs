@@ -37,6 +37,7 @@ mod opt_specialize;
 mod opt_support;
 mod placed_depth;
 mod pong_forms;
+mod pow2_div;
 mod power_on;
 mod race_finals;
 mod raise_awaits;

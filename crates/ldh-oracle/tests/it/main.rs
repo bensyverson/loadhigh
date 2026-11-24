@@ -60,6 +60,7 @@ mod lang_fixed_mul;
 mod lang_for_break;
 mod lang_match;
 mod lang_pool_chains;
+mod lang_pow2_div;
 mod lang_ranges;
 mod lang_record_arrays;
 mod lang_repeat;

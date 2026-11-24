@@ -132,7 +132,9 @@ fn a_division_by_a_variable_every_frame_is_flagged() {
     );
     assert_eq!(
         d.remedy.as_deref(),
-        Some("divide by a constant or a power of two, or compute it only when rate changes")
+        Some(
+            "divide by a constant power of two, which an unsigned value does by shifting, or compute it only when rate changes"
+        )
     );
 }
 
@@ -178,7 +180,9 @@ fn a_division_by_a_variable_in_a_procs_loop_is_flagged_each_round() {
     );
     assert_eq!(
         d.remedy.as_deref(),
-        Some("divide by a constant or a power of two, or compute it only when d changes")
+        Some(
+            "divide by a constant power of two, which an unsigned value does by shifting, or compute it only when d changes"
+        )
     );
     assert_eq!(d.item.as_deref(), Some("proc go"));
     let rem = spinner("repeat 64", "    q = n % d\n");

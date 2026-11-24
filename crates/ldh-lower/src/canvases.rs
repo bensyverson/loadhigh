@@ -108,16 +108,17 @@ pub(crate) fn lir(
         };
         let tiles = usize::from(e.c.tiles());
         if next + tiles > 256 {
-            return Err(LowerError::Unsupported {
+            return Err(LowerError::Limit {
                 what: format!(
-                    "canvas `{}`'s {tiles} tiles, from tile {next}, past the 256 one background map indexes: \
-                     every canvas of every scene is placed at once, after the {first} tiles the blank, font, \
-                     sprites and pictures hold, so all the canvases together must fit in {} \
-                     (make a canvas smaller, or draw into one canvas from both scenes)",
+                    "canvas `{}`'s {tiles} tiles, from tile {next}, run past the 256 tiles one background map indexes: \
+                     every canvas of every scene is placed at once, after the {first} {taken} the blank tile, \
+                     font glyphs, maps, sprites and pictures take, so all the canvases together must fit in {}",
                     e.name,
-                    256usize.saturating_sub(first)
+                    256usize.saturating_sub(first),
+                    taken = if first == 1 { "tile" } else { "tiles" },
                 ),
-                at: String::new(),
+                remedy: "make a canvas smaller, or draw into one canvas from both scenes"
+                    .to_owned(),
             });
         }
         out.push(Canvas {
