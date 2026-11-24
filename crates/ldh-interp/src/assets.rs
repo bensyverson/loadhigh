@@ -200,6 +200,23 @@ impl<'a> Exec<'_, 'a> {
             return Err(Unsupported::new(crate::value::MISTYPED, at).into());
         };
         let (a, cx, cy) = (*a, cx.int(at)?, cy.int(at)?);
+        self.set_cell(a, (cx, cy), Some(tile.raw()), at)
+    }
+
+    /// `repaint(m, cx, cy)`: `settile(m, cx, cy, tile_at(m, cx, cy))`, the
+    /// cell's own current kind written back, with `settile`'s stops (a
+    /// map with no storage, a `double` map, a cell off the map).
+    pub(crate) fn repaint(&mut self, vals: &[Val], at: &str) -> R<()> {
+        let [Val::Asset(a), cx, cy] = vals else {
+            return Err(Unsupported::new(crate::value::MISTYPED, at).into());
+        };
+        let (a, cx, cy) = (*a, cx.int(at)?, cy.int(at)?);
+        self.set_cell(a, (cx, cy), None, at)
+    }
+
+    /// The cell (`cx`, `cy`) of map `a` set to `tile` (`settile`), or, for
+    /// None, to the kind it holds now (`repaint`).
+    fn set_cell(&mut self, a: AssetId, (cx, cy): (i64, i64), tile: Option<i64>, at: &str) -> R<()> {
         let data = map_data(self.model, a, at)?;
         let not_built = match (data.storage.cells, data.storage.double) {
             (MapCells::Rom, _) => Some(SETTILE_ROM),
@@ -210,8 +227,14 @@ impl<'a> Exec<'_, 'a> {
             return Err(Unsupported::new(what, at).into());
         }
         outside(&data.rows, cx, cy)?;
-        let kind =
-            u16::try_from(tile.raw()).map_err(|_| Unsupported::new(crate::value::MISTYPED, at))?;
+        let tile = match tile {
+            Some(t) => t,
+            None => {
+                let cell = outside(self.grid(a, at)?, cx, cy)?;
+                i64::from(cell.ok_or_else(|| no_kind(at))?)
+            }
+        };
+        let kind = u16::try_from(tile).map_err(|_| Unsupported::new(crate::value::MISTYPED, at))?;
         let name = &self.model.typed.assets[a.index()].name;
         if let MapCells::Edits(n) = data.storage.cells {
             // Inside the map, checked above.

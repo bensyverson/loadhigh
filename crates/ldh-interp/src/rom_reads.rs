@@ -493,6 +493,7 @@ impl Reads<'_> {
                 | Builtin::Center
                 | Builtin::Settile
                 | Builtin::ClearEdits
+                | Builtin::Repaint
                 | Builtin::Blit
                 | Builtin::Clear(_)
                 | Builtin::Save
@@ -606,6 +607,7 @@ fn builtin_word(b: Builtin) -> &'static str {
         Builtin::Center => "center",
         Builtin::Settile => "settile",
         Builtin::ClearEdits => "clear_edits",
+        Builtin::Repaint => "repaint",
         Builtin::Blit => "blit",
         Builtin::Clear(_) => "clear",
         Builtin::Save => "save",

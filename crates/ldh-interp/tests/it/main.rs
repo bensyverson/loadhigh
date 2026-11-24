@@ -59,6 +59,7 @@ mod rand_streams;
 mod rasters;
 mod record_equality;
 mod recycle_running;
+mod repaint;
 mod ring_store;
 mod rom_reads;
 mod round51_chains;

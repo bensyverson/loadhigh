@@ -39,6 +39,7 @@ mod raise_awaits;
 mod rand_spans;
 mod recycle_spawns;
 mod refusal_names;
+mod repaint;
 mod rv112_probes;
 mod rv112_reach;
 mod rv113_lowering;

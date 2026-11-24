@@ -85,6 +85,7 @@ fn every_builtin_callable_has_its_name() {
         (Builtin::PropsAt, "props_at"),
         (Builtin::Settile, "settile"),
         (Builtin::ClearEdits, "clear_edits"),
+        (Builtin::Repaint, "repaint"),
         (Builtin::Blit, "blit"),
         (Builtin::Save, "save"),
         (Builtin::Restore, "restore"),

@@ -168,6 +168,7 @@ mod question_432_forms;
 mod question_439_codes;
 mod record_union_equality;
 mod recycle_pools;
+mod repaint;
 mod reseed;
 mod rev92_probes;
 mod reva05_probes;

@@ -120,6 +120,7 @@ pub const CALLABLES: &[&str] = &[
     "props_at",
     "settile",
     "clear_edits",
+    "repaint",
     "blit",
     "clear",
     "save",
@@ -232,6 +233,13 @@ pub fn signature(name: &str) -> Option<(Vec<FieldSig<'static>>, Ty)> {
         // `clear_edits(m)`, an `edits` map's log emptied, with no result
         // (question 730 (b)).
         "clear_edits" => (vec![param("m", map)], Ty::Unit),
+        // `repaint(m, x, y)`: the cell's own tile put back on the
+        // background, as `settile(m, x, y, tile_at(m, x, y))`, so it
+        // names no tile kind and needs no tileset in the handle's type.
+        "repaint" => (
+            vec![param("m", map), param("x", cell.clone()), param("y", cell)],
+            Ty::Unit,
+        ),
         // `center(t: text, row: u8)`, a background row, with no result
         // (05 ▸ Text and font; rulings ▸ Forty-fourth round 3).
         "center" => (

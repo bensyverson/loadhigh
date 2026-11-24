@@ -29,7 +29,7 @@ proc mend(level: map, at: Cell, wide: u8, tall: u8, keep: Cell) {
     var x = at.x
     repeat wide {
       if !inside(Cell(x: x, y: y), keep, wide, tall) {
-        settile(level, x as i16, y as i16, tile_at(level, x as i16, y as i16))
+        repaint(level, x as i16, y as i16)
       }
       x += 1
     }

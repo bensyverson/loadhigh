@@ -330,10 +330,37 @@ impl Lower<'_> {
     /// the interpreter stops a `settile` on a map with neither `ram` nor
     /// `edits`).
     pub(crate) fn settile(&mut self, o: &Origin, c: &ast::Call) -> Result<(), LowerError> {
-        let [Arg::Value(m), _, _, Arg::Value(t)] = c.args.as_slice() else {
+        let [Arg::Value(_), _, _, Arg::Value(t)] = c.args.as_slice() else {
             return Err(LowerError::Internal(
                 "a `settile` of other arguments".into(),
             ));
+        };
+        self.set_tile(o, &c.args[..3], Some(t))
+    }
+
+    /// `repaint(m, cx, cy)`: `settile(m, cx, cy, tile_at(m, cx, cy))`, the
+    /// cell read into a temporary and set from it, so the same routines
+    /// run and the same forms are refused as for a `settile` of `m`.
+    pub(crate) fn repaint(&mut self, o: &Origin, c: &ast::Call) -> Result<(), LowerError> {
+        let [Arg::Value(_), _, _] = c.args.as_slice() else {
+            return Err(LowerError::Internal(
+                "a `repaint` of other arguments".into(),
+            ));
+        };
+        self.set_tile(o, &c.args, None)
+    }
+
+    /// A `settile` of the cell `args` (the map, the column, the row) names
+    /// to `tile`, or, for None, a `repaint`: to the tile the cell holds.
+    fn set_tile(
+        &mut self,
+        o: &Origin,
+        args: &[Arg],
+        tile: Option<&ast::Expr>,
+    ) -> Result<(), LowerError> {
+        let what = if tile.is_some() { "settile" } else { "repaint" };
+        let Arg::Value(m) = &args[0] else {
+            return Err(LowerError::Internal("a map cell of other arguments".into()));
         };
         let shown = match m.kind {
             ast::ExprKind::Name(ast::Name::Asset(a)) => {
@@ -347,10 +374,25 @@ impl Lower<'_> {
                 o,
             ));
         }
-        self.settile_in_hardware(m, &c.args[1..3], o)?;
-        let allow_tear = self.allow_tear("`settile`", o)?;
-        let [map, cx, cy] = self.cell_args(&c.args[..3], "settile", o)?;
-        let tile = self.expr(t)?;
+        self.settile_in_hardware(m, &args[1..3], o)?;
+        let allow_tear = self.allow_tear(&format!("`{what}`"), o)?;
+        let [map, cx, cy] = self.cell_args(&args[..3], what, o)?;
+        let tile = match tile {
+            Some(t) => self.expr(t)?,
+            None => {
+                let kind = self.temp(&ast::Type::Scalar(Scalar::U8), o)?;
+                self.op(
+                    o,
+                    Op::TileAt {
+                        dst: kind.clone(),
+                        map: map.clone(),
+                        cx: cx.clone(),
+                        cy: cy.clone(),
+                    },
+                );
+                kind
+            }
+        };
         self.op(
             o,
             Op::SetTile {

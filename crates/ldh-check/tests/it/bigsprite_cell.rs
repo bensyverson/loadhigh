@@ -81,18 +81,23 @@ fn a_grids_cell_is_a_big_sprites_cell() {
     ] {
         assert!(!got.iter().any(|e| e.contains(bad)), "{bad}: {got:#?}");
     }
-    // What is left is the module's own D-CHECKER-GAP (pinned exactly, as
-    // in ldh-std's check.rs): it is std_modules.rs's standalone check, in
-    // a context of no tileset, reported to every program that uses the
-    // module. Fixing it fails here and the allowance goes.
-    assert_eq!(
-        got,
-        [
-            "std/bigsprite.ldh:83 D-CHECKER-GAP the checker cannot type this yet: the result of tile_at",
-            "std/bigsprite.ldh:83 D-CHECKER-GAP the checker cannot type this yet: no type for parameter tile of settile",
-        ],
-        "{src}"
+    // Nothing is left: no gap either, since the module's `mend` uses no
+    // tile type (`repaint`), where `tile_at` and `settile` through its bare
+    // `map` parameter had none to read in the standalone check.
+    assert_eq!(got, Vec::<String>::new(), "{src}");
+}
+
+/// A second tileset, and a map of it, changes nothing: `mend` names no
+/// tile kind, so the module's bare `map` parameter is no
+/// D-TILE-AT-TILESETS (`tile_at` and `settile` through it would be).
+#[test]
+fn a_game_of_two_tilesets_uses_bigsprite_with_no_refusal() {
+    let two = GAME.replace(
+        "sprite hero 16x16 (down)\n",
+        "sprite hero 16x16 (down)\ntiles hall (brick, tile)\nmap crypt2 cell 16 tiles hall ram legend { '#': brick, '.': tile } \"\"\"\n##\n\"\"\"\n",
     );
+    let src = format!("{two}{OGRE}");
+    assert_eq!(errors(&src), Vec::<String>::new(), "{src}");
 }
 
 /// The std source itself.

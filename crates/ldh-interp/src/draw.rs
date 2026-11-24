@@ -396,6 +396,15 @@ impl<'a> Exec<'_, 'a> {
                 self.settile(&vals, at)?;
                 Ok(Flow::Next)
             }
+            (Builtin::Repaint, [Arg::Value(m), Arg::Value(x), Arg::Value(y)]) => {
+                let vals = vec![
+                    self.value(m, env, base)?,
+                    self.value(x, env, base)?,
+                    self.value(y, env, base)?,
+                ];
+                self.repaint(&vals, at)?;
+                Ok(Flow::Next)
+            }
             (Builtin::ClearEdits, [Arg::Value(m)]) => {
                 let m = self.value(m, env, base)?;
                 self.clear_edits(&m, at)?;

@@ -8,11 +8,9 @@ two ticks) and `vanish` (a row a tick) suit a picture too big for one
 tick's writes; `covers`, `part` and `fits` ask where it stands. Its `Cell`
 is `std.grid`'s, so import it from there.
 
-For now, two limits. `ldh check` reports two D-CHECKER-GAP at the module's
-`mend` (it cannot type `tile_at` and `settile` through a `map` parameter
-of a used module), so a program that uses it does not check, and `ldh run`
-refuses it; the module's source runs on the interpreter when pasted into
-the program. And `ldh build` is unsupported for it (a use of `self`).
+Mending a cell is `repaint(level, x, y)`, which needs no tile type, so the
+module works with any number of tilesets. For now, one limit: `ldh build`
+is unsupported for it (a use of `self`).
 
 ```ldh
 game Lair { target: dmg, edition: 1 }

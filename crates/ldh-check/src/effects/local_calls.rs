@@ -191,7 +191,9 @@ impl<'a> Walker<'_, 'a> {
             "abs" | "sign" | "min" | "max" | "clamp" | "floor" | "ceil" | "round" | "sin"
             | "cos" | "aim" | "rotated" | "angle_of" | "len" | "any" | "all" => {}
             "rand" => self.write(Target::Device(Device::Random), at),
-            "settile" | "clear_edits" | "blit" | "clear" | "center" => self.write(background, at),
+            "settile" | "clear_edits" | "repaint" | "blit" | "clear" | "center" => {
+                self.write(background, at);
+            }
             // Reads only (facts.rs ▸ builtin_reads, recorded above): the
             // background, sound and music, the save slots, a canvas.
             "tile_at" | "props_at" | "shown" | "scroll_x_at" | "scroll_y_at" | "played"

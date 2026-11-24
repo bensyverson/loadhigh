@@ -170,6 +170,7 @@ impl Lower<'_> {
             Callee::Ring(ast::RingOp::Push) => self.ring_push(o, c),
             Callee::Builtin(ast::Builtin::Settile) => self.settile(o, c),
             Callee::Builtin(ast::Builtin::ClearEdits) => self.clear_edits(o, c),
+            Callee::Builtin(ast::Builtin::Repaint) => self.repaint(o, c),
             Callee::Builtin(ast::Builtin::Clear(layer)) => self.clear_stmt(o, layer),
             Callee::Builtin(ast::Builtin::Blit) => self.blit_stmt(o, c),
             Callee::Builtin(ast::Builtin::Save | ast::Builtin::Restore) => self.save_stmt(o, c),

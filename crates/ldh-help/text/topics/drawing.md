@@ -16,6 +16,9 @@ copy in RAM, edits 64 keeps a log of 64 changes for a big map.
 
   props_at(field, x, y).solid    a cell's tileprops; tile_at reads its kind
   settile(field, x, y, garden.seed)   change one cell (a ram or edits map)
+  repaint(field, x, y)           put one cell's own current tile back on the
+                                 screen (settile of what tile_at reads); it
+                                 needs no tileset in the handle's type
   clear_edits(level)             put back every cell an edits map logged
   blit(title_art, 0, 2)          draw a picture as background tiles
   camera = (x, y)                scroll a map larger than the screen
@@ -36,7 +39,7 @@ n + 5). A scene's first tick, and the body of a cut, are free. For a bigger
 change: cut { }, a double map (map well double: redraws show at once,
 late), or allow tear { } to let it show over several frames.
 
-Traps: settile on a map with neither ram nor edits is refused. A redraw
+Traps: settile and repaint on a map with neither ram nor edits are refused. A redraw
 over the budget in one tick is refused when its size is known, and stops
 ldh run when it is not. More than 10 sprite objects on one line drop out.
 

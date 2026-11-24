@@ -145,7 +145,12 @@ fn edits_maps_chosen_from_an_array_agree() {
 
 /// What one ROM run of `source` for `ticks` ticks leaves: the bytes at
 /// `reads` (gbcli's read expressions), and the first map's first tile.
-fn rom_bytes(name: &str, source: &str, ticks: u32, reads: &[String]) -> Option<(Vec<u8>, u8)> {
+pub(crate) fn rom_bytes(
+    name: &str,
+    source: &str,
+    ticks: u32,
+    reads: &[String],
+) -> Option<(Vec<u8>, u8)> {
     let bin = gbcli().or_else(|| {
         eprintln!("skipped: no gbcli (set LDH_GBCLI)");
         None
@@ -191,7 +196,7 @@ fn rom_bytes(name: &str, source: &str, ticks: u32, reads: &[String]) -> Option<(
 }
 
 /// The first hardware map's top row's first four tiles.
-fn top_row() -> Vec<String> {
+pub(crate) fn top_row() -> Vec<String> {
     (0..4).map(|c| format!("u8[${:04X}]", 0x9800 + c)).collect()
 }
 

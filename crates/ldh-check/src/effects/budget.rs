@@ -207,7 +207,7 @@ impl<'a> Budget<'_, 'a> {
             .filter_map(|a| a.children().next())
             .collect();
         match callee {
-            "settile" => Some(Size {
+            "settile" | "repaint" => Some(Size {
                 bytes: 1,
                 entries: 1,
             }),

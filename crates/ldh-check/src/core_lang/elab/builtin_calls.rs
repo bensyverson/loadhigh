@@ -476,6 +476,7 @@ fn builtin_of(name: &str) -> Option<Builtin> {
         "props_at" => Builtin::PropsAt,
         "settile" => Builtin::Settile,
         "clear_edits" => Builtin::ClearEdits,
+        "repaint" => Builtin::Repaint,
         "blit" => Builtin::Blit,
         "save" => Builtin::Save,
         "restore" => Builtin::Restore,
