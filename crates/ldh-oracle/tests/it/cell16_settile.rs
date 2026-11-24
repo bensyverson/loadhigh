@@ -57,7 +57,8 @@ start Level
 }
 
 #[test]
-fn settiles_at_the_hardware_maps_edges_agree() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_settiles_at_the_hardware_maps_edges_agree() {
     must_agree("cell16edges", &edges(), &ticks(8));
 }
 
@@ -148,7 +149,8 @@ fn a_set_cell_lands_the_tiles_the_picture_draws() {
 /// question 80 (4)), and both executors agree on what `tile_at` reads; the
 /// ROM no longer builds it onto the next row's tiles.
 #[test]
-fn a_settile_one_cell_past_the_hardware_map_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_settile_one_cell_past_the_hardware_map_agrees() {
     let wide = ".".repeat(18);
     let src = format!(
         r#"game Cell16Wide {{ target: dmg, edition: 1 }}

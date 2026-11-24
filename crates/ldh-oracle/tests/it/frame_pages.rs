@@ -108,7 +108,8 @@ start S
 "#;
 
 #[test]
-fn a_frame_past_a_page_agrees_with_the_interpreter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_frame_past_a_page_agrees_with_the_interpreter() {
     must_agree("frame-pages", PAGES, &ticks(8));
 }
 

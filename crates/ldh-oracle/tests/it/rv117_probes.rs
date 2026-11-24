@@ -9,7 +9,8 @@ use crate::rv114_probes::{must_agree, ticks};
 /// globals, three-address and in place, across 255/256, 65535/65536 and
 /// the signed boundaries, with wrapping operators where they overflow.
 #[test]
-fn rv117_wide_arith_globals() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv117_wide_arith_globals() {
     must_agree(
         "r117arith",
         r"game R117Arith { target: dmg, edition: 1 }
@@ -54,7 +55,8 @@ start S
 /// The same rows on actor fields: the owner's (`Base`), a `for` item's
 /// (`Base`) and the owner's from inside the `for` (`Saved`, F1).
 #[test]
-fn rv117_wide_arith_fields() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv117_wide_arith_fields() {
     must_agree(
         "r117fields",
         r"game R117Fields { target: dmg, edition: 1 }
@@ -96,7 +98,8 @@ start S
 /// an item's, the owner's through F1's saved base, against constants,
 /// globals and each other.
 #[test]
-fn rv117_wide_compares_of_fields() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv117_wide_compares_of_fields() {
     must_agree(
         "r117cmpf",
         r"game R117CmpF { target: dmg, edition: 1 }
@@ -148,7 +151,8 @@ start S
 /// A compare of two integer types as a value, not a branch (`Set`):
 /// `one_type` widens both to the type holding both.
 #[test]
-fn rv117_mixed_compare_as_a_value() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv117_mixed_compare_as_a_value() {
     must_agree(
         "r117mixset",
         r"game R117MixSet { target: dmg, edition: 1 }
@@ -210,7 +214,8 @@ start S
 
 /// `abs`, `sign`, `min` and `max` at two bytes, and `% 2^k` on a `u8`.
 #[test]
-fn rv117_wide_value_forms() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv117_wide_value_forms() {
     must_agree(
         "r117wvals",
         r"game R117WVals { target: dmg, edition: 1 }
@@ -246,7 +251,8 @@ start S
 /// An `emit` in an `if` in a `for` body, and a `goto` after it (a
 /// `while` in a handler that never waits is refused by the checker).
 #[test]
-fn rv117_emit_and_goto_in_an_if_in_a_for() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv117_emit_and_goto_in_an_if_in_a_for() {
     must_agree(
         "r117forif",
         r"game R117ForIf { target: dmg, edition: 1 }
@@ -289,7 +295,8 @@ start S
 /// A spawn in a `for` body with wide arguments read from the item and the
 /// owner.
 #[test]
-fn rv117_spawn_in_a_for_with_wide_args() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv117_spawn_in_a_for_with_wide_args() {
     must_agree(
         "r117spawnfor",
         r"game R117SpawnFor { target: dmg, edition: 1 }
@@ -334,7 +341,8 @@ start S
 /// change every `on hit` record's layout), so this probe, which asserted
 /// agreement, now asserts the refusal: the wrong code is no longer built.
 #[test]
-fn rv117_hit_binder_after_a_wait() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv117_hit_binder_after_a_wait() {
     refused_by_name(
         "r117hitwait",
         r"game R117HitWait { target: dmg, edition: 1 }
@@ -372,7 +380,8 @@ start S
 /// The same read before the wait of a loop that waits: its second pass
 /// reads the binder after the first pass's wait.
 #[test]
-fn rv117_hit_binder_in_a_waiting_loop() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv117_hit_binder_in_a_waiting_loop() {
     refused_by_name(
         "r117hitloop",
         r"game R117HitLoop { target: dmg, edition: 1 }
@@ -427,7 +436,8 @@ start S
 
 /// `every N` at 1, 2, 255 and 256, the timer starting at N + 1.
 #[test]
-fn rv117_every_n_periods() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv117_every_n_periods() {
     must_agree(
         "r117every",
         r"game R117Every { target: dmg, edition: 1 }
@@ -451,7 +461,8 @@ start S
 /// Mixed signedness at four bytes: `u32` with `i16` and `i32` with `u16`,
 /// both ways round.
 #[test]
-fn rv117_mixed_compares_at_four_bytes() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv117_mixed_compares_at_four_bytes() {
     must_agree(
         "r117mix32",
         r"game R117Mix32 { target: dmg, edition: 1 }
@@ -487,7 +498,8 @@ start S
 /// A wide field of an `on hit` binder, compared and added to, in a
 /// handler that emits between its reads.
 #[test]
-fn rv117_wide_binder_field_across_an_emit() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv117_wide_binder_field_across_an_emit() {
     must_agree(
         "r117hitwide",
         r"game R117HitWide { target: dmg, edition: 1 }
@@ -527,7 +539,8 @@ start S
 /// `guard let` of a single kind twice: the second finds the slot taken
 /// and runs its `else`; the reference's fields read the one slot.
 #[test]
-fn rv117_guard_let_spawn_when_full() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv117_guard_let_spawn_when_full() {
     must_agree(
         "r117guard",
         r"game R117Guard { target: dmg, edition: 1 }

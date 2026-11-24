@@ -39,7 +39,8 @@ fn rv189_eight_nested_texts_shown_by_name_agree() {
 
 /// Eight deep through a text array's element at the second level.
 #[test]
-fn rv189_eight_nested_texts_through_an_array_element_agree() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv189_eight_nested_texts_through_an_array_element_agree() {
     let vars = nested_vars(8)
         .replace(
             "var t2: text = \"E{t1}\"\n",

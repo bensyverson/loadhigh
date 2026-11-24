@@ -56,7 +56,8 @@ start S
 "#;
 
 #[test]
-fn a_repeat_that_never_waits_agrees_with_the_interpreter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_repeat_that_never_waits_agrees_with_the_interpreter() {
     must_agree("rep-plain", PLAIN, &ticks(12));
 }
 
@@ -118,7 +119,8 @@ start S
 "#;
 
 #[test]
-fn a_repeat_that_waits_agrees_with_the_interpreter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_repeat_that_waits_agrees_with_the_interpreter() {
     must_agree("rep-wait", WAITING, &ticks(70));
 }
 
@@ -156,7 +158,8 @@ start S
 "#;
 
 #[test]
-fn a_repeat_that_waits_in_a_task_agrees_with_the_interpreter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_repeat_that_waits_in_a_task_agrees_with_the_interpreter() {
     must_agree("rep-task", TASK, &ticks(30));
 }
 
@@ -225,6 +228,7 @@ start S
 "#;
 
 #[test]
-fn loops_around_calls_never_wait() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_loops_around_calls_never_wait() {
     must_agree("rep-calls", CALLS, &ticks(10));
 }

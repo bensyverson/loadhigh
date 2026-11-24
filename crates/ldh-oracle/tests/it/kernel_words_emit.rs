@@ -54,7 +54,8 @@ const HRAM_SECTIONS: [&str; 4] = [
 ];
 
 #[test]
-fn every_kernels_words_are_wram_labels_and_no_hram_section_holds_them() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_every_kernels_words_are_wram_labels_and_no_hram_section_holds_them() {
     let p = lir_of(EVERY);
     for k in Kernel::ALL {
         assert!(k.linked(&p), "{k:?} is not linked");

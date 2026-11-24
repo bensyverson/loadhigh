@@ -34,7 +34,8 @@ start S
 
 /// The if/else that both return, followed by dead code.
 #[test]
-fn dead_code_after_an_all_leaving_if_never_runs_on_the_rom() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_dead_code_after_an_all_leaving_if_never_runs_on_the_rom() {
     must_agree(
         "rv238-dead-if",
         &program("if seen == 0 { return } else { return }\n    seen = 9"),
@@ -44,7 +45,8 @@ fn dead_code_after_an_all_leaving_if_never_runs_on_the_rom() {
 
 /// A `match` whose every arm returns.
 #[test]
-fn dead_code_after_an_all_leaving_match_never_runs_on_the_rom() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_dead_code_after_an_all_leaving_match_never_runs_on_the_rom() {
     must_agree(
         "rv238-dead-match",
         &program("match seen {\n      0 => { return }\n      _ => { return }\n    }\n    seen = 9"),
@@ -54,7 +56,8 @@ fn dead_code_after_an_all_leaving_match_never_runs_on_the_rom() {
 
 /// `repeat 1 { return }`.
 #[test]
-fn dead_code_after_a_repeat_that_always_leaves_never_runs_on_the_rom() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_dead_code_after_a_repeat_that_always_leaves_never_runs_on_the_rom() {
     must_agree(
         "rv238-dead-repeat",
         &program("repeat 1 { return }\n    seen = 9"),

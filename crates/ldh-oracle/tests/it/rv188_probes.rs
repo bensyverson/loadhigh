@@ -92,7 +92,8 @@ const K: &str = "spawn KQ(q: R(), q2: R2())\n    after = 1";
 const M: &str = "spawn MQ(q: R(), q2: R2())\n    after = 1";
 
 #[test]
-fn rv188_k_for_pool() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv188_k_for_pool() {
     go(
         "rv188-forpool",
         K,
@@ -102,7 +103,8 @@ fn rv188_k_for_pool() {
 }
 
 #[test]
-fn rv188_k_two_procs_emit_and_temps() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv188_k_two_procs_emit_and_temps() {
     go(
         "rv188-two",
         K,
@@ -112,7 +114,8 @@ fn rv188_k_two_procs_emit_and_temps() {
 }
 
 #[test]
-fn rv188_k_spawn_in_proc() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv188_k_spawn_in_proc() {
     go(
         "rv188-spawn-in",
         K,
@@ -124,12 +127,14 @@ fn rv188_k_spawn_in_proc() {
 /// Begun alive: the interpreter refuses a call in an expression that stops
 /// its trail (question 352), so this may be refused.
 #[test]
-fn rv188_control_idle() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv188_control_idle() {
     go("rv188-idle", "v = 1", "g += 1", "g += 1");
 }
 
 #[test]
-fn rv188_k_spawn_args_in_for_over_pool() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv188_k_spawn_args_in_for_over_pool() {
     go(
         "rv188-for-spawn",
         "for w in ws {\n      spawn KQ(q: R(), q2: R2())\n      after += 1\n    }\n    fin = 9",
@@ -139,7 +144,8 @@ fn rv188_k_spawn_args_in_for_over_pool() {
 }
 
 #[test]
-fn rv188_k_spawn_args_in_race_with_finally() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv188_k_spawn_args_in_race_with_finally() {
     go(
         "rv188-race-spawn",
         "race {\n      spawn KQ(q: R(), q2: R2())\n      after = 1\n      wait 5\n    } with {\n      wait 9\n    } finally {\n      fin = after + 7\n    }",
@@ -190,14 +196,16 @@ start S
 "#;
 
 #[test]
-fn rv188_constant_leaf_types_and_two_dimensions() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv188_constant_leaf_types_and_two_dimensions() {
     must_agree("rv188-leaves", LEAVES, &crate::rv114_probes::ticks(24));
 }
 
 /// A constant past 256 bytes (120 records of 3 bytes), indexed by a byte
 /// and by a 16-bit counter: the cursor's offset passes a byte.
 #[test]
-fn rv188_constant_past_256_bytes_at_a_computed_index() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv188_constant_past_256_bytes_at_a_computed_index() {
     let rows: Vec<String> = (0..120)
         .map(|i| format!("Pair(a: {}, b: {})", i * 7 % 256, i * 601 % 65536))
         .collect();
@@ -213,7 +221,8 @@ fn rv188_constant_past_256_bytes_at_a_computed_index() {
 /// pointer, so a 16-bit leaf lying across a page boundary reads its high
 /// byte from the wrong page.
 #[test]
-fn rv188_table_rows_past_a_page_boundary() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv188_table_rows_past_a_page_boundary() {
     let rows: Vec<String> = (0..120)
         .map(|i| format!("  R{i}: {} {}", i * 7 % 256, i * 601 % 65536))
         .collect();
@@ -241,7 +250,8 @@ fn small_table(pad: usize) -> String {
 /// Pad 30 put a record's 16-bit leaf across a page when this was written; the
 /// full sweep is the pre-release test below.
 #[test]
-fn rv188_f1_small_constant_across_a_page_boundary() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv188_f1_small_constant_across_a_page_boundary() {
     for pad in 28..33 {
         must_agree(
             &format!("rv188-small-{pad}"),
@@ -282,7 +292,8 @@ fn rv188_saved_var_without_any_save_builtin_builds() {
 
 /// Only `has_save`, only in a proc.
 #[test]
-fn rv188_has_save_only_in_a_proc() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv188_has_save_only_in_a_proc() {
     let src = saved_game("proc probe() {\n  seen += 1\n  if has_save(0) { got = 1 }\n}").replace(
         "  loop { yield }",
         "  every frame { probe() }\n  loop { yield }",
@@ -292,7 +303,8 @@ fn rv188_has_save_only_in_a_proc() {
 
 /// Only `restore`, only in a proc.
 #[test]
-fn rv188_restore_only_in_a_proc() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv188_restore_only_in_a_proc() {
     let src = saved_game("proc rewind() {\n  got = 7\n  restore(0)\n}")
         .replace("  loop { yield }", "  rewind()\n  loop { yield }");
     must_agree("rv188-sv-restore", &src, &crate::rv114_probes::ticks(4));

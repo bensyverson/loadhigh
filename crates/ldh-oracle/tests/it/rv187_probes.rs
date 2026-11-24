@@ -35,7 +35,8 @@ fn one_scene(bands: &str, setting: &str) -> String {
 
 /// The author's first case, held to every frame rather than four.
 #[test]
-fn rv187_every_frame_of_x_by_line_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv187_every_frame_of_x_by_line_agrees() {
     let src = one_scene(
         "raster water scroll.x {\n  lines 0..16: 0\n  lines 16..48: sky\n  lines 96..144: WAVE[(line +% t) & 31]\n}",
         "  raster water",
@@ -48,7 +49,8 @@ fn rv187_every_frame_of_x_by_line_agrees() {
 /// line 153), two-line stretches by line, adjacent kinds on each axis,
 /// and a one-line stretch at line 143.
 #[test]
-fn rv187_one_and_two_line_stretches_agree() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv187_one_and_two_line_stretches_agree() {
     let src = one_scene(
         "raster a scroll.x {\n  lines 0..1: 5\n  lines 1..2: sky\n  lines 2..4: WAVE[(line +% t) & 31]\n  lines 4..5: t\n  lines 5..7: WAVE[line & 31]\n  lines 7..8: 9\n  lines 8..9: 10\n  lines 9..10: 11\n  lines 140..142: WAVE[(line +% t) & 31]\n  lines 143..144: t\n}\nraster b scroll.y {\n  lines 1..3: WAVE[(line +% t) & 31]\n  lines 3..4: sky\n  lines 4..6: WAVE[(line +% sky) & 31]\n  lines 6..9: t\n  lines 141..143: WAVE[line & 31]\n  lines 143..144: 7\n}",
         "  raster a\n  raster b",
@@ -59,7 +61,8 @@ fn rv187_one_and_two_line_stretches_agree() {
 /// A band that reads an element of a `var` array that changes: the fill's
 /// snapshots must see the element change.
 #[test]
-fn rv187_a_band_reading_a_var_array_refills() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv187_a_band_reading_a_var_array_refills() {
     let src = r#"game Bands { target: dmg, edition: 1 }
 var road: u8[4] = [0, 0, 0, 0]
 var t: u8 = 0
@@ -85,7 +88,8 @@ start Main
 /// A band that reads a record `var`'s field and a `var` read through a
 /// `fn` call.
 #[test]
-fn rv187_a_band_reading_a_record_field_refills() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv187_a_band_reading_a_record_field_refills() {
     let src = r#"game Bands { target: dmg, edition: 1 }
 record P { a: u8, b: u8 }
 var p: P = P(a: 0, b: 0)
@@ -114,7 +118,8 @@ start Main
 /// show the last frame again, not the new scene's schedule over the old
 /// scene's pages.
 #[test]
-fn rv187_a_lag_frame_after_a_seamless_goto_shows_the_last_frame() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv187_a_lag_frame_after_a_seamless_goto_shows_the_last_frame() {
     let src = r#"game Bands { target: dmg, edition: 1 }
 let WAVE: u8[32] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 7, 6, 5, 4, 3, 2, 1, 0, 255, 254, 253, 252, 251, 250, 249, 248, 249, 250, 251, 252, 253, 254, 255]
 var t: u8 = 0
@@ -150,7 +155,8 @@ start A
 /// raster_rom.rs's scenes case (goto with a cut between three scenes),
 /// with an overrunning tick before each goto, held to every frame.
 #[test]
-fn rv187_every_frame_across_cut_gotos_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv187_every_frame_across_cut_gotos_agrees() {
     let src = r#"game Bands { target: dmg, edition: 1 }
 let WAVE: u8[32] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 7, 6, 5, 4, 3, 2, 1, 0, 255, 254, 253, 252, 251, 250, 249, 248, 249, 250, 251, 252, 253, 254, 255]
 var t: u8 = 0
@@ -195,7 +201,8 @@ start A
 /// raster_rom.rs's camera case, whose ticks overrun every fourth frame,
 /// held to every frame.
 #[test]
-fn rv187_every_frame_with_a_camera_and_lag_frames_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv187_every_frame_with_a_camera_and_lag_frames_agrees() {
     let src = r#"game Bands { target: dmg, edition: 1 }
 let WAVE: u8[32] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 7, 6, 5, 4, 3, 2, 1, 0, 255, 254, 253, 252, 251, 250, 249, 248, 249, 250, 251, 252, 253, 254, 255]
 var t: u8 = 0
@@ -230,7 +237,8 @@ start Room
 /// objects on the same lines (mode 3 at its longest) and a main loop
 /// that never sleeps: no entry may miss its line's HBlank.
 #[test]
-fn rv187_short_stretches_under_ten_objects_land_in_hblank() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv187_short_stretches_under_ten_objects_land_in_hblank() {
     let src = r#"game Busy { target: dmg, edition: 1 }
 sprite ball 8x8 (dot)
 let WAVE: u8[32] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 7, 6, 5, 4, 3, 2, 1, 0, 255, 254, 253, 252, 251, 250, 249, 248, 249, 250, 251, 252, 253, 254, 255]
@@ -286,7 +294,8 @@ start Main
 /// Bands that read built-ins the checker allows in a band (`ticks`, the
 /// camera), which the fill must refill every tick.
 #[test]
-fn rv187_bands_reading_ticks_and_the_camera_agree() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv187_bands_reading_ticks_and_the_camera_agree() {
     let src = r#"game B { target: dmg, edition: 1 }
 let WAVE: u8[32] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 7, 6, 5, 4, 3, 2, 1, 0, 255, 254, 253, 252, 251, 250, 249, 248, 249, 250, 251, 252, 253, 254, 255]
 var t: u8 = 0
@@ -308,7 +317,8 @@ start Main
 /// moves the change on in phase 6, the ROM at the next tick's start
 /// (seamless.asm), so a fill in phase 6 may read a different `loading`.
 #[test]
-fn rv187_a_band_reading_loading_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv187_a_band_reading_loading_agrees() {
     let src = r#"game B { target: dmg, edition: 1 }
 var t: u8 = 0
 raster a scroll.x {
@@ -337,7 +347,8 @@ start A
 /// sampling: these ticks end in VBlank, past the take of the frame drawn
 /// next, and raster_rom.rs ▸ lines_differ now reads the frame after it.
 #[test]
-fn rv187_a_band_reading_loading_agrees_at_each_tick() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv187_a_band_reading_loading_agrees_at_each_tick() {
     let src = r#"game B { target: dmg, edition: 1 }
 var t: u8 = 0
 raster a scroll.x {

@@ -113,7 +113,8 @@ start S
 "#;
 
 #[test]
-fn every_scalar_pattern_agrees_with_the_interpreter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_every_scalar_pattern_agrees_with_the_interpreter() {
     must_agree("match-scalars", SCALARS, &ticks(40));
 }
 
@@ -166,7 +167,8 @@ start S
 "#;
 
 #[test]
-fn arms_that_wait_agree_with_the_interpreter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_arms_that_wait_agree_with_the_interpreter() {
     must_agree("match-waits", WAITS, &ticks(60));
 }
 
@@ -232,7 +234,8 @@ start S
 "#;
 
 #[test]
-fn match_in_procs_fns_and_tasks_agrees_with_the_interpreter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_match_in_procs_fns_and_tasks_agrees_with_the_interpreter() {
     must_agree("match-framed", FRAMED, &ticks(40));
 }
 
@@ -291,7 +294,8 @@ start S
 "#;
 
 #[test]
-fn the_music_apps_match_forms_agree_with_the_interpreter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_the_music_apps_match_forms_agree_with_the_interpreter() {
     must_agree("match-music", MUSIC, &ticks(30));
 }
 

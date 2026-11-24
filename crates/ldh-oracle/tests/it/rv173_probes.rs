@@ -56,7 +56,8 @@ start S
 /// as naming a local and copies the element's value at the store: the
 /// ROM shows `HP2`.
 #[test]
-fn rv173_a_var_element_at_a_local_index_is_read_when_shown() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv173_a_var_element_at_a_local_index_is_read_when_shown() {
     cells_agree_or_refused("rv173-varatlocal", VAR_AT_LOCAL, 4, MIXED);
 }
 
@@ -83,7 +84,8 @@ start S
 /// copies the whole local"), so it shows `L6`; the ROM copies `loc[0]`
 /// at the store and shows `L4`.
 #[test]
-fn rv173_a_local_element_at_a_var_index_reads_the_index_when_shown() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv173_a_local_element_at_a_var_index_reads_the_index_when_shown() {
     cells_agree_or_refused("rv173-localatvar", LOCAL_AT_VAR, 4, MIXED);
 }
 
@@ -107,7 +109,8 @@ start S
 /// leaves 8 cells for `s` and textstore.asm ▸ TsFits drops its 11-glyph
 /// literal whole, drawing `b` alone.
 #[test]
-fn rv173_a_stored_text_beside_a_wide_hole_is_drawn_whole_under_128() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv173_a_stored_text_beside_a_wide_hole_is_drawn_whole_under_128() {
     cells_agree("rv173-room", ROOM, 4);
 }
 

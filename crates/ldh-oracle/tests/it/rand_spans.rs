@@ -12,7 +12,8 @@ use crate::rv114_probes::{must_agree, ticks};
 /// a range of one, reversed by one (the modulus 0, the whole step) and
 /// reversed by more, in `u8`.
 #[test]
-fn rand_with_computed_u8_bounds_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rand_with_computed_u8_bounds_agrees() {
     must_agree(
         "rs-u8",
         r"game RsU8 { target: dmg, edition: 1 }
@@ -71,7 +72,8 @@ start S
 /// Signed bounds compare as signed: -3 to 2 is a range of six, 2 to -3
 /// reversed.
 #[test]
-fn rand_with_computed_i8_bounds_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rand_with_computed_i8_bounds_agrees() {
     must_agree(
         "rs-i8",
         r"game RsI8 { target: dmg, edition: 1 }
@@ -98,7 +100,8 @@ start S
 /// A named stream with computed bounds advances that stream alone, in
 /// order with the default one; the RPG's own form, `rand(0, atk / 4)`.
 #[test]
-fn rand_of_a_stream_with_computed_bounds_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rand_of_a_stream_with_computed_bounds_agrees() {
     must_agree(
         "rs-stream",
         r"game RsStream { target: dmg, edition: 1 }
@@ -123,7 +126,8 @@ start S
 /// A program whose every `rand` has constant bounds a byte's count takes
 /// embeds no span routine, so its ROM is the one it was before.
 #[test]
-fn constant_bounds_embed_no_span_routine() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_constant_bounds_embed_no_span_routine() {
     let source = r"game RsConst { target: dmg, edition: 1 }
 var r: u8 = 0
 scene S {

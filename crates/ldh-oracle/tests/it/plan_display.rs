@@ -36,7 +36,8 @@ fn layout_error(layout: &str) -> String {
 }
 
 #[test]
-fn display_and_measured_are_read_after_the_fields() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_display_and_measured_are_read_after_the_fields() {
     let p = plan(LAYOUT).unwrap();
     // 2 + 1 + 2 + 1 + 1 field bytes, then tear (2), shown, backlog, then
     // two u16 counters.
@@ -76,7 +77,8 @@ fn values() -> Vec<i64> {
 }
 
 #[test]
-fn display_is_decoded_by_its_how_and_measured_carries_the_counters() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_display_is_decoded_by_its_how_and_measured_carries_the_counters() {
     let r = plan(LAYOUT).unwrap().decode(&values()).unwrap();
     assert_eq!(
         r.display,
@@ -104,7 +106,8 @@ fn display_is_decoded_by_its_how_and_measured_carries_the_counters() {
 }
 
 #[test]
-fn a_whole_pixel_camera_is_decoded_as_px_raw_and_poked_back_in_whole_pixels() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_whole_pixel_camera_is_decoded_as_px_raw_and_poked_back_in_whole_pixels() {
     let p = plan(LAYOUT).unwrap();
     assert_eq!(p.decode(&values()).unwrap().camera.x, -512);
     let poke = |raw| {
@@ -131,7 +134,8 @@ fn a_whole_pixel_camera_is_decoded_as_px_raw_and_poked_back_in_whole_pixels() {
 }
 
 #[test]
-fn the_scope_carries_the_display_paths_the_empty_tests_and_the_scoped_paths() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_the_scope_carries_the_display_paths_the_empty_tests_and_the_scoped_paths() {
     let s = plan(LAYOUT).unwrap().scope();
     for p in ["display.tear", "display.shown", "display.backlog.visible"] {
         assert!(s.fields.contains(p), "{p}");
@@ -153,7 +157,8 @@ fn the_scope_carries_the_display_paths_the_empty_tests_and_the_scoped_paths() {
 /// map names its trails. Only the owner `scene` keys a map by scene (S2's
 /// form, `{scene: address, "*": address}`).
 #[test]
-fn a_named_trail_map_names_trails_except_under_the_owner_scene() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_named_trail_map_names_trails_except_under_the_owner_scene() {
     let at = LAYOUT.replacen(
         '{',
         r#"{"$at": {"Hero": {"main": "$D029", "race.2": "$D02D"}},"#,

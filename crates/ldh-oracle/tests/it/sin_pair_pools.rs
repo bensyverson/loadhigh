@@ -10,7 +10,8 @@ use crate::rv114_probes::{agrees_or_is_refused, must_agree, ticks};
 /// `sin` and `cos` of a run-time angle, an angle that wraps, and a `fn`
 /// that floors a scaled `sin` as std.bands' `wave_at` does.
 #[test]
-fn sin_and_cos_of_a_run_time_angle_agree() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_sin_and_cos_of_a_run_time_angle_agree() {
     must_agree(
         "sin-run",
         r"game SinRun { target: dmg, edition: 1 }
@@ -40,7 +41,8 @@ start S
 /// A top-level `let` table built by an array rule over `fn` calls, the
 /// shape of raster.ldh's WAVE and ROAD_LEFT, read at a computed index.
 #[test]
-fn a_let_table_of_fn_calls_with_sin_is_folded_and_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_let_table_of_fn_calls_with_sin_is_folded_and_agrees() {
     must_agree(
         "sin-let",
         r"game SinLet { target: dmg, edition: 1 }
@@ -71,7 +73,8 @@ start S
 /// killed slot leaves a gap, and `break` and `continue` leave or pass the
 /// walk as in a plain one.
 #[test]
-fn a_pair_walk_over_a_pool_binds_the_slot_and_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_pair_walk_over_a_pool_binds_the_slot_and_agrees() {
     must_agree(
         "pair-pool",
         r"game PairPool { target: dmg, edition: 1 }
@@ -116,7 +119,8 @@ start S
 /// The same pair in a `proc` over a pool parameter (a walk per admitted
 /// group), the form `show_rival` takes.
 #[test]
-fn a_pair_walk_over_a_pool_parameter_in_a_proc_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_pair_walk_over_a_pool_parameter_in_a_proc_agrees() {
     must_agree(
         "pair-param",
         r"game PairParam { target: dmg, edition: 1 }
@@ -178,7 +182,8 @@ start S
 /// the parked walk does not: refused by name, not built wrong. The plain
 /// walk of the same body still builds and agrees.
 #[test]
-fn a_pair_walk_whose_body_waits_is_refused_and_the_plain_walk_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_pair_walk_whose_body_waits_is_refused_and_the_plain_walk_agrees() {
     let body = |head: &str| {
         format!(
             r"game PairWait {{ target: dmg, edition: 1 }}

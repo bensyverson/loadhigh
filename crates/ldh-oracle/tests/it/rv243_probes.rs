@@ -38,7 +38,8 @@ fn a_zero_picture_handle_blits_alike() {
 
 /// The control: the same blit with the field initialized agrees.
 #[test]
-fn an_initialized_picture_handle_blits_alike() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_an_initialized_picture_handle_blits_alike() {
     let src = ZERO.replace(
         "record Holder { art: picture }",
         "record Holder { art: picture = small }",

@@ -14,7 +14,8 @@ use crate::text_waits::box_series;
 /// evaluated afresh at each element. Each must agree or be refused by
 /// name ("does not lower").
 #[test]
-fn rv247_a_walk_over_a_set_that_is_no_place_agrees_or_is_refused() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv247_a_walk_over_a_set_that_is_no_place_agrees_or_is_refused() {
     need_gbcli();
     let head = "game Rv247Sets { target: dmg, edition: 1 }\n\
                 var xs: u8[3] = [1, 2, 3]\nvar ys: u8[3] = [4, 5, 6]\n\
@@ -51,7 +52,8 @@ fn need_gbcli() {
 /// inner element is `rows[c].cells[c2]`, and both counters are the one
 /// hidden local slot (any_arrays.rs ▸ COUNTER).
 #[test]
-fn rv247_nested_any_over_an_outer_items_array_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv247_nested_any_over_an_outer_items_array_agrees() {
     need_gbcli();
     must_agree(
         "rv247-nested-dep",
@@ -81,7 +83,8 @@ start S
 
 /// A nested `any` over an independent array.
 #[test]
-fn rv247_nested_any_over_independent_arrays_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv247_nested_any_over_independent_arrays_agrees() {
     need_gbcli();
     must_agree(
         "rv247-nested-ind",
@@ -109,7 +112,8 @@ start S
 /// A `fn` holding an array walk called from another walk's predicate,
 /// once small enough to inline and once not (ldh-opt INLINE_OPS 16).
 #[test]
-fn rv247_a_walk_in_a_fn_called_from_a_walk_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv247_a_walk_in_a_fn_called_from_a_walk_agrees() {
     need_gbcli();
     must_agree(
         "rv247-fn-walk",
@@ -171,7 +175,8 @@ start S
 /// An array walked across a page boundary: a 300-byte array of records
 /// (asserted to cross).
 #[test]
-fn rv247_a_walk_over_an_array_across_a_page_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv247_a_walk_over_an_array_across_a_page_agrees() {
     need_gbcli();
     let text = r"game Rv247Cross { target: dmg, edition: 1 }
 record R { a: u8, b: u8, c: u8 }
@@ -248,7 +253,8 @@ start S
 "#;
 
 #[test]
-fn rv247_a_routine_s_statements_keep_its_text_parameter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv247_a_routine_s_statements_keep_its_text_parameter() {
     need_gbcli();
     let parses = vec![ldh_syntax::check("p.ldh", ROUTINE)];
     let checked = ldh_check::check(&parses);
@@ -263,7 +269,8 @@ fn rv247_a_routine_s_statements_keep_its_text_parameter() {
 /// A realigned union holding a pool and a `ram`-free scene beside it:
 /// slots placed past the page-aligned record, the ROM agreeing.
 #[test]
-fn rv247_a_realigned_union_with_a_pool_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv247_a_realigned_union_with_a_pool_agrees() {
     need_gbcli();
     let text = r"game Rv247Pool { target: dmg, edition: 1 }
 var pad: u8[145]
@@ -325,7 +332,8 @@ start S
 "#;
 
 #[test]
-fn rv247_a_small_proc_s_statements_keep_its_text_parameter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv247_a_small_proc_s_statements_keep_its_text_parameter() {
     need_gbcli();
     let at: Vec<u32> = (1..=8).map(|k| k * 21).collect();
     let d = box_series("rv247-small-cells", SMALL, &[], &at, 14).expect("gbcli");

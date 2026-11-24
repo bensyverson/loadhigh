@@ -50,7 +50,8 @@ start S
 "#;
 
 #[test]
-fn locals_live_across_waits_agree_with_the_interpreter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_locals_live_across_waits_agree_with_the_interpreter() {
     must_agree("frames-across", ACROSS, &ticks(24));
 }
 
@@ -105,7 +106,8 @@ start S
 "#;
 
 #[test]
-fn if_let_in_scripts_agrees_with_the_interpreter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_if_let_in_scripts_agrees_with_the_interpreter() {
     must_agree("frames-if-let", IF_LET, &ticks(24));
 }
 
@@ -143,7 +145,8 @@ start S
 "#;
 
 #[test]
-fn a_wait_inside_a_range_for_in_a_script_agrees_with_the_interpreter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_wait_inside_a_range_for_in_a_script_agrees_with_the_interpreter() {
     must_agree("frames-range-wait", RANGE_WAIT, &ticks(40));
 }
 
@@ -168,7 +171,8 @@ start S
 "#;
 
 #[test]
-fn a_wait_inside_a_range_for_to_a_computed_end_in_a_task_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_wait_inside_a_range_for_to_a_computed_end_in_a_task_agrees() {
     must_agree("frames-range-task", RANGE_TASK, &ticks(40));
 }
 

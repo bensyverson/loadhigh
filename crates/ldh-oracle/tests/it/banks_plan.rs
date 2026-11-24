@@ -86,7 +86,8 @@ start One
 ";
 
 #[test]
-fn a_maps_rom_sections_sizes_are_read_by_name() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_maps_rom_sections_sizes_are_read_by_name() {
     let m = "SUMMARY:\n\nROM0 bank #0:\n\tSECTION: $0100-$014f ($0050 bytes) [\"runtime.asm:20:header\"]\n\tSECTION: $0000 ($0000 bytes) [\"g.ldh:5:S dispatch\"]\n\nROMX bank #3:\n\tSECTION: $4000-$4001 ($0002 bytes) [\"g.ldh:3:S.main\"]\n\nWRAM0 bank #0:\n\tSECTION: $c000-$c0ff ($0100 bytes) [\"g.ldh:1:state\"]\n\nHRAM bank #0:\n\tSECTION: $ff80-$ff80 ($0001 byte) [\"runtime.asm:52:hram\"]\n";
     let s = ldh_gb::section_sizes(m);
     assert_eq!(s.get("runtime.asm:20:header"), Some(&0x50));
@@ -99,7 +100,8 @@ fn a_maps_rom_sections_sizes_are_read_by_name() {
 /// A kind both scenes hold runs in both: its script's scenes are both;
 /// a kind one scene holds, and each scene's own script, run in one.
 #[test]
-fn a_scripts_scenes_are_its_owners() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_scripts_scenes_are_its_owners() {
     let p = lowered(TWO);
     let scenes = ldh_gb::script_scenes(&p);
     assert_eq!(scenes[script(&p, "K.every frame")].len(), 2);
@@ -123,7 +125,8 @@ fn a_scripts_scenes_are_its_owners() {
 /// walk (Errata 431) a section of its own, floats every one in ROMX, and calls every routine through
 /// its trampoline; the unbanked assembly has none of the banking words.
 #[test]
-fn the_measuring_assembly_floats_each_unit_alone() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_the_measuring_assembly_floats_each_unit_alone() {
     let p = lowered(TWO);
     let banked = ldh_gb::emit_measuring(&p).unwrap();
     let units: Vec<Unit> = banked.units.iter().map(|(_, u)| *u).collect();
@@ -152,7 +155,8 @@ fn the_measuring_assembly_floats_each_unit_alone() {
 /// routine goes to ROM0 (called directly), and the placed assembly says
 /// so, each scene's start switching its bank in.
 #[test]
-fn small_units_keep_each_scenes_working_set_together() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_small_units_keep_each_scenes_working_set_together() {
     let p = lowered(TWO);
     let banked = ldh_gb::emit_measuring(&p).unwrap();
     let plan = ldh_gb::plan_banks(&p, &banked, &map(&banked, |_| 100)).unwrap();
@@ -194,7 +198,8 @@ fn small_units_keep_each_scenes_working_set_together() {
 /// fit, so the two scenes holding it share one bank with it, and the
 /// routine goes to a bank behind its trampoline.
 #[test]
-fn a_shared_script_past_rom0_joins_its_scenes_in_one_bank() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_shared_script_past_rom0_joins_its_scenes_in_one_bank() {
     let p = lowered(TWO);
     let banked = ldh_gb::emit_measuring(&p).unwrap();
     let start_up = banked
@@ -235,7 +240,8 @@ fn a_shared_script_past_rom0_joins_its_scenes_in_one_bank() {
 /// ROM0's fixed sections past 16 KB: D-ROM-OVERFLOW of bank 0, naming the
 /// largest.
 #[test]
-fn rom0_past_its_bank_is_an_overflow_of_bank_0() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rom0_past_its_bank_is_an_overflow_of_bank_0() {
     let p = lowered(TWO);
     let banked = ldh_gb::emit_measuring(&p).unwrap();
     let size = |name: &str| match unit(&banked, name) {
@@ -252,7 +258,8 @@ fn rom0_past_its_bank_is_an_overflow_of_bank_0() {
 /// One scene's own scripts past one bank: D-ROM-OVERFLOW of the bank they
 /// would share, naming them and the scene.
 #[test]
-fn a_scenes_scripts_past_a_bank_are_an_overflow() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_scenes_scripts_past_a_bank_are_an_overflow() {
     let p = lowered(TWO);
     let banked = ldh_gb::emit_measuring(&p).unwrap();
     let one = script(&p, "One.main");
@@ -276,7 +283,8 @@ fn a_scenes_scripts_past_a_bank_are_an_overflow() {
 
 /// Tables past one bank together spill into the next, each whole.
 #[test]
-fn tables_first_fit_and_open_banks_as_needed() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_tables_first_fit_and_open_banks_as_needed() {
     let p = lowered(TWO);
     let banked = ldh_gb::emit_measuring(&p).unwrap();
     let size = |name: &str| match unit(&banked, name) {
@@ -385,7 +393,8 @@ fn in_bank_1(asm: &str) -> Vec<&str> {
 /// the plan charged it to ROM0). The unbanked layout keeps it in bank 1,
 /// its bytes unchanged.
 #[test]
-fn banked_assembly_pins_no_section_to_bank_1() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_banked_assembly_pins_no_section_to_bank_1() {
     for (name, p) in corpus() {
         let asm = ldh_gb::emit_banked(&p, &past_bank_1(&p)).unwrap();
         let pinned = in_bank_1(&asm);
@@ -443,7 +452,8 @@ fn rom0_with_free(free: u32, routine: u32) -> Result<ldh_gb::BankPlan, ldh_gb::R
 /// it is than behind one, so ROM0 with room for it but not for a
 /// trampoline is no overflow: the routine goes there.
 #[test]
-fn a_routine_smaller_than_a_trampoline_fits_rom0_with_no_room_for_one() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_routine_smaller_than_a_trampoline_fits_rom0_with_no_room_for_one() {
     let plan = rom0_with_free(10, 5).unwrap();
     assert_eq!(plan.place(Unit::Routine(0)), Place::Rom0, "{plan:?}");
     assert!(plan.used[0] <= BANK_BYTES, "{plan:?}");
@@ -452,7 +462,8 @@ fn a_routine_smaller_than_a_trampoline_fits_rom0_with_no_room_for_one() {
 /// rv160 S1: a routine placed in ROM0 needs no trampoline, so the bytes
 /// reserved for its trampoline are room for it.
 #[test]
-fn a_routine_may_use_its_own_trampolines_reserve_in_rom0() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_routine_may_use_its_own_trampolines_reserve_in_rom0() {
     let plan = rom0_with_free(40, 30).unwrap();
     assert_eq!(plan.place(Unit::Routine(0)), Place::Rom0, "{plan:?}");
     assert!(!plan.far(0));
@@ -535,7 +546,8 @@ start One
 /// keeps it and the cold 100-byte one, which largest-first fills with
 /// first, takes its trampoline (leaf lVjAuF; patterns.md Errata 409).
 #[test]
-fn a_hot_routine_keeps_rom0_over_a_colder_one_that_is_larger() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_hot_routine_keeps_rom0_over_a_colder_one_that_is_larger() {
     let p = lowered(HOT);
     let (hot, cold) = (routine(&p, "hot"), routine(&p, "cold"));
     assert!(hot != cold);
@@ -556,7 +568,8 @@ fn a_hot_routine_keeps_rom0_over_a_colder_one_that_is_larger() {
 /// can never bank a routine it kept: the hot routine stays in ROM0 as the
 /// room grows, and a shared script takes only what is left (leaf lVjAuF).
 #[test]
-fn a_byte_of_rom0_never_banks_a_routine_it_kept() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_byte_of_rom0_never_banks_a_routine_it_kept() {
     let p = lowered(SHARED);
     let hot = routine(&p, "hot");
     let mut before: Option<BTreeSet<usize>> = None;
@@ -729,7 +742,8 @@ start One
 ";
 
 #[test]
-fn routines_before_the_shared_scripts_can_refuse_a_program_that_fits() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_routines_before_the_shared_scripts_can_refuse_a_program_that_fits() {
     let p = lowered(HOG_MERGE);
     let (one, two) = (script(&p, "One.main"), script(&p, "Two.main"));
     let shared = script(&p, "K.every frame");

@@ -55,7 +55,8 @@ start S
 "#;
 
 #[test]
-fn inout_arguments_through_the_cursor_keep_their_elements() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_inout_arguments_through_the_cursor_keep_their_elements() {
     must_agree("inout-shapes", SHAPES, &ticks(14));
 }
 

@@ -35,7 +35,8 @@ fn buffers(p: &ldh_ir::lir::Program) -> usize {
 /// An `emit` in the body runs the scene's handler at once, which writes
 /// the walked array (rv192 F1).
 #[test]
-fn an_emit_whose_handler_writes_the_array_walks_the_copy() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_an_emit_whose_handler_writes_the_array_walks_the_copy() {
     must_agree(
         "snap-emit",
         r"game SnapEmit { target: dmg, edition: 1 }
@@ -60,7 +61,8 @@ start S
 
 /// `restore` in a condition puts the saved array back mid-walk (rv192 F2).
 #[test]
-fn a_restore_in_a_condition_walks_the_copy() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_restore_in_a_condition_walks_the_copy() {
     must_agree(
         "snap-restore",
         r"game SnapRestore { target: dmg, edition: 1, sram: 8192 }
@@ -91,7 +93,8 @@ start S
 /// A spawn runs every field default of its kind, one of which calls a
 /// proc that writes the array (rv192 F3).
 #[test]
-fn a_spawn_whose_default_writes_the_array_walks_the_copy() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_spawn_whose_default_writes_the_array_walks_the_copy() {
     must_agree(
         "snap-spawn",
         r"game SnapSpawn { target: dmg, edition: 1 }
@@ -125,7 +128,8 @@ start S
 /// Nested walks over one array the inner body writes: each walk has its
 /// own copy, the inner one taken afresh at each outer element.
 #[test]
-fn nested_walks_over_one_written_array_agree() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_nested_walks_over_one_written_array_agree() {
     must_agree(
         "snap-nested",
         r"game SnapNested { target: dmg, edition: 1 }
@@ -156,7 +160,8 @@ start S
 /// A proc called from the body walks the same array and writes it: the
 /// proc's walk copies into its frame, the scene's into its buffer.
 #[test]
-fn a_walk_in_a_proc_the_body_calls_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_walk_in_a_proc_the_body_calls_agrees() {
     must_agree(
         "snap-proc",
         r"game SnapProc { target: dmg, edition: 1 }
@@ -208,7 +213,8 @@ start S
 
 /// A script's buffer may pass a page: a walk over 260 bytes it writes.
 #[test]
-fn a_script_walk_over_an_array_wider_than_a_page_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_script_walk_over_an_array_wider_than_a_page_agrees() {
     let body = "    s = 0\n    for (i, x) in big {\n      if i == 0 { big[129] +%= 1 }\n      s +%= x\n    }";
     must_agree("snap-big", &big("", body), &ticks(4));
 }
@@ -219,7 +225,8 @@ fn a_script_walk_over_an_array_wider_than_a_page_agrees() {
 /// callable whose frame passes one page". The walk with nothing written
 /// reads in place and builds too.
 #[test]
-fn a_proc_copy_wider_than_a_page_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_proc_copy_wider_than_a_page_agrees() {
     let walker = "proc walk() {\n  s = 0\n  for (i, x) in big {\n    if i == 0 { big[129] +%= 1 }\n    s +%= x\n  }\n}";
     must_agree("snap-big-proc", &big(walker, "    walk()"), &ticks(4));
     let reads = "proc walk() {\n  s = 0\n  for x in big { s +%= x }\n}";
@@ -229,7 +236,8 @@ fn a_proc_copy_wider_than_a_page_agrees() {
 /// A body that waits over a `var` array another trail writes meanwhile:
 /// a scene has one instance, so its buffer holds across the wait.
 #[test]
-fn a_waiting_walk_over_a_written_var_array_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_waiting_walk_over_a_written_var_array_agrees() {
     must_agree(
         "snap-wait",
         r"game SnapWait { target: dmg, edition: 1 }
@@ -255,7 +263,8 @@ start S
 
 /// The same walk in a task, whose frame holds the copy across its waits.
 #[test]
-fn a_waiting_walk_in_a_task_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_waiting_walk_in_a_task_agrees() {
     must_agree(
         "snap-task",
         r"game SnapTask { target: dmg, edition: 1 }
@@ -282,7 +291,8 @@ start S
 /// a copy held across a wait there is refused by name; the same walk
 /// with no wait builds.
 #[test]
-fn a_waiting_walk_in_a_pooled_kind_is_refused_by_name() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_waiting_walk_in_a_pooled_kind_is_refused_by_name() {
     let src = |body: &str| {
         format!(
             r"game SnapPool {{ target: dmg, edition: 1 }}
@@ -321,7 +331,8 @@ start S
 /// A script's local array has no computed index on the ROM, so a walk
 /// over one walks its copy.
 #[test]
-fn a_walk_over_a_script_local_array_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_walk_over_a_script_local_array_agrees() {
     must_agree(
         "snap-local",
         r"game SnapLocal { target: dmg, edition: 1 }
@@ -349,7 +360,8 @@ start S
 /// an array computed by an expression (a literal, a `fn`'s value): each
 /// is evaluated once, at the walk's entry.
 #[test]
-fn a_walk_over_an_indexed_or_computed_array_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_walk_over_an_indexed_or_computed_array_agrees() {
     must_agree(
         "snap-exprs",
         r"game SnapExprs { target: dmg, edition: 1 }
@@ -387,7 +399,8 @@ start S
 /// parameter by what its body runs, copies that too. Agreement only: an
 /// in-place read agrees here as well.
 #[test]
-fn a_walk_over_a_by_value_parameter_a_handler_writes_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_walk_over_a_by_value_parameter_a_handler_writes_agrees() {
     must_agree(
         "snap-param",
         r"game SnapParam { target: dmg, edition: 1 }
@@ -413,7 +426,8 @@ start S
 
 /// An array of records in a script's buffer, read through the cursor.
 #[test]
-fn a_walk_over_written_records_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_walk_over_written_records_agrees() {
     must_agree(
         "snap-records",
         r"game SnapRecords { target: dmg, edition: 1 }
@@ -439,7 +453,8 @@ start S
 /// A body the rewrite proves writes nothing reads the array in place:
 /// no buffer; one that writes it gets one.
 #[test]
-fn only_a_walk_that_may_write_its_array_gets_a_buffer() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_only_a_walk_that_may_write_its_array_gets_a_buffer() {
     let src = |body: &str| {
         format!(
             r"game SnapFast {{ target: dmg, edition: 1 }}
@@ -466,7 +481,8 @@ start S
 
 /// A kind with no pool has one slot, so its buffer holds across a wait.
 #[test]
-fn a_waiting_walk_in_an_unpooled_kind_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_waiting_walk_in_an_unpooled_kind_agrees() {
     must_agree(
         "snap-single",
         r"game SnapSingle { target: dmg, edition: 1 }

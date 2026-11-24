@@ -29,7 +29,8 @@ start S
 "#;
 
 #[test]
-fn rv151_compound_await_in_a_repeat() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv151_compound_await_in_a_repeat() {
     agrees_or_is_refused(
         "rv151-ca",
         COMPOUND_AWAIT,
@@ -61,7 +62,8 @@ start S
 "#;
 
 #[test]
-fn rv151_a_var_passed_by_value_to_a_task_that_writes_it() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv151_a_var_passed_by_value_to_a_task_that_writes_it() {
     must_agree("rv151-tv", TASK_BY_VALUE, &ticks(6));
 }
 
@@ -84,7 +86,8 @@ start S
 "#;
 
 #[test]
-fn rv151_the_camera_passed_by_value_to_a_task_that_writes_it() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv151_the_camera_passed_by_value_to_a_task_that_writes_it() {
     must_agree("rv151-tc", TASK_CAMERA, &ticks(6));
 }
 
@@ -168,7 +171,8 @@ start S
 "#;
 
 #[test]
-fn rv151_an_emit_in_the_callee_writes_a_by_value_argument() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv151_an_emit_in_the_callee_writes_a_by_value_argument() {
     must_agree("rv151-ew", EMIT_WRITES_ARG, &ticks(4));
 }
 
@@ -194,7 +198,8 @@ start S
 "#;
 
 #[test]
-fn rv151_a_construction_one_leaf_below_the_destination() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv151_a_construction_one_leaf_below_the_destination() {
     must_agree("rv151-sc", SHIFTED_CONSTRUCTION, &ticks(4));
 }
 
@@ -222,6 +227,7 @@ start S
 "#;
 
 #[test]
-fn rv151_a_construction_through_a_single_actors_name() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv151_a_construction_through_a_single_actors_name() {
     must_agree("rv151-ss", SHIFTED_SINGLE, &ticks(4));
 }

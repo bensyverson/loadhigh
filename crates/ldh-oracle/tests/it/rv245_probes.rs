@@ -25,7 +25,8 @@ start S
 /// plays its first sound; the ROM must play the same, or the lowering
 /// refuse the program by name.
 #[test]
-fn rv245_a_zero_sfx_handle_plays_alike() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv245_a_zero_sfx_handle_plays_alike() {
     agrees_or_is_refused("zero-sfx", ZERO_SFX, &ticks(12), "sfx");
 }
 

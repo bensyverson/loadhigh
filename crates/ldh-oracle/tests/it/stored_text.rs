@@ -48,7 +48,8 @@ fn say_presses() -> Vec<(u32, &'static [&'static str])> {
 }
 
 #[test]
-fn a_say_of_a_stored_text_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_say_of_a_stored_text_agrees() {
     must_agree(
         "stxt-say",
         SAY,
@@ -75,7 +76,8 @@ fn a_stored_template_copied_from_locals_shows_later() {
 /// Arrays of texts, a record holding a text, and holes of a text place,
 /// an enum, a `bool` and a row, shown at once and stored.
 #[test]
-fn texts_in_arrays_records_and_named_holes_agree() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_texts_in_arrays_records_and_named_holes_agree() {
     must_agree("stxt-places", PLACES, &ticks(8));
     cells_agree("stxt-places", PLACES, 8);
 }

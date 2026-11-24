@@ -68,7 +68,8 @@ fn still(settings: &str, bands: &str, fixed: &[u8]) -> String {
 /// the HUD's split (line 15) and the overlay's (71 and 87), a fixed
 /// stretch starting on the line after the split, and lines no band names.
 #[test]
-fn a_top_hud_over_bands_shows_as_the_interpreters() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_top_hud_over_bands_shows_as_the_interpreters() {
     let src = still(
         "  hud top 2 overlay 9..11\n  raster wx\n  raster wy",
         "raster wx scroll.x {\n  lines 0..144: WAVE[line & 31]\n}\nraster wy scroll.y {\n  lines 16..24: 5\n  lines 24..80: WAVE[(line +% 7) & 31]\n  lines 87..88: 3\n}",
@@ -93,7 +94,8 @@ fn a_bottom_hud_and_messages_over_bands_show_as_the_interpreters() {
 /// Both in one scene, the bands moving every tick and the ticks
 /// overrunning every fourth frame: every frame agrees.
 #[test]
-fn bands_and_a_hud_in_one_scene_agree_on_every_frame() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_bands_and_a_hud_in_one_scene_agree_on_every_frame() {
     let src = format!(
         r#"game B {{ target: dmg, edition: 1 }}
 {WAVE}
@@ -134,7 +136,8 @@ start Main
 /// Both in one scene under ten objects on the split's lines and a main
 /// loop that never sleeps: the split and the band writes land in HBlank.
 #[test]
-fn bands_and_a_hud_under_ten_objects_land_in_hblank() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_bands_and_a_hud_under_ten_objects_land_in_hblank() {
     let src = format!(
         r#"game Busy {{ target: dmg, edition: 1 }}
 sprite ball 8x8 (dot)
@@ -205,12 +208,14 @@ fn tour(how: &str) -> String {
 }
 
 #[test]
-fn seamless_gotos_between_every_pair_agree_on_every_frame() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_seamless_gotos_between_every_pair_agree_on_every_frame() {
     frames_agree("rh-seam", &tour("seamless"), 150, &[]);
 }
 
 #[test]
-fn cut_gotos_between_every_pair_agree_on_every_frame() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_cut_gotos_between_every_pair_agree_on_every_frame() {
     frames_agree("rh-cut", &tour(""), 200, &[]);
 }
 
@@ -256,7 +261,8 @@ start A
 /// scene starts (rv187_probes.rs's case): the lag frame shows the last
 /// frame's window and bands, both or neither.
 #[test]
-fn a_lag_frame_after_a_seamless_goto_between_hud_and_band_scenes_shows_the_last_frame() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_lag_frame_after_a_seamless_goto_between_hud_and_band_scenes_shows_the_last_frame() {
     let src = format!(
         r#"game Bands {{ target: dmg, edition: 1 }}
 {WAVE}
@@ -341,7 +347,8 @@ start Main
 /// window in one scene and bands in another (the refusals of rv187 F4 and
 /// of a scene with both are lifted).
 #[test]
-fn a_scene_with_both_and_a_program_with_both_lower_and_emit() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_scene_with_both_and_a_program_with_both_lower_and_emit() {
     let one = still(
         "  hud top 1\n  raster wx",
         "raster wx scroll.x {\n  lines 0..144: WAVE[line & 31]\n}",

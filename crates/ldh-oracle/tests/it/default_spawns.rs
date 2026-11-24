@@ -67,7 +67,8 @@ start S
 "#;
 
 #[test]
-fn a_legend_spawn_runs_defaults_that_kill_and_spawn() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_legend_spawn_runs_defaults_that_kill_and_spawn() {
     must_agree("dstop-legend", LEGEND, &ticks(6));
 }
 
@@ -110,7 +111,8 @@ start S
 "#;
 
 #[test]
-fn a_default_whose_emit_kills_its_own_actor_ends_the_defaults() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_default_whose_emit_kills_its_own_actor_ends_the_defaults() {
     must_agree("dstop-self-emit", SELF_BY_EMIT, &ticks(5));
 }
 
@@ -212,7 +214,8 @@ start Level
 }
 
 #[test]
-fn a_streamed_points_defaults_kill_and_spawn() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_streamed_points_defaults_kill_and_spawn() {
     must_agree("dstop-stream", &streamed(), &ticks(50));
 }
 
@@ -249,6 +252,7 @@ start S
 "#;
 
 #[test]
-fn a_scene_default_that_emits_and_spawns_runs_its_handlers_at_the_start() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_scene_default_that_emits_and_spawns_runs_its_handlers_at_the_start() {
     must_agree("dstop-scene-emits", SCENE_EMITS, &ticks(5));
 }

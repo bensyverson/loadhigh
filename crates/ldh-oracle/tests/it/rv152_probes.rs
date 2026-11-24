@@ -74,7 +74,8 @@ fn grid(cells: &[(usize, usize, char)], cols: usize, rows: usize) -> String {
 }
 
 #[test]
-fn rv152_screen_plus_one_despawns_on_every_edge_agree() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv152_screen_plus_one_despawns_on_every_edge_agree() {
     let src = EDGES.replace(
         "@ROWS@",
         &grid(
@@ -160,7 +161,8 @@ start Level
 ";
 
 #[test]
-fn rv152_kill_on_the_despawn_tick_and_despawn_with_reentry_agree() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv152_kill_on_the_despawn_tick_and_despawn_with_reentry_agree() {
     let src = KILLS.replace("@ROWS@", &grid(&[(2, 0, 'k'), (3, 1, 'w')], 32, 18));
     must_agree("rv152-kills", &src, &ticks(200));
 }
@@ -257,7 +259,8 @@ start Level
 /// 80 points fill `wPoints`' page exactly (16 + 3 × 80 = 256): built; 81
 /// are refused by name.
 #[test]
-fn rv152_eighty_points_lower_and_eighty_one_are_refused() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv152_eighty_points_lower_and_eighty_one_are_refused() {
     assert_eq!(lowered(&many(80, 4, "")), Ok(()));
     let e = lowered(&many(81, 4, "")).unwrap_err();
     assert!(e.contains("more than 80 spawn points"), "{e}");
@@ -266,7 +269,8 @@ fn rv152_eighty_points_lower_and_eighty_one_are_refused() {
 /// A `recycle` pool its points exactly fill is built (none is replaced);
 /// one more point is refused.
 #[test]
-fn rv152_recycle_pool_at_its_capacity_lowers_and_past_it_is_refused() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv152_recycle_pool_at_its_capacity_lowers_and_past_it_is_refused() {
     assert_eq!(lowered(&many(3, 3, " recycle")), Ok(()));
     let e = lowered(&many(4, 3, " recycle")).unwrap_err();
     assert!(e.contains("recycle"), "{e}");

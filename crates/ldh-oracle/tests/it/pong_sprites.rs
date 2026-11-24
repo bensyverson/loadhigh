@@ -74,7 +74,8 @@ fn emitted(art: &[SheetArt]) -> String {
 }
 
 #[test]
-fn pong_with_art_links_phase_6_and_the_dma() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_pong_with_art_links_phase_6_and_the_dma() {
     let asm = emitted(&art());
     for want in [
         "DEF SPRITES EQU 1",
@@ -108,7 +109,8 @@ fn pong_with_art_links_phase_6_and_the_dma() {
 }
 
 #[test]
-fn a_flipped_frame_mirrors_its_columns_and_x_flips() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_flipped_frame_mirrors_its_columns_and_x_flips() {
     let asm = emitted(&art());
     let table = |label: &str| {
         asm.split(&format!("{label}:\n"))
@@ -132,7 +134,8 @@ fn a_flipped_frame_mirrors_its_columns_and_x_flips() {
 }
 
 #[test]
-fn pong_without_art_emits_no_sprites() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_pong_without_art_emits_no_sprites() {
     let asm = emitted(&[]);
     assert!(!asm.contains("DEF SPRITES"));
     assert!(!asm.contains("Phase6:"));

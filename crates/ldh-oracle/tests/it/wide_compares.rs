@@ -8,7 +8,8 @@ use crate::rv114_probes::{must_agree, ticks};
 
 /// u16 against constants and against another u16, every operator.
 #[test]
-fn u16_compares_agree_at_their_boundaries() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_u16_compares_agree_at_their_boundaries() {
     must_agree(
         "cmpu16",
         r"game CmpU16 { target: dmg, edition: 1 }
@@ -102,7 +103,8 @@ start S
 /// Integers of two types by value: u16 with i8 (the review's probe's
 /// pair, both ways round), u8 with i16, u16 with i16, u8 with u16.
 #[test]
-fn mixed_width_compares_agree_by_value() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_mixed_width_compares_agree_by_value() {
     must_agree(
         "cmpmix",
         r"game CmpMix { target: dmg, edition: 1 }

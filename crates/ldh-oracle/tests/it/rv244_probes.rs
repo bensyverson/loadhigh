@@ -42,7 +42,8 @@ start S
 /// a local and a global: the whole signed range, its reverse, and bounds
 /// walking through both signs.
 #[test]
-fn rv244_rand_with_signed_bounds_on_a_stream_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv244_rand_with_signed_bounds_on_a_stream_agrees() {
     must_agree(
         "rv244-rstream",
         r"game RvStream { target: dmg, edition: 1 }
@@ -95,7 +96,8 @@ start S
 "#;
 
 #[test]
-fn rv244_computed_disabled_values_past_the_items_agree() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv244_computed_disabled_values_past_the_items_agree() {
     let keys: Vec<(u32, &[&str])> = (1..)
         .map(|k| k * GAP)
         .zip([
@@ -153,7 +155,8 @@ start S
 "#;
 
 #[test]
-fn rv244_targets_of_one_entry_and_a_long_row_agree() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv244_targets_of_one_entry_and_a_long_row_agree() {
     let keys: Vec<(u32, &[&str])> = (1..)
         .map(|k| k * GAP)
         .zip([

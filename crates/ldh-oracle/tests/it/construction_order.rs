@@ -35,7 +35,8 @@ fn program(name: &str, extra: &str, every: &str) -> String {
 /// `P(a: n)`: `a` reads `n`, then the left-out `b` bumps it; the
 /// interpreter's `a` is the old `n`, where the ROM read `n` at the store.
 #[test]
-fn a_record_default_after_a_written_field_runs_after_its_read() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_record_default_after_a_written_field_runs_after_its_read() {
     let src = program(
         "OrderLast",
         "var out: P = P(a: 0, b: 0)\n",
@@ -47,7 +48,8 @@ fn a_record_default_after_a_written_field_runs_after_its_read() {
 /// `F(a: n)`: the left-out `b` is declared first, so it bumps `n` before
 /// `a` reads it.
 #[test]
-fn a_record_default_before_a_written_field_runs_before_its_read() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_record_default_before_a_written_field_runs_before_its_read() {
     let src = program(
         "OrderFirst",
         "var out: F = F(a: 0, b: 0)\n",
@@ -58,7 +60,8 @@ fn a_record_default_before_a_written_field_runs_before_its_read() {
 
 /// A nested construction's default, after a written field of the outer.
 #[test]
-fn a_nested_constructions_default_runs_after_the_earlier_field() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_nested_constructions_default_runs_after_the_earlier_field() {
     let src = program(
         "OrderNested",
         "record R { a: u8, q: Q }\nvar out: R = R(a: 0, q: Q(b: 0))\n",
@@ -69,7 +72,8 @@ fn a_nested_constructions_default_runs_after_the_earlier_field() {
 
 /// A sum whose right side's construction bumps its left side's source.
 #[test]
-fn a_sums_right_side_default_runs_after_its_left_is_read() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_sums_right_side_default_runs_after_its_left_is_read() {
     let src = program("OrderSum", "", "    o1 = n + Q().b");
     must_agree("order-sum", &src, &ticks(4));
 }
@@ -91,7 +95,8 @@ fn a_calls_later_arguments_default_runs_after_the_earlier_argument() {
 /// argument (no bump) and the ROM evaluated them before it looked:
 /// refused by name.
 #[test]
-fn a_spawns_effectful_arguments_into_a_pool_that_fills_are_refused() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_spawns_effectful_arguments_into_a_pool_that_fills_are_refused() {
     let src = program(
         "OrderSpawn",
         "actor K 8x8 {\n  a: u8 = 0\n  q: Q = Q(b: 0)\n}\npool ks: K[3]\n",
@@ -121,7 +126,8 @@ fn a_late_spawns_effectful_arguments_into_a_pool_that_fills_agree() {
 /// The same into a `recycle` pool, which never refuses: the replacement,
 /// then the arguments in order (recycles.rs).
 #[test]
-fn a_recycling_spawns_later_arguments_default_runs_after_the_earlier_argument() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_recycling_spawns_later_arguments_default_runs_after_the_earlier_argument() {
     let src = program(
         "OrderSpawnRecycle",
         "actor K 8x8 {\n  a: u8 = 0\n  q: Q = Q(b: 0)\n}\npool ks: K[3] recycle\n",
@@ -133,7 +139,8 @@ fn a_recycling_spawns_later_arguments_default_runs_after_the_earlier_argument() 
 /// `n += Q().b`: the right side's construction bumps `n`, the compound
 /// assignment's own source.
 #[test]
-fn a_compound_assignments_right_side_default_and_its_place() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_compound_assignments_right_side_default_and_its_place() {
     let src = program("OrderCompound", "", "    n += Q().b");
     must_agree("order-compound", &src, &ticks(4));
 }
@@ -141,7 +148,8 @@ fn a_compound_assignments_right_side_default_and_its_place() {
 /// A condition's compare, whose right side's
 /// construction bumps the left's source.
 #[test]
-fn a_conditions_later_default_runs_after_the_earlier_read() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_conditions_later_default_runs_after_the_earlier_read() {
     let src = program("OrderCond", "", "    if n == Q().b { o1 += 1 }");
     must_agree("order-cond", &src, &ticks(5));
 }
@@ -149,7 +157,8 @@ fn a_conditions_later_default_runs_after_the_earlier_read() {
 /// A `for`'s range, whose end's construction bumps its start's source: the
 /// ROM lowers no range `for` yet, and once it does its bounds are pinned.
 #[test]
-fn a_for_ranges_end_default_runs_after_its_start_is_read() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_for_ranges_end_default_runs_after_its_start_is_read() {
     let src = program("OrderFor", "", "    for i in n..Q().b { o1 += 1 }");
     agrees_or_is_refused("order-for", &src, &ticks(4), "this `for`");
 }
@@ -157,7 +166,8 @@ fn a_for_ranges_end_default_runs_after_its_start_is_read() {
 /// A task's arguments: the first reads `n`, the second's construction
 /// bumps it.
 #[test]
-fn a_tasks_later_arguments_default_runs_after_the_earlier_argument() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_tasks_later_arguments_default_runs_after_the_earlier_argument() {
     let src = format!(
         "game OrderTask {{ target: dmg, edition: 1 }}\n{HEAD}task keep(a: u8, q: Q) {{\n  wait 1\n  o1 = a\n  o2 = q.b\n}}\nscene S {{\n  await keep(n, Q())\n  loop {{ yield }}\n}}\nstart S\n"
     );

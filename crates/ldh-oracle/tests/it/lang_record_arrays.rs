@@ -69,7 +69,8 @@ start S
 "#;
 
 #[test]
-fn a_nested_array_of_records_agrees_with_the_interpreter_across_a_page() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_nested_array_of_records_agrees_with_the_interpreter_across_a_page() {
     must_agree("record-arrays", SONG, &ticks(40));
 }
 

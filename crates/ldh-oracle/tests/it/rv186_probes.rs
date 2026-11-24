@@ -77,7 +77,8 @@ fn killer(body: &str) -> String {
 /// depth is still pending), read the slot as dead and end the trail
 /// before `fin` is set; the interpreter runs the whole `finally`.
 #[test]
-fn rv186_f1_if_let_spawn_kill_in_a_race_runs_the_whole_finally() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv186_f1_if_let_spawn_kill_in_a_race_runs_the_whole_finally() {
     let src = killer(
         "race {
       if let k = spawn K {
@@ -98,7 +99,8 @@ fn rv186_f1_if_let_spawn_kill_in_a_race_runs_the_whole_finally() {
 /// The same test inside a `finally` run by a `kill self` nested in the
 /// body of an `if let` whose spawn killed nobody.
 #[test]
-fn rv186_f1_kill_self_under_a_spawning_if_let_runs_the_whole_finally() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv186_f1_kill_self_under_a_spawning_if_let_runs_the_whole_finally() {
     let src = killer(
         "if let q = spawn Q {
       race {
@@ -115,7 +117,8 @@ fn rv186_f1_kill_self_under_a_spawning_if_let_runs_the_whole_finally() {
 
 /// Control: the same `kill self` race with no spawning statement around.
 #[test]
-fn rv186_control_kill_self_race_runs_its_finally() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv186_control_kill_self_race_runs_its_finally() {
     let src = killer(
         "race {
         kill self
@@ -135,7 +138,8 @@ fn rv186_control_kill_self_race_runs_its_finally() {
 /// statement's end; the ROM's stop test after the proc's `emit` reads the
 /// slot as dead and ends the trail there (g 9, not 10; `KQ.q.b` 2, not 1).
 #[test]
-fn rv186_f2_a_spawn_argument_proc_after_a_killing_default_runs_whole() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv186_f2_a_spawn_argument_proc_after_a_killing_default_runs_whole() {
     must_agree(
         "rv186-arg-proc",
         &killer("spawn KQ(q: R())\n    after = 1"),
@@ -214,32 +218,37 @@ fn agree_self(name: &str, spawn: &str) {
 /// Dead at entry, an argument record whose two defaults each emit: both run
 /// whole.
 #[test]
-fn rv186_f2_two_emitting_defaults_after_a_killing_default_run_whole() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv186_f2_two_emitting_defaults_after_a_killing_default_run_whole() {
     agree_self("rv186-two-emits", "spawn KQ(q2: R2())");
 }
 
 /// Dead at entry, an argument proc that calls a placed proc and emits itself.
 #[test]
-fn rv186_f2_nested_placed_procs_after_a_killing_default_run_whole() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv186_f2_nested_placed_procs_after_a_killing_default_run_whole() {
     agree_self("rv186-nested", "spawn KQ(q3: R3())");
 }
 
 /// Dead at entry, a proc whose `repeat` emits twice.
 #[test]
-fn rv186_f2_a_loop_of_emits_after_a_killing_default_runs_whole() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv186_f2_a_loop_of_emits_after_a_killing_default_runs_whole() {
     agree_self("rv186-loop", "spawn KQ(q4: R4())");
 }
 
 /// Dead at entry, a proc that kills by reference and goes on.
 #[test]
-fn rv186_f2_a_kill_by_reference_then_more_code_runs_whole() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv186_f2_a_kill_by_reference_then_more_code_runs_whole() {
     agree_self("rv186-kill-ref", "spawn KQ(q5: R5())");
 }
 
 /// A `finally` that holds a nested race and a store, run by `kill self`
 /// under a spawning `if let` that killed nobody.
 #[test]
-fn rv186_f1_finally_with_a_race_under_a_spawning_if_let() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv186_f1_finally_with_a_race_under_a_spawning_if_let() {
     let src = killer(
         "if let q = spawn Q {
       race {
@@ -275,7 +284,8 @@ fn rv186_f5_a_say_of_126_glyphs_with_an_open_hole_builds() {
 
 /// A spawn in a `for` over a pool: the stop leaves the loop.
 #[test]
-fn rv186_control_if_let_spawn_in_a_for_over_a_pool() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv186_control_if_let_spawn_in_a_for_over_a_pool() {
     let src = killer(
         "for w in ws {
       if let k = spawn K {

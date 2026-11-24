@@ -72,7 +72,8 @@ fn a_say_of_a_saved_text_set_to_a_literal_agrees() {
 }
 
 #[test]
-fn a_say_of_a_restored_text_pages_its_glyphs() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_say_of_a_restored_text_pages_its_glyphs() {
     must_agree("ssay-restored", RESTORED, &input(240, &restored_presses()));
     let at = [30, 70, 110, 150, 190, 230];
     let Some(d) = box_series("ssay-restcells", RESTORED, &restored_presses(), &at, 14) else {

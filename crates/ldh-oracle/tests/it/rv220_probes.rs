@@ -105,7 +105,8 @@ fn assert_bgp_agrees(rom: &[i64], interp: &[i64]) {
 /// its tick's frame on both executors, the queue's own stall
 /// notwithstanding, for `bg.pal`'s write queues nothing.
 #[test]
-fn a_full_queue_beside_the_writes_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_full_queue_beside_the_writes_agrees() {
     let mut first = String::new();
     let mut second = String::new();
     for i in 0..30u32 {
@@ -200,7 +201,8 @@ start S
 /// A write and a `goto` in one tick: the scene start's identity wins on
 /// both executors, and the next scene's own writes land with theirs.
 #[test]
-fn a_write_then_a_goto_in_one_tick_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_write_then_a_goto_in_one_tick_agrees() {
     let src = "game Race { target: dmg, edition: 1 }
 palette normal (white, lightgray, darkgray, black)
 palette inverted (black, darkgray, lightgray, white)

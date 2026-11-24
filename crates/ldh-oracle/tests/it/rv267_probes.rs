@@ -179,7 +179,8 @@ fn prerelease_rv267_ring_cell16() {
 /// One short seed of each ring geometry, in the warm suite; the full
 /// scripts are the `prerelease_rv267_ring_` tests.
 #[test]
-fn rv267_ring_smoke() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv267_ring_smoke() {
     ring8_for("rv267sw", 64, 18, 0, 40);
     ring8_for("rv267sb", 45, 40, 10, 40);
     ring8_for("rv267st", 20, 64, 20, 40);
@@ -209,7 +210,8 @@ fn ram_floor_outcome(name: &str, cols: usize, rows: usize, side: usize) -> Resul
 }
 
 #[test]
-fn rv267_shadow_size_sweep() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv267_shadow_size_sweep() {
     let mut bad = Vec::new();
     let sizes: [(usize, usize, usize); 14] = [
         (64, 51, 1),
@@ -240,7 +242,8 @@ fn rv267_shadow_size_sweep() {
 }
 
 #[test]
-fn rv267_print_layout() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv267_print_layout() {
     for &(c, r) in &[
         (64usize, 52usize),
         (52, 64),
@@ -276,7 +279,8 @@ fn rv267_print_layout() {
 }
 
 #[test]
-fn rv267_shadow_never_crosses_or_overlaps() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv267_shadow_never_crosses_or_overlaps() {
     let mut bad = Vec::new();
     let mut ok = 0;
     for w in (33..=255).step_by(7).chain([64, 128, 255]) {
@@ -382,7 +386,8 @@ start Level
 }
 
 #[test]
-fn rv267_banked_ram_ring_through_handle() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv267_banked_ram_ring_through_handle() {
     let Some(bin) = crate::support::gbcli() else {
         eprintln!("skipped: no gbcli");
         return;
@@ -444,7 +449,8 @@ start Level
 ";
 
 #[test]
-fn rv267_cell16_edits_at_the_edges() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv267_cell16_edits_at_the_edges() {
     let src = crate::streamer_cell16::program_in(16, 16, "edits 8", EDITS16_EDGES);
     let at: Vec<u32> = (1..=40).collect();
     crate::streamer_cell16::streams_as_the_interpreter("rv267e16", &src, 40, &at);
@@ -548,7 +554,8 @@ fn mixed_from(start: &str, first: bool) -> String {
 }
 
 #[test]
-fn rv267_mixed_cell_sizes_edits_and_ram_through_handles() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv267_mixed_cell_sizes_edits_and_ram_through_handles() {
     assert!(
         crate::handle_maps::handle_settiles("rv267mixedops", MIXED) >= 4,
         "the maps stay values"
@@ -573,7 +580,8 @@ fn rv267_mixed_cell_sizes_edits_and_ram_through_handles() {
 }
 
 #[test]
-fn rv267_print_first_tiles() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv267_print_first_tiles() {
     let parses = vec![ldh_syntax::check("x.ldh", MIXED)];
     let checked = ldh_check::check(&parses);
     let lir = ldh_lower::lower(&checked).unwrap();
@@ -586,7 +594,8 @@ fn rv267_print_first_tiles() {
 /// that test lets a refusal through, so it holds for the claim it makes
 /// ("64 x 64 lowers with its shadow at $D000") only if they lower.
 #[test]
-fn rv267_which_straddle_sizes_lower() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv267_which_straddle_sizes_lower() {
     for (cols, rows) in [(64usize, 64usize), (64, 48), (60, 50), (48, 64), (32, 33)] {
         let row = ".".repeat(cols);
         let rows_s = vec![row; rows].join("\n");
@@ -654,7 +663,8 @@ start A
 }
 
 #[test]
-fn rv267_a_handle_names_ram_in_one_scene_and_edits_in_the_next() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv267_a_handle_names_ram_in_one_scene_and_edits_in_the_next() {
     let src = two_scene_handle_program();
     assert!(crate::handle_maps::handle_settiles("rv267two", &src) > 0);
     must_agree("rv267two", &src, &ticks(80));
@@ -728,7 +738,8 @@ start Level
 ";
 
 #[test]
-fn rv267_a_far_start_with_cells_written_around_it() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv267_a_far_start_with_cells_written_around_it() {
     let src = crate::streamer::program(64, 18, "ram", FAR_START);
     crate::streamer::streams_as_the_interpreter("rv267far", &src, 50, &all_ticks(50));
     let src16 = crate::streamer_cell16::program_in(
@@ -844,7 +855,8 @@ start {start}
 }
 
 #[test]
-fn rv267_cell8_and_cell16_rings_in_one_program() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv267_cell8_and_cell16_rings_in_one_program() {
     must_agree("rv267rings", &two_rings("One", false), &ticks(120));
     let one: Vec<u32> = (1..40).collect();
     crate::streamer::streams_as_the_interpreter("rv267rings8", &two_rings("One", false), 41, &one);

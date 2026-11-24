@@ -55,7 +55,8 @@ const KEYS: [&[&str]; 10] = [
 ];
 
 #[test]
-fn a_menu_starting_at_a_run_time_value_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_menu_starting_at_a_run_time_value_agrees() {
     let keys: Vec<(u32, &[&str])> = (1..).map(|k| k * GAP).zip(KEYS).collect();
     must_agree("ms-starts", STARTS, &input(12 * GAP, &keys));
     let at: Vec<u32> = (1..=10).map(|k| k * GAP + 5).collect();

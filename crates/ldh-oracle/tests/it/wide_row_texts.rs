@@ -54,7 +54,8 @@ start S
 "#;
 
 #[test]
-fn texts_stored_as_values_into_a_wide_record_agree() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_texts_stored_as_values_into_a_wide_record_agree() {
     must_agree("wr-wide", WIDE, &ticks(200));
     let at: Vec<u32> = (1..=9).map(|k| k * 21).collect();
     if let Some(d) = box_series("wr-wide-cells", WIDE, &[], &at, 14) {
@@ -110,7 +111,8 @@ start S
 "#;
 
 #[test]
-fn a_row_s_text_into_narrow_and_saved_places_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_row_s_text_into_narrow_and_saved_places_agrees() {
     must_agree("wr-places", PLACES, &ticks(280));
     let at: Vec<u32> = (1..=13).map(|k| k * 21).collect();
     if let Some(d) = box_series("wr-places-cells", PLACES, &[], &at, 14) {

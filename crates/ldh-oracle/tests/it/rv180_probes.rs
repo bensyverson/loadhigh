@@ -31,14 +31,16 @@ start S
 "#;
 
 #[test]
-fn rv180_a_spawns_argument_is_the_reference_before_it() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv180_a_spawns_argument_is_the_reference_before_it() {
     must_agree("rv180-link", SPAWN_LINK, &ticks(4));
 }
 
 /// [`SPAWN_LINK`] with a one-slot pool: the second spawn finds none, so
 /// no argument is stored and the statement's `else` runs.
 #[test]
-fn rv180_a_spawns_argument_with_a_full_pool_and_an_else_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv180_a_spawns_argument_with_a_full_pool_and_an_else_agrees() {
     let src = SPAWN_LINK.replace("K[3]", "K[1]").replace(
         "  q = spawn K(v: 9, link: r) in ks\n",
         "  spawn K(v: 9, link: r) in ks else {\n    same = 7\n  }\n",
@@ -49,7 +51,8 @@ fn rv180_a_spawns_argument_with_a_full_pool_and_an_else_agrees() {
 /// [`SPAWN_LINK`] with a `wait` between the spawns, which ends forward's
 /// block: the control, expected to agree.
 #[test]
-fn rv180_a_spawns_argument_across_a_wait_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv180_a_spawns_argument_across_a_wait_agrees() {
     let src = SPAWN_LINK.replace(
         "  q = spawn K(v: 9, link: r) in ks\n",
         "  wait 1\n  q = spawn K(v: 9, link: r) in ks\n",
@@ -101,14 +104,16 @@ start S
 }
 
 #[test]
-fn rv180_own_kill_then_a_walk_in_finally() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv180_own_kill_then_a_walk_in_finally() {
     must_agree("rv180-finkill", &walk_in_finally("kill"), &ticks(9));
 }
 
 /// An own `kill` two races deep: both `finally` bodies still run, inner
 /// first, each walking the pool with the dying actor already skipped.
 #[test]
-fn rv180_own_kill_two_races_deep_runs_both_finals_marked() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv180_own_kill_two_races_deep_runs_both_finals_marked() {
     let src = r#"game Rv180Deep { target: dmg, edition: 1 }
 var fin: u8 = 0
 var a: u8 = 99
@@ -153,7 +158,8 @@ start S
 }
 
 #[test]
-fn rv180_kill_by_reference_then_a_walk_in_finally() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv180_kill_by_reference_then_a_walk_in_finally() {
     must_agree(
         "rv180-finzap",
         &walk_in_finally("let v = zap(self)"),
@@ -200,7 +206,8 @@ start S
 "#;
 
 #[test]
-fn rv180_a_kill_by_reference_in_nested_races_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv180_a_kill_by_reference_in_nested_races_agrees() {
     must_agree("rv180-nestzap", NESTED_ZAP, &ticks(8));
 }
 
@@ -230,7 +237,8 @@ start S
 /// [`WALK_TEXT`]'s shape for a `blit` (ldh-gb pictures.rs ▸ blit pushes
 /// the row the same way), the picture's art absent.
 #[test]
-fn rv180_a_blit_at_an_owner_field_in_a_walk_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv180_a_blit_at_an_owner_field_in_a_walk_agrees() {
     let src = WALK_TEXT
         .replace(
             "game Rv180Walk { target: dmg, edition: 1 }\n",
@@ -262,7 +270,8 @@ fn rv180_a_blit_at_a_var_in_a_walk_agrees() {
 /// [`WALK_TEXT`] with the column a `var` (an absolute place): the
 /// control, expected to agree.
 #[test]
-fn rv180_a_text_at_a_var_in_a_walk_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv180_a_text_at_a_var_in_a_walk_agrees() {
     let src = WALK_TEXT.replace("scene S {\n  c: u8 = 4\n", "var c: u8 = 4\nscene S {\n");
     must_agree("rv180-walkvar", &src, &ticks(4));
     if let Some(d) = crate::text_cells::cell_differences("rv180-walkvarcells", &src, 4) {
@@ -271,7 +280,8 @@ fn rv180_a_text_at_a_var_in_a_walk_agrees() {
 }
 
 #[test]
-fn rv180_a_text_at_an_owner_field_in_a_walk_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv180_a_text_at_an_owner_field_in_a_walk_agrees() {
     must_agree("rv180-walk", WALK_TEXT, &ticks(4));
     if let Some(d) = crate::text_cells::cell_differences("rv180-walkcells", WALK_TEXT, 4) {
         assert!(d.is_empty(), "{}", d.join("\n"));

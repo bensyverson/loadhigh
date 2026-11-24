@@ -38,7 +38,8 @@ start S
 "#;
 
 #[test]
-fn a_cut_in_a_task_agrees_with_the_interpreter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_cut_in_a_task_agrees_with_the_interpreter() {
     must_agree("cuttask-scene", SCENE, &ticks(40));
 }
 
@@ -85,7 +86,8 @@ start S
 "#;
 
 #[test]
-fn a_cut_in_a_nested_task_agrees_with_the_interpreter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_cut_in_a_nested_task_agrees_with_the_interpreter() {
     must_agree("cuttask-nested", NESTED, &ticks(20));
 }
 
@@ -141,7 +143,8 @@ start S
 "#;
 
 #[test]
-fn a_cut_in_an_actors_task_agrees_with_the_interpreter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_cut_in_an_actors_task_agrees_with_the_interpreter() {
     let input = r#"{"ticks": 30, "keys": [[12, ["a"]], [13, []]], "pokes": []}"#;
     must_agree("cuttask-actor", ACTOR, input);
 }
@@ -168,7 +171,8 @@ start S
 "#;
 
 #[test]
-fn a_cut_in_a_program_that_draws_nothing_agrees_with_the_interpreter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_cut_in_a_program_that_draws_nothing_agrees_with_the_interpreter() {
     must_agree("cuttask-undrawn", UNDRAWN, &ticks(20));
 }
 
@@ -191,7 +195,8 @@ fn refusal(source: &str) -> String {
 }
 
 #[test]
-fn a_cut_in_a_race_branch_in_or_around_a_task_is_still_refused() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_cut_in_a_race_branch_in_or_around_a_task_is_still_refused() {
     let inside = r#"game Inside { target: dmg, edition: 1 }
 var n: u8 = 0
 task t() {

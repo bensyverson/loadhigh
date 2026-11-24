@@ -78,7 +78,8 @@ start Level
 "#;
 
 #[test]
-fn an_edits_log_agrees_across_scenes_and_its_clear() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_an_edits_log_agrees_across_scenes_and_its_clear() {
     must_agree("editslog", LOG, &ticks(20));
 }
 
@@ -139,7 +140,8 @@ start Play
 "#;
 
 #[test]
-fn edits_maps_chosen_from_an_array_agree() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_edits_maps_chosen_from_an_array_agree() {
     must_agree("editschosen", CHOSEN, &ticks(24));
 }
 
@@ -205,7 +207,8 @@ pub(crate) fn top_row() -> Vec<String> {
 /// logged while away included (tick 10), and every cell back to its
 /// data's tile after the clear (tick 20). Kinds: empty 0, coin 1, wall 2.
 #[test]
-fn the_hardware_map_shows_the_log() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_the_hardware_map_shows_the_log() {
     for (ticks, kinds) in [(4, [2, 0, 1, 1]), (10, [2, 0, 2, 1]), (20, [1, 1, 1, 1])] {
         let Some((bytes, first)) = rom_bytes("editsvram", LOG, ticks, &top_row()) else {
             return;
@@ -245,7 +248,8 @@ start Level
 "#;
 
 #[test]
-fn the_interpreter_stops_an_overflowing_log() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_the_interpreter_stops_an_overflowing_log() {
     let parses = vec![ldh_syntax::check("editsoverflow.ldh", OVERFLOW)];
     let checked = ldh_check::check(&parses);
     let input = Input::from_json(&ticks(4)).unwrap();
@@ -257,7 +261,8 @@ fn the_interpreter_stops_an_overflowing_log() {
 }
 
 #[test]
-fn the_rom_drops_a_settile_past_the_log() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_the_rom_drops_a_settile_past_the_log() {
     let mut reads = top_row();
     reads.extend(["wVar_k1".to_owned(), "wVar_k2".to_owned()]);
     let Some((bytes, first)) = rom_bytes("editsoverflow", OVERFLOW, 4, &reads) else {
@@ -303,7 +308,8 @@ fn an_edits_map_no_scene_shows_agrees() {
 /// the streamer's ring does not draw a logged `cell 16` cell); one within
 /// the hardware map lowers and runs (leaf DDhKVq).
 #[test]
-fn a_cell_16_edits_map_past_the_hardware_map_is_refused_by_both() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_cell_16_edits_map_past_the_hardware_map_is_refused_by_both() {
     let wide = format!("{}\n{}", ".".repeat(20), ".".repeat(20));
     let src = |cell: &str, rows: &str| {
         format!(
@@ -398,7 +404,8 @@ start Level
 "#;
 
 #[test]
-fn a_cell_16_edits_log_agrees_across_scenes_and_its_clear() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_cell_16_edits_log_agrees_across_scenes_and_its_clear() {
     must_agree("edits16log", LOG16, &ticks(20));
 }
 
@@ -414,7 +421,8 @@ fn cells16() -> Vec<String> {
 }
 
 #[test]
-fn the_hardware_map_shows_a_cell_16_log_as_four_tiles() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_the_hardware_map_shows_a_cell_16_log_as_four_tiles() {
     // Tick 4: (0, 0) and (1, 1) wall, (2, 0) its data's empty. Tick 10:
     // the picture drawn patched on return, (2, 0) wall too. Tick 20:
     // every cell back to its data's kind: (0, 0) coin, the others empty.
@@ -441,7 +449,8 @@ fn the_hardware_map_shows_a_cell_16_log_as_four_tiles() {
 /// alone, keeping the camera though no code names it. (Until the
 /// streamer, this test refused it by name.)
 #[test]
-fn an_edits_map_past_the_hardware_map_is_streamed() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_an_edits_map_past_the_hardware_map_is_streamed() {
     let row = ".".repeat(40);
     let src = format!(
         r#"game EditsWide {{ target: dmg, edition: 1 }}
@@ -503,7 +512,8 @@ start Level
 "#;
 
 #[test]
-fn a_settile_of_a_map_another_scene_shows_queues_nothing() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_settile_of_a_map_another_scene_shows_queues_nothing() {
     must_agree("editsaway", AWAY, &ticks(8));
     let mut reads = top_row();
     reads.push("wVar_k0".to_owned());

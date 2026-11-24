@@ -10,7 +10,8 @@ const HEAD: &str = "game G { target: dmg, edition: 1 }\nprotocol Count { n: u8 }
 
 /// A proc's argument (a reference passed as its address).
 #[test]
-fn self_passed_to_a_proc_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_self_passed_to_a_proc_agrees() {
     let src = format!(
         "{HEAD}proc bump(c: Count) {{\n  c.n += 1\n}}\nactor Ticker: Count 8x8 {{\n  n: u8 = 0\n  loop {{\n    bump(self)\n    bump(self)\n    yield\n  }}\n}}\nscene S {{\n  let t = spawn Ticker(pos: (8, 8)) else {{ goto S }}\n  loop {{ yield }}\n}}\nstart S\n"
     );
@@ -19,7 +20,8 @@ fn self_passed_to_a_proc_agrees() {
 
 /// A task's optional-protocol argument, awaited across a tick.
 #[test]
-fn self_passed_to_a_task_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_self_passed_to_a_task_agrees() {
     let src = format!(
         "{HEAD}task twice(who: Count?) {{\n  if let c = who {{ c.n += 1 }}\n  yield\n  if let c = who {{ c.n += 2 }}\n}}\nactor Ticker: Count 8x8 {{\n  n: u8 = 0\n  loop {{\n    await twice(self)\n    yield\n  }}\n}}\nscene S {{\n  let t = spawn Ticker(pos: (8, 8)) else {{ goto S }}\n  loop {{ yield }}\n}}\nstart S\n"
     );
@@ -29,7 +31,8 @@ fn self_passed_to_a_task_agrees() {
 /// Two pooled actors, each passing its own `self`: the base moves with
 /// the slot, so each bumps its own count.
 #[test]
-fn self_in_pooled_actors_names_each_its_own_slot() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_self_in_pooled_actors_names_each_its_own_slot() {
     let src = format!(
         "{HEAD}proc bump(c: Count, by: u8) {{\n  c.n += by\n}}\nactor Ticker: Count 8x8 {{\n  n: u8 = 0\n  by: u8 = 1\n  loop {{\n    bump(self, by)\n    yield\n  }}\n}}\npool ts: Ticker[2]\nscene S {{\n  spawn Ticker(pos: (8, 8), by: 1) in ts else {{ goto S }}\n  spawn Ticker(pos: (24, 8), by: 5) in ts else {{ goto S }}\n  loop {{ yield }}\n}}\nstart S\n"
     );
@@ -39,7 +42,8 @@ fn self_in_pooled_actors_names_each_its_own_slot() {
 /// Inside a `for` over another group the base is the item: `self` is
 /// the saved base, and a bump of it is its own.
 #[test]
-fn self_inside_a_for_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_self_inside_a_for_agrees() {
     let src = format!(
         "{HEAD}proc bump(c: Count) {{\n  c.n += 1\n}}\nactor Mote: Count 8x8 {{\n  n: u8 = 0\n  loop {{ yield }}\n}}\nactor Boss: Count 8x8 {{\n  n: u8 = 0\n  loop {{\n    for m in motes {{\n      bump(self)\n      bump(m)\n    }}\n    yield\n  }}\n}}\npool motes: Mote[3]\nscene S {{\n  spawn Boss(pos: (8, 8)) else {{ goto S }}\n  spawn Mote(pos: (24, 8)) in motes else {{ goto S }}\n  spawn Mote(pos: (40, 8)) in motes else {{ goto S }}\n  loop {{ yield }}\n}}\nstart S\n"
     );
@@ -49,7 +53,8 @@ fn self_inside_a_for_agrees() {
 /// `self` kept in a var, read from the scene: a stored reference, here
 /// the address alone since no actor ends (lowering refs.rs).
 #[test]
-fn self_stored_in_a_var_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_self_stored_in_a_var_agrees() {
     let src = format!(
         "{HEAD}var last: Count? = none\nactor Ticker: Count 8x8 {{\n  n: u8 = 0\n  last = self\n  loop {{ yield }}\n}}\nscene S {{\n  let t = spawn Ticker(pos: (8, 8)) else {{ goto S }}\n  loop {{\n    if let c = last {{ c.n += 3 }}\n    yield\n  }}\n}}\nstart S\n"
     );

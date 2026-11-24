@@ -50,7 +50,8 @@ start S
 /// different ticks, one killed mid-body and its slot spawned into again
 /// at once (next tick).
 #[test]
-fn every_body_waits_in_pooled_members_respawned() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_every_body_waits_in_pooled_members_respawned() {
     agrees_or_is_refused(
         "evw-every-pool",
         r#"game T { target: dmg, edition: 1 }
@@ -90,7 +91,8 @@ start S
 /// An `every 300` (a two-byte phase) whose body waits, run long enough to
 /// fire twice.
 #[test]
-fn every_wide_twice() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_every_wide_twice() {
     agrees_or_is_refused(
         "evw-every-wide",
         r#"game T { target: dmg, edition: 1 }

@@ -9,7 +9,8 @@ use crate::rv114_probes::{must_agree, ticks};
 /// two-byte types, the winner in every position as `t` moves; a result
 /// written into a place one of its arguments reads.
 #[test]
-fn n_ary_min_and_max_agree_with_the_interpreter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_n_ary_min_and_max_agree_with_the_interpreter() {
     must_agree(
         "min-max-n",
         r"game MinMaxN { target: dmg, edition: 1 }

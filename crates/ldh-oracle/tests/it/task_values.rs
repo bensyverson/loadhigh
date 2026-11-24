@@ -53,7 +53,8 @@ start S
 "#;
 
 #[test]
-fn a_task_value_in_a_scene_agrees_with_the_interpreter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_task_value_in_a_scene_agrees_with_the_interpreter() {
     must_agree("taskval-scene", SCENE, &ticks(40));
 }
 
@@ -105,7 +106,8 @@ start S
 "#;
 
 #[test]
-fn a_task_value_awaited_from_a_task_and_from_a_race_agrees_with_the_interpreter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_task_value_awaited_from_a_task_and_from_a_race_agrees_with_the_interpreter() {
     let input = r#"{"ticks": 30, "keys": [[2, ["a"]], [3, []]], "pokes": []}"#;
     must_agree("taskval-nested", NESTED, input);
 }

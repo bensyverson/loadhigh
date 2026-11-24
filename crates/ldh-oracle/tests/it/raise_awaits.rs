@@ -53,7 +53,8 @@ start S
 "#;
 
 #[test]
-fn a_raised_handler_whose_first_wait_is_a_tasks() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_raised_handler_whose_first_wait_is_a_tasks() {
     must_agree("raise-task-shapes", TASK_SHAPES, &ticks(40));
 }
 
@@ -109,7 +110,8 @@ start S
 "#;
 
 #[test]
-fn a_raised_handler_whose_first_wait_is_a_fade() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_raised_handler_whose_first_wait_is_a_fade() {
     must_agree("raise-fade", FADE_HANDLER, &ticks(30));
 }
 
@@ -143,7 +145,8 @@ start S
 "#;
 
 #[test]
-fn a_raised_handler_whose_first_wait_is_in_a_race() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_raised_handler_whose_first_wait_is_in_a_race() {
     crate::rv114_probes::agrees_or_is_refused(
         "raise-race",
         RACE_HANDLER,

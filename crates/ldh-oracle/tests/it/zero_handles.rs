@@ -33,7 +33,8 @@ start S
 
 /// A zero `sfx` beside a set one: the set one plays alike.
 #[test]
-fn a_set_sfx_beside_a_zero_plays_alike() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_set_sfx_beside_a_zero_plays_alike() {
     must_agree(
         "zero-sfx-set",
         r#"game ZeroSfxSet { target: dmg, edition: 1 }
@@ -60,7 +61,8 @@ start S
 /// zero would have to name what the interpreter's zero names, so a
 /// lowering that starts holding one fails here first.
 #[test]
-fn the_other_kinds_are_held_in_no_rom_place_yet() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_the_other_kinds_are_held_in_no_rom_place_yet() {
     for (kind, decls) in [
         ("song", "song tune\n"),
         (

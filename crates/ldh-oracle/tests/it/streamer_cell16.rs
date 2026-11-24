@@ -147,7 +147,8 @@ start Level
 ";
 
 #[test]
-fn a_cell_16_map_scrolls_its_columns_as_the_interpreter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_cell_16_map_scrolls_its_columns_as_the_interpreter() {
     let src = program(40, 12, WIDE);
     let at = every(5, 80, &[1, 2, 3, 41, 79]);
     streams_as_the_interpreter("wide16", &src, 80, &at);
@@ -168,7 +169,8 @@ start Level
 ";
 
 #[test]
-fn a_cell_16_map_scrolls_its_rows_as_the_interpreter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_cell_16_map_scrolls_its_rows_as_the_interpreter() {
     let src = program(12, 40, TALL);
     let at = every(5, 80, &[1, 2, 3, 41, 79]);
     streams_as_the_interpreter("tall16", &src, 80, &at);
@@ -199,7 +201,8 @@ start Level
 ";
 
 #[test]
-fn a_cell_16_map_scrolls_both_axes_as_the_interpreter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_cell_16_map_scrolls_both_axes_as_the_interpreter() {
     let src = program(40, 40, BOTH);
     let at = every(5, 65, &[1, 2, 3, 31, 32, 61, 64]);
     streams_as_the_interpreter("both16", &src, 65, &at);
@@ -235,7 +238,8 @@ start Level
 ";
 
 #[test]
-fn a_scene_that_places_the_camera_far_in_its_first_tick_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_scene_that_places_the_camera_far_in_its_first_tick_agrees() {
     let src = program(40, 40, FAR);
     let at = every(5, 45, &[1, 2, 3, 21, 41, 44]);
     streams_as_the_interpreter("far16", &src, 45, &at);
@@ -297,7 +301,8 @@ start Level
 ";
 
 #[test]
-fn a_cell_16_ram_map_streams_from_its_shadow_as_the_interpreter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_cell_16_ram_map_streams_from_its_shadow_as_the_interpreter() {
     let src = program_in(40, 12, "ram", RAM16);
     let at = every(5, 80, &[1, 2, 3, 7, 21, 41, 51, 79]);
     streams_as_the_interpreter("ram16", &src, 80, &at);

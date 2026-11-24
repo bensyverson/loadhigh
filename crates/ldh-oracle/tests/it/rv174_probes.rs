@@ -11,7 +11,8 @@ use crate::rv114_probes::{must_agree, ticks};
 /// runs once, as do the live member's and the scene's own, in the
 /// interpreter's order (a log of base-4 digits).
 #[test]
-fn rv174_kill_then_goto_runs_each_finally_once() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv174_kill_then_goto_runs_each_finally_once() {
     must_agree(
         "rv174-kill-goto",
         r#"game KillGoto { target: dmg, edition: 1 }
@@ -91,7 +92,8 @@ start S
 /// Nested races' `finally` bodies on a kill, innermost first, a handler's
 /// before the main script's.
 #[test]
-fn rv174_nested_finally_order_on_kill() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv174_nested_finally_order_on_kill() {
     must_agree(
         "rv174-nested-fin",
         r#"game NestedFin { target: dmg, edition: 1 }
@@ -139,7 +141,8 @@ start S
 /// slot first: the earlier slot, before it in the walk, is frozen; then
 /// it issues in turn.
 #[test]
-fn rv174_pooled_named_suspend_later_slot_first() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv174_pooled_named_suspend_later_slot_first() {
     must_agree(
         "rv174-pool-named",
         r#"game PoolNamed { target: dmg, edition: 1 }
@@ -181,7 +184,8 @@ start S
 /// force waits to issue its own, then begins at its turn; a second
 /// `emit` after the suspension ended issues at once, nested.
 #[test]
-fn rv174_emit_entered_handler_waits_to_issue() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv174_emit_entered_handler_waits_to_issue() {
     must_agree(
         "rv174-emit-issue",
         r#"game EmitIssue { target: dmg, edition: 1 }
@@ -226,7 +230,8 @@ start S
 /// An issuer of a named suspension killed while it is in force: the
 /// suspension ends with it, so the named kind runs on.
 #[test]
-fn rv174_killed_issuer_ends_its_named_suspension() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv174_killed_issuer_ends_its_named_suspension() {
     must_agree(
         "rv174-kill-issuer",
         r#"game KillIssuer { target: dmg, edition: 1 }
@@ -259,7 +264,8 @@ start S
 /// An issuer of a named suspension replaced by a `recycle` spawn while it
 /// is in force: the suspension ends with it.
 #[test]
-fn rv174_recycled_issuer_ends_its_named_suspension() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv174_recycled_issuer_ends_its_named_suspension() {
     must_agree(
         "rv174-recycle-issuer",
         r#"game RecycleIssuer { target: dmg, edition: 1 }
@@ -298,7 +304,8 @@ start S
 /// A scene change while an actor's named suspension is in force: the
 /// next scene's actors of the named kind are not frozen.
 #[test]
-fn rv174_goto_ends_an_actors_named_suspension() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv174_goto_ends_an_actors_named_suspension() {
     must_agree(
         "rv174-goto-named",
         r#"game GotoNamed { target: dmg, edition: 1 }
@@ -332,7 +339,8 @@ start S
 /// parameter, and a `proc` walking a named pool from inside a pool
 /// parameter's walk; an empty pool and a recycled one passed.
 #[test]
-fn rv174_pool_param_walks_nested_in_walks() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv174_pool_param_walks_nested_in_walks() {
     must_agree(
         "rv174-pool-nest",
         r#"game PoolNest { target: dmg, edition: 1 }
@@ -395,7 +403,8 @@ start S
 /// Non-folding top-level `let`s as a `wait`'s count, a `repeat`'s and an
 /// array index, and one read only through an awaited task.
 #[test]
-fn rv174_non_folding_lets_in_waits_and_tasks() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv174_non_folding_lets_in_waits_and_tasks() {
     must_agree(
         "rv174-let-waits",
         r#"game LetWaits { target: dmg, edition: 1 }
@@ -436,7 +445,8 @@ start S
 /// An optional reference a script holds across a wait, its actor killed
 /// and the slot taken by a new spawn meanwhile: it reads `none`.
 #[test]
-fn rv174_optional_script_ref_across_a_wait_reads_none() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv174_optional_script_ref_across_a_wait_reads_none() {
     must_agree(
         "rv174-ref-stale",
         r#"game RefStale { target: dmg, edition: 1 }
@@ -479,7 +489,8 @@ start S
 /// `max` and `min` of three calls of one `fn`: each call's value is kept
 /// before the next call overwrites its `ret` slot.
 #[test]
-fn rv174_min_max_of_three_calls_of_one_fn() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv174_min_max_of_three_calls_of_one_fn() {
     must_agree(
         "rv174-minmax-calls",
         r#"game MinMaxCalls { target: dmg, edition: 1 }
@@ -510,7 +521,8 @@ start S
 /// over another pool (the walk goes on after): the spawner's state
 /// survives the abort entries.
 #[test]
-fn rv174_recycle_finally_from_an_actor_and_a_walk() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv174_recycle_finally_from_an_actor_and_a_walk() {
     must_agree(
         "rv174-recycle-walk",
         r#"game RecycleWalk { target: dmg, edition: 1 }
@@ -562,7 +574,8 @@ start S
 /// ▸ race_end), so a frozen kind later in the walk stays frozen for the
 /// rest of that tick.
 #[test]
-fn rv174_own_kill_in_a_suspend_body_ends_it_in_phase_5() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv174_own_kill_in_a_suspend_body_ends_it_in_phase_5() {
     must_agree(
         "rv174-kill-in-susp",
         r#"game KillInSusp { target: dmg, edition: 1 }
@@ -593,7 +606,8 @@ start S
 /// The same through a race: the winning branch's `kill` aborts the
 /// branch holding the suspension, which ends in phase 5, not at the kill.
 #[test]
-fn rv174_own_kill_in_a_race_ends_a_losers_suspension_in_phase_5() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv174_own_kill_in_a_race_ends_a_losers_suspension_in_phase_5() {
     must_agree(
         "rv174-kill-race-susp",
         r#"game KillRaceSusp { target: dmg, edition: 1 }
@@ -629,7 +643,8 @@ start S
 /// phase 5, and until then the losing branch's suspension holds, so the
 /// frozen kind later in the walk does not run in the `goto`'s tick.
 #[test]
-fn rv174_goto_in_a_race_ends_a_losers_suspension_in_phase_5() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv174_goto_in_a_race_ends_a_losers_suspension_in_phase_5() {
     must_agree(
         "rv174-goto-race-susp",
         r#"game GotoRaceSusp { target: dmg, edition: 1 }
@@ -668,7 +683,8 @@ start S
 /// An own `kill` inside a race branch's own suspension's body: ends it in
 /// phase 5, as outside a race.
 #[test]
-fn rv174_own_kill_in_a_branchs_suspend_body_ends_it_in_phase_5() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv174_own_kill_in_a_branchs_suspend_body_ends_it_in_phase_5() {
     must_agree(
         "rv174-kill-branch-susp",
         r#"game KillBranchSusp { target: dmg, edition: 1 }
@@ -705,7 +721,8 @@ start S
 /// that statement on (04 ▸ 3 ▸ Recycling pools), both in an `if let` and
 /// in an `==` test.
 #[test]
-fn rv174_optional_script_ref_after_a_recycle_reads_none() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv174_optional_script_ref_after_a_recycle_reads_none() {
     must_agree(
         "rv174-ref-recycled",
         r#"game RefRecycled { target: dmg, edition: 1 }
@@ -751,7 +768,8 @@ start S
 /// with an `every frame` of its own and another actor reading what the
 /// joins write: the joins run at the parent's turn in both.
 #[test]
-fn rv174_par_and_race_joins_in_the_walk() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv174_par_and_race_joins_in_the_walk() {
     must_agree(
         "rv174-joins",
         r#"game Joins { target: dmg, edition: 1 }
@@ -802,7 +820,8 @@ start S
 /// A `kill` inside a `for` over a pool parameter, the pool then walked
 /// again in the same tick and the next, and spawned into again.
 #[test]
-fn rv174_kill_in_a_pool_param_walk() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv174_kill_in_a_pool_param_walk() {
     must_agree(
         "rv174-pool-kill",
         r#"game PoolKill { target: dmg, edition: 1 }
@@ -857,7 +876,8 @@ start S
 /// whose first wait is a `yield` (Errata 220's reach). (A `race` before
 /// the handler's first wait is refused by name.)
 #[test]
-fn rv174_raise_through_a_race_and_nested_awaits() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv174_raise_through_a_race_and_nested_awaits() {
     must_agree(
         "rv174-raise-nested",
         r#"game RaiseNested { target: dmg, edition: 1 }
@@ -908,7 +928,8 @@ start S
 /// A bare `kill` reached through a `proc` inside a race's later branch:
 /// the trail stops and the losing branch's suspension ends in phase 5.
 #[test]
-fn rv174_kill_through_a_proc_in_a_race_ends_a_suspension_in_phase_5() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv174_kill_through_a_proc_in_a_race_ends_a_suspension_in_phase_5() {
     must_agree(
         "rv174-proc-kill",
         r#"game ProcKill { target: dmg, edition: 1 }
@@ -946,7 +967,8 @@ start S
 /// A `goto` reached through a `proc` inside a suspension's body (no
 /// race): the suspension holds until phase 5.
 #[test]
-fn rv174_goto_through_a_proc_in_a_suspend_body() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv174_goto_through_a_proc_in_a_suspend_body() {
     must_agree(
         "rv174-proc-goto",
         r#"game ProcGoto { target: dmg, edition: 1 }
@@ -983,7 +1005,8 @@ start S
 
 /// `ticks` read across a scene change and its implicit cut.
 #[test]
-fn rv174_ticks_across_a_goto() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv174_ticks_across_a_goto() {
     must_agree(
         "rv174-ticks-goto",
         r#"game TicksGoto { target: dmg, edition: 1 }

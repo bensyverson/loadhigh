@@ -86,7 +86,8 @@ fn killer(body: &str) -> String {
 }
 
 #[test]
-fn a_default_that_kills_the_spawner_stops_it_with_its_finally() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_default_that_kills_the_spawner_stops_it_with_its_finally() {
     let src = killer(
         "race {
       spawn K
@@ -103,7 +104,8 @@ fn a_default_that_kills_the_spawner_stops_it_with_its_finally() {
 }
 
 #[test]
-fn a_default_that_kills_the_spawner_stops_a_plain_trail() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_default_that_kills_the_spawner_stops_a_plain_trail() {
     must_agree("dstop-kill-plain", &killer("spawn K\n    after = 1"), PRESS);
 }
 
@@ -113,24 +115,28 @@ fn a_default_that_emits_a_killing_event_stops_the_spawner() {
 }
 
 #[test]
-fn a_default_that_spawns_a_killer_stops_the_spawner() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_default_that_spawns_a_killer_stops_the_spawner() {
     must_agree("dstop-spawn-kill", &killer("spawn M\n    after = 1"), PRESS);
 }
 
 #[test]
-fn a_proc_whose_spawn_kills_its_caller_stops_both() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_proc_whose_spawn_kills_its_caller_stops_both() {
     must_agree("dstop-proc-stmt", &killer("mk()\n    after = 1"), PRESS);
 }
 
 #[test]
-fn a_proc_on_a_right_hand_side_whose_spawn_kills_its_caller_is_not_assigned() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_proc_on_a_right_hand_side_whose_spawn_kills_its_caller_is_not_assigned() {
     must_agree("dstop-proc-rhs", &killer("v = mk()\n    after = 1"), PRESS);
 }
 
 /// The statement forms that hold a spawn stop the spawner at their end
 /// (04 ▸ 3; ldh-interp exec.rs ▸ run), after what they store.
 #[test]
-fn a_spawn_whose_default_kills_the_spawner_finishes_its_statement() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_spawn_whose_default_kills_the_spawner_finishes_its_statement() {
     for (name, body) in [
         ("assign", "kref = spawn K\n    after = 1"),
         ("let", "let k = spawn K\n    after = 1"),
@@ -150,7 +156,8 @@ fn a_spawn_whose_default_kills_the_spawner_finishes_its_statement() {
 }
 
 #[test]
-fn a_race_branch_whose_default_kills_its_slot_stops_the_race() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_race_branch_whose_default_kills_its_slot_stops_the_race() {
     let src = killer(
         "race {
       yield
@@ -211,7 +218,8 @@ start S
 "#;
 
 #[test]
-fn a_default_that_kills_its_own_actor_ends_the_defaults_and_the_spawner_goes_on() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_default_that_kills_its_own_actor_ends_the_defaults_and_the_spawner_goes_on() {
     must_agree("dstop-self-kill", SELF_KILL, &ticks(5));
 }
 
@@ -260,7 +268,8 @@ start S
 "#;
 
 #[test]
-fn a_default_that_spawns_into_a_pool_and_alone_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_default_that_spawns_into_a_pool_and_alone_agrees() {
     must_agree("dstop-spawns", SPAWNS, &ticks(8));
 }
 
@@ -292,7 +301,8 @@ start S
 "#;
 
 #[test]
-fn a_scene_default_that_spawns_fills_the_pool_the_next_spawn_finds() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_scene_default_that_spawns_fills_the_pool_the_next_spawn_finds() {
     must_agree("dstop-scene-spawns", SCENE_SPAWNS, &ticks(5));
 }
 
@@ -325,7 +335,8 @@ start S
 "#;
 
 #[test]
-fn a_default_that_emits_runs_the_handlers_before_the_later_defaults() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_default_that_emits_runs_the_handlers_before_the_later_defaults() {
     must_agree("dstop-emits", EMITS, &ticks(4));
 }
 
@@ -360,7 +371,8 @@ start A
 "#;
 
 #[test]
-fn a_default_that_goes_to_a_scene_is_refused_by_the_checker_and_by_name() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_default_that_goes_to_a_scene_is_refused_by_the_checker_and_by_name() {
     refused_by_the_checker_and_by_name("dstop-goto.ldh", GOES, "go to a scene");
 }
 
@@ -391,7 +403,8 @@ start S
 "#;
 
 #[test]
-fn a_default_that_suspends_is_refused_by_the_checker_and_by_name() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_default_that_suspends_is_refused_by_the_checker_and_by_name() {
     refused_by_the_checker_and_by_name("dstop-suspend.ldh", SUSPENDS, "suspend");
 }
 

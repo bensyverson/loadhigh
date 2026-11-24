@@ -12,7 +12,8 @@ use ldh_oracle::{Scope, compare, scoped_by};
 // ---- gbcli-free -----------------------------------------------------------
 
 #[test]
-fn rv94_scoped_by_does_not_match_a_longer_name() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv94_scoped_by_does_not_match_a_longer_name() {
     assert!(scoped_by("maps.level.r3c2", "maps.level."));
     assert!(!scoped_by("maps.levelx.r3c2", "maps.level."));
     assert!(!scoped_by("scene_fields.wonder", "scene_fields.won"));
@@ -30,7 +31,8 @@ fn plan(layout: &str) -> Result<Plan, ldh_oracle::gbcli::HarnessError> {
 /// guard every record: scoping `scene` hid a scene divergence, and every
 /// scoped path with it (rv94 F2).
 #[test]
-fn rv94_scoping_the_scene_or_ticks_field_is_refused() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv94_scoping_the_scene_or_ticks_field_is_refused() {
     for entry in ["scene", "ticks"] {
         let layout = format!(
             r#"{{
@@ -50,7 +52,8 @@ fn rv94_scoping_the_scene_or_ticks_field_is_refused() {
 /// A whole-pixel camera at the ends of i16, and an unsigned one, decode
 /// to px raw with the right sign and scale.
 #[test]
-fn rv94_camera_extremes_decode_with_sign_and_scale() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv94_camera_extremes_decode_with_sign_and_scale() {
     let layout = |ty: &str| {
         format!(
             r#"{{"$ready": "pc == MainLoop",

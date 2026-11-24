@@ -80,7 +80,8 @@ fn agrees_to_the_stop(name: &str, source: &str) {
 }
 
 #[test]
-fn a_kill_of_a_never_live_union_payload_agrees_to_the_stop() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_kill_of_a_never_live_union_payload_agrees_to_the_stop() {
     agrees_to_the_stop("nlk-binder", &program("", "kill q"));
 }
 

@@ -82,7 +82,8 @@ fn interp_shifts(source: &str, ticks: u32) -> Vec<u8> {
 }
 
 #[test]
-fn an_await_fade_shades_the_palette_the_interpreter_shades() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_an_await_fade_shades_the_palette_the_interpreter_shades() {
     let ticks = 28;
     let want: Vec<i64> = interp_shifts(FADES, ticks)
         .iter()
@@ -133,12 +134,14 @@ fn say_presses() -> Vec<(u32, &'static [&'static str])> {
 }
 
 #[test]
-fn a_say_types_pages_and_answers_a_as_the_interpreters_does() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_say_types_pages_and_answers_a_as_the_interpreters_does() {
     must_agree("tw-say", SAY, &input(140, &say_presses()));
 }
 
 #[test]
-fn a_says_box_shows_the_glyphs_the_interpreter_shows() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_says_box_shows_the_glyphs_the_interpreter_shows() {
     for ticks in [10, 40, 63, 75, 100] {
         let Some(d) = box_differences("tw-saycells", SAY, &say_presses(), ticks, 14) else {
             return;
@@ -174,7 +177,8 @@ start S
 "#;
 
 #[test]
-fn a_say_in_a_flushed_tick_and_behind_other_writes_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_say_in_a_flushed_tick_and_behind_other_writes_agrees() {
     must_agree(
         "tw-sayfirst",
         SAY_FIRST,
@@ -223,12 +227,14 @@ fn menu_presses() -> Vec<(u32, &'static [&'static str])> {
 }
 
 #[test]
-fn menus_move_skip_wrap_and_answer_as_the_interpreters_do() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_menus_move_skip_wrap_and_answer_as_the_interpreters_do() {
     must_agree("tw-menus", MENUS, &input(50, &menu_presses()));
 }
 
 #[test]
-fn a_menus_box_shows_the_glyphs_the_interpreter_shows() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_menus_box_shows_the_glyphs_the_interpreter_shows() {
     for ticks in [3, 12, 16, 23] {
         let Some(d) = box_differences("tw-menucells", MENUS, &menu_presses(), ticks, 14) else {
             return;
@@ -282,12 +288,14 @@ fn dialog_presses() -> Vec<(u32, &'static [&'static str])> {
 }
 
 #[test]
-fn dialogs_offer_their_choice_as_the_interpreters_do() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_dialogs_offer_their_choice_as_the_interpreters_do() {
     must_agree("tw-dialogs", DIALOGS, &input(90, &dialog_presses()));
 }
 
 #[test]
-fn a_dialogs_box_shows_the_glyphs_the_interpreter_shows() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_dialogs_box_shows_the_glyphs_the_interpreter_shows() {
     for ticks in [33, 37, 55, 61, 62, 63, 72, 80] {
         let Some(d) = box_differences("tw-dialogcells", DIALOGS, &dialog_presses(), ticks, 16)
         else {

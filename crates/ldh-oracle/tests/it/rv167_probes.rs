@@ -38,8 +38,8 @@ start S
 "#;
 
 #[test]
-
-fn rv167_two_inout_elements_at_computed_indexes() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv167_two_inout_elements_at_computed_indexes() {
     must_agree("rv167-two-inout", TWO_INOUT, &ticks(10));
 }
 
@@ -76,7 +76,8 @@ start S
 "#;
 
 #[test]
-fn rv167_pooled_array_of_records_field() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv167_pooled_array_of_records_field() {
     must_agree("rv167-pooled-arrays", POOLED_ARRAY_FIELD, &ticks(12));
 }
 
@@ -129,7 +130,8 @@ start S
 "#;
 
 #[test]
-fn rv167_pooled_locals_in_several_trails() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv167_pooled_locals_in_several_trails() {
     must_agree("rv167-pooled-trails", POOLED_TRAILS, &ticks(40));
 }
 
@@ -161,7 +163,8 @@ start S
 "#;
 
 #[test]
-fn rv167_pooled_ranges_with_their_own_ends() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv167_pooled_ranges_with_their_own_ends() {
     must_agree("rv167-pooled-ranges", POOLED_RANGES, &ticks(40));
 }
 
@@ -199,7 +202,8 @@ start S
 "#;
 
 #[test]
-fn rv167_stored_local_inside_walks() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv167_stored_local_inside_walks() {
     must_agree("rv167-local-walks", LOCAL_IN_WALKS, &ticks(20));
 }
 
@@ -289,7 +293,8 @@ start S
 "#;
 
 #[test]
-fn rv167_pooled_until_match_and_par_locals() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv167_pooled_until_match_and_par_locals() {
     crate::rv114_probes::agrees_or_is_refused(
         "rv167-pooled-until",
         POOLED_UNTIL,
@@ -335,7 +340,8 @@ start S
 "#;
 
 #[test]
-fn rv167_a_wait_inside_an_elements_for() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv167_a_wait_inside_an_elements_for() {
     crate::rv114_probes::agrees_or_is_refused(
         "rv167-elements-wait",
         ELEMENTS_WAIT,
@@ -376,7 +382,8 @@ start S
 "#;
 
 #[test]
-fn rv167_one_task_awaited_by_two_pool_members() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv167_one_task_awaited_by_two_pool_members() {
     crate::rv114_probes::agrees_or_is_refused(
         "rv167-pooled-task",
         POOLED_TASK,
@@ -415,8 +422,8 @@ start S
 "#;
 
 #[test]
-
-fn rv167_handler_awaits_a_yielding_task() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv167_handler_awaits_a_yielding_task() {
     must_agree("rv167-handler-task-yield", HANDLER_TASK_YIELD, &ticks(24));
 }
 
@@ -443,7 +450,8 @@ start S
 "#;
 
 #[test]
-fn rv167_handler_yields() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv167_handler_yields() {
     must_agree("rv167-handler-yield", HANDLER_YIELD, &ticks(24));
 }
 
@@ -478,7 +486,8 @@ start S
 "#;
 
 #[test]
-fn rv167_one_task_run_by_two_owners() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv167_one_task_run_by_two_owners() {
     crate::rv114_probes::agrees_or_is_refused(
         "rv167-two-owners-task",
         TWO_OWNERS_TASK,
@@ -525,6 +534,7 @@ start S
 "#;
 
 #[test]
-fn rv167_a_raised_handlers_computed_wait() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv167_a_raised_handlers_computed_wait() {
     must_agree("rv167-raised-wait", RAISED_COMPUTED_WAIT, &ticks(40));
 }

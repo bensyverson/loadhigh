@@ -66,7 +66,8 @@ start S
 "#;
 
 #[test]
-fn a_repeat_all_of_whose_passes_continue_reaches_what_follows_it_on_the_rom() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_repeat_all_of_whose_passes_continue_reaches_what_follows_it_on_the_rom() {
     must_agree("rv239-repeat-continue", REPEAT_CONTINUE, &ticks(5));
 }
 
@@ -90,7 +91,8 @@ start S
 "#;
 
 #[test]
-fn a_range_all_of_whose_passes_continue_reaches_what_follows_it_on_the_rom() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_range_all_of_whose_passes_continue_reaches_what_follows_it_on_the_rom() {
     must_agree("rv239-range-continue", RANGE_CONTINUE, &ticks(5));
 }
 
@@ -130,14 +132,16 @@ start S
 "#;
 
 #[test]
-fn a_two_byte_value_past_255_in_a_crossing_frame_agrees_with_the_interpreter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_two_byte_value_past_255_in_a_crossing_frame_agrees_with_the_interpreter() {
     must_agree("rv239-far-offset", FAR, &ticks(8));
 }
 
 /// The same with no pass: the argument stays a `rarg` read through the
 /// frame's pointer rather than a place the optimizer specializes.
 #[test]
-fn a_two_byte_value_past_255_in_a_crossing_frame_agrees_with_no_passes() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_two_byte_value_past_255_in_a_crossing_frame_agrees_with_no_passes() {
     use ldh_oracle::compare;
 
     use crate::built_roms::built_trace_with;

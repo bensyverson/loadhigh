@@ -40,7 +40,8 @@ start S
 "#;
 
 #[test]
-fn messages_built_in_tasks_inlined_three_deep_agree() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_messages_built_in_tasks_inlined_three_deep_agree() {
     must_agree("ts-nested", NESTED, &ticks(300));
     let at: Vec<u32> = (1..=9).map(|k| k * 31).collect();
     if let Some(d) = box_series("ts-nested-cells", NESTED, &[], &at, 14) {
@@ -84,7 +85,8 @@ start S
 "#;
 
 #[test]
-fn five_texts_staged_at_once_keep_apart() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_five_texts_staged_at_once_keep_apart() {
     must_agree("ts-deep", DEEP, &ticks(240));
     let at: Vec<u32> = (1..=11).map(|k| k * 21).collect();
     if let Some(d) = box_series("ts-deep-cells", DEEP, &[], &at, 14) {
@@ -125,7 +127,8 @@ start S
 "#;
 
 #[test]
-fn a_task_s_statements_share_staging_values_above_its_parameters() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_task_s_statements_share_staging_values_above_its_parameters() {
     must_agree("ts-shared", SHARED, &ticks(340));
     let at: Vec<u32> = (1..=16).map(|k| k * 21).collect();
     if let Some(d) = box_series("ts-shared-cells", SHARED, &[], &at, 14) {
@@ -170,7 +173,8 @@ start S
 "#;
 
 #[test]
-fn a_placed_proc_s_statements_stage_above_its_text_parameter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_placed_proc_s_statements_stage_above_its_text_parameter() {
     must_agree("ts-placed", PLACED, &ticks(260));
     let at: Vec<u32> = (1..=12).map(|k| k * 21).collect();
     if let Some(d) = box_series("ts-placed-cells", PLACED, &[], &at, 14) {
@@ -264,7 +268,8 @@ start S
 "#;
 
 #[test]
-fn inlined_routines_stage_above_their_text_parameters() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_inlined_routines_stage_above_their_text_parameters() {
     let at: Vec<u32> = (1..=12).map(|k| k * 21).collect();
     if let Some(d) = box_series("ts-inlined-cells", ROUTINES_INLINED, &[], &at, 14) {
         assert!(d.is_empty(), "{}", d.join("\n"));
@@ -328,7 +333,8 @@ start S
 "#;
 
 #[test]
-fn a_routine_stages_above_every_site_that_calls_it() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_routine_stages_above_every_site_that_calls_it() {
     let at: Vec<u32> = (1..=24).map(|k| k * 21).collect();
     if let Some(d) = box_series("ts-sites-cells", SITES, &[], &at, 14) {
         assert!(d.is_empty(), "{}", d.join("\n"));

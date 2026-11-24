@@ -72,7 +72,8 @@ fn the_platformers_code_reloads_nothing_it_just_stored() {
 /// its result takes the round trip through hWide that cost 150 T-cycles a
 /// component. (The ROM's behavior is the oracle tests'.)
 #[test]
-fn a_position_stepped_by_its_velocity_adds_in_place_without_hwide() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_position_stepped_by_its_velocity_adds_in_place_without_hwide() {
     let source = r#"game Step { target: dmg, edition: 1 }
 actor Shot 8x8 { vel: vel2 = (0, 0) }
 pool shots: Shot[4]

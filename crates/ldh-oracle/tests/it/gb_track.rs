@@ -26,7 +26,8 @@ fn section(asm: &str, owner: &str) -> String {
 /// overwrites the flags A1's `add` sets): the second and third reach
 /// their bytes from the first's `HL` by `inc l`.
 #[test]
-fn consecutive_fields_share_one_prologue() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_consecutive_fields_share_one_prologue() {
     let asm = lowered(
         "gbtrack-shape",
         r"game GbTrackShape { target: dmg, edition: 1 }

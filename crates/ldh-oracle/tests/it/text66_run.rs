@@ -45,7 +45,8 @@ start S
 "#;
 
 #[test]
-fn a_text_at_a_computed_cell_agrees_with_the_interpreter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_text_at_a_computed_cell_agrees_with_the_interpreter() {
     must_agree("run66-bg", BACKGROUND, &ticks(6));
     if let Some(d) = cell_differences("run66-bgcells", BACKGROUND, 6) {
         assert!(d.is_empty(), "{}", d.join("\n"));
@@ -76,7 +77,8 @@ start S
 "#;
 
 #[test]
-fn a_computed_position_with_holes_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_computed_position_with_holes_agrees() {
     must_agree("run66-holes", HOLES, &ticks(4));
     if let Some(d) = cell_differences("run66-holecells", HOLES, 4) {
         assert!(d.is_empty(), "{}", d.join("\n"));
@@ -110,7 +112,8 @@ start S
 "#;
 
 #[test]
-fn a_center_of_a_text_with_holes_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_center_of_a_text_with_holes_agrees() {
     must_agree("run66-center", CENTER, &ticks(5));
     if let Some(d) = cell_differences("run66-centercells", CENTER, 5) {
         assert!(d.is_empty(), "{}", d.join("\n"));
@@ -138,7 +141,8 @@ start S
 "#;
 
 #[test]
-fn a_fixed_text_at_a_computed_cell_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_fixed_text_at_a_computed_cell_agrees() {
     must_agree("run66-top", TOP_HUD, &ticks(4));
     if let Some(d) = box_differences("run66-topcells", TOP_HUD, &[], 3, 0) {
         assert!(d.is_empty(), "{}", d.join("\n"));
@@ -185,7 +189,8 @@ start S
 "#;
 
 #[test]
-fn a_text_on_a_bottom_hud_at_a_computed_row_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_text_on_a_bottom_hud_at_a_computed_row_agrees() {
     must_agree("run66-bottom", BOTTOM_HUD, &ticks(4));
     if let Some(d) = box_differences("run66-bottomcells", BOTTOM_HUD, &[], 3, 16) {
         assert!(d.is_empty(), "{}", d.join("\n"));
@@ -244,7 +249,8 @@ fn lone(setup: &str, stmt: &str, layer: &str) -> String {
 /// Both executors stop where a text has no cell, and neither stops one
 /// glyph short of it.
 #[test]
-fn a_text_off_the_map_stops_both_executors_and_one_inside_it_does_not() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_text_off_the_map_stops_both_executors_and_one_inside_it_does_not() {
     let stops = [
         ("col32", "  c = 32\n", "text \"A\" at (c, 0)"),
         ("col255", "  c = 255\n", "text \"A\" at (c, 0)"),
@@ -287,7 +293,8 @@ fn a_text_off_the_map_stops_both_executors_and_one_inside_it_does_not() {
 /// On the fixed layer a row the window does not show stops both, and a
 /// text running on from the box's last row into one it does not show.
 #[test]
-fn a_fixed_text_past_the_windows_rows_stops_both_executors() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_fixed_text_past_the_windows_rows_stops_both_executors() {
     let hud = "  hud top 2\n";
     let stops = [
         ("row2", "  r = 2\n", "text \"A\" at (c, r)"),
@@ -312,7 +319,8 @@ fn a_fixed_text_past_the_windows_rows_stops_both_executors() {
 /// Read back, so a skipped build is not mistaken for a pass: the cells the
 /// ROM wrote for `BACKGROUND` start at the first text's cell.
 #[test]
-fn the_roms_first_computed_text_is_at_its_cell() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_the_roms_first_computed_text_is_at_its_cell() {
     let Some(bin) = gbcli() else {
         eprintln!("skipped: no gbcli (set LDH_GBCLI)");
         return;

@@ -114,7 +114,8 @@ fn assert_kernel_words_sound(what: &str, p: &lir::Program) {
 
 /// Every example game and fixture program that lowers without its art.
 #[test]
-fn every_example_and_fixtures_kernel_words_are_sound() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_every_example_and_fixtures_kernel_words_are_sound() {
     let mut files = Vec::new();
     for dir in ["examples", "fixtures/programs"] {
         for e in fs::read_dir(repo().join(dir)).unwrap().flatten() {
@@ -194,7 +195,8 @@ fn every_kernels_words_are_sound_wherever_the_state_ends() {
 /// (queue.asm's words through HL) agree with the interpreter, fields and
 /// screen cells both.
 #[test]
-fn kernels_words_in_wramx_agree_on_the_rom() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_kernels_words_in_wramx_agree_on_the_rom() {
     let pad = 3300;
     let src = format!(
         "game P {{ target: dmg, edition: 1 }}\nvar pad: u8[{pad}] = [for i in 0..{pad}: 0]\n\
@@ -228,7 +230,8 @@ fn kernels_words_in_wramx_agree_on_the_rom() {
 /// in HRAM with the operand (math32.rs ▸ bin), which this and the
 /// caller-store probe below pin.
 #[test]
-fn mul32s_bit_loop_reads_no_wram() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_mul32s_bit_loop_reads_no_wram() {
     let asm = fs::read_to_string(repo().join("crates/ldh-gb/src/math32.asm")).unwrap();
     let at = asm.find("\n.bit\n").expect("Mul32's .bit loop");
     let to = at + asm[at..].find("\tret\n").expect("its ret");
@@ -249,7 +252,8 @@ fn mul32s_bit_loop_reads_no_wram() {
 /// multipliers (0 to 2 set bits) more than the reads it saves, so the
 /// bytes are placed where the loop reads them.
 #[test]
-fn mul32s_caller_stores_the_high_half_in_hram_not_wram() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_mul32s_caller_stores_the_high_half_in_hram_not_wram() {
     let src = "game P { target: dmg, edition: 1 }\nvar w: u32 = 70000\nvar s: i32 = -7\nvar n: u8 = 3\n\
                scene S {\n  every frame {\n    w = w * (n as u32)\n    s = s * -13\n  }\n}\nstart S\n";
     let p = lower("mul-site.ldh", src).expect("lowers");

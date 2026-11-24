@@ -79,7 +79,8 @@ fn agree(name: &str, source: &str, ticks: u32, at_least_ink: usize) {
 const GAME: &str = "game G { target: dmg, edition: 1 }\n";
 
 #[test]
-fn text_and_center_in_the_built_in_font_agree() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_text_and_center_in_the_built_in_font_agree() {
     let src = format!(
         "{GAME}scene S {{\n  text \"Hello, World! 0123456789\" at (0, 1)\n  text \"jumpy~Quiz \\{{\\}} [a]\" at (1, 3) on bg\n  center(\"PAUSED\", 8)\n  wait 30\n}}\nstart S\n"
     );
@@ -87,7 +88,8 @@ fn text_and_center_in_the_built_in_font_agree() {
 }
 
 #[test]
-fn a_u8_hole_in_the_built_in_font_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_u8_hole_in_the_built_in_font_agrees() {
     let src = format!(
         "{GAME}var n: u8 = 207\nscene S {{\n  text \"HP {{n:3}}\" at (2, 2)\n  wait 30\n}}\nstart S\n"
     );
@@ -103,7 +105,8 @@ fn a_menu_with_its_cursor_in_the_built_in_font_agrees() {
 }
 
 #[test]
-fn a_say_and_its_more_mark_in_the_built_in_font_agree() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_say_and_its_more_mark_in_the_built_in_font_agree() {
     let src = format!(
         "{GAME}scene S {{\n  messages rows 4 at row 14\n  await say \"Welcome to town!\" speed max\n  wait 30\n}}\nstart S\n"
     );

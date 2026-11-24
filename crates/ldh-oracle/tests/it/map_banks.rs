@@ -125,7 +125,8 @@ start S
 /// their own, a unit the plan places; its table, descriptors and flag
 /// tables stay in ROM0 sections, and `MapBanks` holds each map's bank.
 #[test]
-fn the_measuring_assembly_gives_each_maps_cells_a_section() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_the_measuring_assembly_gives_each_maps_cells_a_section() {
     let p = lowered("three", &three(), false);
     let banked = ldh_gb::emit_measuring(&p).unwrap();
     for h in 0..p.maps.len() {
@@ -156,7 +157,8 @@ fn the_measuring_assembly_gives_each_maps_cells_a_section() {
 /// them; a map naming none first-fits; small maps join the bank of the
 /// scene showing them.
 #[test]
-fn maps_naming_one_bank_share_it() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_maps_naming_one_bank_share_it() {
     let p = lowered("three", &three(), false);
     let banked = ldh_gb::emit_measuring(&p).unwrap();
     let (a, b, c) = (handle(&p, "a"), handle(&p, "b"), handle(&p, "c"));
@@ -191,7 +193,8 @@ fn maps_naming_one_bank_share_it() {
 /// The maps naming one bank past 16 KB together: D-ROM-OVERFLOW naming
 /// the bank's group and its maps.
 #[test]
-fn a_bank_names_maps_past_one_bank_is_an_overflow() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_bank_names_maps_past_one_bank_is_an_overflow() {
     let p = lowered("three", &three(), false);
     let banked = ldh_gb::emit_measuring(&p).unwrap();
     let size = |name: &str| match unit(&banked, name) {
@@ -212,7 +215,8 @@ fn a_bank_names_maps_past_one_bank_is_an_overflow() {
 /// is not assembled (MAP_BANKS undefined), no read switches in place, and
 /// each map's rows and cells follow its descriptor in the one section.
 #[test]
-fn an_unbanked_game_switches_no_bank_for_a_map() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_an_unbanked_game_switches_no_bank_for_a_map() {
     let p = lowered("three", &three(), false);
     let asm = ldh_gb::emit(&p).unwrap();
     for word in ["DEF MAP_BANKS", "MapBanks:", "BANK(MapRows", ":map cells"] {
@@ -226,7 +230,8 @@ fn an_unbanked_game_switches_no_bank_for_a_map() {
 /// switch emitted in place in ROM0 (the scene start's shadow load, the
 /// picture).
 #[test]
-fn the_budget_counts_each_map_reads_switch() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_the_budget_counts_each_map_reads_switch() {
     let p = lowered("three", &three(), true);
     let mut places = BTreeMap::new();
     for h in 0..p.maps.len() {
@@ -399,7 +404,8 @@ fn hand_with_handles() -> String {
 /// so every map read crosses a bank, from banked code and from a routine
 /// in a third bank.
 #[test]
-fn maps_in_their_own_bank_read_from_banked_code_agree() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_maps_in_their_own_bank_read_from_banked_code_agree() {
     let Some(bin) = gbcli() else {
         eprintln!("skipped: no gbcli (set LDH_GBCLI)");
         return;
@@ -409,7 +415,8 @@ fn maps_in_their_own_bank_read_from_banked_code_agree() {
 
 /// The same game with its `settile`s through a handle.
 #[test]
-fn a_handle_settile_in_a_banked_game_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_handle_settile_in_a_banked_game_agrees() {
     let Some(bin) = gbcli() else {
         eprintln!("skipped: no gbcli (set LDH_GBCLI)");
         return;

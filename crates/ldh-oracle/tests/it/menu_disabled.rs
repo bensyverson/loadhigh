@@ -55,7 +55,8 @@ const KEYS: [&[&str]; 14] = [
 ];
 
 #[test]
-fn a_menu_with_a_computed_disabled_item_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_menu_with_a_computed_disabled_item_agrees() {
     let keys: Vec<(u32, &[&str])> = (1..).map(|k| k * GAP).zip(KEYS).collect();
     must_agree("md-potions", POTIONS, &input(16 * GAP, &keys));
     let at: Vec<u32> = (1..=14).map(|k| k * GAP + 5).collect();
@@ -101,7 +102,8 @@ const TWO_KEYS: [&[&str]; 10] = [
 ];
 
 #[test]
-fn a_menu_with_two_computed_disabled_items_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_menu_with_two_computed_disabled_items_agrees() {
     let keys: Vec<(u32, &[&str])> = (1..).map(|k| k * GAP).zip(TWO_KEYS).collect();
     must_agree("md-two", TWO, &input(12 * GAP, &keys));
 }

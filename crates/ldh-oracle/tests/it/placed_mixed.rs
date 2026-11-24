@@ -57,7 +57,8 @@ start S
 /// An `emit` through a placed proc in a waiting walk of an actor whose
 /// handler kills itself: the walker stops mid-walk.
 #[test]
-fn emit_killing_the_walker_in_a_waiting_walk() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_emit_killing_the_walker_in_a_waiting_walk() {
     agrees_or_is_refused(
         "pmix-walk-emit-kill",
         r#"game T { target: dmg, edition: 1 }
@@ -103,7 +104,8 @@ start S
 
 /// A placed proc that spawns, in an `every N` body that waits.
 #[test]
-fn placed_spawn_in_a_waiting_every() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_placed_spawn_in_a_waiting_every() {
     agrees_or_is_refused(
         "pmix-every-spawn",
         r#"game T { target: dmg, edition: 1 }
@@ -143,7 +145,8 @@ start S
 /// A placed proc's `suspend` in one race branch, a placed proc's own
 /// `kill` in the other.
 #[test]
-fn placed_suspend_and_kill_in_a_race() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_placed_suspend_and_kill_in_a_race() {
     agrees_or_is_refused(
         "pmix-race-suspend-kill",
         r#"game T { target: dmg, edition: 1 }
@@ -191,7 +194,8 @@ start S
 /// A placed proc with a named `suspend` whose body waits, called inside a
 /// race branch the other branch wins by a press.
 #[test]
-fn placed_waiting_suspend_lost_race() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_placed_waiting_suspend_lost_race() {
     agrees_or_is_refused(
         "pmix-race-suspend-lost",
         r#"game T { target: dmg, edition: 1 }

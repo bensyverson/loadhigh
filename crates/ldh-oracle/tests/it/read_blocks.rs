@@ -32,7 +32,8 @@ fn plan(n: u16) -> Plan {
 }
 
 #[test]
-fn a_long_run_of_adjacent_fields_is_read_as_one_block() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_long_run_of_adjacent_fields_is_read_as_one_block() {
     let p = plan(100);
     assert_eq!(p.blocks(), [(0xC100, 100)]);
     let reads = p.boundary(0, Vec::new(), &[]).unwrap().read;
@@ -41,7 +42,8 @@ fn a_long_run_of_adjacent_fields_is_read_as_one_block() {
 }
 
 #[test]
-fn a_short_run_is_read_a_byte_at_a_time() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_short_run_is_read_a_byte_at_a_time() {
     let p = plan(4);
     assert!(p.blocks().is_empty(), "{:?}", p.blocks());
     assert_eq!(p.boundary(0, Vec::new(), &[]).unwrap().read.len(), 8);

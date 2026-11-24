@@ -107,7 +107,8 @@ start S
 "#;
 
 #[test]
-fn rv163_a_menu_past_the_box_is_refused_before_both_sides() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv163_a_menu_past_the_box_is_refused_before_both_sides() {
     refused_before_both_sides("rv163-menupastbox", MENU_PAST_BOX);
 }
 
@@ -165,7 +166,8 @@ start S
 "#;
 
 #[test]
-fn rv163_a_frozen_fade_and_say_agree() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv163_a_frozen_fade_and_say_agree() {
     let ticks = 60;
     let want = interp_bgp(FROZEN, ticks);
     let lir = lowered("rv163-frozen", FROZEN);
@@ -203,7 +205,8 @@ start S
 "#;
 
 #[test]
-fn rv163_held_buttons_press_once_on_both_sides() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv163_held_buttons_press_once_on_both_sides() {
     must_agree(
         "rv163-held",
         HELD,

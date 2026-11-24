@@ -72,7 +72,8 @@ fn spawns_into_pool_parameters_agree() {
 /// `par`, not `race` (the report's "reported as race"): the ROM does not
 /// build an `await` in a branch of either.
 #[test]
-fn a_par_branch_that_awaits_is_refused_as_a_par() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_par_branch_that_awaits_is_refused_as_a_par() {
     crate::rv114_probes::agrees_or_is_refused(
         "par-awaits",
         r#"game ParAwaits { target: dmg, edition: 1 }

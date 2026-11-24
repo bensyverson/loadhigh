@@ -42,7 +42,8 @@ start S
 "#;
 
 #[test]
-fn rv166_computed_shifts_of_wide_and_fixed_values() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv166_computed_shifts_of_wide_and_fixed_values() {
     must_agree("rv166-wide-shifts", WIDE_SHIFTS, &ticks(22));
 }
 
@@ -100,7 +101,8 @@ start S
 "#;
 
 #[test]
-fn rv166_ranges_at_type_bounds_and_nested_exits() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv166_ranges_at_type_bounds_and_nested_exits() {
     must_agree("rv166-ranges", RANGES, &ticks(20));
 }
 
@@ -131,7 +133,8 @@ start S
 "#;
 
 #[test]
-fn rv166_px_array_argument_element_across_a_page() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv166_px_array_argument_element_across_a_page() {
     agrees_or_is_refused(
         "rv166-px-page",
         PX_PAGE,
@@ -173,7 +176,8 @@ start S
 }
 
 #[test]
-fn rv166_big_array_argument_at_a_constant_index_past_255() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv166_big_array_argument_at_a_constant_index_past_255() {
     agrees_or_is_refused(
         "rv166-big-index",
         &big_const_index(),
@@ -200,7 +204,8 @@ start A
 "#;
 
 #[test]
-fn rv166_a_program_with_only_unfaded_seamless_gotos_builds() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv166_a_program_with_only_unfaded_seamless_gotos_builds() {
     must_agree("rv166-seam-unfaded", SEAM_UNFADED, &ticks(12));
 }
 
@@ -241,7 +246,8 @@ start A
 "#;
 
 #[test]
-fn rv166_seamless_start_into_an_allow_tear_scene_with_no_map() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv166_seamless_start_into_an_allow_tear_scene_with_no_map() {
     must_agree("rv166-seam-tear", SEAM_TEAR, &ticks(10));
 }
 
@@ -330,7 +336,8 @@ start A
 }
 
 #[test]
-fn rv166_gotos_every_tick_across_seamless_changes() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv166_gotos_every_tick_across_seamless_changes() {
     must_agree("rv166-pingpong", &pingpong(), &ticks(90));
 }
 
@@ -399,7 +406,8 @@ start A
 "#;
 
 #[test]
-fn rv166_a_faded_goto_in_a_race_branch_ends_the_race() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv166_a_faded_goto_in_a_race_branch_ends_the_race() {
     must_agree("rv166-fade-branch", FADE_FROM_BRANCH, &ticks(14));
 }
 
@@ -427,6 +435,7 @@ start A
 "#;
 
 #[test]
-fn rv166_a_blocked_goto_stops_its_trail() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv166_a_blocked_goto_stops_its_trail() {
     must_agree("rv166-blocked-plain", BLOCKED_PLAIN, &ticks(14));
 }

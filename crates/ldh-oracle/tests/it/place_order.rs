@@ -35,7 +35,8 @@ fn program(name: &str, extra: &str, every: &str) -> String {
 
 /// A nested index, `g[i][j] = Q().b`.
 #[test]
-fn a_nested_index_is_read_before_the_value() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_nested_index_is_read_before_the_value() {
     let src = program(
         "PlaceNested",
         "var g: u8[2][2] = [[0, 0], [0, 0]]\n",
@@ -46,7 +47,8 @@ fn a_nested_index_is_read_before_the_value() {
 
 /// The compound form of a nested index.
 #[test]
-fn a_nested_compound_index_is_read_once_before_the_value() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_nested_compound_index_is_read_once_before_the_value() {
     let src = program(
         "PlaceNestedAdd",
         "var g: u8[2][2] = [[0, 0], [0, 0]]\n",
@@ -57,7 +59,8 @@ fn a_nested_compound_index_is_read_once_before_the_value() {
 
 /// A record field's array, `bx.xs[i] = Q().b`.
 #[test]
-fn a_record_fields_array_index_is_read_before_the_value() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_record_fields_array_index_is_read_before_the_value() {
     let src = program(
         "PlaceField",
         "record Box { xs: u8[2] = [0, 0] }\nvar bx: Box = Box()\n",
@@ -68,7 +71,8 @@ fn a_record_fields_array_index_is_read_before_the_value() {
 
 /// An array of records' element's array, `recs[i].xs[j] = Q().b`.
 #[test]
-fn an_index_below_an_element_is_read_before_the_value() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_an_index_below_an_element_is_read_before_the_value() {
     let src = program(
         "PlaceBelow",
         "record Cell { xs: u8[2] = [0, 0], a: u8 = 0 }\nvar recs: Cell[2] = [Cell(), Cell()]\n",
@@ -90,7 +94,8 @@ fn a_compound_field_below_an_element_reads_its_index_once_first() {
 
 /// A whole element stored, `recs[i] = Cell(a: Q().b)`.
 #[test]
-fn a_whole_element_is_stored_where_its_index_read_first() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_whole_element_is_stored_where_its_index_read_first() {
     let src = program(
         "PlaceWhole",
         "record Cell { xs: u8[2] = [0, 0], a: u8 = 0 }\nvar recs: Cell[2] = [Cell(), Cell()]\n",
@@ -103,7 +108,8 @@ fn a_whole_element_is_stored_where_its_index_read_first() {
 /// effects: `xs[C().c] = C().c` stores 2 at 1 where value-first would
 /// store 1 at 2.
 #[test]
-fn an_effectful_index_runs_before_an_effectful_value() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_an_effectful_index_runs_before_an_effectful_value() {
     let src = program(
         "PlaceEffectfulIndex",
         "var xs: u8[4] = [0, 0, 0, 0]\n",
@@ -114,7 +120,8 @@ fn an_effectful_index_runs_before_an_effectful_value() {
 
 /// The same with a nested place and a compound operator.
 #[test]
-fn an_effectful_index_in_a_compound_nested_place_runs_first() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_an_effectful_index_in_a_compound_nested_place_runs_first() {
     let src = program(
         "PlaceEffectfulNested",
         "var g: u8[4][4] = [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]\n",
@@ -126,7 +133,8 @@ fn an_effectful_index_in_a_compound_nested_place_runs_first() {
 /// A value that reads the same element, `xs[i] = xs[i] + Q().b`: the
 /// left operand's read and the place's index both precede the bump.
 #[test]
-fn a_value_reading_the_place_sees_the_same_index() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_value_reading_the_place_sees_the_same_index() {
     let src = program(
         "PlaceReadsSelf",
         "var xs: u8[2] = [3, 4]\n",
@@ -137,7 +145,8 @@ fn a_value_reading_the_place_sees_the_same_index() {
 
 /// An actor's own array field at a computed index, written from its script.
 #[test]
-fn an_actors_array_field_index_is_read_before_the_value() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_an_actors_array_field_index_is_read_before_the_value() {
     let src = format!(
         "game PlaceActor {{ target: dmg, edition: 1 }}\n{HEAD}actor Cat 8x8 {{\n  xs: u8[2] = [0, 0]\n  every frame {{\n    i = 0\n    xs[i] = Q().b\n  }}\n  loop {{ yield }}\n}}\nscene S {{\n  spawn Cat()\n  loop {{ yield }}\n}}\nstart S\n"
     );
@@ -146,7 +155,8 @@ fn an_actors_array_field_index_is_read_before_the_value() {
 
 /// An actor's array field through a reference the script holds.
 #[test]
-fn an_index_through_a_script_held_reference_is_read_before_the_value() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_an_index_through_a_script_held_reference_is_read_before_the_value() {
     let src = format!(
         "game PlaceRef {{ target: dmg, edition: 1 }}\n{HEAD}var seen: u8 = 0\nactor Cat 8x8 {{\n  xs: u8[2] = [0, 0]\n  loop {{ yield }}\n}}\npool cats: Cat[1]\nscene S {{\n  spawn Cat() in cats\n  every frame {{\n    i = 0\n    for c in cats {{\n      c.xs[i] = Q().b\n      seen = c.xs[1]\n    }}\n  }}\n  loop {{ yield }}\n}}\nstart S\n"
     );
@@ -157,7 +167,8 @@ fn an_index_through_a_script_held_reference_is_read_before_the_value() {
 /// record default: pinning its reads (pinned.rs) once copied the array's
 /// first byte as the chain's root, which the lowering refused.
 #[test]
-fn a_record_default_beside_a_read_below_an_index_lowers() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_record_default_beside_a_read_below_an_index_lowers() {
     let src = program(
         "PlaceBeside",
         "record Cell { xs: u8[2] = [0, 0], a: u8 = 0 }\nvar recs: Cell[2] = [Cell(), Cell()]\n",

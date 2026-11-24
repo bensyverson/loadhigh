@@ -86,7 +86,8 @@ start S
 "#;
 
 #[test]
-fn rv153_every_timers_walked_after_the_cutter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv153_every_timers_walked_after_the_cutter() {
     must_agree("rv153-every-after", EVERY_AFTER, &ticks(30));
 }
 
@@ -126,7 +127,8 @@ start S
 "#;
 
 #[test]
-fn rv153_every_timers_walked_before_the_cutter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv153_every_timers_walked_before_the_cutter() {
     must_agree("rv153-every-before", EVERY_BEFORE, &ticks(30));
 }
 
@@ -162,7 +164,8 @@ start S
 "#;
 
 #[test]
-fn rv153_every_timers_in_the_cutters_pool() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv153_every_timers_in_the_cutters_pool() {
     must_agree("rv153-every-pooled", EVERY_POOLED, &ticks(24));
 }
 
@@ -195,7 +198,8 @@ start Title
 "#;
 
 #[test]
-fn rv153_fades_of_one_and_five() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv153_fades_of_one_and_five() {
     must_agree("rv153-fades", FADES, &ticks(32));
 }
 
@@ -224,7 +228,8 @@ start Title
 "#;
 
 #[test]
-fn rv153_a_faded_cut_in_the_first_tick_of_a_faded_in_scene() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv153_a_faded_cut_in_the_first_tick_of_a_faded_in_scene() {
     must_agree("rv153-first-tick", FIRST_TICK, &ticks(30));
 }
 
@@ -249,7 +254,8 @@ start Title
 "#;
 
 #[test]
-fn rv153_a_bare_cut_in_the_first_tick_of_a_faded_in_scene() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv153_a_bare_cut_in_the_first_tick_of_a_faded_in_scene() {
     must_agree("rv153-first-bare", FIRST_TICK_BARE, &ticks(30));
 }
 
@@ -278,7 +284,8 @@ start One
 "#;
 
 #[test]
-fn rv153_bare_gotos_back_and_forth_from_first_ticks() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv153_bare_gotos_back_and_forth_from_first_ticks() {
     must_agree("rv153-bare-goto", BARE_GOTO, &ticks(24));
 }
 
@@ -328,7 +335,8 @@ start S
 "#;
 
 #[test]
-fn rv153_two_cuts_in_one_tick_a_later_one_and_one_under_suspend() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv153_two_cuts_in_one_tick_a_later_one_and_one_under_suspend() {
     must_agree("rv153-two", TWO, &ticks(28));
 }
 
@@ -364,7 +372,8 @@ start S
 "#;
 
 #[test]
-fn rv153_cut_bodies_that_kill() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv153_cut_bodies_that_kill() {
     must_agree("rv153-kills", KILLS, &ticks(20));
 }
 
@@ -397,7 +406,8 @@ start S
 /// wording): the body is a proc body, with no loop outside it. Before it,
 /// the interpreter ended the body and the ROM left the loop.
 #[test]
-fn rv153_a_cut_body_that_breaks_or_continues() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv153_a_cut_body_that_breaks_or_continues() {
     let parses = vec![ldh_syntax::check("rv153-break.ldh", BREAK)];
     let codes: Vec<&str> = ldh_check::check(&parses)
         .diagnostics
@@ -431,7 +441,8 @@ start S
 "#;
 
 #[test]
-fn rv153_a_cut_body_that_spawns() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv153_a_cut_body_that_spawns() {
     must_agree("rv153-spawns", SPAWNS, &ticks(20));
 }
 
@@ -460,7 +471,8 @@ start Title
 "#;
 
 #[test]
-fn rv153_a_fade_in_is_dropped_by_the_next_scene_start() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv153_a_fade_in_is_dropped_by_the_next_scene_start() {
     must_agree("rv153-handed-on", HANDED_ON, &ticks(24));
 }
 
@@ -485,6 +497,7 @@ start S
 "#;
 
 #[test]
-fn rv153_a_cut_that_starts_its_scene_again() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv153_a_cut_that_starts_its_scene_again() {
     must_agree("rv153-again", AGAIN, &ticks(30));
 }

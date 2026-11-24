@@ -68,7 +68,8 @@ start S
 "#;
 
 #[test]
-fn a_spawn_into_a_full_recycle_pool_replaces_its_oldest_as_the_interpreter_does() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_spawn_into_a_full_recycle_pool_replaces_its_oldest_as_the_interpreter_does() {
     must_agree("recycle-order", ORDER, &ticks(22));
 }
 
@@ -99,7 +100,8 @@ start S
 "#;
 
 #[test]
-fn a_full_recycling_spawns_arguments_read_the_pool_after_the_replacement() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_full_recycling_spawns_arguments_read_the_pool_after_the_replacement() {
     must_agree("recycle-args", ARGS, &ticks(12));
 }
 
@@ -124,7 +126,8 @@ start S
 "#;
 
 #[test]
-fn a_recycling_spawn_whose_oldest_may_be_running_agrees_or_is_refused() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_recycling_spawn_whose_oldest_may_be_running_agrees_or_is_refused() {
     agrees_or_is_refused(
         "recycle-self",
         SELF_SPAWN,

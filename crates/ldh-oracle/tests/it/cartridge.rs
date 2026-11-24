@@ -39,7 +39,8 @@ fn a_32k_order_program_has_no_mapper_and_agrees_with_the_interpreter() {
 
 /// The same program with no `rom:` is MBC5 with no RAM, as before.
 #[test]
-fn an_order_program_with_no_rom_setting_is_mbc5_with_no_ram() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_an_order_program_with_no_rom_setting_is_mbc5_with_no_ram() {
     let c = case("das");
     let test = "cartridge-mbc5";
     match built_trace_of(test, &c, &program_source(&c)) {

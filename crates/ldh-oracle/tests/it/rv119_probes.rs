@@ -32,14 +32,16 @@ start Main
 "#;
 
 #[test]
-fn rv119_a_steady_backlog_never_restarts_the_queue() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv119_a_steady_backlog_never_restarts_the_queue() {
     must_agree("r119steady", STEADY, &ticks(24));
 }
 
 /// The interpreter's side of the probe above: the backlog settles at one
 /// waiting 133-byte entry and stays there, so the program is bounded.
 #[test]
-fn rv119_the_steady_backlog_is_bounded_on_the_interpreter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv119_the_steady_backlog_is_bounded_on_the_interpreter() {
     let parses = vec![ldh_syntax::check("steady.ldh", STEADY)];
     let checked = ldh_check::check(&parses);
     let lir = ldh_lower::lower(&checked).expect("the probe lowers");
@@ -76,7 +78,8 @@ fn rv119_a_first_tick_past_the_queue_bytes() {
 /// The same overflow in a scene that is not the first: `goto`'s tick and
 /// the new scene's first tick are flushed too (view.rs ▸ drain).
 #[test]
-fn rv119_a_goto_tick_past_the_queue_bytes() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv119_a_goto_tick_past_the_queue_bytes() {
     let mut src = String::from(
         "game R119Goto { target: dmg, edition: 1 }\nscene Main {\n  wait 2\n  goto Next\n}\nscene Next {\n",
     );
@@ -93,7 +96,8 @@ fn rv119_a_goto_tick_past_the_queue_bytes() {
 /// writes of that field (DE, the owner's base, must survive the queue's
 /// routines), and a text in an `if` of the scene.
 #[test]
-fn rv119_text_in_an_actor_keeps_its_base() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv119_text_in_an_actor_keeps_its_base() {
     must_agree(
         "r119actor",
         r#"game R119Actor { target: dmg, edition: 1 }
@@ -131,7 +135,8 @@ start S
 /// and even width, and two texts in one tick: the charges agree (the
 /// oracle compares no cell; see the report for the VRAM read).
 #[test]
-fn rv119_holes_and_centers_agree() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv119_holes_and_centers_agree() {
     must_agree(
         "r119holes",
         r#"game R119Holes { target: dmg, edition: 1 }

@@ -25,7 +25,8 @@ start Level
 ";
 
 #[test]
-fn a_wide_ram_map_streams_its_columns_from_its_shadow() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_wide_ram_map_streams_its_columns_from_its_shadow() {
     let src = program(64, 18, "ram", WIDE_SCROLL);
     streams_as_the_interpreter("ramwide", &src, 210, &every(15, 210, &[1, 2, 3, 124, 126]));
 }
@@ -51,7 +52,8 @@ start Level
 ";
 
 #[test]
-fn a_ram_map_wide_and_tall_streams_both_axes_from_its_shadow() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_ram_map_wide_and_tall_streams_both_axes_from_its_shadow() {
     let src = program(40, 40, "ram", BOTH_SCROLL);
     streams_as_the_interpreter("ramboth", &src, 150, &every(10, 150, &[1, 2, 71, 141]));
 }
@@ -71,7 +73,8 @@ start Level
 ";
 
 #[test]
-fn a_tall_ram_map_streams_its_rows_from_its_shadow() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_tall_ram_map_streams_its_rows_from_its_shadow() {
     let src = program(20, 64, "ram", TALL_SCROLL);
     streams_as_the_interpreter("ramtall", &src, 165, &every(15, 165, &[1, 2, 81]));
 }
@@ -108,7 +111,8 @@ start Level
 ";
 
 #[test]
-fn cells_written_inside_and_outside_the_ring_are_drawn_from_the_shadow() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_cells_written_inside_and_outside_the_ring_are_drawn_from_the_shadow() {
     let src = program(64, 18, "ram", WRITES);
     streams_as_the_interpreter(
         "ramwrites",
@@ -187,7 +191,8 @@ start Level
 ";
 
 #[test]
-fn a_scene_start_reloads_a_streamed_ram_maps_shadow_and_restarts_its_ring() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_scene_start_reloads_a_streamed_ram_maps_shadow_and_restarts_its_ring() {
     let src = program(64, 18, "ram", RESTART);
     streams_as_the_interpreter(
         "ramrestart",

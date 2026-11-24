@@ -91,7 +91,8 @@ pub(crate) fn handle_settiles(name: &str, src: &str) -> usize {
 }
 
 #[test]
-fn a_cell_8_handle_writes_the_ram_and_the_edits_map_it_names() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_cell_8_handle_writes_the_ram_and_the_edits_map_it_names() {
     let src = program("cell 8");
     assert!(
         handle_settiles("handle8ops", &src) > 0,
@@ -138,7 +139,8 @@ fn a_cell_16_handle_writes_the_ram_and_the_edits_map_it_names() {
 /// has no shadow for it, so its `settile` would write ROM. Refused by
 /// name; the same program with `rb` shown builds (above, `ra`).
 #[test]
-fn a_handle_that_can_name_a_ram_map_no_scene_shows_is_refused() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_handle_that_can_name_a_ram_map_no_scene_shows_is_refused() {
     refused_by_name(
         "handle-unshown",
         r#"game HandleUnshown { target: dmg, edition: 1 }

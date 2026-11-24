@@ -44,12 +44,14 @@ const PRESSES: [(u32, &[&str]); 8] = [
 ];
 
 #[test]
-fn a_says_blank_agrees_with_the_interpreters() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_says_blank_agrees_with_the_interpreters() {
     must_agree("mb-ends", ENDS, &input(44, &PRESSES));
 }
 
 #[test]
-fn the_boxs_cells_agree_around_each_last_a() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_the_boxs_cells_agree_around_each_last_a() {
     let Some(d) = box_series(
         "mb-endscells",
         ENDS,

@@ -56,7 +56,8 @@ fn first_difference(a: &[u8], b: &[u8]) -> Option<usize> {
 /// an `fx` array and a record nesting a record. Each side's `.sav` after
 /// one save must be the same bytes.
 #[test]
-fn rv165_sav_bytes_of_more_saved_types_agree() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv165_sav_bytes_of_more_saved_types_agree() {
     let src = r#"game SavTypes { target: dmg, edition: 1, sram: 8192 }
 enum Mood { calm, angry, sad }
 record In { a: i8 = -5, b: u16 = 513 }
@@ -92,7 +93,8 @@ start S
 /// has no image for `Storage::Asset`), so the two `.sav` files differ:
 /// another stride, another slot count, another header.
 #[test]
-fn rv165_saved_map_var_sav_bytes_agree() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv165_saved_map_var_sav_bytes_agree() {
     let src = r#"game SavMap { target: dmg, edition: 1, sram: 8192 }
 tiles tt (empty, wall)
 map m cell 8 legend { '.': empty, '#': wall } """
@@ -130,7 +132,8 @@ start S
 /// local's own payload byte. The local starts from a global, so its tag
 /// is a temporary too.
 #[test]
-fn rv165_match_binder_of_a_local_var_overwritten_in_the_arm() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv165_match_binder_of_a_local_var_overwritten_in_the_arm() {
     must_agree(
         "rv165-local-match2",
         r#"game LocalMatch2 { target: dmg, edition: 1 }
@@ -164,7 +167,8 @@ start S
 /// another variant to it is a store to that constant, which the lowering
 /// passes and ldh-gb refuses as malformed LIR.
 #[test]
-fn rv165_union_local_var_takes_another_variant() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv165_union_local_var_takes_another_variant() {
     must_agree(
         "rv165-local-match",
         r#"game LocalMatch { target: dmg, edition: 1 }
@@ -223,7 +227,8 @@ start S
 /// keeps a `var` local's constant parts as `Imm`); a union meets it on
 /// every construction, its tag always a constant.
 #[test]
-fn rv165_record_local_var_written_after_a_constant_start() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv165_record_local_var_written_after_a_constant_start() {
     must_agree(
         "rv165-local-record",
         r#"game LocalRecord { target: dmg, edition: 1 }
@@ -247,7 +252,8 @@ start S
 
 /// A union with a payload swapped field for field from its own binders.
 #[test]
-fn rv165_union_rebuilt_from_its_own_binders() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv165_union_rebuilt_from_its_own_binders() {
     must_agree(
         "rv165-swap",
         r#"game UnionSwap { target: dmg, edition: 1 }

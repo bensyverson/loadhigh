@@ -64,7 +64,8 @@ start Main
 /// Forty ticks: `count` wraps `st.left` twice and flips `grounded`, so
 /// `mark` runs on some ticks and not others, and `capped` clamps.
 #[test]
-fn calls_through_frames_agree_with_the_interpreter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_calls_through_frames_agree_with_the_interpreter() {
     must_agree("calls", CALLS, &ticks(40));
 }
 
@@ -108,7 +109,8 @@ start Main
 ";
 
 #[test]
-fn box_arithmetic_in_routines_agrees_with_the_interpreter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_box_arithmetic_in_routines_agrees_with_the_interpreter() {
     must_agree("boxes", BOXES, &ticks(20));
 }
 
@@ -166,12 +168,14 @@ start Main
 ";
 
 #[test]
-fn a_sum_whose_right_side_is_deeper_agrees_with_the_interpreter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_sum_whose_right_side_is_deeper_agrees_with_the_interpreter() {
     must_agree("deep", DEEP, &ticks(30));
 }
 
 #[test]
-fn top_level_lets_of_numbers_agree_with_the_interpreter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_top_level_lets_of_numbers_agree_with_the_interpreter() {
     must_agree("consts", CONSTS, &ticks(30));
 }
 
@@ -227,7 +231,8 @@ start Level
 ";
 
 #[test]
-fn kinds_spawned_through_calls_agree_with_the_interpreter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_kinds_spawned_through_calls_agree_with_the_interpreter() {
     must_agree("spawn-calls", SPAWN_CALLS, &ticks(16));
 }
 

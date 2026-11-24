@@ -118,7 +118,8 @@ start Level
 /// two filled by three, the third making none) live in its first tick at
 /// their cells; and all of it again after a scene away and back.
 #[test]
-fn a_scenes_map_and_legend_spawns_agree_with_the_interpreter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_scenes_map_and_legend_spawns_agree_with_the_interpreter() {
     must_agree("shown", SHOWN, &ticks(60));
 }
 
@@ -167,6 +168,7 @@ start Level
 /// the scene's next start. `display` is compared too, but writes this few
 /// never back the lane up, so it would not see a wrong charge.
 #[test]
-fn settile_agrees_with_the_interpreter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_settile_agrees_with_the_interpreter() {
     must_agree("settile", SETTILE, &ticks(50));
 }

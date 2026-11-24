@@ -32,7 +32,8 @@ fn write(pc: u16, addr: u16, value: u8) -> ApuWriteLine {
 const BASE: &str = r#"{"actors": [], "at": {}, "budget": null, "camera": {"x": 0, "y": 0}, "measured": null, "pools": {}, "rng": {}, "scene": "Play", "scene_fields": {}, "tick": 1, "vars": {}}"#;
 
 #[test]
-fn sound_reads_back_and_writes_back_as_written() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_sound_reads_back_and_writes_back_as_written() {
     let layout = Layout::from_json(LAYOUT).unwrap();
     assert!(matches!(layout.items[2], LayoutItem::Sound(_)));
     assert_eq!(Layout::from_json(&layout.to_json()).unwrap(), layout);
@@ -53,7 +54,8 @@ fn a_layout_with_sound_asks_for_the_audio_log_and_compares_sound() {
 }
 
 #[test]
-fn the_sound_steps_writes_are_the_rows_its_code_wrote() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_the_sound_steps_writes_are_the_rows_its_code_wrote() {
     let log = [
         write(0x0150, 0xFF26, 0x80),
         write(0x0700, 0xFF16, 0x80),
@@ -67,7 +69,8 @@ fn the_sound_steps_writes_are_the_rows_its_code_wrote() {
 }
 
 #[test]
-fn sound_is_compared_as_one_value_a_tick() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_sound_is_compared_as_one_value_a_tick() {
     let rec = |sound: Option<Vec<(u16, u8)>>| {
         let mut r = TraceRecord::from_json_line(BASE).unwrap();
         r.sound = sound;

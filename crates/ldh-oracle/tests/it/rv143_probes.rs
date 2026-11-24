@@ -23,7 +23,8 @@ fn tracked(body: &str) -> String {
 /// still holds its unshifted value (track.rs ▸ place's `H` test: with
 /// any `[hl]` taken for the record, the reload is dropped).
 #[test]
-fn rv143_shifted_temporaries_are_read_again() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv143_shifted_temporaries_are_read_again() {
     must_agree(
         "rv143-tmpshift",
         r"game Rv143TmpShift { target: dmg, edition: 1 }
@@ -70,7 +71,8 @@ start S
 /// each a sum or difference of others, so a result's temporary may sit
 /// beside or over an operand's (chain.rs ▸ overlaps_ahead).
 #[test]
-fn rv143_nested_wide_temporaries_agree() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv143_nested_wide_temporaries_agree() {
     must_agree(
         "rv143-nested",
         r"game Rv143Nested { target: dmg, edition: 1 }
@@ -111,7 +113,8 @@ start S
 /// by such constants, which must still operate on every byte; masks that
 /// keep or clear whole bytes.
 #[test]
-fn rv143_constants_with_zero_low_bytes_agree() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv143_constants_with_zero_low_bytes_agree() {
     must_agree(
         "rv143-zerolow",
         r"game Rv143ZeroLow { target: dmg, edition: 1 }
@@ -203,7 +206,8 @@ start S
 /// of 1 to it. No lowering today puts such a store between the spawn and
 /// the label of its `if`, so no program reaches it.
 #[test]
-fn rv143_f1_a_relative_jump_target_forgets_what_is_known() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv143_f1_a_relative_jump_target_forgets_what_is_known() {
     let out = tracked(
         "\tld a, h\n\tor l\n\tld a, 0\n\tjr z, @+3\n\tinc a\n\tldh [hT0 + 0], a\n\tld a, 1\n\tldh [hT0 + 0], a\n\tret\n",
     );

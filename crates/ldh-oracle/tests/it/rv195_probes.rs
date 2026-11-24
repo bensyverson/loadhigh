@@ -101,7 +101,8 @@ start S
 ];
 
 #[test]
-fn rv195_a_global_walked_while_written_through_an_alias_is_refused_or_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv195_a_global_walked_while_written_through_an_alias_is_refused_or_agrees() {
     for (name, src) in ALIASES {
         let errs = checker_errors(name, src);
         if errs.is_empty() {
@@ -121,7 +122,8 @@ fn rv195_a_global_walked_while_written_through_an_alias_is_refused_or_agrees() {
 /// must be a copy of its value, not an alias of the `var` it was bound
 /// from, which the body writes.
 #[test]
-fn rv195_walk_over_a_local_let_bound_from_a_written_var() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv195_walk_over_a_local_let_bound_from_a_written_var() {
     must_agree(
         "rv195-let",
         r"game Rv195Let { target: dmg, edition: 1 }
@@ -148,7 +150,8 @@ start S
 /// A write reached through a record field's default: the body builds a
 /// record whose left-out field's default calls a proc writing the array.
 #[test]
-fn rv195_write_reached_through_a_record_default() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv195_write_reached_through_a_record_default() {
     must_agree(
         "rv195-recdefault",
         r"game Rv195RecDefault { target: dmg, edition: 1 }
@@ -182,7 +185,8 @@ start S
 /// A scene field array walked in a scene handler that writes it through
 /// a proc taking it `inout`.
 #[test]
-fn rv195_scene_field_written_through_an_inout_call() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv195_scene_field_written_through_an_inout_call() {
     must_agree(
         "rv195-field",
         r"game Rv195Field { target: dmg, edition: 1 }
@@ -208,7 +212,8 @@ start S
 /// Two waiting walks in one scene, one in a `par` branch each, over one
 /// written array: each has its own buffer.
 #[test]
-fn rv195_two_waiting_walks_in_par_branches() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv195_two_waiting_walks_in_par_branches() {
     must_agree(
         "rv195-par",
         r"game Rv195Par { target: dmg, edition: 1 }
@@ -244,7 +249,8 @@ start S
 /// A waiting walk in a scene whose `goto` to itself restarts the walk
 /// mid-way: the buffer is taken afresh.
 #[test]
-fn rv195_waiting_walk_restarted_by_goto() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv195_waiting_walk_restarted_by_goto() {
     must_agree(
         "rv195-goto",
         r"game Rv195Goto { target: dmg, edition: 1 }
@@ -271,7 +277,8 @@ start S
 /// A pooled kind's handler walk that copies (no wait) runs once per slot
 /// from one `emit`, each slot reusing the one buffer in turn.
 #[test]
-fn rv195_pooled_handler_walk_copies_per_slot() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv195_pooled_handler_walk_copies_per_slot() {
     must_agree(
         "rv195-poolh",
         r"game Rv195PoolH { target: dmg, edition: 1 }
@@ -304,7 +311,8 @@ start S
 /// task's frame, not a buffer, holds the copy, so the refusal of a
 /// pooled `await` (code.rs) is what must catch it, or it must agree.
 #[test]
-fn rv195_pooled_kind_awaits_a_task_with_a_waiting_walk() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv195_pooled_kind_awaits_a_task_with_a_waiting_walk() {
     let src = r"game Rv195PoolTask { target: dmg, edition: 1 }
 var a: u8[3] = [1, 2, 3]
 var s: u16 = 0
@@ -339,7 +347,8 @@ start S
 /// static buffer; another slot's script runs only after this one's turn
 /// ends, so the shared buffer holds.
 #[test]
-fn rv195_pooled_script_walk_without_wait() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv195_pooled_script_walk_without_wait() {
     must_agree(
         "rv195-pools",
         r"game Rv195PoolS { target: dmg, edition: 1 }
@@ -374,7 +383,8 @@ start S
 /// by walk"), so the write here is reached only through a record field's
 /// default, which the walk judges by type (Root::Param) and so copies.
 #[test]
-fn rv195_by_value_param_aliasing_a_global_written_through_a_default() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv195_by_value_param_aliasing_a_global_written_through_a_default() {
     let src = r"game Rv195ByVal { target: dmg, edition: 1 }
 var a: u8[3] = [1, 2, 3]
 var s: u16 = 0
@@ -420,7 +430,8 @@ start S
 /// add with overflow", statics.rs:147) and in a release `ldh build` stop
 /// as "malformed LIR: wSnap0 crosses $D000", a compiler defect.
 #[test]
-fn rv195_snapshot_buffers_past_wram_are_refused() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv195_snapshot_buffers_past_wram_are_refused() {
     for n in [5, 9] {
         let r = std::panic::catch_unwind(|| lowered("rv195-wram", &many_walks(n)));
         match r {
@@ -436,7 +447,8 @@ fn rv195_snapshot_buffers_past_wram_are_refused() {
 /// an array of nested unions walked and indexed, and a scene field and
 /// an actor field holding them, changing every frame.
 #[test]
-fn rv195_nested_union_payloads_agree() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv195_nested_union_payloads_agree() {
     must_agree(
         "rv195-nest",
         r"game Rv195Nest { target: dmg, edition: 1 }
@@ -490,7 +502,8 @@ start S
 /// The actor field of the probe above alone, set from a `var` of the
 /// nested union each frame.
 #[test]
-fn rv195_nested_union_in_an_actor_field_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv195_nested_union_in_an_actor_field_agrees() {
     must_agree(
         "rv195-nest-actor",
         r"game Rv195NestActor { target: dmg, edition: 1 }
@@ -534,7 +547,8 @@ start S
 /// own tag, so the ROM's bytes decode to the variant they hold, whichever
 /// order the layout lists the twins in.
 #[test]
-fn rv195_actor_twin_tag_order() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv195_actor_twin_tag_order() {
     let src = r"game Rv195NestOrder { target: dmg, edition: 1 }
 union In { A(a: u8), B(b: u16, c: u8) }
 record R { tag: u8, inner: In }
@@ -605,7 +619,8 @@ start S
 
 /// The same union in a scene field and a `var`, no actor.
 #[test]
-fn rv195_nested_union_in_a_var_and_scene_field_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv195_nested_union_in_a_var_and_scene_field_agrees() {
     must_agree(
         "rv195-nest-var",
         r"game Rv195NestVar { target: dmg, edition: 1 }
@@ -644,7 +659,8 @@ start S
 /// not off WRAM's halves (ldh-gb lib.rs ▸ WRAMX), which glyphs.rs and
 /// sprites.rs keep their wide buffers clear of.
 #[test]
-fn rv195_snapshot_buffers_that_fit_wram_build() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv195_snapshot_buffers_that_fit_wram_build() {
     must_agree("rv195-wram1", &many_walks(1), &ticks(2));
     // Two walks' 4 KiB and the 2 KiB array fit 8 KiB only if no buffer
     // wasted space below $D000; three, 8 KiB with the state, cannot. Each

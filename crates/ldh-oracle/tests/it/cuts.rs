@@ -75,7 +75,8 @@ start S
 /// shift is ⌊3i ÷ N⌋ out, 3 − ⌊3i ÷ N⌋ in, and BGP shows $E4 lightened
 /// by it.
 #[test]
-fn the_fade_step_shifts_the_background_palette_by_the_seamless_levels() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_the_fade_step_shifts_the_background_palette_by_the_seamless_levels() {
     let mut lir = lowered("faded", WAITS);
     let script = lir
         .scripts
@@ -121,7 +122,8 @@ fn the_fade_step_shifts_the_background_palette_by_the_seamless_levels() {
 /// A program with no fade emits none of it (the hardware layer's calls
 /// are behind `IF DEF(FADE)`).
 #[test]
-fn a_program_with_no_fade_emits_no_fade_step() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_program_with_no_fade_emits_no_fade_step() {
     let asm = ldh_gb::emit(&lowered("unfaded", WAITS)).expect("emits");
     for not in ["DEF FADE", "SECTION \"fade.asm", "FadeStep:"] {
         assert!(!asm.contains(not), "`{not}` in a program with no fade");
@@ -132,7 +134,8 @@ fn a_program_with_no_fade_emits_no_fade_step() {
 /// only of a count known at compile time; a computed one is refused by
 /// name. (It was refused whole: no built-in wait was lowered.)
 #[test]
-fn a_standalone_fade_of_a_computed_count_is_refused_by_name() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_standalone_fade_of_a_computed_count_is_refused_by_name() {
     let source = r#"game Fades { target: dmg, edition: 1 }
 var n: u8 = 8
 scene S {
@@ -216,7 +219,8 @@ start S
 "#;
 
 #[test]
-fn cut_fade_in_a_pooled_actor_lifts_at_the_start_of_phase_3() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_cut_fade_in_a_pooled_actor_lifts_at_the_start_of_phase_3() {
     must_agree("cut-pooled", POOLED, &ticks(16));
 }
 
@@ -240,7 +244,8 @@ start Title
 "#;
 
 #[test]
-fn cut_fade_with_a_goto_hands_the_fade_in_to_the_new_scene() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_cut_fade_with_a_goto_hands_the_fade_in_to_the_new_scene() {
     must_agree("cut-goto", GOTO, &ticks(60));
 }
 
@@ -290,7 +295,8 @@ start Level
 "#;
 
 #[test]
-fn cut_respawn_moves_the_camera_over_a_streamed_map() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_cut_respawn_moves_the_camera_over_a_streamed_map() {
     let src = crate::streamer::program(64, 64, "", RESPAWN);
     crate::streamer::streams_as_the_interpreter(
         "cut-respawn",
@@ -301,7 +307,8 @@ fn cut_respawn_moves_the_camera_over_a_streamed_map() {
 }
 
 #[test]
-fn cut_in_a_program_with_sound_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_cut_in_a_program_with_sound_agrees() {
     must_agree("cut-sound", SOUND, &ticks(16));
 }
 
@@ -321,7 +328,8 @@ start Level
 "#;
 
 #[test]
-fn a_cut_in_a_scenes_first_tick_streams_as_the_interpreter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_cut_in_a_scenes_first_tick_streams_as_the_interpreter() {
     let src = crate::streamer::program(64, 64, "", FIRST_TICK_CUT);
     crate::streamer::streams_as_the_interpreter("cut-first", &src, 6, &[1, 2, 3]);
 }

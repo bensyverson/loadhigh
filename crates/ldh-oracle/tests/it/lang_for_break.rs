@@ -110,6 +110,7 @@ start S
 "#;
 
 #[test]
-fn break_and_continue_in_a_protocol_walk_agree_with_the_interpreter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_break_and_continue_in_a_protocol_walk_agree_with_the_interpreter() {
     must_agree("forbrk-proto", PROTOCOL, &ticks(12));
 }

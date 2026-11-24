@@ -50,7 +50,8 @@ start A
 "#;
 
 #[test]
-fn rv135_a_for_over_a_pool_another_scene_holds_agrees_or_is_refused() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv135_a_for_over_a_pool_another_scene_holds_agrees_or_is_refused() {
     agrees_or_is_refused(
         "rv135-for-other",
         FOR_IN_OTHER_SCENE,

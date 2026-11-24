@@ -9,7 +9,8 @@ use crate::rv114_probes::{agrees_or_is_refused, must_agree, ticks};
 /// later-declared one reseeded: the reseed must reach the same word on
 /// both executors.
 #[test]
-fn rv265_reseed_streams_out_of_name_order() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv265_reseed_streams_out_of_name_order() {
     must_agree(
         "rv265-order",
         r"game Rv265Order { target: dmg, edition: 1 }
@@ -38,7 +39,8 @@ start S
 /// A task that reseeds from a scene field, a cast and a wrapping
 /// computation, twice in one tick, with the edge seeds 1 and 65535.
 #[test]
-fn rv265_reseed_in_a_task_twice_a_tick() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv265_reseed_in_a_task_twice_a_tick() {
     must_agree(
         "rv265-task",
         r"game Rv265Task { target: dmg, edition: 1 }
@@ -73,7 +75,8 @@ start S
 
 /// A reseed in each branch of a `par` in one tick, and in its `finally`.
 #[test]
-fn rv265_reseed_in_par_branches() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv265_reseed_in_par_branches() {
     must_agree(
         "rv265-par",
         r"game Rv265Par { target: dmg, edition: 1 }
@@ -114,7 +117,8 @@ start S
 
 /// A reseed in a cut's body and right after it, from an actor's field.
 #[test]
-fn rv265_reseed_in_a_cut_and_an_actor() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv265_reseed_in_a_cut_and_an_actor() {
     must_agree(
         "rv265-cut",
         r"game Rv265Cut { target: dmg, edition: 1 }
@@ -149,7 +153,8 @@ start S
 
 /// A reseed in a `when` handler and an `on press` handler.
 #[test]
-fn rv265_reseed_in_handlers() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv265_reseed_in_handlers() {
     let input =
         r#"{"ticks": 24, "keys": [[5, ["a"]], [6, []], [11, ["a"]], [12, []]], "pokes": []}"#;
     must_agree(
@@ -183,7 +188,8 @@ start S
 /// argument, so this passes as refused; once it lowers one, it must
 /// agree.
 #[test]
-fn rv265_f3_a_handle_passed_by_a_legend_spawn() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv265_f3_a_handle_passed_by_a_legend_spawn() {
     agrees_or_is_refused(
         "rv265-legend",
         "game G { target: dmg, edition: 1 }

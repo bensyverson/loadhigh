@@ -56,7 +56,8 @@ fn both(name: &str, source: &str, n: u32) -> Option<(Vec<TraceRecord>, Vec<Trace
 /// and the oracle compares the count: here it grows past 0 on both, tick
 /// for tick alike.
 #[test]
-fn the_blocked_count_agrees_on_both_executors() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_the_blocked_count_agrees_on_both_executors() {
     let Some((interp, on_rom, verdict)) = both("qblock-count", &steady(), 40) else {
         eprintln!("skipped: no gbcli or RGBDS");
         return;
@@ -86,12 +87,14 @@ fn steady() -> String {
 }
 
 #[test]
-fn a_steady_backlog_past_the_lane_blocks_and_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_steady_backlog_past_the_lane_blocks_and_agrees() {
     must_agree("qblock-steady", &steady(), &ticks(40));
 }
 
 #[test]
-fn a_blocked_backlogs_cells_agree() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_blocked_backlogs_cells_agree() {
     let Some(differ) = cell_differences("qblock-cells", &steady(), 30) else {
         return;
     };

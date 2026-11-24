@@ -226,7 +226,8 @@ fn a_parted_sprite_wearing_and_changing_parts_agrees_tick_for_tick() {
 /// nothing, its slots unchanged until a cut, and the ROM, which streams,
 /// then differs, so the comparison above sees the stream.
 #[test]
-fn an_interpreter_that_streams_nothing_differs_from_the_rom() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_an_interpreter_that_streams_nothing_differs_from_the_rom() {
     let Some((differ, _)) = run("parts-stream-mutant", true) else {
         eprintln!("skipped: no gbcli or no RGBDS");
         return;

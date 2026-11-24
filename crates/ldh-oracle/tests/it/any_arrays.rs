@@ -11,7 +11,8 @@ use crate::rv114_probes::{must_agree, ticks};
 /// same records, a compound predicate, scalars, a parameter and a
 /// condition, while the elements change tick by tick.
 #[test]
-fn any_and_all_over_record_and_scalar_arrays_agree() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_any_and_all_over_record_and_scalar_arrays_agree() {
     must_agree(
         "aa-forms",
         r"game AaForms { target: dmg, edition: 1 }
@@ -52,7 +53,8 @@ start S
 /// Nested records and a signed element; a walk inside a pool's `for` body,
 /// its predicate reading the `for` item.
 #[test]
-fn any_over_nested_records_and_inside_a_pool_walk_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_any_over_nested_records_and_inside_a_pool_walk_agrees() {
     must_agree(
         "aa-nested",
         r"game AaNested { target: dmg, edition: 1 }

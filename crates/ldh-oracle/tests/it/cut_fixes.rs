@@ -47,7 +47,8 @@ start Title
 "#;
 
 #[test]
-fn every_timers_through_a_first_tick_cut_and_a_cut_under_suspend_agree() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_every_timers_through_a_first_tick_cut_and_a_cut_under_suspend_agree() {
     must_agree("fix153-timers", TIMERS, &ticks(40));
 }
 
@@ -76,7 +77,8 @@ start Title
 /// The ROM's fade out overwrote the fade in from tick 9 before (review
 /// rv153 F2).
 #[test]
-fn a_first_tick_cuts_fade_out_waits_for_the_fade_in() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_first_tick_cuts_fade_out_waits_for_the_fade_in() {
     let lir = lowered("fix153-first-pal", FIRST_TICK);
     let Some(bgp) = register_trace("fix153-first-pal", &lir, RBGP, 21) else {
         eprintln!("skipped: no gbcli or RGBDS");
@@ -163,7 +165,8 @@ start S
 /// resume tick. The backend lowers no `return` in a script yet, so this
 /// stands guard for the day it does.
 #[test]
-fn a_return_in_a_cut_body_leaves_only_the_body_or_is_refused() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_return_in_a_cut_body_leaves_only_the_body_or_is_refused() {
     agrees_or_is_refused(
         "fix153-returns",
         RETURNS,

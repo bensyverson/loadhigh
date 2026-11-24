@@ -118,7 +118,8 @@ fn random_program(seed: u64, t: usize) -> String {
 }
 
 #[test]
-fn fuzz_random_canvas_programs_agree() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_fuzz_random_canvas_programs_agree() {
     let from: u64 = std::env::var("RV266_FROM")
         .ok()
         .and_then(|s| s.parse().ok())
@@ -403,7 +404,8 @@ fn check_order(seed: u64, shared: bool) -> Option<String> {
 }
 
 #[test]
-fn trickle_order_and_cursor_match_the_interpreters() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_trickle_order_and_cursor_match_the_interpreters() {
     let from: u64 = std::env::var("RV266_FROM")
         .ok()
         .and_then(|s| s.parse().ok())
@@ -488,7 +490,8 @@ fn landed(name: &str, src: &str, n: u32) -> Option<String> {
 }
 
 #[test]
-fn fuzz_landed_slots_hold_the_buffer() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_fuzz_landed_slots_hold_the_buffer() {
     let from: u64 = std::env::var("RV266_FROM")
         .ok()
         .and_then(|s| s.parse().ok())
@@ -594,7 +597,8 @@ fn multi_program(seed: u64) -> String {
 }
 
 #[test]
-fn fuzz_scenes_cuts_saves_agree() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_fuzz_scenes_cuts_saves_agree() {
     let from: u64 = std::env::var("RV266_FROM")
         .ok()
         .and_then(|s| s.parse().ok())
@@ -612,7 +616,8 @@ fn fuzz_scenes_cuts_saves_agree() {
 /// Fields and reads through stored handles, two canvases alternating, so
 /// the loaded descriptor's cache changes hands at every call.
 #[test]
-fn handles_alternate_between_canvases() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_handles_alternate_between_canvases() {
     must_agree(
         "rv266-handles",
         "game G { target: dmg, edition: 1 }
@@ -663,7 +668,8 @@ start S
 /// Draws from an actor's handler: DE is the actor's base, which every
 /// built-in must hand back, and the actor's fields are read after each.
 #[test]
-fn an_actors_fields_survive_every_builtin() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_an_actors_fields_survive_every_builtin() {
     must_agree(
         "rv266-actor",
         "game G { target: dmg, edition: 1 }
@@ -773,7 +779,8 @@ start S
 /// tile (this probe passes by that refusal, and would go red on the wrap
 /// if the refusal were lifted).
 #[test]
-fn the_256th_canvas_loads_its_descriptor() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_the_256th_canvas_loads_its_descriptor() {
     let mut src = String::from("game G { target: dmg, edition: 1 }\n");
     for i in 0..256 {
         src.push_str(&format!("canvas c{i:03} 8x8\n"));

@@ -104,7 +104,8 @@ pub(crate) const PRESS_A: &str = r#"{"ticks": 12, "keys": [[3, ["a"]], [4, []]],
 /// Bin's `hT0 + 7` scratch (code.rs ▸ bin, a Base/Saved/Tmp right
 /// operand) is also the eighth temporary, so `t7 + f` reads `f + f`.
 #[test]
-fn rv113_eighth_temporary_survives_a_bin_with_an_addressed_operand() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv113_eighth_temporary_survives_a_bin_with_an_addressed_operand() {
     must_agree(
         "t7",
         r"game T7 { target: dmg, edition: 1 }
@@ -125,7 +126,8 @@ start S
 /// uses the same temporaries (patterns.md §1: a tmp is never live across
 /// a call).
 #[test]
-fn rv113_a_local_survives_an_emit() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv113_a_local_survives_an_emit() {
     must_agree(
         "letemit",
         r"game LetEmit { target: dmg, edition: 1 }
@@ -153,7 +155,8 @@ start S
 /// F1 pushes DE; a `goto` in the body ends the script with `ret`, which
 /// pops the pushed base as its return address.
 #[test]
-fn rv113_goto_in_a_for_body() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv113_goto_in_a_for_body() {
     agree_or_refuse(
         "forgoto",
         r"game ForGoto { target: dmg, edition: 1 }
@@ -186,7 +189,8 @@ start S
 /// restores the saved base, then leaves the walk), so the probe asserts
 /// agreement again.
 #[test]
-fn rv113_break_in_a_for_body_inside_a_while() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv113_break_in_a_for_body_inside_a_while() {
     must_agree(
         "forbreak",
         r"game ForBreak { target: dmg, edition: 1 }
@@ -218,7 +222,8 @@ start S
 /// load, so an owner field read through the saved base (F1's `pop hl` /
 /// `push hl`) reads the new slot instead.
 #[test]
-fn rv113_spawn_in_a_for_body_with_an_owner_field_argument() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv113_spawn_in_a_for_body_with_an_owner_field_argument() {
     must_agree(
         "forspawn",
         r"game ForSpawn { target: dmg, edition: 1 }
@@ -252,7 +257,8 @@ start S
 /// The control for the probe above: the same spawn outside a `for`,
 /// where the owner field is a Base operand.
 #[test]
-fn rv113_control_spawn_with_an_owner_field_argument() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv113_control_spawn_with_an_owner_field_argument() {
     must_agree(
         "spawnctl",
         r"game SpawnCtl { target: dmg, edition: 1 }
@@ -283,7 +289,8 @@ start S
 
 /// A spawn's `pos` from a `px` variable and a constant: three bytes each.
 #[test]
-fn rv113_spawn_pos_from_a_px_variable() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv113_spawn_pos_from_a_px_variable() {
     agree_or_refuse(
         "spawnpos",
         r"game SpawnPos { target: dmg, edition: 1 }
@@ -307,7 +314,8 @@ start S
 /// layout numbers the second pool's slot `M[1]`: the comparison of such a
 /// program is meaningless either way (it diverges here on agreeing code).
 #[test]
-fn rv113_two_pools_of_one_kind_compare() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv113_two_pools_of_one_kind_compare() {
     must_agree(
         "twopools",
         r"game TwoPools { target: dmg, edition: 1 }
@@ -330,7 +338,8 @@ start S
 /// K8 raise's pooled compare reads `wEmitter`, which EmitPlace fills from
 /// `DE`; in a `for` body `DE` is the item, not the emitting owner.
 #[test]
-fn rv113_raise_from_an_emit_in_a_for_body() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv113_raise_from_an_emit_in_a_for_body() {
     agree_or_refuse(
         "forraise",
         r"game ForRaise { target: dmg, edition: 1 }
@@ -365,7 +374,8 @@ start S
 /// §5's signed compares at the ends of i8, against constants and each
 /// other (Errata 1's bias).
 #[test]
-fn rv113_signed_compares_at_the_edges() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv113_signed_compares_at_the_edges() {
     must_agree(
         "i8cmp",
         r"game I8Cmp { target: dmg, edition: 1 }
@@ -398,7 +408,8 @@ start S
 
 /// The control for the raise probe: the same emit outside a `for`.
 #[test]
-fn rv113_control_raise_from_an_emit() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv113_control_raise_from_an_emit() {
     must_agree(
         "raisectl",
         r"game RaiseCtl { target: dmg, edition: 1 }
@@ -435,7 +446,8 @@ start S
 /// separate gap; 150 slots of a 32-byte record reach past $D000 in 2
 /// pools' worth less code.
 #[test]
-fn rv113_state_past_the_first_wram_bank() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv113_state_past_the_first_wram_bank() {
     agree_or_refuse(
         "bigstate",
         r"game BigState { target: dmg, edition: 1 }

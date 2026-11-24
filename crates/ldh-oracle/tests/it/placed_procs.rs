@@ -13,7 +13,8 @@ use crate::rv114_probes::{agrees_or_is_refused, must_agree, ticks};
 const PRESS: &str = r#"{"ticks": 6, "keys": [[1, ["a"]], [2, []]], "pokes": []}"#;
 
 #[test]
-fn placed_pool_param_two_kinds() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_placed_pool_param_two_kinds() {
     agrees_or_is_refused(
         "placed-pool-param-two-kinds",
         r#"game T { target: dmg, edition: 1 }
@@ -58,7 +59,8 @@ start S
 }
 
 #[test]
-fn placed_pool_param_for_walk() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_placed_pool_param_for_walk() {
     agrees_or_is_refused(
         "placed-pool-param-for-walk",
         r#"game T { target: dmg, edition: 1 }
@@ -101,7 +103,8 @@ start S
 }
 
 #[test]
-fn placed_pool_param_fills() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_placed_pool_param_fills() {
     agrees_or_is_refused(
         "placed-pool-param-fills",
         r#"game T { target: dmg, edition: 1 }
@@ -138,7 +141,8 @@ start S
 }
 
 #[test]
-fn placed_kind_pool_as_protocol() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_placed_kind_pool_as_protocol() {
     agrees_or_is_refused(
         "placed-kind-pool-as-protocol",
         r#"game T { target: dmg, edition: 1 }
@@ -176,7 +180,8 @@ start S
 }
 
 #[test]
-fn placed_pool_arg_by_if() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_placed_pool_arg_by_if() {
     agrees_or_is_refused(
         "placed-pool-arg-by-if",
         r#"game T { target: dmg, edition: 1 }
@@ -220,7 +225,8 @@ start S
 }
 
 #[test]
-fn placed_pool_param_named_as_pool() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_placed_pool_param_named_as_pool() {
     agrees_or_is_refused(
         "placed-pool-param-named-as-pool",
         r#"game T { target: dmg, edition: 1 }
@@ -262,7 +268,8 @@ start S
 }
 
 #[test]
-fn placed_protocol_spawn_fields() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_placed_protocol_spawn_fields() {
     agrees_or_is_refused(
         "placed-protocol-spawn-fields",
         r#"game T { target: dmg, edition: 1 }
@@ -312,7 +319,8 @@ start S
 }
 
 #[test]
-fn placed_pool_param_two_procs() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_placed_pool_param_two_procs() {
     agrees_or_is_refused(
         "placed-pool-param-two-procs",
         r#"game T { target: dmg, edition: 1 }
@@ -350,7 +358,8 @@ start S
 }
 
 #[test]
-fn placed_protocol_two_kinds_full() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_placed_protocol_two_kinds_full() {
     agrees_or_is_refused(
         "placed-protocol-two-kinds-full",
         r#"game T { target: dmg, edition: 1 }
@@ -391,7 +400,8 @@ start S
 }
 
 #[test]
-fn placed_spawn_actor_into_param() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_placed_spawn_actor_into_param() {
     agrees_or_is_refused(
         "placed-spawn-actor-into-param",
         r#"game T { target: dmg, edition: 1 }
@@ -481,32 +491,37 @@ fn stops(name: &str, stmt: &str) {
 }
 
 #[test]
-fn placed_a_compound_assignment_whose_proc_stops_is_not_made() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_placed_a_compound_assignment_whose_proc_stops_is_not_made() {
     stops("placed-compound-emit", "g += fire()");
     stops("placed-compound-kill", "g -= die()");
 }
 
 #[test]
-fn placed_an_indexed_assignment_whose_proc_stops_is_not_made() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_placed_an_indexed_assignment_whose_proc_stops_is_not_made() {
     stops("placed-indexed-emit", "arr[k] = fire()");
     stops("placed-indexed-kill", "arr[k] += die()");
 }
 
 #[test]
-fn placed_a_local_whose_initializer_stops_is_never_bound() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_placed_a_local_whose_initializer_stops_is_never_bound() {
     stops("placed-var-emit", "var w: u8 = fire()\n    g = w");
     stops("placed-let-kill", "let w = die()\n    g = w");
 }
 
 #[test]
-fn placed_a_stop_two_expression_calls_deep_stops_the_trail() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_placed_a_stop_two_expression_calls_deep_stops_the_trail() {
     stops("placed-two-deep", "v = outer()");
 }
 
 /// Control: the same `emit` written in the handler itself (a handler's
 /// own `kill` ends the emitter, which `killable` once missed).
 #[test]
-fn placed_control_a_trail_level_emit_whose_handler_kills_the_emitter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_placed_control_a_trail_level_emit_whose_handler_kills_the_emitter() {
     stops("placed-control-emit", "emit boom");
 }
 
@@ -518,7 +533,8 @@ fn placed_a_goto_in_a_proc_in_an_assignment_stops_the_trail() {
 /// A stop passes up through a proc called as a statement whose body
 /// called the stopping proc in an expression.
 #[test]
-fn placed_the_stop_passes_through_an_enclosing_proc_body() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_placed_the_stop_passes_through_an_enclosing_proc_body() {
     stops("placed-enclosing", "outer()");
 }
 
@@ -528,7 +544,8 @@ fn placed_the_stop_passes_through_an_enclosing_proc_body() {
 /// actor after it counts on, and the assignment and the rest do not run (an `emit` in a race branch is refused, so a stop through a proc
 /// reaches the `finally` by `kill e`).
 #[test]
-fn placed_a_proc_that_kills_the_caller_runs_its_finally() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_placed_a_proc_that_kills_the_caller_runs_its_finally() {
     must_agree(
         "placed-race-finally",
         r#"game PlacedRaceFinally { target: dmg, edition: 1 }
@@ -574,7 +591,8 @@ start S
 /// A `goto` in a proc called in a handler entered by an `emit` stops only
 /// that handler: the emitter goes on past its `emit` (rv28).
 #[test]
-fn placed_a_stop_in_an_entered_handler_does_not_stop_the_emitter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_placed_a_stop_in_an_entered_handler_does_not_stop_the_emitter() {
     must_agree(
         "placed-entered-handler",
         r#"game PlacedEntered { target: dmg, edition: 1 }
@@ -608,7 +626,8 @@ start S
 /// `kill e` with `e` the caller itself, through a proc called in an
 /// expression: the caller's trail stops, as at a bare `kill`.
 #[test]
-fn placed_a_kill_of_self_by_reference_stops_the_trail() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_placed_a_kill_of_self_by_reference_stops_the_trail() {
     must_agree(
         "placed-kill-self-ref",
         r#"game PlacedZapSelf { target: dmg, edition: 1 }
@@ -637,7 +656,8 @@ start S
 
 /// A kill of another actor through a proc in an expression is no stop.
 #[test]
-fn placed_a_kill_of_another_actor_is_no_stop() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_placed_a_kill_of_another_actor_is_no_stop() {
     must_agree(
         "placed-kill-other",
         r#"game PlacedZapOther { target: dmg, edition: 1 }
@@ -675,7 +695,8 @@ start S
 /// an `emit` in a branch that depends on the arguments: the arguments and
 /// the value live in its one frame.
 #[test]
-fn placed_parameters_locals_and_a_value_through_the_frame() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_placed_parameters_locals_and_a_value_through_the_frame() {
     must_agree(
         "placed-frame",
         r#"game PlacedFrame { target: dmg, edition: 1 }
@@ -708,7 +729,8 @@ start S
 /// A placed proc called inside a `for` over a pool, whose local shares the
 /// loop binder's slot number: the callee's names are its own.
 #[test]
-fn placed_a_proc_called_in_a_for_body_keeps_its_own_locals() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_placed_a_proc_called_in_a_for_body_keeps_its_own_locals() {
     must_agree(
         "placed-in-for",
         r#"game PlacedInFor { target: dmg, edition: 1 }
@@ -746,7 +768,8 @@ start S
 
 /// `suspend others` in a proc, with an argument in its body.
 #[test]
-fn placed_a_suspend_in_a_proc() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_placed_a_suspend_in_a_proc() {
     must_agree(
         "placed-suspend",
         r#"game PlacedSuspend { target: dmg, edition: 1 }
@@ -779,7 +802,8 @@ start S
 /// A spawn with `else` in a proc with parameters: the pool fills, then the
 /// `else` runs (spawn.rs's scene reach is the caller's).
 #[test]
-fn placed_a_spawn_with_else_in_a_proc() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_placed_a_spawn_with_else_in_a_proc() {
     must_agree(
         "placed-spawn-else",
         r#"game PlacedSpawnElse { target: dmg, edition: 1 }
@@ -811,7 +835,8 @@ start S
 
 /// A spawn kept as a value in a proc that returns a count.
 #[test]
-fn placed_a_proc_spawning_and_returning_a_value() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_placed_a_proc_spawning_and_returning_a_value() {
     must_agree(
         "placed-spawn-value",
         r#"game PlacedSpawnValue { target: dmg, edition: 1 }

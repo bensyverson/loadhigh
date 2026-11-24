@@ -42,7 +42,8 @@ start S
 "#;
 
 #[test]
-fn rv175_a_spawn_local_across_a_wait_reads_none_after_its_slot_is_reused() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv175_a_spawn_local_across_a_wait_reads_none_after_its_slot_is_reused() {
     must_agree("rv175-spv-local-reused", LOCAL_REUSED, &ticks(10));
 }
 
@@ -67,7 +68,8 @@ start S
 "#;
 
 #[test]
-fn rv175_a_spawn_local_across_a_wait_reads_none_after_its_actor_dies() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv175_a_spawn_local_across_a_wait_reads_none_after_its_actor_dies() {
     must_agree("rv175-spv-local-freed", LOCAL_FREED, &ticks(8));
 }
 
@@ -138,7 +140,8 @@ start S
 "#;
 
 #[test]
-fn rv175_nested_dispatch_over_one_pool_with_payloads_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv175_nested_dispatch_over_one_pool_with_payloads_agrees() {
     must_agree("rv175-pay-nested-pool", NESTED_POOL, &ticks(3));
 }
 
@@ -168,7 +171,8 @@ start S
 "#;
 
 #[test]
-fn rv175_wide_payloads_agree() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv175_wide_payloads_agree() {
     must_agree("rv175-pay-wide", WIDE, &ticks(5));
 }
 
@@ -200,7 +204,8 @@ start S
 "#;
 
 #[test]
-fn rv175_named_streams_across_scene_changes_agree() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv175_named_streams_across_scene_changes_agree() {
     must_agree("rv175-streams-scenes", STREAM_SCENES, &ticks(14));
 }
 
@@ -231,7 +236,8 @@ start S
 "#;
 
 #[test]
-fn rv175_a_named_stream_drawn_by_actors_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv175_a_named_stream_drawn_by_actors_agrees() {
     must_agree("rv175-streams-actors", STREAM_ACTORS, &ticks(6));
 }
 
@@ -264,7 +270,8 @@ start A
 /// "F16AB"); the interpreter keeps the fixed layer by screen row, so A's
 /// row 16 is not B's row 0 there (question 917).
 #[test]
-fn rv175_a_goto_between_scenes_of_different_windows_shows_as_the_interpreters() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv175_a_goto_between_scenes_of_different_windows_shows_as_the_interpreters() {
     screens_agree("win-goto", WINDOW_GOTO, &[4, 5, 7]);
 }
 
@@ -293,7 +300,8 @@ start A
 "#;
 
 #[test]
-fn rv175_a_goto_between_scenes_of_different_windows_covered_shows_as_the_interpreters() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv175_a_goto_between_scenes_of_different_windows_covered_shows_as_the_interpreters() {
     screens_agree("win-goto-covered", WINDOW_GOTO_COVERED, &[4, 5, 7]);
 }
 
@@ -328,12 +336,14 @@ start A
 "#;
 
 #[test]
-fn rv175_the_seamless_gotos_last_old_frame_shows_the_old_scenes_window() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv175_the_seamless_gotos_last_old_frame_shows_the_old_scenes_window() {
     screens_agree("win-seamless-covered", SEAMLESS_COVERED, &[3]);
 }
 
 #[test]
-fn rv175_after_a_seamless_goto_covered_the_new_window_shows_as_the_interpreters() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv175_after_a_seamless_goto_covered_the_new_window_shows_as_the_interpreters() {
     screens_agree("win-seamless-covered-later", SEAMLESS_COVERED, &[5, 7]);
 }
 
@@ -361,7 +371,9 @@ start A
 "#;
 
 #[test]
-fn rv175_a_seamless_goto_between_scenes_of_different_windows_shows_as_the_interpreters() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv175_a_seamless_goto_between_scenes_of_different_windows_shows_as_the_interpreters()
+{
     screens_agree("win-seamless", WINDOW_SEAMLESS, &[3]);
 }
 
@@ -369,7 +381,8 @@ fn rv175_a_seamless_goto_between_scenes_of_different_windows_shows_as_the_interp
 /// a seamless start blanks nothing, so A's window rows show where B's
 /// text does not cover them, on both executors).
 #[test]
-fn rv175_after_a_seamless_goto_the_new_windows_show_as_the_interpreters() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv175_after_a_seamless_goto_the_new_windows_show_as_the_interpreters() {
     screens_agree("win-seamless-later", WINDOW_SEAMLESS, &[5, 7]);
 }
 
@@ -391,7 +404,8 @@ start A
 "#;
 
 #[test]
-fn rv175_a_goto_to_a_scene_with_no_window_shows_as_the_interpreters() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv175_a_goto_to_a_scene_with_no_window_shows_as_the_interpreters() {
     screens_agree("win-none", WINDOW_TO_NONE, &[4, 6]);
 }
 
@@ -423,7 +437,8 @@ start S
 "#;
 
 #[test]
-fn rv175_a_spawns_reference_reads_none_after_a_recycle() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv175_a_spawns_reference_reads_none_after_a_recycle() {
     must_agree("rv175-spv-recycled", RECYCLED, &ticks(6));
 }
 
@@ -457,6 +472,7 @@ start S
 "#;
 
 #[test]
-fn rv175_count_and_first_in_a_kills_tick_agree() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv175_count_and_first_in_a_kills_tick_agree() {
     must_agree("rv175-pool-killed-tick", KILLED_SAME_TICK, &ticks(5));
 }

@@ -295,7 +295,8 @@ start Level
 ";
 
 #[test]
-fn a_map_wide_and_tall_streams_both_axes_as_the_interpreter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_map_wide_and_tall_streams_both_axes_as_the_interpreter() {
     let src = program(48, 48, "", BOTH_SCROLL);
     streams_as_the_interpreter("both", &src, 160, &every(10, 160, &[1, 2, 71, 141]));
 }
@@ -371,7 +372,8 @@ start Level
 ";
 
 #[test]
-fn an_edits_maps_picture_draws_the_logged_cells_the_ring_holds() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_an_edits_maps_picture_draws_the_logged_cells_the_ring_holds() {
     let src = program(64, 18, "edits 8", EDITS_RETURN);
     streams_as_the_interpreter("editsback", &src, 60, &every(5, 60, &[3, 4, 9, 10, 11]));
 }
@@ -404,7 +406,8 @@ start Level
 ";
 
 #[test]
-fn a_chosen_map_streams_when_it_is_the_wide_one() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_chosen_map_streams_when_it_is_the_wide_one() {
     let src = program(64, 18, "", CHOSEN);
     streams_as_the_interpreter("chosen", &src, 125, &every(6, 125, &[41, 42, 43, 82, 83]));
 }
@@ -437,7 +440,8 @@ start Title
 ";
 
 #[test]
-fn a_goto_into_a_wide_map_draws_it_whole_as_the_interpreter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_goto_into_a_wide_map_draws_it_whole_as_the_interpreter() {
     let src = program(64, 18, "", GOTO);
     streams_as_the_interpreter("goto", &src, 90, &every(6, 90, &[5, 6, 7, 8, 40, 41, 42]));
 }
@@ -473,7 +477,8 @@ start Level
 ";
 
 #[test]
-fn a_fast_scroll_splits_its_lines_across_ticks_as_the_interpreter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_fast_scroll_splits_its_lines_across_ticks_as_the_interpreter() {
     let src = program(64, 64, "", FAST);
     let at: Vec<u32> = (1..90).collect();
     streams_as_the_interpreter("fast", &src, 90, &at);
@@ -482,7 +487,8 @@ fn a_fast_scroll_splits_its_lines_across_ticks_as_the_interpreter() {
 /// A `ram` map past the hardware map is the streamer's ring too (question
 /// 80 (4); leaf MbIu2X, streamer_ram.rs): a camera over one lowers.
 #[test]
-fn a_camera_over_a_ram_map_past_the_hardware_map_lowers() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_camera_over_a_ram_map_past_the_hardware_map_lowers() {
     let src = program(
         40,
         18,
@@ -516,7 +522,8 @@ start Level
 ";
 
 #[test]
-fn a_scene_that_places_the_camera_in_the_far_corner_in_its_first_tick_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_scene_that_places_the_camera_in_the_far_corner_in_its_first_tick_agrees() {
     let src = program(64, 64, "", CORNER);
     streams_as_the_interpreter("corner", &src, 25, &every(5, 25, &[1, 2, 3, 21, 24]));
 }

@@ -42,7 +42,8 @@ start S
 /// `restore` in an expression (`if restore(0)`), not a call statement:
 /// Walked::writes matches only `StmtKind::Call(restore)`.
 #[test]
-fn rv192_restore_in_a_condition_writes_the_walked_array() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv192_restore_in_a_condition_writes_the_walked_array() {
     agrees_or_is_refused(
         "rv192-restore",
         r"game Rv192Restore { target: dmg, edition: 1, sram: 8192 }
@@ -74,7 +75,8 @@ start S
 /// A spawn in the body whose kind's field default calls a proc writing
 /// the walked array.
 #[test]
-fn rv192_spawn_default_writes_the_walked_array() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv192_spawn_default_writes_the_walked_array() {
     agrees_or_is_refused(
         "rv192-spawndef",
         r"game Rv192SpawnDef { target: dmg, edition: 1 }
@@ -109,7 +111,8 @@ start S
 /// A record construction in the body whose left-out field's default
 /// calls a proc writing the walked array.
 #[test]
-fn rv192_record_default_writes_the_walked_array() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv192_record_default_writes_the_walked_array() {
     agrees_or_is_refused(
         "rv192-recdef",
         r"game Rv192RecDef { target: dmg, edition: 1 }
@@ -146,7 +149,8 @@ start S
 /// 255, the range's inclusive end, so a wrap would loop forever or stop
 /// at 0.
 #[test]
-fn rv192_a_walk_over_256_rows_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv192_a_walk_over_256_rows_agrees() {
     let mut rows = String::new();
     for i in 0..256 {
         rows += &format!("  {}\n", (i * 7) % 251);
@@ -186,7 +190,8 @@ start S
 /// Nested walks over one `var` array that nothing writes, with `break`
 /// and `continue` in the inner walk and an early `return` from a proc.
 #[test]
-fn rv192_nested_walks_over_one_var_array_agree() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv192_nested_walks_over_one_var_array_agree() {
     must_agree(
         "rv192-nested",
         r"game Rv192Nested { target: dmg, edition: 1 }
@@ -232,7 +237,8 @@ start S
 /// writes the `var`: the rewrite takes the `let` as stable, which holds
 /// only if the ROM copies the array into the local.
 #[test]
-fn rv192_let_local_bound_to_a_var_array_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv192_let_local_bound_to_a_var_array_agrees() {
     agrees_or_is_refused(
         "rv192-letalias",
         r"game Rv192LetAlias { target: dmg, edition: 1 }
@@ -261,7 +267,8 @@ start S
 /// the rewrite takes it as stable; an `emit` in the walk's body runs a
 /// handler that writes the caller's `var` the address names.
 #[test]
-fn rv192_emit_writes_the_var_behind_a_by_value_parameter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv192_emit_writes_the_var_behind_a_by_value_parameter() {
     agrees_or_is_refused(
         "rv192-paramemit",
         r"game Rv192ParamEmit { target: dmg, edition: 1 }
@@ -379,7 +386,8 @@ fn hud_band_cases(prefix: &str, settings: &str, cases: &[(&str, String, bool)]) 
 /// raises the request itself when LY already matches (patterns.md Errata
 /// 327).
 #[test]
-fn rv192_top_hud_split_then_an_entry_on_the_next_line() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv192_top_hud_split_then_an_entry_on_the_next_line() {
     let by = |e: &str| format!("WAVE[(line +% t{e}) & 31]");
     let cases = vec![
         (
@@ -408,7 +416,8 @@ fn rv192_top_hud_split_then_an_entry_on_the_next_line() {
 /// boundaries one line before and on the split, one-line stretches
 /// beside it, and both axes by line under objects (b17 and one16 are F4).
 #[test]
-fn rv192_top_hud_split_beside_every_stretch_boundary() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv192_top_hud_split_beside_every_stretch_boundary() {
     let by = |e: &str| format!("WAVE[(line +% t{e}) & 31]");
     let cases = vec![
         (
@@ -474,7 +483,8 @@ fn rv192_top_hud_split_beside_every_stretch_boundary() {
 /// The same schedules with no window: whether a one-line stretch's
 /// entry, arming the next line's, loses it with bands alone.
 #[test]
-fn rv192_one_line_stretches_without_a_window() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv192_one_line_stretches_without_a_window() {
     let by = |e: &str| format!("WAVE[(line +% t{e}) & 31]");
     let cases = vec![
         (
@@ -510,7 +520,8 @@ fn rv192_one_line_stretches_without_a_window() {
 /// A `messages` box at rows 12-13 (splits at lines 95 and 111) and a
 /// bottom HUD (split at 135), with stretch boundaries beside each.
 #[test]
-fn rv192_bottom_splits_beside_stretch_boundaries() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv192_bottom_splits_beside_stretch_boundaries() {
     let by = |e: &str| format!("WAVE[(line +% t{e}) & 31]");
     let cases = vec![
         (

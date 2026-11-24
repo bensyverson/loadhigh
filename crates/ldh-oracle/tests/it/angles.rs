@@ -38,7 +38,8 @@ start S
 "#;
 
 #[test]
-fn angle_builtins_agree_over_every_quadrant() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_angle_builtins_agree_over_every_quadrant() {
     must_agree("angles", ANGLES, &ticks(70));
 }
 

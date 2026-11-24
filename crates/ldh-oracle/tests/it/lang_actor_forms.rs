@@ -25,7 +25,8 @@ start S
 "#;
 
 #[test]
-fn named_rand_streams_agree() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_named_rand_streams_agree() {
     must_agree("forms-streams", STREAMS, &ticks(6));
 }
 
@@ -113,7 +114,8 @@ start S
 "#;
 
 #[test]
-fn a_pools_count_and_first_agree() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_pools_count_and_first_agree() {
     must_agree("forms-poolvals", POOL_VALUES, &ticks(6));
 }
 

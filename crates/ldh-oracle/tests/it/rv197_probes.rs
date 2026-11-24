@@ -68,7 +68,8 @@ fn rv197_a_tick_ending_at_the_vblank_keeps_its_sound_in_its_own_record() {
 /// wTicks write finds no frame, so it leaves the latch to the take. Red
 /// before: 4 of 1024 records diverged, first at tick 120.
 #[test]
-fn rv197_a_queued_tick_ending_at_the_vblank_keeps_its_sound_in_its_own_record() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv197_a_queued_tick_ending_at_the_vblank_keeps_its_sound_in_its_own_record() {
     must_agree(
         "rv197-sweep-queue",
         &sweep_source(245, r#"text "HI" at (1, 1)"#),

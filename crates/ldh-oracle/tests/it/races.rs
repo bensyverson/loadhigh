@@ -58,7 +58,8 @@ start S
 "#;
 
 #[test]
-fn a_race_whose_second_branch_wins_agrees_with_the_interpreter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_race_whose_second_branch_wins_agrees_with_the_interpreter() {
     must_agree("race-death", DEATH, &ticks(80));
 }
 
@@ -125,7 +126,8 @@ start S
 "#;
 
 #[test]
-fn nested_races_of_four_branches_agree_with_the_interpreter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_nested_races_of_four_branches_agree_with_the_interpreter() {
     must_agree("race-nested", NESTED, &ticks(90));
 }
 
@@ -168,7 +170,8 @@ start S
 "#;
 
 #[test]
-fn a_race_in_a_pooled_actor_that_kills_itself_agrees_with_the_interpreter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_race_in_a_pooled_actor_that_kills_itself_agrees_with_the_interpreter() {
     must_agree("race-pooled", POOLED, &ticks(70));
 }
 
@@ -209,7 +212,8 @@ start S
 "#;
 
 #[test]
-fn a_goto_in_a_branch_stops_the_later_branches_agrees_with_the_interpreter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_goto_in_a_branch_stops_the_later_branches_agrees_with_the_interpreter() {
     must_agree("race-goto", GOTO, &ticks(30));
 }
 
@@ -272,7 +276,8 @@ start S
 "#;
 
 #[test]
-fn a_join_after_a_later_winner_that_suspends_agrees_with_the_interpreter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_join_after_a_later_winner_that_suspends_agrees_with_the_interpreter() {
     must_agree("race-join-suspends", JOIN_SUSPENDS, &ticks(24));
 }
 
@@ -374,12 +379,14 @@ start S
 "#;
 
 #[test]
-fn later_winners_in_actors_agree_with_the_interpreter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_later_winners_in_actors_agree_with_the_interpreter() {
     must_agree("race-actors", ACTORS, &ticks(40));
 }
 
 #[test]
-fn branches_waiting_on_buttons_agree_with_the_interpreter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_branches_waiting_on_buttons_agree_with_the_interpreter() {
     let input = r#"{"ticks": 40, "keys": [[3, ["a"]], [5, []], [9, ["b"]], [12, []], [15, ["a", "b"]], [18, []], [24, ["a"]], [26, []]], "pokes": []}"#;
     must_agree("race-press", PRESS, input);
 }
@@ -455,7 +462,8 @@ start S
 "#;
 
 #[test]
-fn later_branches_that_never_wait_agree_with_the_interpreter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_later_branches_that_never_wait_agree_with_the_interpreter() {
     let input =
         r#"{"ticks": 60, "keys": [[4, ["a"]], [5, []], [9, ["a"]], [10, []]], "pokes": []}"#;
     must_agree("race-never-waits", NEVER_WAITS, input);

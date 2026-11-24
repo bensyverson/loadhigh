@@ -42,7 +42,8 @@ fn long_presses() -> Vec<(u32, &'static [&'static str])> {
 }
 
 #[test]
-fn rv250_a_restored_128_glyph_text_pages_as_the_interpreter_does() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv250_a_restored_128_glyph_text_pages_as_the_interpreter_does() {
     need_gbcli();
     let src = long_literal_source();
     must_agree("rv250-long", &src, &input(440, &long_presses()));
@@ -103,7 +104,8 @@ fn rv250_a_restored_text_in_a_dialog_agrees() {
 /// and the plan refuses the game (D-ROM-OVERFLOW) with ~16 KB of ROM0
 /// unused. Plan-level, no gbcli.
 #[test]
-fn rv250_a_walk_past_its_families_bank_falls_back_to_rom0_with_room() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv250_a_walk_past_its_families_bank_falls_back_to_rom0_with_room() {
     use ldh_gb::{BANK_BYTES, Unit};
     let src = r"game Two { target: dmg, edition: 1 }
 var i: u8 = 0

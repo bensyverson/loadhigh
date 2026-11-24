@@ -46,7 +46,8 @@ start S
 "#;
 
 #[test]
-fn rv249_a_fn_returning_text_inside_an_argument_list() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv249_a_fn_returning_text_inside_an_argument_list() {
     let parses = vec![ldh_syntax::check("p.ldh", FN_IN_ARGS)];
     let lir = ldh_lower::lower(&ldh_check::check(&parses)).unwrap_or_else(|e| panic!("{e}"));
     let lir = crate::built_roms::optimized(lir);

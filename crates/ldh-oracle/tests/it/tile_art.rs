@@ -147,7 +147,8 @@ fn agree(name: &str, source: &str, files: &[(&str, Vec<u8>)], ticks: u32) {
 
 /// A one-screen `cell 8` map of every kind of a four-kind tileset.
 #[test]
-fn a_cell_8_maps_tiles_show_as_the_interpreters() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_cell_8_maps_tiles_show_as_the_interpreters() {
     let source = format!(
         "{GAME}tiles ts (frame, slope, bars, checker)\n\
          map m cell 8 legend {{ 'f': frame, 's': slope, 'b': bars, 'c': checker }} \"\"\"\n\
@@ -178,7 +179,8 @@ fn a_cell_16_maps_tiles_show_as_the_interpreters() {
 /// A `cell 16` strip of eight kinds, one row of them: the kinds far along
 /// it are the ones a wrong reading of the strip's width would misplace.
 #[test]
-fn a_wide_cell_16_strip_shows_as_the_interpreters() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_wide_cell_16_strip_shows_as_the_interpreters() {
     let source = format!(
         "{GAME}tiles ts (a, b, c, d, e, f, g, h)\n\
          map m cell 16 legend {{ 'a': a, 'b': b, 'c': c, 'd': d, 'e': e, 'f': f, 'g': g, 'h': h }} \"\"\"\n\
@@ -197,7 +199,8 @@ fn a_wide_cell_16_strip_shows_as_the_interpreters() {
 /// every tileset is resident, so the second scene's tiles show with the
 /// first's still in place, and the first scene's are not drawn over.
 #[test]
-fn a_scene_change_that_swaps_tilesets_shows_as_the_interpreters() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_scene_change_that_swaps_tilesets_shows_as_the_interpreters() {
     let source = format!(
         "{GAME}tiles one (frame, slope)\ntiles two (bars, checker)\n\
          map m1 cell 8 legend {{ 'f': frame, 's': slope }} \"\"\"\n\
@@ -218,7 +221,8 @@ fn a_scene_change_that_swaps_tilesets_shows_as_the_interpreters() {
 /// A `ram` map after `settile`s: the cells a script changes show the
 /// tiles of their new kinds.
 #[test]
-fn a_ram_maps_settile_shows_the_new_kinds_tile() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_ram_maps_settile_shows_the_new_kinds_tile() {
     let source = format!(
         "{GAME}tiles ts (frame, slope, bars, checker)\n\
          map m cell 8 ram legend {{ 'f': frame }} \"\"\"\n\
@@ -237,7 +241,8 @@ fn a_ram_maps_settile_shows_the_new_kinds_tile() {
 /// columns that scroll in show their tiles, the camera at rest when the
 /// screens are compared.
 #[test]
-fn a_streamed_maps_tiles_show_as_the_interpreters() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_streamed_maps_tiles_show_as_the_interpreters() {
     let mut rows = String::new();
     for y in 0..20 {
         for x in 0..40 {

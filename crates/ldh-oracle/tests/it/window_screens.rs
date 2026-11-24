@@ -180,39 +180,45 @@ fn program(settings: &str, fixed_rows: &[u8], bg_rows: &[u8]) -> String {
 }
 
 #[test]
-fn a_top_hud_shows_as_the_interpreters() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_top_hud_shows_as_the_interpreters() {
     let src = program("  hud top 2", &[0, 1], &[0, 1, 2, 9]);
     screens_agree("top", &src, &[3]);
 }
 
 #[test]
-fn a_top_huds_overlay_shows_as_the_interpreters() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_top_huds_overlay_shows_as_the_interpreters() {
     let src = program("  hud top 1 overlay 9..11", &[0, 9, 10], &[0, 5, 9, 11, 12]);
     screens_agree("overlay", &src, &[3]);
     must_agree("overlay-trace", &src, &crate::rv114_probes::ticks(6));
 }
 
 #[test]
-fn a_one_row_overlay_reaching_the_last_row_shows_as_the_interpreters() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_one_row_overlay_reaching_the_last_row_shows_as_the_interpreters() {
     let src = program("  hud top 1 overlay 17", &[0, 17], &[3, 16, 17]);
     screens_agree("overlay-last", &src, &[3]);
 }
 
 #[test]
-fn a_bottom_hud_shows_as_the_interpreters() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_bottom_hud_shows_as_the_interpreters() {
     let src = program("  hud bottom 2", &[16, 17], &[3, 15, 16]);
     screens_agree("bottom", &src, &[3]);
     must_agree("bottom-trace", &src, &crate::rv114_probes::ticks(6));
 }
 
 #[test]
-fn a_top_and_a_bottom_hud_show_as_the_interpreters() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_top_and_a_bottom_hud_show_as_the_interpreters() {
     let src = program("  hud top 1\n  hud bottom 1", &[0, 17], &[0, 8, 17]);
     screens_agree("top-bottom", &src, &[3]);
 }
 
 #[test]
-fn a_box_beside_a_top_hud_shows_as_the_interpreters() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_box_beside_a_top_hud_shows_as_the_interpreters() {
     let src = program(
         "  hud top 1\n  messages rows 3 at row 15",
         &[0, 15, 17],
@@ -229,7 +235,8 @@ fn a_box_above_the_last_row_shows_as_the_interpreters() {
 }
 
 #[test]
-fn a_box_against_a_top_hud_shows_as_the_interpreters() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_box_against_a_top_hud_shows_as_the_interpreters() {
     let src = program(
         "  hud top 2\n  messages rows 16 at row 2",
         &[0, 2, 17],

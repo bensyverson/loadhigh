@@ -25,7 +25,8 @@ let SPEC: shmup.ShieldSpec = shmup.ShieldSpec()
 
 /// `fan`, `burst`, `aimed`, `auto` and `advance` into a `recycle` pool.
 #[test]
-fn volleys_and_weapons_agree() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_volleys_and_weapons_agree() {
     let src = format!(
         "{HEAD}{}",
         r#"scene S {
@@ -70,7 +71,8 @@ start S
 
 /// `home`, `nearest`, `orbit`, `pulse`, `shield`, `absorb`, `gain`.
 #[test]
-fn homing_orbits_pulses_shields_and_ranks_agree() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_homing_orbits_pulses_shields_and_ranks_agree() {
     let src = format!(
         "{HEAD}{}",
         r#"scene S {

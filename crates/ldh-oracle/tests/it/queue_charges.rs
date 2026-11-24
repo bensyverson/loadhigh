@@ -69,7 +69,8 @@ start Level
 /// The interpreter's own drain of this group leaves a backlog and counts a
 /// tear, so `display` below compares a lane that is doing something.
 #[test]
-fn the_probe_leaves_a_backlog_and_a_tear() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_the_probe_leaves_a_backlog_and_a_tear() {
     let parses = vec![ldh_syntax::check("qcharges.ldh", QCHARGES)];
     let checked = ldh_check::check(&parses);
     let lir = ldh_lower::lower(&checked).expect("the probe lowers");

@@ -32,13 +32,15 @@ fn program(name: &str, extra: &str, every: &str) -> String {
 }
 
 #[test]
-fn a_u16_element_and_value() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_u16_element_and_value() {
     let src = program("Rv193U16", "var w: u16[2] = [0, 0]\n", "    w[i] = Q16().b");
     must_agree("rv193-u16", &src, &ticks(3));
 }
 
 #[test]
-fn a_u16_compound() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_u16_compound() {
     let src = program(
         "Rv193U16Add",
         "var w: u16[2] = [1, 2]\n",
@@ -58,7 +60,8 @@ fn a_proc_value_alone_is_hoisted_first() {
 }
 
 #[test]
-fn an_arithmetic_index() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_an_arithmetic_index() {
     let src = program(
         "Rv193Arith",
         "var xs: u8[4] = [0, 0, 0, 0]\n",
@@ -68,7 +71,8 @@ fn an_arithmetic_index() {
 }
 
 #[test]
-fn a_signed_and_bool_array() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_signed_and_bool_array() {
     let src = program(
         "Rv193Signed",
         "var s: i8[2] = [0, 0]\nvar f: bool[2] = [false, false]\nrecord QB { b: bool = flip() }\nproc flip() -> bool {\n  i = 1\n  return true\n}\n",
@@ -78,7 +82,8 @@ fn a_signed_and_bool_array() {
 }
 
 #[test]
-fn a_whole_record_element_from_a_chain() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_whole_record_element_from_a_chain() {
     let src = program(
         "Rv193Chain",
         "record Cell { a: u8 = 0, c: u8 = 0 }\nvar recs: Cell[2] = [Cell(a: 1), Cell(a: 2)]\nvar tmp: Cell[2] = [Cell(a: 8), Cell(a: 9)]\n",

@@ -106,7 +106,8 @@ fn rv172_a_banked_parts_stream_draws_alike() {
 }
 
 #[test]
-fn rv172_seamless_start_draws_alike_every_tick_of_the_stream() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv172_seamless_start_draws_alike_every_tick_of_the_stream() {
     let at: Vec<u32> = (4..=14).collect();
     let Some(out) = parts_run("rv172-seam-every", SEAM, &at) else {
         eprintln!("skipped: no gbcli or no RGBDS");

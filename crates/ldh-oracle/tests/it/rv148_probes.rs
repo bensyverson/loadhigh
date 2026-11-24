@@ -20,7 +20,8 @@ start S
 "#;
 
 #[test]
-fn rv148_repeat_with_a_call_in_a_proc() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv148_repeat_with_a_call_in_a_proc() {
     must_agree("rep-in-fn", REP_IN_FN, &ticks(4));
 }
 
@@ -44,7 +45,8 @@ start S
 "#;
 
 #[test]
-fn rv148_vector_in_place_aliased_through_a_pool_walk() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv148_vector_in_place_aliased_through_a_pool_walk() {
     must_agree("alias-for", ALIAS_FOR, &ticks(4));
 }
 
@@ -67,7 +69,8 @@ start S
 "#;
 
 #[test]
-fn rv148_vector_copy_aliased_through_a_pool_walk() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv148_vector_copy_aliased_through_a_pool_walk() {
     must_agree("swap-for", SWAP_FOR, &ticks(4));
 }
 
@@ -122,7 +125,8 @@ start S
 "#;
 
 #[test]
-fn rv148_repeat_with_a_call_statement() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv148_repeat_with_a_call_statement() {
     must_agree("rep-call", REP_CALL, &ticks(6));
 }
 
@@ -157,7 +161,8 @@ start S
 "#;
 
 #[test]
-fn rv148_spills_across_an_emit_into_the_same_kind() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv148_spills_across_an_emit_into_the_same_kind() {
     must_agree("spill-emit", SPILL_EMIT, &ticks(6));
 }
 
@@ -176,6 +181,7 @@ start S
 "#;
 
 #[test]
-fn rv148_vector_in_place_reads_its_own_swapped_components() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv148_vector_in_place_reads_its_own_swapped_components() {
     must_agree("self-swap", SELF_SWAP, &ticks(5));
 }

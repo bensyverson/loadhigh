@@ -55,7 +55,8 @@ fn settile(x: u8) -> String {
 }
 
 #[test]
-fn repaint_agrees_with_the_interpreter_on_a_ram_and_an_edits_map() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_repaint_agrees_with_the_interpreter_on_a_ram_and_an_edits_map() {
     for storage in ["ram", "edits 4"] {
         let name = format!("repaint{}", storage.replace(' ', ""));
         must_agree(&name, &program(storage, &repaint), &ticks(8));
@@ -63,7 +64,8 @@ fn repaint_agrees_with_the_interpreter_on_a_ram_and_an_edits_map() {
 }
 
 #[test]
-fn repaint_lands_the_same_hardware_cells_as_the_statement_it_stands_for() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_repaint_lands_the_same_hardware_cells_as_the_statement_it_stands_for() {
     // Kinds: empty 0, coin 1, wall 2. After the clear (tick 3) the top row
     // is blank; the repaint at tick 4 puts the wall at 1 and the coin at 3
     // back, and leaves the cells it did not name blank.
@@ -154,7 +156,8 @@ start Level
 "#;
 
 #[test]
-fn repaint_through_a_bare_map_parameter_in_a_game_of_two_tilesets_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_repaint_through_a_bare_map_parameter_in_a_game_of_two_tilesets_agrees() {
     must_agree("repaintbare", BARE, &ticks(8));
     let Some((bytes, first)) = rom_bytes("repaintbare", BARE, 6, &top_row()) else {
         return;

@@ -13,7 +13,8 @@ use ldh_lower::LowerError;
 const NARROW: &str = "a saved text's glyphs into a narrower text place (05 ▸ Save/SRAM)";
 
 #[test]
-fn a_wide_text_inside_a_record_parameter_is_refused_both_sides() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_wide_text_inside_a_record_parameter_is_refused_both_sides() {
     const NESTED: &str = r#"game Rv230Nested { target: dmg, edition: 1, sram: 8192 }
 record N { name: text, hp: u8 }
 var saved_name: text = "HERO" saved

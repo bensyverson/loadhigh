@@ -13,7 +13,8 @@ use crate::rv114_probes::{must_agree, ticks};
 /// overwrote (k, j, mine.sum diverged). A stored handle makes it program
 /// state now (04 §7 ▸ Canvases, Revision 1660).
 #[test]
-fn rv264_a_handle_drawn_in_a_scene_that_does_not_name_it() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv264_a_handle_drawn_in_a_scene_that_does_not_name_it() {
     must_agree(
         "rv264-foreign",
         "game G { target: dmg, edition: 1 }
@@ -46,13 +47,15 @@ start A
 /// tiles stayed dirty that the interpreter landed (dirty, q diverged);
 /// CvRoom tests hLcdOff too now.
 #[test]
-fn rv264_a_canvas_dirtied_in_a_cuts_armed_tick() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv264_a_canvas_dirtied_in_a_cuts_armed_tick() {
     must_agree("rv264-armed", &armed(64), &ticks(10));
 }
 
 /// F2's control: 16 tiles fit the ring, and the two agree.
 #[test]
-fn rv264_a_canvas_dirtied_in_a_cuts_armed_tick_control() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv264_a_canvas_dirtied_in_a_cuts_armed_tick_control() {
     must_agree("rv264-armed-small", &armed(32), &ticks(10));
 }
 

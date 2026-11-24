@@ -74,7 +74,8 @@ fn ticks(n: u32) -> String {
 /// included, read as `fx`, compared below zero, and widened to `i16` and
 /// `i32`, in a handler and in a `fn`'s frame.
 #[test]
-fn rv191_sin_cos_every_angle_and_wide_contexts() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv191_sin_cos_every_angle_and_wide_contexts() {
     agrees_on_every_element(
         "sinall",
         r"game SinAll { target: dmg, edition: 1 }
@@ -110,7 +111,8 @@ start S
 /// at a computed index, of an actor's field, and `cos` of 192..255
 /// (where the quarter turn wraps).
 #[test]
-fn rv191_sin_cos_of_constants_elements_and_fields() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv191_sin_cos_of_constants_elements_and_fields() {
     agrees_on_every_element(
         "sinconst",
         r"game SinConst { target: dmg, edition: 1 }
@@ -147,7 +149,8 @@ start S
 /// an inner walk, and in an actor's own handler; slots freed and filled
 /// again.
 #[test]
-fn rv191_pair_walks_nested_killed_and_in_fns() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv191_pair_walks_nested_killed_and_in_fns() {
     agrees_on_every_element(
         "pairnest",
         r"game PairNest { target: dmg, edition: 1 }
@@ -219,7 +222,8 @@ start S
 /// A pool parameter typed by a protocol, given two pools of different
 /// lengths: each walk's `i` counts its own pool's slots.
 #[test]
-fn rv191_pair_walk_over_protocol_pool_parameter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv191_pair_walk_over_protocol_pool_parameter() {
     agrees_on_every_element(
         "pairproto",
         r"game PairProto { target: dmg, edition: 1 }
@@ -265,7 +269,8 @@ start S
 /// block) beside narrow fields; scene fields' arrays in two scenes; an
 /// actor's array field while the actor lives and after it ends.
 #[test]
-fn rv191_array_shapes_compared_on_both_sides() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv191_array_shapes_compared_on_both_sides() {
     agrees_on_every_element(
         "arrshapes",
         r"game ArrShapes { target: dmg, edition: 1 }
@@ -327,7 +332,8 @@ start One
 /// an array no code writes, a long one (a read block) and a short one:
 /// the ROM's never-written bytes must not stop the run.
 #[test]
-fn rv191_arrays_in_slots_never_spawned() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv191_arrays_in_slots_never_spawned() {
     agrees_on_every_element(
         "unspawned",
         r"game Unspawned { target: dmg, edition: 1 }
@@ -365,7 +371,8 @@ start S
 /// interpreter traces: the comparison agrees (only `not_compared` lists
 /// it), and `ldh test --on rom` ignores it.
 #[test]
-fn rv191_union_payload_deep_in_arrays_of_records() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv191_union_payload_deep_in_arrays_of_records() {
     agrees_on_every_element(
         "deepunion",
         r"game DeepUnion { target: dmg, edition: 1 }
@@ -395,7 +402,8 @@ start S
 /// Scenario pokes at elements (06 ▸ Trace format: a poke reaches any
 /// placed leaf): a nested array's and a record element's array's.
 #[test]
-fn rv191_pokes_at_elements() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv191_pokes_at_elements() {
     agrees_on_every_element(
         "pokearr",
         r"game PokeArr { target: dmg, edition: 1 }
@@ -451,7 +459,8 @@ start S
 /// An array inside a union's payload, and a union inside a record inside
 /// an array inside a record: every element compared.
 #[test]
-fn rv191_arrays_in_union_payloads() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv191_arrays_in_union_payloads() {
     agrees_on_every_element(
         "unionarr",
         r"game UnionArr { target: dmg, edition: 1 }

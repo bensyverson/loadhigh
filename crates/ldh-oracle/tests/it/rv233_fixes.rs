@@ -25,7 +25,8 @@ var u: U
 /// `.A`'s payload is a protocol no kind conforms to, and the defaulted
 /// union's tag is `.A`: the arm runs.
 #[test]
-fn rv233_a_defaulted_union_variant_holding_a_never_live_protocol_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv233_a_defaulted_union_variant_holding_a_never_live_protocol_agrees() {
     must_agree(
         "rv233-union-match",
         &format!(
@@ -37,7 +38,8 @@ fn rv233_a_defaulted_union_variant_holding_a_never_live_protocol_agrees() {
 
 /// `if let` of the same variant.
 #[test]
-fn rv233_a_defaulted_union_variant_if_let_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv233_a_defaulted_union_variant_if_let_agrees() {
     must_agree(
         "rv233-union-iflet",
         &format!(
@@ -62,7 +64,8 @@ fn rv233_a_defaulted_union_variant_guard_agrees() {
 /// F2: a `guard let` of a `P?` whose `else` leaves from both branches of an
 /// `if` is closed, so what follows it is unreachable and `seen` stays 0.
 #[test]
-fn rv233_a_guard_else_that_returns_from_both_branches_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv233_a_guard_else_that_returns_from_both_branches_agrees() {
     must_agree(
         "rv233-guard-else",
         &format!(
@@ -74,7 +77,8 @@ fn rv233_a_guard_else_that_returns_from_both_branches_agrees() {
 
 /// F2: a plain `if`/`else` whose arms both `return` agrees.
 #[test]
-fn rv233_an_if_whose_arms_both_return_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv233_an_if_whose_arms_both_return_agrees() {
     must_agree(
         "rv233-if-returns",
         "game G { target: dmg, edition: 1 }
@@ -94,7 +98,8 @@ start S
 
 /// F2: the same with `goto` in both arms: the scene change happens.
 #[test]
-fn rv233_an_if_whose_arms_both_goto_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv233_an_if_whose_arms_both_goto_agrees() {
     must_agree(
         "rv233-if-gotos",
         "game G { target: dmg, edition: 1 }

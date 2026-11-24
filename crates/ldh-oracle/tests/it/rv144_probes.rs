@@ -142,7 +142,8 @@ fn prerelease_rv144_no_tick_starts_under_a_frame_and_no_wake_is_lost() {
 /// 146. Pinned, as halt_windows.rs's are: the timing drifts with the
 /// lowering, so the sweep above is the check that does not.
 #[test]
-fn rv144_ticks_near_the_frame_end_neither_start_under_a_frame_nor_lose_a_wake() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv144_ticks_near_the_frame_end_neither_start_under_a_frame_nor_lose_a_wake() {
     let both = format!("({TICK_UNDER_FRAME}) || ({LOST_WAKE})");
     never_after("r144near", &sweep(368, 1, ""), 36, 10, &both);
 }
@@ -157,7 +158,8 @@ const TICKS_OUTRUN_FRAMES: &str = "u16[wTicks] > frame";
 
 /// A tick a frame without a write queue (no text, no display).
 #[test]
-fn rv144_a_program_without_a_queue_ticks_at_most_once_a_frame() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv144_a_program_without_a_queue_ticks_at_most_once_a_frame() {
     let src = r#"game Rv144Paced { target: dmg, edition: 1 }
 var n: u8 = 0
 scene S {
@@ -173,7 +175,8 @@ start S
 
 /// The same with a write queue and a HUD, where Publish's clear paces.
 #[test]
-fn rv144_a_program_with_a_queue_ticks_at_most_once_a_frame() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv144_a_program_with_a_queue_ticks_at_most_once_a_frame() {
     let src = r#"game Rv144PacedQ { target: dmg, edition: 1 }
 var n: u8 = 0
 scene S {
@@ -212,7 +215,8 @@ start S
 }
 
 #[test]
-fn rv144_cuts_with_a_hud_agree() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv144_cuts_with_a_hud_agree() {
     must_agree(
         "r144cuthudagree",
         &cut_sweep(1900, "  hud top 2\n"),

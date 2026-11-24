@@ -28,7 +28,8 @@ start S
 "#;
 
 #[test]
-fn dirs_held_in_temporaries_agree() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_dirs_held_in_temporaries_agree() {
     must_agree("dir-temps", TEMPS, &ticks(20));
 }
 

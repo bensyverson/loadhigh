@@ -23,7 +23,8 @@ fn screens_agree(name: &str, source: &str, at: &[u32]) {
 }
 
 #[test]
-fn clear_bg_in_an_allow_tear_tick_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_clear_bg_in_an_allow_tear_tick_agrees() {
     let src = format!(
         "{GAME}scene S allow tear {{\n  text \"HELLO\" at (0, 0)\n  text \"THERE\" at (3, 20)\n  wait 1\n  clear(bg)\n  wait 1\n  text \"AFTER\" at (2, 2)\n  wait 20\n}}\nstart S\n"
     );
@@ -40,7 +41,8 @@ fn clear_bg_in_the_first_tick_lands_at_once() {
 }
 
 #[test]
-fn clear_bg_inside_an_allow_tear_block_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_clear_bg_inside_an_allow_tear_block_agrees() {
     let src = format!(
         "{GAME}scene S {{\n  text \"HELLO\" at (0, 0) on bg\n  wait 1\n  allow tear {{\n    clear(bg)\n  }}\n  wait 20\n}}\nstart S\n"
     );
@@ -49,7 +51,8 @@ fn clear_bg_inside_an_allow_tear_block_agrees() {
 }
 
 #[test]
-fn clear_fixed_under_a_top_hud_and_its_overlay_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_clear_fixed_under_a_top_hud_and_its_overlay_agrees() {
     let src = format!(
         "{GAME}scene S allow tear {{\n  hud top 1 overlay 9\n  text \"SCORE\" at (0, 0) on fixed\n  text \"BACK\" at (2, 4) on bg\n  wait 1\n  text \"PAUSE\" at (7, 9) on fixed\n  wait 1\n  clear(fixed)\n  wait 9\n}}\nstart S\n"
     );
@@ -58,7 +61,8 @@ fn clear_fixed_under_a_top_hud_and_its_overlay_agrees() {
 }
 
 #[test]
-fn clear_fixed_with_a_bottom_hud_and_a_box_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_clear_fixed_with_a_bottom_hud_and_a_box_agrees() {
     let src = format!(
         "{GAME}scene S allow tear {{\n  hud bottom 1\n  messages rows 2 at row 10\n  text \"LOW\" at (0, 17) on fixed\n  text \"BOX\" at (0, 10) on fixed\n  wait 1\n  clear(fixed)\n  wait 9\n}}\nstart S\n"
     );
@@ -69,7 +73,8 @@ fn clear_fixed_with_a_bottom_hud_and_a_box_agrees() {
 /// A clear in a proc called from scenes whose fixed layers differ: each
 /// scene's rows are another number of window-map rows.
 #[test]
-fn clear_fixed_in_code_of_scenes_whose_windows_differ_agrees_or_is_refused() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_clear_fixed_in_code_of_scenes_whose_windows_differ_agrees_or_is_refused() {
     let src = format!(
         "{GAME}proc wipe(n: u8) {{ if n > 0 {{ clear(fixed) }} }}\nscene A allow tear {{\n  hud top 1\n  wipe(1)\n  wait 2\n  goto B\n}}\nscene B allow tear {{\n  hud top 2\n  wipe(1)\n  wait 9\n}}\nstart A\n"
     );

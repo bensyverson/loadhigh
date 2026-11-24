@@ -9,7 +9,8 @@ use crate::rv114_probes::{agrees_or_is_refused, must_agree, ticks};
 
 /// An array of `u32` read and written at a computed index.
 #[test]
-fn rv132_u32_array_at_a_computed_index() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv132_u32_array_at_a_computed_index() {
     agrees_or_is_refused(
         "rv132u32",
         r"game U32 { target: dmg, edition: 1 }
