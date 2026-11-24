@@ -1,3 +1,4 @@
+mod anim_freeze;
 mod animtiles_on_both;
 mod assets_objects;
 mod assets_palettes;
@@ -31,6 +32,7 @@ mod cli_shot;
 mod cli_trace_fixtures;
 mod cli_trace_unions_bands;
 mod cli_warnings;
+mod cut_shown;
 mod dead_kinds;
 mod dmg_override_shades;
 mod driver_banks;

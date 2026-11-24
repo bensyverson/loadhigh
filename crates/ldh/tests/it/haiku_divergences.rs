@@ -1,16 +1,16 @@
 //! Two interpreter/ROM divergences the Haiku example builders met
-//! (project/2026-11-24-{platformer,shmup}-haiku-dx-*.md), each a red probe
-//! until fixed: `ldh test --on both` must report 0 diverged.
+//! (project/2026-11-24-{platformer,shmup}-haiku-dx-*.md), found as red
+//! probes and fixed: `ldh test --on both` must report 0 diverged.
 //!
-//! 1. An actor with no script (only handlers) keeps animating on the ROM
-//!    while a `cut` suspends it. 04 §7 ▸ Animation: "An actor frozen by
-//!    `suspend` (§5) stops animating", and a cut is a suspend issuer. The
-//!    interpreter freezes it; the ROM freezes only an actor whose `main`
-//!    trail names a freezer (ldh-gb anims.rs reads that trail's
-//!    `frozen_by`), so a kind with a script agrees (the control below).
-//! 2. Text drawn by the scene a `cut fade 16 { goto S2 }` enters is
-//!    `shown` six ticks later on the ROM than on the interpreter. A plain
-//!    `goto` agrees (the control below).
+//! 1. An actor with no script (only handlers) kept animating on the ROM
+//!    while a `cut` suspended it (04 §7 ▸ Animation, Revision 1924; the
+//!    control below is an actor with a script). The reach is in
+//!    anim_freeze.rs.
+//! 2. Text drawn by the scene a `cut fade 16 { goto S2 }` enters was
+//!    `shown` six ticks earlier on the interpreter than on the ROM, which
+//!    keeps the screen faded blank through the fade in (05 ▸ Fades and
+//!    flicker, Revision 1925; the control below is a plain `goto`). The
+//!    reach is in cut_shown.rs.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -29,7 +29,7 @@ fn sheet() -> String {
 
 /// Runs `source` (plus `w.pixels`) under `ldh test --on both`; returns
 /// stdout and stderr together.
-fn on_both(case: &str, source: &str) -> String {
+pub(crate) fn on_both(case: &str, source: &str) -> String {
     let bin = gbcli().expect("these probes need gbcli: set LDH_GBCLI");
     let dir: PathBuf = Path::new(env!("CARGO_TARGET_TMPDIR"))
         .join("haiku-divergences")
@@ -66,10 +66,10 @@ fn cut_game(script: &str) -> String {
     )
 }
 
-const AGREE: &str = "1 test on both: 1 pass, 0 fail, 0 diverged, 0 skipped, 0 rom-only, 0 error";
+pub(crate) const AGREE: &str =
+    "1 test on both: 1 pass, 0 fail, 0 diverged, 0 skipped, 0 rom-only, 0 error";
 
 #[test]
-#[ignore = "red probe: the ROM keeps animating a script-less actor through a cut (interpreter frame 0, ROM frame 1 at tick 25)"]
 fn a_cut_freezes_the_animation_of_an_actor_with_no_script() {
     let control = on_both("anim-script", &cut_game("  wait until over\n"));
     assert!(
@@ -94,7 +94,6 @@ fn shown_game(how: &str) -> String {
 }
 
 #[test]
-#[ignore = "red probe: after cut fade 16 { goto }, shown(t) is true at tick 19 on the interpreter and not before tick 25 on the ROM"]
 fn text_drawn_after_a_cut_is_shown_on_the_same_tick_on_both() {
     let control = on_both("shown-goto", &shown_game("goto S2"));
     assert!(control.contains(AGREE), "control, a plain goto:\n{control}");

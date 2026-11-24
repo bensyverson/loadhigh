@@ -44,17 +44,17 @@ pub(crate) fn step(a: &mut Asm, p: &Program, file: &str) -> Result<(), EmitError
             if kind.anims.is_empty() {
                 continue;
             }
-            let freeze = kind
-                .trails
-                .iter()
-                .find(|t| t.name == "main")
-                .map(|t| t.frozen_by.clone())
-                .unwrap_or_default();
+            let freeze = &kind.anim_frozen_by;
             for &slot in &group.slots {
                 let next = a.fresh();
                 crate::lifecycle::slot_test(a, slot, &next);
-                if s.suspends && !freeze.is_empty() {
-                    crate::walk::bits_test(a, p, &freeze, &format!("jp nz, {next}"));
+                if s.suspends {
+                    if !freeze.is_empty() {
+                        crate::walk::bits_test(a, p, freeze, &format!("jp nz, {next}"));
+                    }
+                    if !kind.anim_owner_test.is_empty() {
+                        owner_test(a, p, &kind.anim_owner_test, slot, &next);
+                    }
                 }
                 a.op(format!("ld hl, {}", hex(slot)));
                 a.op(format!("call AnimKind_{}", group.kind));
@@ -122,4 +122,25 @@ pub(crate) fn step(a: &mut Asm, p: &Program, file: &str) -> Result<(), EmitError
         a.op(format!("db {bytes}"));
     }
     Ok(())
+}
+
+/// Skips `next` unless the slot at `slot` issued the suspension in force,
+/// when one of `sites` is set: a pool's `main` freezes its other slots only
+/// (the second walk's owner test, walk.rs ▸ guarded).
+fn owner_test(a: &mut Asm, p: &Program, sites: &[usize], slot: u16, next: &str) {
+    let (run, test) = (a.fresh(), a.fresh());
+    for (byte, mask) in crate::walk::site_bytes(p, sites) {
+        a.op(format!("ld a, [wSuspend + {byte}]"));
+        a.op(format!("and {mask}"));
+        a.op(format!("jr nz, {test}"));
+    }
+    a.op(format!("jr {run}"));
+    a.label(test);
+    a.op("ld a, [wSuspOwner]");
+    a.op(format!("cp LOW({})", hex(slot)));
+    a.op(format!("jp nz, {next}"));
+    a.op("ld a, [wSuspOwner + 1]");
+    a.op(format!("cp HIGH({})", hex(slot)));
+    a.op(format!("jp nz, {next}"));
+    a.label(run);
 }

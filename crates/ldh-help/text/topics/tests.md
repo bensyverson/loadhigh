@@ -33,7 +33,8 @@ trails it: shown(t) is true while text t stands on one screen row, as the
 drain has landed it, and the drain moves a bounded amount a tick, so an
 allow tear scene shows its last lines a tick or more later, on both
 executors. After expect within 10: done, poll the screen too:
-expect within 10: shown("X").
+expect within 10: shown("X"). A cut fade N blanks the screen too, so
+text drawn behind it shows only as the fade in lightens: poll it.
 
 A test that calls game code (save(0), a proc), writes what the trace does
 not carry (a whole array, a reference) runs on the interpreter only; --on

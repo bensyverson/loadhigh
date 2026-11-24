@@ -19,7 +19,10 @@
 //! length later (rulings ▸ Hundred-third round 2).
 //!
 //! The fade's palette steps are not in the record (06 ▸ Trace format),
-//! and the interpreter has no palettes to step. A cut in an awaited task
+//! but the screen takes them: `world.screen.shift` follows the ROM's
+//! `FadeStep` (05 ▸ Fades and flicker, Revision 596), ⌊3i ÷ N⌋ after the
+//! i-th tick out and 3 − ⌊3i ÷ N⌋ after the i-th tick in, so `shown` reads
+//! a faded-blank screen as the ROM's BGP does. A cut in an awaited task
 //! is its trail's (04 ▸ 4): its body runs with the task's locals swapped
 //! in (question 519 (d), leaf jfh0SY). A cut in a `race` branch stops the
 //! run as Unsupported when its body would run, since the branch's locals
@@ -140,6 +143,12 @@ fn flush(world: &mut World<'_>, t: u32) {
 /// faded cut's armed tick is to be flushed; the body runs after the armed
 /// tick.
 pub fn between<'a>(model: &Model<'a>, world: &mut World<'a>) -> R<()> {
+    let ran = between_cut(model, world);
+    shade(world);
+    ran
+}
+
+fn between_cut<'a>(model: &Model<'a>, world: &mut World<'a>) -> R<()> {
     let Some(mut cut) = world.cut else {
         return Ok(());
     };
@@ -156,6 +165,32 @@ pub fn between<'a>(model: &Model<'a>, world: &mut World<'a>) -> R<()> {
         run_body(model, world, cut)?;
     }
     Ok(())
+}
+
+/// A cut's fade in the tick about to run, `world.ticks`: the screen's
+/// shift, as the ROM's `FadeStep` sets the palette at the tick's start.
+/// The fade out is the tick `i` after the statement's (the cut's own
+/// clock, so a freeze it stood still in delays it); the fade in is the
+/// tick `i` after the armed one, or after the new scene's first tick when
+/// the body went to a new scene, which the fade's blank has begun.
+fn shade(world: &mut World<'_>) {
+    let now = world.ticks;
+    if let Some(cut) = world.cut
+        && !cut.ran
+        && cut.fade() > 0
+        && now > cut.armed() - cut.fade()
+        && now <= cut.armed()
+    {
+        let (i, n) = (now - (cut.armed() - cut.fade()), cut.fade());
+        world.screen.shift = (3 * i / n).min(3) as u8;
+    }
+    if let Some((armed, n)) = world.shade_in {
+        let i = now.saturating_sub(armed);
+        world.screen.shift = 3 - (3 * i / n).min(3) as u8;
+        if i >= n {
+            world.shade_in = None;
+        }
+    }
 }
 
 /// At the start of phase 3: the suspension of a cut whose body has run
@@ -275,6 +310,9 @@ fn run_body<'a>(model: &Model<'a>, world: &mut World<'a>, cut: Cutting<'a>) -> R
     if let Some(c) = &mut world.cut {
         c.ran = true;
     }
+    if cut.fade() > 0 {
+        world.shade_in = Some((cut.armed(), cut.fade()));
+    }
     if world.change.is_some() {
         return Err(Unsupported::new(SEAMLESS, at).into());
     }
@@ -286,6 +324,11 @@ fn run_body<'a>(model: &Model<'a>, world: &mut World<'a>, cut: Cutting<'a>) -> R
     }
     let now = world.ticks;
     crate::lifecycle::goto_now(model, world, scene, false)?;
+    // The new scene's first tick is blank, and the fade in steps from the
+    // next (cut.asm ▸ CutBetween, CutTick).
+    if let Some((from, _)) = &mut world.shade_in {
+        *from += 1;
+    }
     // The new scene's first tick runs with the display off, and no more:
     // the armed tick, the `goto`'s, has been flushed already.
     world.flush_through = Some(now);

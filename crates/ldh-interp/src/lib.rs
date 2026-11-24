@@ -453,6 +453,7 @@ pub(crate) fn blank_world<'a>(
         flush_through: None,
         cut: None,
         fade_in: None,
+        shade_in: None,
         seamless_draw: None,
         camera: view::origin(),
         bg_pal: None,

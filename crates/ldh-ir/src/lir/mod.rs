@@ -476,6 +476,16 @@ pub struct Kind {
     /// Its sprite's animations, which phase 6's step runs.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub anims: Vec<Anim>,
+    /// The bits whose suspension stops the kind's animation (04 ▸ 7 ▸
+    /// Animation): every site that freezes the kind, but those of its
+    /// `main` script, whose issuer keeps animating. A kind with no `main`
+    /// is frozen by every site that names it, its handlers' own included.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub anim_frozen_by: Vec<SiteIx>,
+    /// A pooled kind's `main` sites: while one is set, only the slot that
+    /// issued it animates (the trail's `owner_test`, for the animation).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub anim_owner_test: Vec<SiteIx>,
 }
 
 /// A kind's collision box, in whole pixels from the floor of its

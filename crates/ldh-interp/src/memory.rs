@@ -219,6 +219,9 @@ pub struct World<'a> {
     /// owner is suspended: the fade-in a `goto` in a cut's body hands the
     /// new scene (cut.rs).
     pub fade_in: Option<(u32, u32)>,
+    /// A faded cut whose body has run: its armed tick and N, until the
+    /// fade in ends (cut.rs ▸ shade).
+    pub shade_in: Option<(u32, u32)>,
     /// A `seamless` start's map draw, queued after the `goto`'s tick's
     /// drain as the head of the new scene's first group (view.rs).
     pub seamless_draw: Option<crate::view::SeamlessDraw>,

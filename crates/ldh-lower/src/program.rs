@@ -462,14 +462,30 @@ fn lower_once(
     let kinds: Vec<Kind> = (0..m.kinds.len())
         .map(|k| {
             let r = &kind_records[k];
-            let trails = (0..m.kind_trails[k].len())
+            let trails: Vec<Trail> = (0..m.kind_trails[k].len())
                 .map(|j| {
                     let o = OwnerKey::Kind(k);
                     let (shape, link) = (facts.kind_shapes[k][j], facts.kind_links[k][j]);
                     make_trail(o, j, shape, r.offsets[j], link, facts.kind_kills[k][j])
                 })
                 .collect();
+            // The animation freezes as the interpreter's `anim_step` does:
+            // by every site that freezes the kind except those of its
+            // `main`, whose issuer keeps animating (a pool's other slots
+            // do not: the owner test).
+            let main = trails.iter().find(|t| t.name == "main");
+            let anim_frozen_by = match main {
+                Some(t) => t.frozen_by.clone(),
+                None => all_sites
+                    .iter()
+                    .copied()
+                    .filter(|s| crate::named_sites::freezes_owner(&named, *s, Some(k)))
+                    .collect(),
+            };
+            let anim_owner_test = main.map(|t| t.owner_test.clone()).unwrap_or_default();
             Kind {
+                anim_frozen_by,
+                anim_owner_test,
                 name: kind_names[k].clone(),
                 id: k as u8 + 1,
                 record_size: r.end,
