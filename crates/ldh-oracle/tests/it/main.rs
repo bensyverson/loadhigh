@@ -1,4 +1,5 @@
 mod allow_tear_rom;
+mod angles;
 mod anims;
 mod any_arrays;
 mod array_rule_values;
@@ -101,6 +102,7 @@ mod repaint_rom;
 mod reseed_rom;
 
 mod pool_args;
+mod pool_spawns;
 mod px_arrays;
 mod queue_blocked;
 mod queue_charges;
@@ -175,6 +177,8 @@ mod rv250_probes;
 mod rv251_probes;
 mod rv266_probes;
 mod rv267_probes;
+mod sin_rules;
+mod std_shmup;
 mod zero_handles;
 
 mod every_waits;

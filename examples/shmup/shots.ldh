@@ -1,6 +1,8 @@
 // Shots and bullets: the player's lances, the enemies' orbs, how they move,
 // and how enemies aim and fire.
 
+use std.shmup
+
 actor Shot 8x8 sprite lance { vel: vel2 = (0, -6) }
 pool shots: Shot[8] recycle
 
@@ -29,37 +31,13 @@ proc fly_all() {
   }
 }
 
-// The angle from one point to another, within about 1/256 of a turn: an
-// octant's arctangent as a quadratic in the ratio of the two legs.
-fn atan_oct(q: u16) -> u8 {
-  return (q * (163 - (q * 35) / 64) / 256) as u8
-}
-
-fn bearing(from: v2, to: v2) -> u8 {
-  let dx = (to.x - from.x) as i16
-  let dy = (to.y - from.y) as i16
-  let ax = abs(dx)
-  let ay = abs(dy)
-  if ax == 0 && ay == 0 { return 64 }
-  var oct: u8 = 0
-  if ax >= ay {
-    oct = atan_oct((ay * 64 / ax) as u16)
-  } else {
-    oct = 64 - atan_oct((ax * 64 / ay) as u16)
-  }
-  if dx >= 0 && dy >= 0 { return oct }
-  if dy >= 0 { return 128 - oct }
-  if dx < 0 { return 128 + oct }
-  return 0 -% oct
-}
-
 // Enemy bullets fly in one of 32 directions (0 right, 8 down, 24 up) at one
 // of six speeds, 0.75 to 2.0 px a tick: every velocity is worked out here,
 // once, so firing a ring costs no multiplication.
 
 // The direction, of 32, nearest the angle from one point to another.
 fn aim_dir(from: v2, to: v2) -> u8 {
-  return ((bearing(from, to) +% 4) >> 3) & 31
+  return ((shmup.bearing(from, to) +% 4) >> 3) & 31
 }
 
 // The fans and rings every enemy fires: count bullets, gap directions

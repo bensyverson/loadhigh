@@ -194,6 +194,7 @@ ldh help <CODE> shows one code's page:
   W-PARTS-SHARED                   warning  scene {scene} can hold two actors showing sprite {sprite}, which has parts: both show one look
   W-SONG-SETS-MIX                  warning  scene {scene} declares voices and plays song {song}, whose effect {effect} rewrites the {setting} that std.sound sets
   W-TASK-COPIES-ARG                warning  task {task} copies {param}: {ty}, {bytes} bytes, at each call
+  W-TEXT-NO-FONT                   warning  this {what} draws in the game font, but game {game} names no font, and ldh-std ships no font, so the ROM shows its cells blank
   W-TICK-OVERRAN                   warning  ldh measure: scene {scene}, tick {tick} took {cost} M-cycles, over the frame (17,556); the previous frame showed twice
   W-CAMERA-CLAMPED                 warning  camera.{axis} = {value} is outside 0 to {max} in scene {scene}, so the camera holds at {held}
   W-FONT-COMPOSED-OVERLAP          warning  {glyph} in font {font} is composed from {base} and {mark}, and gbcli reports: {gbcli}

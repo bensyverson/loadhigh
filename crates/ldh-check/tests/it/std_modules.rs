@@ -240,7 +240,11 @@ fn plat_checks_clean_with_every_platformer_member_typed() {
     let src = std::fs::read_to_string(path).unwrap();
     let parses = [parse_ok("plat.ldh", &src)];
     let checked = ldh_check::check(&parses);
-    assert!(checked.diagnostics.is_empty(), "{:#?}", checked.diagnostics);
+    // plat.ldh draws text with no art, so W-TEXT-NO-FONT is expected.
+    let shown: Vec<_> = (checked.diagnostics.iter())
+        .filter(|d| d.code.name() != "W-TEXT-NO-FONT")
+        .collect();
+    assert!(shown.is_empty(), "{shown:#?}");
     let types = &checked.program.expr_types;
     for record in ["Body", "State", "Hit"] {
         let t = Ty::Record(format!("platformer.{record}"));

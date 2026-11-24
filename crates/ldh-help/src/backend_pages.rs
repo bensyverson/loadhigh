@@ -139,8 +139,11 @@ runs between two ticks with the display off: that wait is listed apart,
 before the tick it delays, and left out of that tick's cost. A goto X
 seamless keeps the display on, so its ticks count like any other. A
 tick over the frame is the warning
-W-TICK-OVERRAN, never an error. Choose keys that drive the costly paths:
-the figure covers only the ticks that ran. This is the authoritative
+W-TICK-OVERRAN, never an error, and the report then lists that tick's
+costliest routines under the scene (own and with callees, by the
+declaration each came from): the ROM runs again with gbcli's profile on
+for it. Choose keys that drive the costly paths: the figure covers only
+the ticks that ran. This is the authoritative
 cycle figure; gbcli measure FROM..TO times one address span.",
         class: Class::Act,
         needs: "reads the game; builds and runs a ROM in a temporary folder",
@@ -172,7 +175,7 @@ cycle figure; gbcli measure FROM..TO times one address span.",
             },
             Flag {
                 name: "--json",
-                help: "print {ok, result: {target, logic_ticks, frame_m, scenes, \
+                help: "print {ok, result: {target, logic_ticks, frame_m, scenes, top, \
                        unapplied_keys}, warnings} as one line",
             },
         ],

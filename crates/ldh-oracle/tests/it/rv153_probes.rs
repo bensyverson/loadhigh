@@ -399,10 +399,12 @@ start S
 #[test]
 fn rv153_a_cut_body_that_breaks_or_continues() {
     let parses = vec![ldh_syntax::check("rv153-break.ldh", BREAK)];
+    // The program draws text with no art, so W-TEXT-NO-FONT is expected.
     let codes: Vec<&str> = ldh_check::check(&parses)
         .diagnostics
         .iter()
         .map(|d| d.code.name())
+        .filter(|c| *c != "W-TEXT-NO-FONT")
         .collect();
     assert_eq!(codes, ["D-BREAK-OUTSIDE-LOOP", "D-BREAK-OUTSIDE-LOOP"]);
 }

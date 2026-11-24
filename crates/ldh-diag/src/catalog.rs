@@ -1046,9 +1046,13 @@ catalog! {
         "task {task} copies {param}: {ty}, {bytes} bytes, at each call",
         "pass an actor that holds it, or call a proc from a loop",
         [("task", "spiral"), ("param", "path"), ("ty", "Path"), ("bytes", "24")];
+    TextNoFont = "W-TEXT-NO-FONT", Never,
+        "this {what} draws in the game font, but game {game} names no font, and ldh-std ships no font, so the ROM shows its cells blank",
+        "declare a fixed font and name it in the header: game {game} { …, font: {font} }",
+        [("what", "center"), ("game", "Shop"), ("font", "arcade")];
     TickOverran = "W-TICK-OVERRAN", Never,
         "ldh measure: scene {scene}, tick {tick} took {cost} M-cycles, over the frame (17,556); the previous frame showed twice",
-        "see the tick's top statements in the report",
+        "see the tick's top routines in the report",
         [("scene", "Level"), ("tick", "412"), ("cost", "18,940")];
     CameraClamped = "W-CAMERA-CLAMPED", Never,
         "camera.{axis} = {value} is outside 0 to {max} in scene {scene}, so the camera holds at {held}",

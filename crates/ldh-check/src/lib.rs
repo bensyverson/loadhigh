@@ -138,6 +138,7 @@ mod task_copy;
 mod template_walk;
 mod test_seed_zero;
 mod test_seeds;
+mod text_no_font;
 mod text_overflows;
 mod tile_handles;
 mod tiles;
@@ -361,6 +362,7 @@ fn core_typing(
     diagnostics.extend(palette_labels::check(program, &e.program));
     diagnostics.extend(song_symbols::check(program, &e.program));
     diagnostics.extend(text_overflows::check(program, &e.program));
+    diagnostics.extend(text_no_font::check(program, &e.program));
     let syntax = program.files.iter().any(|f| !f.errors().is_empty());
     if e.failed && !syntax && !diagnostics.iter().any(error) {
         diagnostics.extend(checker_gaps(program.files, e.defects));

@@ -4,7 +4,9 @@
 //! is ldh-tables' one-type rows, the interpreter's own, so a folded value
 //! is the value the interpreter starts with.
 
-use ldh_ir::ast::{self, BinaryOp, Cast, Check, Conversion, ExprKind, Name, UnaryOp};
+use ldh_ir::ast::{
+    self, Arg, BinaryOp, Builtin, Callee, Cast, Check, Conversion, ExprKind, Name, UnaryOp,
+};
 use ldh_tables::one_type::{self, WrapOp};
 use ldh_tables::{SatOp, Scalar, Value, checked_as, convert};
 
@@ -81,6 +83,33 @@ fn fold_at(p: &ast::Program, e: &ast::Expr, depth: u8, env: &Binders) -> Option<
                     Check::Checked => checked_as(v, to).ok(),
                     Check::Unchecked => Some(convert(v, to)),
                 },
+                _ => None,
+            }
+        }
+        ExprKind::Call(c) => {
+            let Callee::Builtin(b) = c.callee else {
+                return None;
+            };
+            let [Arg::Value(arg)] = c.args.as_slice() else {
+                return None;
+            };
+            match b {
+                // The one `SIN` table both executors read (ldh-interp
+                // builtins.rs): `cos` is the entry a quarter turn on, the
+                // byte angle wrapping.
+                Builtin::Sin | Builtin::Cos => {
+                    let index = sub(arg)?.raw() as u8;
+                    let index = if b == Builtin::Cos {
+                        index.wrapping_add(64)
+                    } else {
+                        index
+                    };
+                    Some(ldh_tables::SIN.at(index))
+                }
+                // The fraction cleared, as the interpreter's three do.
+                Builtin::Floor => Some(ldh_tables::floor(sub(arg)?)),
+                Builtin::Ceil => Some(ldh_tables::ceil(sub(arg)?)),
+                Builtin::Round => Some(ldh_tables::round(sub(arg)?)),
                 _ => None,
             }
         }

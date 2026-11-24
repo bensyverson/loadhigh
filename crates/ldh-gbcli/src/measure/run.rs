@@ -1,9 +1,9 @@
 //! The run: to the ready test, then one `run` request per tick, each
 //! stopping where the counter reads one more, with the frame budget on.
 
-use gbcli_protocol::{ErrorCode, Op, ProfileArgs, RunArgs, StopReason};
+use gbcli_protocol::{ErrorCode, Op, ProfileArgs, RoutineRow, RunArgs, Start, StopReason};
 
-use super::{MeasureError, Probe, Script, TickCost};
+use super::{MeasureError, Probe, RoutineCost, Script, TickCost, TickProfile};
 use crate::{HarnessError, Serve};
 
 /// The frames one tick may take before its run gives up: a tick that lags
@@ -39,6 +39,8 @@ struct Ran {
     m: u64,
     cut_wait: u64,
     reached: bool,
+    /// The routines the run's profile found, most exclusive cycles first.
+    routines: Vec<RoutineRow>,
 }
 
 fn pipe(why: String) -> MeasureError {
@@ -105,6 +107,11 @@ fn run(serve: &mut Serve, probe: &Probe, args: RunArgs) -> Result<Ran, MeasureEr
             .sum(),
         _ => 0,
     };
+    let routines = made
+        .profile
+        .as_ref()
+        .map(|p| p.routines.clone())
+        .unwrap_or_default();
     let active_t: u64 = made
         .frame_budget
         .map_or(0, |fb| fb.frames.iter().map(|f| f.active_t).sum());
@@ -119,6 +126,7 @@ fn run(serve: &mut Serve, probe: &Probe, args: RunArgs) -> Result<Ran, MeasureEr
         m: active_t / T_PER_M,
         cut_wait: cut_wait_t / T_PER_M,
         reached,
+        routines,
     })
 }
 
@@ -131,6 +139,36 @@ pub fn measure_ticks(
     probe: &Probe,
     script: &Script,
 ) -> Result<Vec<TickCost>, MeasureError> {
+    Ok(walk(serve, probe, script, None, &[], 0)?.0)
+}
+
+/// The routines that cost the most in each of `ticks`, `top` of them a
+/// tick, most exclusive cycles first: the same run again from the boot
+/// handoff, under the same script, with gbcli's profile on for those
+/// ticks alone (the emulator is deterministic, so each is the tick
+/// [`measure_ticks`] measured). A routine is a call target, so a script's
+/// own statements are one routine's; its kernels and procs called through
+/// a frame are their own.
+pub fn profile_ticks(
+    serve: &mut Serve,
+    probe: &Probe,
+    script: &Script,
+    ticks: &[u32],
+    top: u32,
+) -> Result<Vec<TickProfile>, MeasureError> {
+    Ok(walk(serve, probe, script, Some(Start::Boot), ticks, top)?.1)
+}
+
+/// [`measure_ticks`], and the profile of each of the ticks `want`, from
+/// `from` when one is given.
+fn walk(
+    serve: &mut Serve,
+    probe: &Probe,
+    script: &Script,
+    from: Option<Start>,
+    want: &[u32],
+    top: u32,
+) -> Result<(Vec<TickCost>, Vec<TickProfile>), MeasureError> {
     let ready = match &probe.ready {
         Some(r) => r.clone(),
         None => probe.counter.reads(0).map_err(MeasureError::Harness)?,
@@ -139,6 +177,7 @@ pub fn measure_ticks(
         serve,
         probe,
         RunArgs {
+            from,
             until: Some(ready),
             frames: Some(READY_FRAMES),
             read: probe.reads(),
@@ -157,6 +196,7 @@ pub fn measure_ticks(
     let base = first.stop.counter;
     let mut at = first.stop;
     let mut costs = Vec::with_capacity(script.ticks as usize);
+    let mut profiles = Vec::new();
     for tick in 0..script.ticks {
         let until = probe
             .counter
@@ -180,8 +220,9 @@ pub fn measure_ticks(
                 writes,
                 frame_budget: true,
                 // A cut armed in the tick before runs its body before
-                // this one: the profile times it, to take it out.
-                profile: at.cut_due.then_some(ProfileArgs { top: None }),
+                // this one: the profile times it, to take it out. A tick
+                // asked for is profiled whole, then cut to `top`.
+                profile: (at.cut_due || want.contains(&tick)).then_some(ProfileArgs { top: None }),
                 ..RunArgs::default()
             },
         );
@@ -196,6 +237,24 @@ pub fn measure_ticks(
             (Some(before), Some(after)) => before != after,
             _ => at.scene != ran.stop.scene,
         };
+        if want.contains(&tick) {
+            profiles.push(TickProfile {
+                tick,
+                routines: ran
+                    .routines
+                    .iter()
+                    .take(top as usize)
+                    .map(|r| RoutineCost {
+                        name: r.name.clone(),
+                        bank: r.bank,
+                        addr: r.addr,
+                        calls: r.calls,
+                        exclusive_m: r.exclusive_t / T_PER_M,
+                        inclusive_m: r.inclusive_t / T_PER_M,
+                    })
+                    .collect(),
+            });
+        }
         costs.push(TickCost {
             tick,
             scene: at.scene,
@@ -207,5 +266,5 @@ pub fn measure_ticks(
         });
         at = ran.stop;
     }
-    Ok(costs)
+    Ok((costs, profiles))
 }

@@ -143,6 +143,9 @@ impl Lower<'_> {
         ok: Option<Operand>,
         at: Option<Operand>,
     ) -> Result<(), LowerError> {
+        if let ast::SpawnTarget::Param(ix) = spawn.into {
+            return self.spawn_into_param(o, spawn, ix, ok, at);
+        }
         let ast::Spawned::Kind(k) = spawn.kind else {
             return Err(self.unsupported("a spawn of a protocol", o));
         };
@@ -212,7 +215,7 @@ impl Lower<'_> {
                 ))
             })?,
             ast::SpawnTarget::Param(_) => {
-                return Err(self.unsupported("a spawn into a pool parameter", o));
+                return Err(LowerError::Internal("a spawn into a pool parameter".into()));
             }
         };
         if recycle.is_some() {

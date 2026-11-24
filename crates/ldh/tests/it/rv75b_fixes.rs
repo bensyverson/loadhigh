@@ -21,18 +21,18 @@ start Play
 ";
 
 /// Ticks 0 and 1 run; tick 2 meets a construct the interpreter does not
-/// run (`rotated`, a built-in; a pair binder over a pool, optional
+/// run (`rand` into a `px`, whose result no design gives yet; `rotated`, a built-in, ran since leaf DBSJsf; a pair binder over a pool, optional
 /// chaining, a ring's method and an index into a ring stood here, which
 /// run since leaves 7IKhyR, 8vsKcW, 434o0e and qLq2C9): exit 5. When it runs, swap in another construct the
 /// interpreter refuses mid-run.
 const UNSUPPORTED: &str = "\
 game T { target: dmg, edition: 1 }
 var x: u8 = 0
-var v: vel2 = (1, 0)
+var v: px = 0
 scene S {
   yield
   yield
-  v = rotated(v, 64)
+  v = rand(40, 104)
   loop { yield }
 }
 start S

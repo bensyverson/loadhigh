@@ -19,6 +19,7 @@
 
 mod alias;
 mod analysis;
+mod angles;
 mod anims;
 mod any_arrays;
 mod array_args;
@@ -109,6 +110,7 @@ mod slot_groups;
 mod snapshots;
 mod songs;
 mod spawn_args;
+mod spawn_params;
 mod spawn_values;
 mod spills;
 mod sprite_cycle;

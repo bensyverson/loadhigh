@@ -16,6 +16,7 @@ fn all(src: &str) -> Vec<String> {
         .expect("no --target")
         .diagnostics
         .iter()
+        .filter(|d| d.code.name() != "W-TEXT-NO-FONT")
         .map(|d| format!("{} {}", d.code.name(), d.message))
         .collect()
 }

@@ -17,10 +17,10 @@ type GroupKey = (usize, Option<ast::PoolId>);
 /// scripts of every kind spawned there, each through every call it makes),
 /// or whose map's legend does: ldh-ir spawns.rs ▸ `scene_spawns`, the
 /// computation the checker's W-KIND-NEVER-SPAWNED reads (question 810).
-/// A pool passed to a callee that spawns into its parameter makes no
-/// group: the lowering refuses a spawn into a pool parameter (code_waits.rs
-/// ▸ spawn), and a spawn of a kind into one keeps the kind's single slot's
-/// key, as it always has.
+/// A pool passed to a callee that spawns into its parameter makes its
+/// group, as a spawn into it by name does (spawn_params.rs); the callee's
+/// own spawn into the parameter makes none, since its pool is whichever the
+/// caller passed.
 pub(crate) fn groups(m: &Model<'_>) -> Result<Vec<GroupSrc>, LowerError> {
     // (kind, pool) → scenes.
     let mut found: Vec<(GroupKey, Vec<usize>)> = Vec::new();
@@ -29,9 +29,9 @@ pub(crate) fn groups(m: &Model<'_>) -> Result<Vec<GroupSrc>, LowerError> {
     for (si, &scene) in m.scenes.iter().enumerate() {
         for s in ldh_ir::spawns::scene_spawns(m.p, scene) {
             let pool = match s.filled {
-                Filled::Pool(p) => Some(p),
-                Filled::Single | Filled::Param => None,
-                Filled::Passed(_) => continue,
+                Filled::Pool(p) | Filled::Passed(p) => Some(p),
+                Filled::Single => None,
+                Filled::Param => continue,
             };
             let key = (m.kind_ix(s.kind), pool);
             match found.iter_mut().find(|(k, _)| *k == key) {

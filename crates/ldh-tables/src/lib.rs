@@ -49,5 +49,7 @@ pub use linebreak::{BreakClass, Gap, PAIR_CLASSES, PAIR_TABLE, break_allowed, br
 pub use literal::{Literal, LiteralError, fixed_literal};
 pub use rand::{DEFAULT_SEED, RandStream, ZeroSeed, xorshift16};
 pub use scalar::{SCALARS, Scalar, UnknownScalar, Value};
-pub use trig::{ATAN, Aim, BadDirs, SIN, SinTable, aim, atan2_byte, sin_index};
+pub use trig::{
+    ATAN, Aim, BadDirs, SIN, SinTable, aim, angle_of, atan2_byte, rotated, sin_index, whole_offset,
+};
 pub use wrap::{Line, LineEnd, Opportunity, next_line, opportunities, wrap};

@@ -59,6 +59,45 @@ enum Through {
     B,
 }
 
+/// `x += b` or `x -= b` on a place reached through `HL` (`x` the sum's
+/// own destination) and a flat `b`: each byte is read, operated on and
+/// written back through `HL`, which steps on by `inc l` with carry left
+/// alone, so no byte makes the round trip through hWide that the general
+/// row takes (`pos += vel` is this, a `px` and a `Cast` of an `fx`).
+/// None, emitting nothing, for any other operator.
+fn in_place(a: &mut Asm, op: Arith, x: &Operand, b: &Operand) -> Result<Option<bool>, EmitError> {
+    let (first, rest) = match op {
+        Arith::Add => ("add", "adc"),
+        Arith::Sub => ("sub", "sbc"),
+        _ => return Ok(None),
+    };
+    for i in 0..width(x) {
+        let k = match b {
+            Operand::Imm { value, .. } => Some(byte_of(*value, i)),
+            _ => None,
+        };
+        // The right operand's byte first, in `C`: it touches neither `HL`
+        // nor carry.
+        if k.is_none() {
+            load_byte(a, b, i);
+            a.op("ld c, a");
+        }
+        if i == 0 {
+            addressed(a, x, 0);
+        } else {
+            a.op(crate::code::step_hl(a, x, true));
+            a.op("ld a, [hl]");
+        }
+        let mnemonic = if i == 0 { first } else { rest };
+        match k {
+            Some(k) => a.op(format!("{mnemonic} {k}")),
+            None => a.op(format!("{mnemonic} c")),
+        }
+        a.op("ld [hl], a");
+    }
+    Ok(Some(true))
+}
+
 /// W3 as one carry chain with no copy through hWide (Errata 71), when
 /// every byte can be loaded and stored without touching carry: `x`, `b`
 /// and `dst` flat, or one of `x` and `b` reached through `HL` (stepped by
@@ -75,6 +114,14 @@ pub(crate) fn direct(
     b: &Operand,
     saturated: Option<&str>,
 ) -> Result<bool, EmitError> {
+    if dst == x
+        && !flat(x)
+        && flat(b)
+        && saturated.is_none()
+        && let Some(done) = in_place(a, op, x, b)?
+    {
+        return Ok(done);
+    }
     let through = match (flat(x), flat(b)) {
         (true, true) => Through::Neither,
         (false, true) if matches!(dst, Operand::Tmp { .. }) => Through::X,

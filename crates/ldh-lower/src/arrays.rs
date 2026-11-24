@@ -207,11 +207,17 @@ pub(crate) enum Held {
     /// ldh-tables' `SIN`, 256 `fx` entries (a `sin` or `cos` read at run
     /// time), named by [`SIN_TABLE`] until [`number_tables`] numbers it.
     Sin,
+    /// ldh-tables' `ATAN`, 256 `u8` entries (an `angle_of` or `aim`),
+    /// named by [`ATAN_TABLE`] until [`number_tables`] numbers it.
+    Atan,
 }
 
 /// The `Rom` index of a `LoadAt` of the `SIN` table until
 /// [`number_tables`] numbers it, past any top-level `let`'s id.
 pub(crate) const SIN_TABLE: usize = usize::MAX;
+
+/// [`SIN_TABLE`]'s counterpart for the `ATAN` table.
+pub(crate) const ATAN_TABLE: usize = usize::MAX - 1;
 
 impl Held {
     /// The `table` a `TableAddr` of this holds until [`number_tables`]
@@ -223,6 +229,7 @@ impl Held {
             Held::Global(g) => p.tables.len() + g,
             // Read by `LoadAt` only, never through a cursor.
             Held::Sin => SIN_TABLE,
+            Held::Atan => ATAN_TABLE,
         }
     }
 
@@ -258,6 +265,7 @@ pub(crate) fn number_tables(
                         crate::table_rows::table_bytes(p, ast::TableId(t as u32), refs)
                     }
                     Held::Sin => Some(sin_bytes()),
+                    Held::Atan => Some(ldh_tables::ATAN.to_vec()),
                 }
                 .ok_or_else(|| LowerError::Internal("a table it cannot fold".into()))?;
                 held.push(key);
@@ -275,6 +283,10 @@ pub(crate) fn number_tables(
                         array: ArrayAt::Rom(g),
                         ..
                     } if *g == SIN_TABLE => (Held::Sin, g),
+                    Op::LoadAt {
+                        array: ArrayAt::Rom(g),
+                        ..
+                    } if *g == ATAN_TABLE => (Held::Atan, g),
                     Op::LoadAt {
                         array: ArrayAt::Rom(g),
                         ..
