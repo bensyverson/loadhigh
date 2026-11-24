@@ -20,7 +20,7 @@ An integer literal takes the type its place needs, else u8; 1.5 is an fx.
 
 Dir { up, down, left, right } is built in and acts as a unit v2: pos +
 d * 8. With no expected type, write the type: let m: Mood = .calm. An
-integer becomes an enum only by as: k as Dir.
+integer is an enum or a sprite's frame only by as: k as Dir, k as hero.
 
 A tuple is a v2 or vel2 by its context: pos + (4, -8). let (a, b, c) =
 (1, 2, 3) is sugar: abc is not a tuple, it's three variables.

@@ -135,7 +135,7 @@ actor Cursor 8x8 sprite brush {
     if dy < 0 { cy = max(cy, 3) - 2 }
     pos = ((cx + 16) as px, (cy + 24) as px)
     let k = brush_frame()
-    if k == 0 { frame = brush.f0 } else if k == 1 { frame = brush.f1 } else if k == 2 { frame = brush.f2 } else if k == 3 { frame = brush.f3 } else if k == 4 { frame = brush.f4 } else if k == 5 { frame = brush.f5 } else if k == 6 { frame = brush.f6 } else if k == 7 { frame = brush.f7 } else if k == 8 { frame = brush.f8 } else if k == 9 { frame = brush.f9 } else if k == 10 { frame = brush.f10 } else if k == 11 { frame = brush.f11 } else if k == 12 { frame = brush.f12 } else if k == 13 { frame = brush.f13 } else if k == 14 { frame = brush.f14 } else if k == 15 { frame = brush.f15 } else if k == 16 { frame = brush.f16 } else if k == 17 { frame = brush.f17 } else if k == 18 { frame = brush.f18 } else if k == 19 { frame = brush.f19 } else if k == 20 { frame = brush.f20 } else if k == 21 { frame = brush.f21 } else if k == 22 { frame = brush.f22 } else if k == 23 { frame = brush.f23 } else if k == 24 { frame = brush.f24 } else if k == 25 { frame = brush.f25 } else if k == 26 { frame = brush.f26 } else if k == 27 { frame = brush.f27 } else if k == 28 { frame = brush.f28 } else if k == 29 { frame = brush.f29 } else if k == 30 { frame = brush.f30 } else if k == 31 { frame = brush.f31 } else if k == 32 { frame = brush.f32 } else if k == 33 { frame = brush.f33 } else if k == 34 { frame = brush.f34 } else if k == 35 { frame = brush.f35 } else if k == 36 { frame = brush.f36 } else if k == 37 { frame = brush.f37 } else if k == 38 { frame = brush.f38 } else if k == 39 { frame = brush.f39 } else if k == 40 { frame = brush.f40 } else { frame = brush.f41 }
+    frame = k as brush
   }
 }
 

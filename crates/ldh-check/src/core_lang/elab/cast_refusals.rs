@@ -47,7 +47,7 @@ impl Elab<'_, '_> {
             ),
             // `k as Dir` converts an integer as `k as E` does (03 ▸ Numbers;
             // review rv68a F5).
-            Type::Enum(_) | Type::Dir => (
+            Type::Enum(_) | Type::Dir | Type::Frame(_) => (
                 "an integer".to_owned(),
                 format!("as gives {to} only from an integer"),
             ),

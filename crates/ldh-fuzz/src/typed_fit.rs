@@ -44,8 +44,9 @@ fn root(p: &Program, q: ProtocolId) -> bool {
 
 /// Whether `cast` converts `from` into `to`, as 04 §6 gives the pairs: a
 /// number into a number, `bool` into an integer or fixed point, a tag (an enum's, `Dir`'s,
-/// an index's or a row's) into an integer, an integer or another index or
-/// row into an index or a row, an integer into an enum or `Dir`.
+/// an index's, a row's or a frame's) into an integer, an integer or another
+/// index or row into an index or a row, an integer into an enum, `Dir` or a
+/// sprite's frame.
 pub(crate) fn casts(cast: Cast, from: &Type, to: &Type) -> bool {
     let int = |t: &Type| matches!(t, Type::Scalar(s) if s.integer());
     let number = |t: &Type| matches!(t, Type::Scalar(s) if *s != Scalar::Bool);
@@ -54,10 +55,13 @@ pub(crate) fn casts(cast: Cast, from: &Type, to: &Type) -> bool {
         Cast::Number => number(from) && number(to),
         Cast::BoolInt => *from == Type::BOOL && int(to),
         Cast::BoolFixed => *from == Type::BOOL && matches!(to, Type::Scalar(s) if s.fixed()),
-        Cast::TagInt => (tag(from) || matches!(from, Type::Enum(_) | Type::Dir)) && int(to),
+        Cast::TagInt => {
+            (tag(from) || matches!(from, Type::Enum(_) | Type::Dir | Type::Frame(_))) && int(to)
+        }
         Cast::IntIndex => (int(from) || tag(from)) && matches!(to, Type::Index(..)),
         Cast::IntRow => (int(from) || tag(from)) && matches!(to, Type::Row(..)),
         Cast::IntEnum => int(from) && matches!(to, Type::Enum(_) | Type::Dir),
+        Cast::IntFrame => int(from) && matches!(to, Type::Frame(_)),
     }
 }
 

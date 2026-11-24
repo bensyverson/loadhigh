@@ -39,6 +39,7 @@ mod edits_maps;
 mod emit_tear_rom;
 mod for_snapshots;
 mod for_tables;
+mod frame_casts;
 mod frame_pages;
 mod full_drain;
 mod gb_rows;

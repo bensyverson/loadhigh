@@ -352,7 +352,7 @@ pub enum Cast {
     BoolInt,
     /// `bool as fx` or `bool as px`: 0 or 1.0.
     BoolFixed,
-    /// An enum's, row's or index's tag as its integer.
+    /// An enum's, row's, index's or frame's tag as its integer.
     TagInt,
     /// An integer into a typed index, checked against the array's length.
     IntIndex,
@@ -360,6 +360,9 @@ pub enum Cast {
     IntRow,
     /// An integer into an enum, checked against the member count.
     IntEnum,
+    /// An integer into a sprite's frame, checked against the sprite's frame
+    /// count (`k as hero`); the frame into an integer is `TagInt`.
+    IntFrame,
 }
 
 /// Whether a cast is checked by the interpreter (`as`) or not (`as!`).

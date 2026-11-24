@@ -1,5 +1,6 @@
 mod common;
 mod examples_check;
+mod frame_casts;
 mod names_resolve;
 mod paint_dx;
 mod raster_help;

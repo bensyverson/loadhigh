@@ -30,10 +30,12 @@ write budget: a jump of five columns, or a screen-high map scrolled a column
 and a half a tick, keeps up; showing a column before it is drawn stops ldh run.
 
 On an actor: frame = stand picks a frame of its sprite (hero.stand from
-elsewhere); anim walk plays an animation (the one already playing goes on;
-a new one starts over); anim none stops it; flip, visible and pal do what
-they say. A sprite part, part hat (bare, cap), swaps tiles in every frame:
-hero.hat = .cap.
+elsewhere), frame = k as hero frame k of its list (ldh run stops past the
+last), frame as u8 the index; a sprite's name types its frames, two
+sprites' never mix. anim walk plays an animation (the one already playing
+goes on; a new one starts over); anim none stops it; flip, visible and pal
+do what they say. A sprite part, part hat (bare, cap), swaps tiles in
+every frame: hero.hat = .cap.
 
 Each tick may write about 170 bytes of background (a write of n bytes costs
 n + 5). A scene's first tick, and the body of a cut, are free. For a bigger
@@ -46,7 +48,6 @@ ldh run when it is not. More than 10 sprite objects on one line drop out.
 
 ```ldh
 game Drawing { target: dmg, edition: 1 }
-
 sprite hero 8x8 (stand, walk1, walk2) { walk: [walk1, walk2] every 8 }
 tiles garden (grass, wall, seed, water, water2)
 tileprops garden { solid: [wall], pickup: [seed] }
@@ -57,7 +58,6 @@ map field cell 8 ram legend { '.': grass, '#': wall, 's': seed, '~': water, '@':
 #@....s....~~~.....#
 {#*20}
 """
-
 fn cell(v: px) -> u8 { return (v as i16 / 8) as u8 }
 
 actor Hero 8x8 sprite hero {

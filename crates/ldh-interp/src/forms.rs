@@ -235,6 +235,29 @@ impl<'a> Exec<'_, 'a> {
                 }
             }
             Cast::IntIndex | Cast::IntRow => Ok(convert(n, target)),
+            // `k as hero` stops past the sprite's frames as an index into
+            // its `frames` does; any integer type reaches the check whole.
+            Cast::IntFrame if checked => {
+                let len = self.frame_count(to, at)?;
+                if usize::try_from(n.raw()).is_ok_and(|i| i < len) {
+                    Ok(Value::new(n.raw(), target))
+                } else {
+                    Err(DebugCheck::Bounds {
+                        index: n.raw(),
+                        len,
+                    }
+                    .into())
+                }
+            }
+            Cast::IntFrame => Ok(convert(n, target)),
+        }
+    }
+
+    /// How many frames the sprite of frame type `ty` names.
+    fn frame_count(&self, ty: &Type, at: &str) -> R<usize> {
+        match ty {
+            Type::Frame(a) => Ok(self.model.typed.assets[a.index()].members.len()),
+            _ => Err(Unsupported::new(MISTYPED, at).into()),
         }
     }
 

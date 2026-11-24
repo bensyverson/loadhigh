@@ -156,6 +156,7 @@ pub(super) fn conversion_word(c: Conversion) -> String {
                 Cast::IntIndex => "int_index",
                 Cast::IntRow => "int_row",
                 Cast::IntEnum => "int_enum",
+                Cast::IntFrame => "int_frame",
             };
             format!("{head}.{kind}")
         }

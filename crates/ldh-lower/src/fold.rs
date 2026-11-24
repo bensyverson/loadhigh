@@ -108,10 +108,11 @@ pub(crate) fn fold_at(p: &ast::Program, e: &ast::Expr, depth: u8, env: &Binders)
             let v = sub(value)?;
             match conversion {
                 Conversion::Widen | Conversion::IndexInt => Some(convert(v, to)),
-                // The interpreter's checked casts into a row or an index
-                // stop a run past the rows; the ROM makes no debug checks.
+                // The interpreter's checked casts into a row, an index or a
+                // frame stop a run past the rows; the ROM makes no debug
+                // checks.
                 Conversion::Cast {
-                    cast: Cast::TagInt | Cast::IntIndex | Cast::IntRow,
+                    cast: Cast::TagInt | Cast::IntIndex | Cast::IntRow | Cast::IntFrame,
                     ..
                 } => Some(convert(v, to)),
                 Conversion::Cast {
