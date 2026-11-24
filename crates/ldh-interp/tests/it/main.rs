@@ -109,6 +109,7 @@ mod rv238_probes;
 mod rv25;
 mod rv25_probes;
 mod rv263_probes;
+mod rv265_probes;
 mod rv27;
 mod rv27_probes;
 mod rv28;

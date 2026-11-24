@@ -336,12 +336,13 @@ impl<'a> Elab<'a, '_> {
     }
 
     /// D-DIVIDE-BY-ZERO where `at` divides by `divisor`, a constant zero: a
-    /// literal's or a top-level `let`'s (rulings ▸ Fiftieth round 8).
+    /// literal's, a top-level `let`'s, or the constant count they fold to
+    /// (constant_count.rs; rulings ▸ Fiftieth round 8; review rv265 F2).
     pub(super) fn divides_by_zero(&mut self, at: &At, divisor: &Typed) -> Option<Reported> {
         let zero = match &divisor.kind {
             TKind::Const(v) => v.raw() == 0,
             TKind::Name(ldh_ir::ast::Name::Global(g)) => self.decls.zero(*g),
-            _ => false,
+            _ => self.constant_value(divisor) == Some(0),
         };
         if !(matches!(at.op, SOp::Div | SOp::Rem) && zero) {
             return None;

@@ -20,7 +20,7 @@ use ldh_syntax::ast::{ItemKind, Node};
 use ldh_syntax::{NodeKind, Parse, TokenKind};
 
 use crate::expr::parse_int;
-use crate::map_types::{Shown, listed_names};
+use crate::map_types::{MapLets, Shown};
 use crate::nearest::closest;
 use crate::program::CheckedProgram;
 use crate::ty::{IntTy, Ty};
@@ -64,13 +64,13 @@ pub(crate) fn indexed_holes<'s>(name: &'s str, written: &'s str) -> [(&'static s
 /// The raster diagnostics of every band and scene in the program.
 pub(crate) fn check(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
     let bands = bands(program.files);
-    let arrays = map_arrays(program.files);
+    let lets = MapLets::collect(program.files);
     let mut out = targets(program.files);
     for parse in program.files {
         for scene in parse.file().items().filter(|i| i.kind == ItemKind::Scene) {
             let scene_name = scene.name().map_or("", |n| n.text);
             let label = format!("scene {scene_name}");
-            let double = double_map(program, &arrays, &scene);
+            let double = double_map(program, &lets, &scene);
             // Each setting that names a band: its name and line.
             let mut shown: Vec<(&str, u32)> = Vec::new();
             for setting in scene.raster_settings() {
@@ -132,33 +132,17 @@ pub(crate) fn check(program: &CheckedProgram<'_>) -> Vec<Diagnostic> {
 }
 
 /// The first `double` map scene `scene` can show: its `map NAME`, or an
-/// element of its `map LETARRAY[i]`'s array. None where it shows none.
+/// element of its `map NAME[i]`, where `NAME` is a map or reaches one
+/// through top-level `let`s (map_types.rs ▸ [`MapLets`]). None where it
+/// shows none.
 fn double_map<'a>(
     program: &CheckedProgram<'a>,
-    arrays: &HashMap<&'a str, Vec<&'a str>>,
+    lets: &MapLets<'a>,
     scene: &ldh_syntax::ast::Item<'a>,
 ) -> Option<&'a str> {
     let doubles = &program.symbols.double_maps;
-    match crate::map_types::scene_shows(scene)? {
-        Shown::Map(m) => doubles.contains(m).then_some(m),
-        Shown::Element(a) => arrays.get(a)?.iter().copied().find(|m| doubles.contains(m)),
-    }
-}
-
-/// Every top-level `let` whose value is an array literal of bare names,
-/// by name: a scene's `map LETARRAY[i]` shows one of them.
-fn map_arrays(files: &[Parse]) -> HashMap<&str, Vec<&str>> {
-    let mut out = HashMap::new();
-    for parse in files {
-        for item in parse.file().items().filter(|i| i.kind == ItemKind::Const) {
-            let Some(name) = item.name() else { continue };
-            let names = item.binding().and_then(|b| b.init()).and_then(listed_names);
-            if let Some(names) = names {
-                out.entry(name.text).or_insert(names);
-            }
-        }
-    }
-    out
+    let (Shown::Map(name) | Shown::Element(name)) = crate::map_types::scene_shows(scene)?;
+    lets.reaches(name).into_iter().find(|m| doubles.contains(m))
 }
 
 /// D-RASTER-TARGET for each band whose target is not one a band may move

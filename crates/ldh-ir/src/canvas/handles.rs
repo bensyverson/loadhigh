@@ -51,6 +51,14 @@ pub fn flowed(p: &Program, canvases: &HashSet<AssetId>) -> BTreeSet<AssetId> {
         .extend(p.tables.iter().flat_map(|t| &t.rows).flat_map(|r| &r.cells));
     w.exprs
         .extend(p.rasters.iter().flat_map(|r| &r.bands).map(|b| &b.value));
+    // The only asset that holds expressions is a map, in its legend
+    // spawns' arguments.
+    for a in &p.assets {
+        if let ast::AssetData::Map(m) = &a.data {
+            w.exprs
+                .extend(m.spawns.iter().flat_map(|s| &s.args).map(|a| &a.value));
+        }
+    }
     for t in &p.tests {
         w.block(&t.body.block);
     }
