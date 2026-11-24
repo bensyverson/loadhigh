@@ -1,0 +1,190 @@
+game Shmup { target: dmg, edition: 1 }
+
+sprite ship 8x8 from "art/ship.pixels" (idle)
+sprite foe 8x8 from "art/foe.pixels" (idle)
+sprite shot 8x8 from "art/shot.pixels" (idle)
+sprite bolt 8x8 from "art/bolt.pixels" (idle)
+
+var score: u16 = 0
+var lives: u8 = 3
+var wave: u8 = 1
+
+actor Ship 8x8 sprite ship {
+  safe: u8 = 0
+
+  on hit Bolt as b when safe == 0 { kill b; lives = lives -| 1; safe = 90 }
+  on hit Foe as f when safe == 0 { kill f; lives = lives -| 1; safe = 90 }
+
+  every frame {
+    let dx = held.right as i8 - held.left as i8
+    let dy = held.down as i8 - held.up as i8
+    pos.x += (dx * 2) as px
+    pos.y += (dy * 2) as px
+    if pos.x < 0 { pos.x = 0 }
+    if pos.x > 152 { pos.x = 152 }
+    if pos.y < 16 { pos.y = 16 }
+    if pos.y > 128 { pos.y = 128 }
+    if safe > 0 {
+      safe -= 1
+      visible = safe % 4 < 2
+    }
+  }
+
+  every 6 {
+    if held.a { spawn Shot(pos: (pos.x, pos.y - 8)) in shots }
+  }
+}
+
+actor Shot 8x8 sprite shot {
+  on hit Foe as f {
+    score += 10
+    kill f
+    kill self
+  }
+  every frame {
+    pos.y -= 4
+    if pos.y < 8 { kill }
+  }
+}
+
+actor Bolt 8x8 sprite bolt {
+  every frame {
+    pos.y += 2
+    if pos.y > 150 { kill }
+  }
+}
+
+actor Foe 8x8 sprite foe {
+  vx: i8 = 0
+
+  every frame {
+    pos.y += 1
+    pos.x += vx as px
+    if pos.x <= 0 || pos.x >= 152 { vx = -vx }
+    if pos.y > 150 { kill }
+  }
+
+  every 50 {
+    if pos.y > 0 { spawn Bolt(pos: pos) in bolts }
+  }
+}
+
+pool shots: Shot[4]
+pool bolts: Bolt[4]
+pool foes: Foe[12]
+
+task row(y: px, dir: i8) {
+  for i in 0..4 {
+    spawn Foe(pos: ((i as px) * 32 + 16, y), vx: dir) in foes
+    wait 3
+  }
+}
+
+task launch_wave() {
+  var dir: i8 = 1
+  if wave % 2 == 0 { dir = -1 }
+  repeat 3 {
+    await row(-8, dir)
+    wait 60
+  }
+}
+
+scene Title {
+  clear(bg)
+  center("SHMUP", 6)
+  center("PRESS START", 10)
+  wait press start
+  cut fade 16 { clear(bg); goto Play }
+}
+
+scene Play {
+  spawn Ship(pos: (76, 120))
+  score = 0
+  lives = 3
+  wave = 1
+  every 10 { text "SCORE {score:5}" at (0, 0) }
+  loop {
+    await launch_wave()
+    wait until foes.count == 0 || lives == 0
+    if lives == 0 { break }
+    wave += 1
+    wait 90
+  }
+  cut fade 16 { goto Over }
+}
+
+scene Over {
+  clear(bg)
+  center("GAME OVER", 6)
+  text "SCORE {score:5}" at (5, 9)
+  wait 60
+  wait press start
+  goto Title
+}
+
+start Title
+
+test T1 "start leaves the title for play" {
+  tick 1
+  expect within 2: shown("PRESS START")
+  press start
+  expect within 60: shown("SCORE     0")
+}
+
+test T2 "the D-pad moves the ship at two pixels a tick" in Play {
+  tick 1
+  hold right for 10
+  expect Ship.pos.x == 96
+  hold down for 4
+  expect Ship.pos.y == 128
+}
+
+test T3 "the ship stays on the screen" in Play {
+  tick 1
+  hold left for 100
+  expect Ship.pos.x == 0
+  release left
+  hold up for 100
+  expect Ship.pos.y == 16
+}
+
+test T4 "a wave spawns its first row of four foes" in Play {
+  tick 1
+  expect within 20: foes.count == 4
+}
+
+test T5 "holding A fires shots that reach the top and clear" in Play {
+  tick 1
+  hold a for 30
+  expect shots.count >= 1
+  release a
+  expect within 120: shots.count == 0
+}
+
+test T6 "shots kill foes and score ten each" in Play {
+  tick 1
+  set Ship.pos.x = 16
+  hold a for 40
+  set Ship.pos.x = 48
+  hold a for 40
+  set Ship.pos.x = 80
+  hold a for 40
+  set Ship.pos.x = 112
+  hold a for 40
+  release a
+  expect within 100: score >= 10
+}
+
+test T7 "running out of lives ends in game over" in Play {
+  tick 1
+  set lives = 0
+  tick 260
+  expect shown("GAME OVER")
+}
+
+test T8 "game over returns to the title" in Over {
+  tick 1
+  tick 65
+  press start
+  expect within 60: shown("PRESS START")
+}
