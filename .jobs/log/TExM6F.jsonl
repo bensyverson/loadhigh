@@ -8728,3 +8728,4 @@
 {"v":1,"rep":"TExM6F","seq":8728,"ts":1795478095045,"actor":"claude","type":"labeled","task":"GIlcAG","data":{"names":["reviewed"],"existing":[]}}
 {"v":1,"rep":"TExM6F","seq":8729,"ts":1795478113872,"actor":"fix265","type":"claimed","task":"CNtA1w","data":{"duration":"2h","expires_at":1795485313}}
 {"v":1,"rep":"TExM6F","seq":8730,"ts":1795478725324,"actor":"fix265","type":"released","task":"CNtA1w","data":{"was_claimed_by":"fix265","was_expires_at":1795485313}}
+{"v":1,"rep":"TExM6F","seq":8731,"ts":1795478869012,"actor":"main86","type":"done","task":"CNtA1w","data":{"cascade":false,"was_status":"available"}}

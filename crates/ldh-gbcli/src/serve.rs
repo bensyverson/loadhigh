@@ -128,6 +128,11 @@ const EXIT_POLL_MAX: Duration = Duration::from_millis(10);
 /// grandchild may hold the pipe open past the child's exit.
 const STDERR_GRACE: Duration = Duration::from_millis(500);
 
+/// `gbcli serve`'s flag for sessions kept in memory, and what a gbcli
+/// without it says (its usage error names the flag).
+const EPHEMERAL_FLAG: &str = "--ephemeral";
+const EPHEMERAL_REFUSAL: &str = "has no flag --ephemeral";
+
 /// A running `gbcli serve`, its protocol checked.
 pub struct Serve {
     child: Child,
@@ -146,16 +151,34 @@ pub struct Serve {
 }
 
 impl Serve {
-    /// Starts `binary serve`, its session store found from `dir` (gbcli's
-    /// `--dir`), with `session` created from its ROM when given, and
-    /// refuses it unless it speaks this crate's protocol.
+    /// Starts `binary serve`, anchored at `dir` (gbcli's `--dir`), with
+    /// `session` created from its ROM when given, and refuses it unless it
+    /// speaks this crate's protocol. Its sessions are kept in gbcli's
+    /// memory (`--ephemeral`): a harness run reads nothing back from the
+    /// store, so none of its history is written. A gbcli from before the
+    /// flag (it speaks the same protocol) is started without it.
     pub fn start(
         binary: &Path,
         dir: &Path,
         session: Option<(&str, &Path)>,
     ) -> Result<Serve, HarnessError> {
+        match Serve::spawn(binary, dir, session, Some(EPHEMERAL_FLAG)) {
+            Err(HarnessError::Pipe(why)) if why.contains(EPHEMERAL_REFUSAL) => {
+                Serve::spawn(binary, dir, session, None)
+            }
+            started => started,
+        }
+    }
+
+    fn spawn(
+        binary: &Path,
+        dir: &Path,
+        session: Option<(&str, &Path)>,
+        flag: Option<&str>,
+    ) -> Result<Serve, HarnessError> {
         let mut cmd = Command::new(binary);
         cmd.arg("serve").arg("--dir").arg(dir);
+        cmd.args(flag);
         if let Some((name, rom)) = session {
             cmd.arg("--session").arg(name).arg("--rom").arg(rom);
         }
