@@ -74,6 +74,10 @@ pub(crate) struct Frame {
     /// trail its exit goes back to, 1 on, stored by each before it jumps
     /// in. None for a copied task's frame, a `proc`'s or a `fn`'s.
     pub back: Option<u16>,
+    /// A task's map parameters, by index, and the maps this call site's
+    /// arguments name (map_args.rs), where the frame is a call site's; empty
+    /// for a routine's frame and for one no site gave names.
+    pub maps: Vec<(usize, Vec<crate::map_args::MapArg>)>,
 }
 
 /// Whether calls of `c` run its body in place (a `proc` with no
@@ -99,6 +103,7 @@ pub(crate) fn frames(
     page: crate::statics::Pages,
     words: &mut Vec<Symbol>,
 ) -> Vec<Result<Frame, String>> {
+    let live = crate::live_callables::reached(m);
     let frames =
         m.p.callables
             .iter()
@@ -109,6 +114,9 @@ pub(crate) fn frames(
                 }
                 if inlined(c) {
                     return Err("an inlined proc".into());
+                }
+                if !live[i] {
+                    return Err(crate::live_callables::UNCALLED.into());
                 }
                 frame(m, c, at, page, words, frame_symbol(i, &c.name), false)
             })
@@ -310,5 +318,6 @@ fn frame(
         ret: ret.map(|(o, lv)| slot(o, lv)),
         repeats: repeats.shifted(base),
         back: back.map(|o| base + o),
+        maps: Vec::new(),
     })
 }

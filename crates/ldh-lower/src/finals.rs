@@ -345,6 +345,9 @@ impl Lower<'_> {
             std::mem::replace(&mut self.tasks, frames),
             std::mem::replace(&mut self.task_path, f.task_path.clone()),
         );
+        // A task's `finally` numbers its locals from 0 again, as its body
+        // does (tasks.rs): the awaiting code's names are not its own.
+        let names = (!self.tasks.is_empty()).then(|| self.mask_names());
         if self.tasks.is_empty() {
             let visible = self
                 .final_scopes
@@ -364,6 +367,9 @@ impl Lower<'_> {
         self.restore_pending_stops(spawned_in);
         self.tear.depth = depth;
         self.final_exits.pop();
+        if let Some(names) = names {
+            self.restore_names(names);
+        }
         (self.tasks, self.task_path) = tasks;
         (
             self.locals,

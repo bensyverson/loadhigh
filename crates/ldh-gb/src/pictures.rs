@@ -8,6 +8,7 @@ use ldh_ir::lir::{BlitPicture, Op, Operand, Program};
 
 use crate::EmitError;
 use crate::asm::{Asm, hex};
+use crate::banks::Unit;
 use crate::code::load_byte;
 
 /// blit.asm, embedded after the write queue's layer.
@@ -122,8 +123,11 @@ fn bytes(a: &mut Asm, data: &[u8]) {
     }
 }
 
-/// Each blitted picture's size and cells, and the placed tiles with the
-/// routine that copies them into video memory, in ROM0.
+/// Each blitted picture's size and cells, and the routine that copies the
+/// placed tiles into video memory, in ROM0; the tiles themselves, in bank
+/// 1 where the layout is unbanked (ROM0 is the scarcer; bank 1 is mapped
+/// from power-on, as for a tileset's tiles), else a unit the plan places
+/// in a switchable bank, which the copy maps around it.
 pub(crate) fn data(a: &mut Asm, p: &Program, file: &str) {
     if !any(p) {
         return;
@@ -152,29 +156,49 @@ pub(crate) fn data(a: &mut Asm, p: &Program, file: &str) {
         .map(|x| u32::from(x.first_tile))
         .min()
         .unwrap_or(0);
-    a.section(file, 1, "picture tiles", "ROM0");
+    let mut pictures: Vec<_> = p.pictures.iter().filter(|x| !x.tiles.is_empty()).collect();
+    pictures.sort_by_key(|x| x.first_tile);
+    let total: usize = pictures.iter().map(|x| x.tiles.len()).sum();
+    let banked = a.bank.banked();
+    a.section(file, 1, "picture init", "ROM0");
     a.comment("Start-up, the LCD off: the blitted pictures' tiles into video memory.");
     a.label("PicturesInit");
+    if banked {
+        a.op("ldh a, [hCurBank]");
+        a.op("push af");
+        a.op("ld a, BANK(PictureTiles)");
+        a.op("ldh [hCurBank], a");
+        a.op("ld [rROMB0], a");
+    }
     a.op("ld hl, PictureTiles");
     a.op(format!(
         "ld de, {}",
         hex((TILE_BLOCK + TILE_BYTES * first) as u16)
     ));
-    a.op("ld bc, PictureTilesEnd - PictureTiles");
+    a.op(format!("ld bc, {total}"));
     a.label(".copy");
     a.op("ld a, b");
     a.op("or c");
-    a.op("ret z");
+    a.op(if banked { "jr z, .done" } else { "ret z" });
     a.op("ld a, [hl+]");
     a.op("ld [de], a");
     a.op("inc de");
     a.op("dec bc");
     a.op("jr .copy");
+    if banked {
+        a.label(".done");
+        a.op("pop af");
+        a.op("ldh [hCurBank], a");
+        a.op("ld [rROMB0], a");
+        a.op("ret");
+    }
+    if banked {
+        a.unit_section((file, 1, "picture tiles"), "ROMX", Unit::PictureTiles);
+    } else {
+        a.section(file, 1, "picture tiles", crate::rom0::BANK1);
+    }
     a.label("PictureTiles");
-    let mut pictures: Vec<_> = p.pictures.iter().filter(|x| !x.tiles.is_empty()).collect();
-    pictures.sort_by_key(|x| x.first_tile);
     for x in pictures {
         bytes(a, &x.tiles);
     }
-    a.label("PictureTilesEnd");
 }

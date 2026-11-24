@@ -115,10 +115,18 @@ pub(crate) fn place_words(
     };
     let new_end = at + u32::from(bytes);
     if new_end + u32::from(profile.stack_bytes) > u32::from(profile.wram.end()) + 1 {
-        return Err(LowerError::Unsupported {
-            what: "a program whose state, write queue and save words overrun WRAM".into(),
-            at: String::new(),
-        });
+        return Err(crate::overrun::error(
+            crate::overrun::Failed {
+                what: "a program whose state, write queue and save words overrun WRAM",
+                region: "save words",
+                need: u32::from(bytes),
+                start: at,
+                end: u32::from(end),
+                symbols,
+                at: String::new(),
+            },
+            profile,
+        ));
     }
     symbols.push(lir::Symbol {
         name: lir::SAVE_WORDS.into(),

@@ -12,6 +12,7 @@ pub mod args;
 pub mod args_interp;
 pub mod budget;
 mod budget_canvas;
+mod budget_overrun;
 pub mod build;
 mod build_banks;
 mod build_rom0;

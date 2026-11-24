@@ -57,6 +57,16 @@ pub(crate) fn lower_error(path: &str, e: LowerError) -> CliError {
             format!("{path} does not check"),
             format!("ldh check {path} lists every error"),
         ),
+        // Too big for the machine as written: no interpreter run is the
+        // way on, but the way out is the figures'.
+        LowerError::Overrun(o) => CliError::new(
+            ErrorCode::Unsupported,
+            o.message(),
+            format!(
+                "make room in WRAM: shrink the largest users named above; `ldh budget {path} --wram` reports them, and `ldh run {path}` runs the game on the interpreter meanwhile"
+            ),
+        )
+        .with_overrun(*o),
         LowerError::Internal(_) => CliError::new(
             ErrorCode::Unsupported,
             e.to_string(),

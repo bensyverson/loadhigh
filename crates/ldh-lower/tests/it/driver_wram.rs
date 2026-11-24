@@ -117,7 +117,8 @@ fn a_song_whose_driver_leaves_the_state_no_room_is_refused_at_the_song() {
     let low = most(&|n| arrays(false, n, 1).is_ok());
     let high = most(&|n| arrays(false, low, n).is_ok());
     match arrays(true, low, high) {
-        Err(LowerError::Unsupported { what, at }) => {
+        Err(LowerError::Overrun(o)) => {
+            let (what, at) = (&o.what, &o.at);
             assert!(what.contains("music driver"), "{what}");
             assert!(what.contains("overrun WRAM"), "{what}");
             assert!(at.ends_with("p.ldh:2"), "the song's line: {at}");

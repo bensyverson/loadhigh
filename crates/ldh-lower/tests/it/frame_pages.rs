@@ -248,12 +248,14 @@ fn a_program_of_small_frames_is_untouched() {
         "game Small { target: dmg, edition: 1 }
 record P { a: u8 = 1, b: u16 = 2 }
 var g: u8 = 0
+var h: u8 = 0
 proc bump(p: P, inout q: u8) {
   q +%= p.a
   g = p.b as u8
 }
 scene S {
   every frame { g += 1 }
+  bump(P(a: 1, b: 2), &h)
   loop { yield }
 }
 start S

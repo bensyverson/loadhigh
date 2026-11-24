@@ -168,3 +168,114 @@ fn the_help_pages_example_builds() {
     );
     assert!(dir.join("build/g.gb").is_file(), "the ROM");
 }
+
+/// Leaf tGcOM4: a scene-local `o` straight into the module's tasks
+/// (`bigsprite.vanish(o, lair)`), and `stride` and `vanish` beside a second
+/// `ram` map another scene shows, build and agree on both machines: the
+/// tasks' `level` names the map their caller passes, not any map of the
+/// tileset.
+const TWO_RAM_MAPS: &str = r#"game Lair { target: dmg, edition: 1 }
+use std.grid { Cell }
+use std.bigsprite { Big }
+tiles world_tiles (wall, water, floor, grass, inn, save_crystal, town_floor)
+map lair cell 16 tiles world_tiles ram legend { '#': wall, '.': floor } """
+##########
+#........#
+#........#
+#........#
+#........#
+#........#
+##########
+"""
+map world cell 16 tiles world_tiles ram legend { '#': wall, '.': grass } """
+##########
+#........#
+##########
+"""
+picture ogre_idle 48x48 from "assets/bg/golem.png"
+actor Ogre: Big 48x48 {
+  cell: Cell = Cell(x: 4, y: 1)
+  wide: u8 = 3
+  tall: u8 = 3
+  art: picture = ogre_idle
+  shown: bool = false
+}
+scene Hall {
+  map lair
+  let o = spawn Ogre(pos: (64, 16)) else { goto Hall }
+  bigsprite.show(o)
+  await bigsprite.stride(o, lair, Cell(x: 3, y: 2))
+  wait 3
+  await bigsprite.vanish(o, lair)
+  loop { yield }
+}
+scene Town {
+  map world
+  loop { yield }
+}
+start Hall
+test T "the ogre is shown, strides and vanishes a row a tick" in Hall {
+  tick 2
+  expect Ogre.shown
+  tick 4
+  expect Ogre.cell.x == 3
+  expect within 20: !Ogre.shown
+}
+"#;
+
+/// Runs `source`'s test on both machines and asserts they agree.
+fn passes_on_both(name: &str, source: &str) {
+    let Some(bin) = gbcli() else {
+        eprintln!("skipped: no gbcli (set LDH_GBCLI)");
+        return;
+    };
+    let dir = scratch(name, source);
+    let out = Command::new(env!("CARGO_BIN_EXE_ldh"))
+        .args(["test", "g.ldh", "--on", "both"])
+        .current_dir(&dir)
+        .env("LDH_GBCLI", bin)
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "{text}{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(text.contains("interp: pass, rom: pass"), "{text}");
+}
+
+#[test]
+fn a_scene_local_ogre_strides_and_vanishes_beside_a_second_ram_map_and_agrees() {
+    passes_on_both("two-ram-maps", TWO_RAM_MAPS);
+}
+
+/// A task writes the actor it was handed, not the other single actor that
+/// a scene local of the same slot number names.
+const TWO_KINDS: &str = r#"game G { target: dmg, edition: 1 }
+protocol Hurt { hp: u8 }
+actor Orc: Hurt 8x8 { hp: u8 = 1 }
+actor Imp: Hurt 8x8 { hp: u8 = 2 }
+task hit(w: Hurt?) {
+  if let b = w { b.hp = 5 }
+  yield
+}
+scene S {
+  let o = spawn Orc(pos: (4, 4)) else { goto S }
+  let i = spawn Imp(pos: (8, 4)) else { goto S }
+  await hit(i)
+  loop { yield }
+}
+start S
+test T "the imp is hurt and the orc is not" in S {
+  tick 2
+  expect Imp.hp == 5
+  expect Orc.hp == 1
+}
+"#;
+
+#[test]
+fn a_task_hurts_the_actor_it_is_handed_not_a_scene_local_of_its_slot_number() {
+    passes_on_both("two-kinds", TWO_KINDS);
+}

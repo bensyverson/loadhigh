@@ -141,7 +141,22 @@ pub fn budget_verb(a: &BudgetArgs) -> Result<Output, CliError> {
     let checked = game::check(path, &g)?;
     let work = Work::new();
     let rom = work.0.join("game.gb");
-    let built = build::build_rom(path, &g, &checked, &rom, &a.passes, None)?;
+    let built = match build::build_rom(path, &g, &checked, &rom, &a.passes, None) {
+        Ok(built) => built,
+        // No ROM to measure, but the figures that say why are the WRAM
+        // report: a `--rom` alone has nothing to show, so it still fails.
+        Err(e) => match e.overrun.as_deref() {
+            Some(o) if a.shows_ram() => {
+                return Ok(crate::budget_overrun::report(
+                    o,
+                    &files,
+                    (a.shows_rom(), a.json),
+                    g.target.name(),
+                ));
+            }
+            _ => return Err(e),
+        },
+    };
     let map_file = rom.with_extension("map");
     let map = std::fs::read_to_string(&map_file).map_err(|e| build::io_error(&map_file, &e))?;
     let profile = g.target.profile();

@@ -13,6 +13,14 @@ module works with any number of tilesets. Its map is `cell 16`, `ram` or
 `edits`, and one the camera does not stream: the streamer would redraw a
 column from the map and cut the picture.
 
+A picture's tiles take 16 bytes each, in bank 1 or a switchable bank, never
+ROM0. The module's procs cost WRAM only where something calls them, so an
+import for `Big` alone costs none. `stride` and `vanish` take the map as
+`level`: with two `ram` maps in a game, pass the one the calling scene shows
+(its name, or `map`), since a `ram` map's shadow, a byte a cell (2,688 for
+56 by 48), is memory only its own scene has. `ldh budget --wram` says how
+far over WRAM a game is.
+
 ```ldh
 game Lair { target: dmg, edition: 1 }
 use std.grid { Cell }

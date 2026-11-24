@@ -198,7 +198,8 @@ fn kernels_words_past_wram_are_refused_by_name() {
         let high = most(&|n| with(low, n, field, NARROW).is_ok());
         match with(low, high, field, WIDE) {
             Ok(p) => assert!(placed(&p, Kernel::Math32), "field {field}"),
-            Err(LowerError::Unsupported { what, .. }) => {
+            Err(LowerError::Overrun(o)) => {
+                let what = &o.what;
                 assert!(
                     what.contains("kernels' words overrun WRAM"),
                     "field {field}: {what}"

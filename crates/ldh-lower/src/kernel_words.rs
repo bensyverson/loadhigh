@@ -25,10 +25,18 @@ pub(crate) fn place(p: &mut lir::Program, profile: &ldh_target::Profile) -> Resu
             at = at.div_ceil(page) * page;
         }
         if at + bytes > limit {
-            return Err(LowerError::Unsupported {
-                what: "a program whose state and kernels' words overrun WRAM".into(),
-                at: String::new(),
-            });
+            return Err(crate::overrun::error(
+                crate::overrun::Failed {
+                    what: "a program whose state and kernels' words overrun WRAM",
+                    region: "kernels' words",
+                    need: bytes,
+                    start: at,
+                    end: u32::from(p.memory.end),
+                    symbols: &p.memory.symbols,
+                    at: String::new(),
+                },
+                profile,
+            ));
         }
         for (name, bytes) in k.words() {
             p.memory.symbols.push(lir::Symbol {

@@ -378,6 +378,7 @@ proc huge() {{
   seen = 1
 }}
 scene S {{
+  huge()
   loop {{ yield }}
 }}
 start S

@@ -111,7 +111,7 @@ fn runs_code(m: &Model<'_>, c: &ast::CallableDecl) -> bool {
 
 /// What a call of a proc in place keeps of its caller's names: the
 /// callee's local slots and a `for` item's must not read as the caller's.
-struct Names {
+pub(crate) struct Names {
     single_refs: std::collections::HashMap<u32, usize>,
     binders: Vec<u32>,
     dead_binders: Vec<u32>,
@@ -216,7 +216,7 @@ impl Lower<'_> {
     /// The names of the caller's code that the callee's slots may collide
     /// with, set aside while the callee's body is lowered. The `for` item
     /// stays for `LeaveFor`'s sake, but under a slot no callee names.
-    fn mask_names(&mut self) -> Names {
+    pub(crate) fn mask_names(&mut self) -> Names {
         let names = Names {
             single_refs: std::mem::take(&mut self.single_refs),
             binders: std::mem::take(&mut self.binders),
@@ -227,7 +227,7 @@ impl Lower<'_> {
         names
     }
 
-    fn restore_names(&mut self, names: Names) {
+    pub(crate) fn restore_names(&mut self, names: Names) {
         self.single_refs = names.single_refs;
         self.binders = names.binders;
         self.dead_binders = names.dead_binders;

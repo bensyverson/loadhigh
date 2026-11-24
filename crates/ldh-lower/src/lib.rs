@@ -62,6 +62,7 @@ mod indexed;
 mod kernel_words;
 mod kills;
 mod layout_map;
+mod live_callables;
 mod map_args;
 mod maps;
 mod matches;
@@ -71,6 +72,7 @@ mod model;
 mod named_sites;
 mod naming;
 mod operands;
+mod overrun;
 mod parts;
 mod payloads;
 mod picked_waits;
@@ -148,7 +150,7 @@ mod waits;
 mod walk;
 mod written;
 
-pub use error::LowerError;
+pub use error::{LowerError, WramHalf, WramOverrun};
 pub use layout_map::{layout_map, path_in_scene};
 pub use sprite_looks::holds;
 /// WRAM's placement, for its tests (rv197_probes.rs).

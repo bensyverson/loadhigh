@@ -176,7 +176,8 @@ fn overrun() -> (String, Vec<usize>) {
 fn text_waits_past_wram_are_refused_at_a_site_whose_bytes_pass_its_end() {
     let (src, lines) = overrun();
     match lower_text("sw", &src) {
-        Err(LowerError::Unsupported { what, at }) => {
+        Err(LowerError::Overrun(o)) => {
+            let (what, at) = (&o.what, &o.at);
             assert!(what.contains("text waits overrun WRAM"), "{what}");
             let line: usize = at
                 .rsplit(':')

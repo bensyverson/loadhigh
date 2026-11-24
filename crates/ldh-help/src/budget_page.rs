@@ -26,7 +26,11 @@ trampoline (36 M-cycles over a direct call), and a constant table read
 through FarRead (41 M plus 12 M a byte, against 2 M a byte unbanked).
 Those cycles are counted from the instructions, not measured: ldh
 measure is the measured figure. --rom and --wram choose one report;
-with neither, both. The rows end with one rev FILE h-... line per file.",
+with neither, both. A game whose state does not fit WRAM is never built:
+--wram (or neither flag) then prints wram over, the region that did not
+fit and its bytes, each half's use and the largest symbols placed before
+it, and exits 1; --rom alone is unsupported, with the same figures. The
+rows end with one rev FILE h-... line per file.",
         class: Class::Read,
         needs: "reads the game; builds a ROM in a temporary folder",
         flags: vec![
@@ -56,7 +60,8 @@ with neither, both. The rows end with one rev FILE h-... line per file.",
             ),
             exit(
                 ExitCode::No,
-                "a bank, the WRAM or the HRAM is over its limit",
+                "a bank, the WRAM or the HRAM is over its limit, or the game's state \
+                 does not fit WRAM and nothing was built",
             ),
             exit(
                 ExitCode::Usage,
