@@ -94,3 +94,23 @@ fn a_let_calling_a_folding_fn_folds() {
     assert!(!has_cell(&p, "K"));
     assert_eq!(p.power_on, None);
 }
+
+/// A `fn` whose body calls the next one several times over, several levels
+/// deep, costs more steps than a table entry may take to fold (fold_fn.rs'
+/// budget): the build stays fast and the `let` is a cell, not a hang.
+#[test]
+fn a_fn_too_costly_to_fold_stays_a_cell() {
+    let (levels, branches) = (6, 6);
+    let mut src = format!("fn f{levels}(x: u8) -> u8 {{ return x }}\n");
+    for k in (0..levels).rev() {
+        src += &format!("fn f{k}(x: u8) -> u8 {{\n");
+        for j in 0..branches {
+            src += &format!("  let a{j} = f{}(x +% {j})\n", k + 1);
+        }
+        let all: Vec<String> = (0..branches).map(|j| format!("a{j}")).collect();
+        src += &format!("  return {}\n}}\n", all.join(" ^ "));
+    }
+    src += "let T: u8 = f0(3)\nvar x: u8 = 0\nscene S {\n  every frame { x = T }\n  loop { yield }\n}\nstart S\n";
+    let p = lower_text("costly", &src).expect("lowers");
+    assert!(has_cell(&p, "T"));
+}

@@ -25,19 +25,32 @@ pub(crate) type Binders = [(u32, Value)];
 /// from any local's slot.
 pub(crate) const PARAM: u32 = 1 << 31;
 
+/// How many expressions one top-level fold may visit before it gives up
+/// (None, so the `let` stays code): `DEPTH` bounds depth, not breadth, and
+/// a `fn` calling the next one several times over is exponential. A table
+/// entry costs tens of steps.
+const STEPS: u32 = 100_000;
+
+thread_local! {
+    static LEFT: std::cell::Cell<u32> = const { std::cell::Cell::new(STEPS) };
+}
+
 /// `e`'s value, or None where it is not a constant this folds: a number,
 /// a top-level `let`, and arithmetic, conversions and negation of those.
 pub(crate) fn fold(p: &ast::Program, e: &ast::Expr) -> Option<Value> {
+    LEFT.set(STEPS);
     fold_at(p, e, DEPTH, &[])
 }
 
 /// [`fold`] inside array rules whose binders have the values `env` gives.
 pub(crate) fn fold_in(p: &ast::Program, e: &ast::Expr, env: &Binders) -> Option<Value> {
+    LEFT.set(STEPS);
     fold_at(p, e, DEPTH, env)
 }
 
 pub(crate) fn fold_at(p: &ast::Program, e: &ast::Expr, depth: u8, env: &Binders) -> Option<Value> {
     let depth = depth.checked_sub(1)?;
+    LEFT.set(LEFT.get().checked_sub(1)?);
     let sub = |x: &ast::Expr| fold_at(p, x, depth, env);
     match &e.kind {
         ExprKind::Const(v) => Some(*v),
