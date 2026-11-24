@@ -5,7 +5,7 @@ runs every test on the interpreter; ldh test --on rom builds the ROM and
 runs the same inputs on it.
 
   test P1 "the ball serves after a second" in Play { ... }
-  without in Scene, the test starts from the game's start scene
+  in Scene starts there, skipping a title's cut fade; else the start scene
 
   press a                  press for one tick (press a, b for two buttons)
   hold right for 40        hold for 40 ticks
@@ -14,7 +14,8 @@ runs the same inputs on it.
   tick 30                  let 30 ticks pass
   expect hp == 3           fails, printing both sides' values
   expect within 10: won    holds within 10 ticks
-  set gold = 77            write any var or field before going on
+  set gold = 77            write any var or field before going on; before
+                           the first tick, it lands before the scene's tick 0
   seed 7                   the random seed
   sav "slot0.sav"          load a battery-save file, beside the .ldh
   power_cycle              restart; only the save memory survives
@@ -31,12 +32,13 @@ allow tear scene shows its last lines a tick or more later, on both
 executors. After expect within 10: done, poll the screen too:
 expect within 10: shown("X").
 
-A test may call game code (save(0), a proc); it then runs on the
-interpreter only, and --on rom reports it skipped, as it does one that
-writes what the trace does not carry (a whole array, a reference) or reads
-scroll_x_at. The rest runs on both. Only the ROM measures expect lag == 0,
-expect tear == 0 and screen "file.png" masking sprites (the screen's map
-cells, not pixels); the interpreter reports them rom-only.
+A test that calls game code (save(0), a proc), writes what the trace does
+not carry (a whole array, a reference) or reads scroll_x_at runs on the
+interpreter only; --on rom reports it skipped, never passed. The rest runs
+on both, shown, played and tile_at included. expect lag == 0, expect tear
+== 0 and screen "file.png" masking sprites (compares map cells with the
+interpreter's, not pixels) are measured on the ROM only; the interpreter
+reports them rom-only.
 
 In a test, read a single kind's fields directly (Ball.pos.x): its key
 script made the spawn, so no Ball.alive guard is needed.

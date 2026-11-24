@@ -34,6 +34,10 @@ Input is not used up: every handler sees the same press.
 Traps: on hit with no kill counts a long touch many times. A handler that
 waits drops the hits and presses that come meanwhile (ldh lint names a
 wait that loses a hit whose hitter is used up: L-HANDLER-WAITS).
+On the ROM an on hit costs about 135 bytes of code for every pair of slots
+of the two pools, whatever its body: 8 shots against 8 foes is 8,600 bytes
+(ldh budget --rom). With big pools, have each foe call one proc that loops
+over the shots and tests the overlap by hand.
 A when guard is tested each time; a when trigger fires once per rise.
 
 ```ldh

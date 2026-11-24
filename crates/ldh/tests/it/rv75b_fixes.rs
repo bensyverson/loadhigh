@@ -21,18 +21,21 @@ start Play
 ";
 
 /// Ticks 0 and 1 run; tick 2 meets a construct the interpreter does not
-/// run (`rand` into a `px`, whose result no design gives yet; `rotated`, a built-in, ran since leaf DBSJsf; a pair binder over a pool, optional
-/// chaining, a ring's method and an index into a ring stood here, which
-/// run since leaves 7IKhyR, 8vsKcW, 434o0e and qLq2C9): exit 5. When it runs, swap in another construct the
-/// interpreter refuses mid-run.
+/// run, in the middle of the tick, with no tick-end event after it: a `say`
+/// in a scene with no message box, which the checker accepts (question 495).
+/// `rand` into a `px` stood here until ldh check refused it (04 §6,
+/// Revision 1760; `rotated`, a pair binder over a pool, optional chaining,
+/// a ring's method and an index into a ring ran before that). A `cut` in a
+/// `race` branch will not do: it stops at its tick's end, after the tick
+/// ran. When this runs or the checker refuses it, swap in another
+/// construct the interpreter refuses mid-tick: exit 5.
 const UNSUPPORTED: &str = "\
 game T { target: dmg, edition: 1 }
 var x: u8 = 0
-var v: px = 0
 scene S {
   yield
   yield
-  v = rand(40, 104)
+  await say \"hi\"
   loop { yield }
 }
 start S

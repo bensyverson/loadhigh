@@ -122,6 +122,7 @@ mod pool_params;
 pub(crate) mod program;
 mod program_decls;
 mod program_facts;
+mod rand_bounds;
 mod raster_index;
 mod report;
 mod ring_calls;

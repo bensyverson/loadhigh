@@ -371,3 +371,8 @@ fixtures/parse/design/05-kernel-rogue.L<n>.ldh are named by the line each code b
 ## 2026-11-24 — `ldh measure` has its own 10-frame tick bound, and a test for a long tick must make it LCD-on work
 
 ldh-oracle's boundary is 120 frames (leaf `ld7Mtd`; 07 Revision 1781), but `ldh measure` keeps `TICK_FRAMES` = 10 and a long tick there is still `budget_exhausted … did not end within 10 frames`, as `ldh help measure` says. Do not edit that page's 10 when changing the oracle's. A game that measures fine under `ldh test --on rom` can still fail `ldh measure` on a tick over 10 frames. Separately, a program whose long work is LCD-off (a first tick, a cut body) passed even a 10-frame boundary in the experiments here, so a test of the bound needs a later tick of counted-loop work (about 74 M-cycles a spin of `spin +%= i`, 6,000 spins about 25 frames; test_tick_frames.rs). `ldh help` pages are capped at 80 rendered lines (routing.rs ▸ `every_page_fits_its_layer_line_budget`); `tests` was at 79.
+
+## 2026-11-24 — A `cut` in a `race` branch is no stand-in for "the interpreter refuses this mid-tick"
+
+rv75b_fixes and rv76_fixes (crates/ldh/tests/it) need a construct `ldh check` accepts and the interpreter stops on in the middle of a tick, with the tick's earlier writes not shown. A `cut` in a `race` branch stops at its tick's end, after the tick ran (state shows the whole tick); `await say` in a scene with no `messages` box stops mid-tick (question 495), and is what they use. When the checker refuses that or the interpreter runs it, find another that stops mid-tick (`Unsupported::new` in crates/ldh-interp/src).
+

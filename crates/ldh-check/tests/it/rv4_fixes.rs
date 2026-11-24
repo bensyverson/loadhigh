@@ -107,9 +107,18 @@ fn rand_stored_in_an_optional_enum_is_a_type_mismatch() {
     );
 }
 
+/// Was `rand_stored_in_an_fx_is_clean`: neither executor ran a fixed-point
+/// `rand` (the interpreter stopped, unsupported), so the checker accepted
+/// what nothing ran. 04 §6 ▸ `rand` (Revision 1760) refuses it, `px` and
+/// `fx` alike, and the remedy keeps the draw in an integer local.
 #[test]
-fn rand_stored_in_an_fx_is_clean() {
-    clean("var f: fx = 0\nproc r() {\n  f = rand(0, 3)\n}\n");
+fn rand_stored_in_an_fx_is_a_type_mismatch() {
+    exactly(
+        "var f: fx = 0\nproc r() {\n  f = rand(0, 3)\n}\n",
+        "D-TYPE-MISMATCH",
+        3,
+        "expected fx in var f, found u8",
+    );
 }
 
 #[test]

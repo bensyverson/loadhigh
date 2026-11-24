@@ -3,7 +3,7 @@
 //! emit_mismatch), so moving a position onto `fit` changes no message.
 
 use ldh_diag::Code;
-use ldh_ir::ast::{ExprKind as TKind, Origin, Span, Type};
+use ldh_ir::ast::{Builtin, ExprKind as TKind, Origin, Span, Type};
 use ldh_tables::Scalar;
 
 use super::decls::int_ty;
@@ -40,6 +40,10 @@ pub(super) enum Shape {
     /// A spawn, `await` or proc call, which stands only as a whole right
     /// side, so `e as T` is not legal.
     Alone,
+    /// A `rand` call: a draw stands only as a whole right side as a proc
+    /// call does, and its remedy keeps the draw in an integer local first
+    /// (04 §6 ▸ `rand`).
+    Draw,
 }
 
 impl Shape {
@@ -48,6 +52,7 @@ impl Shape {
         match kind {
             TKind::Spawn(_) | TKind::Await(_) => Shape::Alone,
             TKind::Call(c) if matches!(c.callee, Callee::Proc(_) | Callee::Task(_)) => Shape::Alone,
+            TKind::Call(c) if matches!(c.callee, Callee::Builtin(Builtin::Rand(_))) => Shape::Draw,
             TKind::Name(_)
             | TKind::Const(_)
             | TKind::Text(_)
@@ -70,6 +75,16 @@ pub(super) enum Expected<'t> {
     Bool,
     Integer,
     Unsigned,
+}
+
+/// D-TYPE-MISMATCH's remedy for a `rand` draw `draw` (of type `got`) where
+/// `want`, a number, is expected: no `as` stands beside a proc call, so the
+/// draw goes in a local of its own type first (04 §6 ▸ `rand`).
+fn draw_remedy(draw: &str, got: &str, want: &str) -> String {
+    format!(
+        "rand draws whole numbers and no `as` stands beside it: let r: {got} = {draw} on the \
+         line before, then write r as {want}"
+    )
 }
 
 /// D-TYPE-MISMATCH's remedy for two arrays of different lengths.
@@ -191,6 +206,9 @@ impl<'a> Elab<'a, '_> {
         };
         let write_as = |t: &str| format!("write {operand} as {t}, or change the declaration");
         let d = match repair {
+            Repair::ConvertAs | Repair::ExactAs(_) if shape == Shape::Draw => {
+                d.with_remedy(draw_remedy(text, &got_text, want))
+            }
             Repair::ConvertAs if shape != Shape::Alone => d.with_remedy(write_as(want)),
             Repair::Convert | Repair::ConvertAs => d,
             Repair::WriteValue => d.with_remedy(format!(
@@ -226,7 +244,7 @@ impl<'a> Elab<'a, '_> {
         shape: Shape,
     ) -> ldh_diag::Diagnostic {
         let text = self.text(at);
-        if shape == Shape::Alone {
+        if matches!(shape, Shape::Alone | Shape::Draw) {
             let article = if fixed == "fx" { "an" } else { "a" };
             return d.with_remedy(format!(
                 "keep {text} in {article} {fixed} local, then write round(v) as {t}, \

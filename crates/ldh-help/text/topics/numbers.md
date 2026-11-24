@@ -37,7 +37,8 @@ width (hp << 8 on a u8): a shift never masks its count.
 
   min max clamp            one type, as for +;  abs keeps its type
   sign(x)                  an i8: -1, 0 or 1
-  rand(1, 6)               1 to 6, both ends included; a proc-like call
+  rand(1, 6)               1 to 6, whole numbers, a proc-like call; for a
+                           px: let r: u8 = rand(40, 104), then r as px
   rng bag seeded 7         a named stream: bag.rand(0, 3); never seed 0
   bag.reseed(n)            restart a stream from n, 1 to 65535 (a constant
                            0 is D-RNG-SEED-ZERO): the same n replays the

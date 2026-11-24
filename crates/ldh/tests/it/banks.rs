@@ -69,6 +69,11 @@ fn a_scene_whose_scripts_pass_a_bank_is_d_rom_overflow() {
     assert!(msg.contains("A.main ("), "{msg}");
     let remedy = v["error"]["remedy"].as_str().unwrap();
     assert!(remedy.contains("S0"), "{remedy}");
+    // The advice that moves code out must not send a spawner the wrong
+    // way: a proc that spawns is copied into each caller, and an `on hit`
+    // costs code for every pair of pool slots (ldh help scripts, events).
+    assert!(remedy.contains("a proc that spawns is copied"), "{remedy}");
+    assert!(remedy.contains("pair of pool slots"), "{remedy}");
     assert!(!dir.join("g.gb").exists());
 }
 

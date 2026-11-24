@@ -1,13 +1,14 @@
 # Maps, tiles, sprites and animation
 
 The screen is 160 by 144 pixels: 20 by 18 tiles of 8 by 8. Still art is
-tiles on the background; moving art is sprites. Art comes by name, and the
-toolchain converts the files.
+tiles on the background; moving art is sprites. Art comes by name, from
+assets/sprites/NAME.png, assets/tiles or assets/bg; the toolchain converts it.
 
   tiles garden (grass, wall, seed, water, water2)   a tileset's kinds
   tileprops garden { solid: [wall], pickup: [seed] }
   map field cell 8 ram legend { '#': wall, '@': grass spawn Hero } """..."""
   sprite hero 8x8 (stand, walk1, walk2) { walk: [walk1, walk2] every 8 }
+  sprite dot 8x8 from "assets/sprites/dot.pixels" (d)   .pixels needs from
   animtiles waves (water, water2) every 16   swap a kind's pixels in place
 
 A map is text with a legend; {#*10} repeats # ten times. cell 16 makes each

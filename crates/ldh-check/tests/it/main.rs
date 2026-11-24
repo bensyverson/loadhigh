@@ -166,6 +166,7 @@ mod proc_outside_bodies;
 mod protocol_pin;
 mod question_432_forms;
 mod question_439_codes;
+mod rand_fixed;
 mod record_union_equality;
 mod recycle_pools;
 mod repaint;

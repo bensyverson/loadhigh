@@ -99,7 +99,7 @@ fn overflow(at: &ManifestAt, o: &ldh_gb::RomOverflow) -> CliError {
         format!("{} is bigger than one 16 KB bank: split it", o.group)
     } else {
         format!(
-            "the scripts that run in {}, with its walk, share one bank: move code into procs, which the plan places apart, or split the scene",
+            "the scripts that run in {}, with its walk, share one bank: move code into procs that do not spawn, which the plan places apart (a proc that spawns is copied into every caller, so queue the spawns in a ring and spawn from one place; an on hit costs about 135 bytes for every pair of pool slots, so shrink the pools or test the overlap in one proc), or split the scene",
             o.group
         )
     };
