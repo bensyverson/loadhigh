@@ -1,3 +1,4 @@
+mod animtiles_on_both;
 mod assets_objects;
 mod assets_palettes;
 mod assets_part_shades;
@@ -120,6 +121,7 @@ mod test_tick_frames;
 mod test_variable_fonts;
 mod test_within_drain;
 mod tile_looks;
+mod tile_strip_size;
 mod unit_args;
 mod unit_check;
 mod unit_envelope;

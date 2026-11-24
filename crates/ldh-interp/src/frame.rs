@@ -143,7 +143,7 @@ pub fn render(model: &Model<'_>, world: &World<'_>, art: &Art) -> Framebuffer {
                     let ink = world.screen.owned(n)[usize::from(v)] & (0x80 >> u) != 0;
                     if ink { 3 } else { 0 }
                 }
-                Some(c) => cell_index(model, art, font, c, u, v),
+                Some(c) => cell_index(model, art, font, world.screen.drawn(c), u, v),
                 None => 0,
             };
             *px = (bgp >> (2 * *px)) & 3;

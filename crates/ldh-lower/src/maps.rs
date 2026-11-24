@@ -81,7 +81,16 @@ pub(crate) fn maps(
             }
             Some(&(_, b, _)) => b,
             None => {
-                let b = usize::from(lir::FIRST_GLYPH) + glyphs + tiles;
+                let mut b = usize::from(lir::FIRST_GLYPH) + glyphs + tiles;
+                // A `cell 16` tileset a tile animation animates starts at
+                // a multiple of 4 tiles, so each base's 64 bytes lie
+                // within one page and a step is one queue entry
+                // (ldh-interp animtiles.rs).
+                if per_kind == 4 && animated(p, m.tileset) {
+                    let pad = b.next_multiple_of(4) - b;
+                    b += pad;
+                    tiles += pad;
+                }
                 tilesets.push((m.tileset, b, m.cell));
                 tiles += kinds * per_kind;
                 b
@@ -149,6 +158,13 @@ pub(crate) fn maps(
         return Err(unsupported("more than 128 maps".into()));
     }
     Ok((out, tiles, runs))
+}
+
+/// Whether some `animtiles` animates tileset `tileset`.
+fn animated(p: &ast::Program, tileset: AssetId) -> bool {
+    p.assets
+        .iter()
+        .any(|a| matches!(&a.data, AssetData::AnimTiles(t) if t.tileset == tileset))
 }
 
 /// Tileset `tileset`'s run of `count` tiles loaded at `first`, from its

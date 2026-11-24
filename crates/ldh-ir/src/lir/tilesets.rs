@@ -33,3 +33,17 @@ pub struct TileRun {
     /// 16 bytes a tile.
     pub tiles: Vec<u8>,
 }
+
+/// One `tiles` declaration's strip as its file draws it, in pixels: what
+/// D-TILES-STRIP-SIZE judges against the maps' cell size (the checker's
+/// own function of this and the typed program, since only a host reads a
+/// file). Read from the PNG's header, so no conversion is needed.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StripSize {
+    /// The declaration's name.
+    pub name: String,
+    /// The file as the game names it, relative to the game's folder.
+    pub file: String,
+    pub width: u32,
+    pub height: u32,
+}

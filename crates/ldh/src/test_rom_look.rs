@@ -33,11 +33,6 @@ pub struct Looks {
     /// lowering made (`first_tile`), not from the run it loads: a
     /// lowering that forgot the run must still be held to the art.
     placed: Vec<(String, u8)>,
-    /// Whether start-up clears video memory, which only a program with a
-    /// write queue does (runtime.asm): in another the boot ROM's logo
-    /// stays in the cells nothing wrote, so a cell the interpreter never
-    /// wrote is not held to blank there.
-    clears: bool,
 }
 
 impl Looks {
@@ -46,7 +41,6 @@ impl Looks {
             typed: typed.clone(),
             art: None,
             placed: tilesets_placed(lir, typed),
-            clears: lir.queue.is_some(),
         }
     }
 
@@ -89,8 +83,9 @@ impl Looks {
     /// 0x9800) and tile data `data`: the tile the
     /// ROM's cell names holds the pixels the interpreter draws for it.
     /// A cell the interpreter never wrote is blank, as the ROM's cleared
-    /// video memory leaves it (where start-up clears it); one with no pixels to compare (a canvas's,
-    /// a variable font's owned tile, which `screen` compares) is passed.
+    /// video memory leaves it (start-up clears it in every program); one
+    /// with no pixels to compare (a canvas's, a variable font's owned
+    /// tile, which `screen` compares) is passed.
     pub fn cells(
         &self,
         tick: u32,
@@ -103,8 +98,7 @@ impl Looks {
         };
         for &(a, cell) in cells {
             let want = match cell {
-                None if self.clears => Some([0; TILE]),
-                None => None,
+                None => Some([0; TILE]),
                 Some(c) => cell_tile(&self.typed, art, c),
             };
             let (Some(want), Some(tile)) = (want, at(maps, a)) else {

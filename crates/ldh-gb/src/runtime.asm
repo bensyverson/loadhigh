@@ -111,11 +111,12 @@ Start:
 	jr nz, .clrh
 	ld a, 1                 ; 04 §6's rand stream, seed 1
 	ld [wRng], a
-IF DEF(QUEUE)
-	; The start scene's tick 0 runs with the LCD off (04 §7 ▸ Scene
-	; start), which is turned off only in VBlank; video memory starts
-	; blank (the boot ROM leaves its logo there), and BGP shows each
-	; color index as its shade (09 ▸ Palettes).
+	; Video memory starts blank (the boot ROM leaves its logo there), and
+	; BGP shows each color index as its shade (09 ▸ Palettes), in every
+	; program: the interpreter draws a cell nothing wrote blank. The LCD
+	; is turned off only in VBlank. A program with a write queue keeps it
+	; off, since the start scene's tick 0 runs with it off (04 §7 ▸ Scene
+	; start); another turns it back on at once, as the boot ROM left it.
 .vblank
 	ldh a, [rLY]
 	cp 144
@@ -136,6 +137,7 @@ IF DEF(QUEUE)
 IF DEF(FADE)
 	ldh [hPal], a   ; the palettes' shadow, unshifted (fade.asm)
 ENDC
+IF DEF(QUEUE)
 IF DEF(SPRITES)
 	call SpritesInit
 ENDC
@@ -150,6 +152,9 @@ ENDC
 	inc a
 	ldh [hTickReady], a     ; 2: the display off, as MainLoop reads it
 	call QTickBegin
+ELSE
+	ld a, $91               ; the boot ROM's LCDC: LCD on, BG on, tile data at $8000
+	ldh [rLCDC], a
 ENDC
 	call ProgramInit
 IF DEF(SOUND)
@@ -248,6 +253,10 @@ IF DEF(CANVASES)
 	xor a
 	ld [wCvFresh], a        ; no scene started in this tick yet (canvas.asm)
 ENDC
+IF DEF(ANIMTILES)
+	xor a
+	ld [wAnimFresh], a      ; likewise for the tile animation (animtiles.asm)
+ENDC
 IF DEF(SEAMLESS)
 	call SeamTick   ; a seamless change moved on, or its map draw queued (seamless.asm)
 ENDC
@@ -269,6 +278,9 @@ ENDC
 	call Phase5
 IF DEF(ANIMS)
 	call AnimStep   ; phase 6's animation step (patterns.md Errata 22)
+ENDC
+IF DEF(ANIMTILES)
+	call AnimTilesStep      ; the tile animation's step, ahead of the streamer (animtiles.asm)
 ENDC
 IF DEF(STREAM)
 	call StreamStep ; the camera streamer, last of the tick's writes (stream.asm)
@@ -320,7 +332,11 @@ IF DEF(CUT)
 .on
 ENDC
 	call LcdOn
+IF DEF(ANIMTILES)
+	jp MainLoop             ; the tile animation's call put the loop out of a jr's reach in a program with every kernel
+ELSE
 	jr MainLoop
+ENDC
 ELSE
 	inc [hl]
 	jr nz, .ticked

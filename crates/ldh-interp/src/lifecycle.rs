@@ -384,7 +384,10 @@ pub fn start_scene<'a>(model: &Model<'a>, world: &mut World<'a>, index: usize) -
         tear: crate::trail::Opted::default(),
     }
     .start_fields(OwnerId::Scene, def)?;
-    crate::assets::start_settings(model, world, index)
+    crate::assets::start_settings(model, world, index)?;
+    // The scene's tile animation waits for its first tick (animtiles.rs).
+    crate::animtiles::scene_start(model, world);
+    Ok(())
 }
 
 /// Aborts `owner`'s trails: each one's `finally` bodies run, innermost
@@ -469,6 +472,9 @@ pub fn phase5<'a>(model: &Model<'a>, world: &mut World<'a>) -> R<()> {
         // this one's phase 6 (04 §7 ▸ Canvases; review rv263 F2). A cut
         // body's `goto` runs between ticks, so its next tick is the first.
         world.canvas_held = true;
+        // This tick's phase 6 steps the old scene's tile animation
+        // (animtiles.rs).
+        world.anim.started_in_phase5();
     }
     Ok(())
 }

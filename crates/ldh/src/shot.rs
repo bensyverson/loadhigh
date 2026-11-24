@@ -49,13 +49,26 @@ pub fn art(path: &str, checked: &ldh_check::Checked<'_>) -> Result<Art, CliError
 /// errors name (`--shot`, `ldh build`). Every literal drawn in a declared
 /// font is then checked against the glyphs converted: one the font lacks
 /// is `check_failed` with D-FONT-MISSING-GLYPH (08 Revision 1141), so
-/// every verb that converts the art reports it.
+/// every verb that converts the art reports it. A tileset strip that does
+/// not fit its maps' cell size is refused first, as D-TILES-STRIP-SIZE.
 pub fn art_for(
     binary: &Path,
     path: &str,
     checked: &ldh_check::Checked<'_>,
     purpose: &str,
 ) -> Result<Art, CliError> {
+    if let Some(typed) = checked.runnable() {
+        // A strip that does not fit its maps' cell size is refused before
+        // gbcli converts it (D-TILES-STRIP-SIZE; the header is the read).
+        let root = root(path);
+        let root = std::path::absolute(&root).unwrap_or(root);
+        let strips = ldh_assets::strip_sizes(typed, &root);
+        let misfit = ldh_check::strip_size_faults(checked, &strips);
+        if let Some(first) = misfit.first() {
+            let remedy = first.remedy.clone().unwrap_or_default();
+            return Err(crate::game::check_failed(path, &misfit, remedy));
+        }
+    }
     let art = converted(binary, path, checked.runnable(), purpose)?;
     if let Some(typed) = checked.runnable() {
         let mut fonts = ldh_assets::fonts(typed, &art);

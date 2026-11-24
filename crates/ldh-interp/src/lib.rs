@@ -22,6 +22,7 @@
     clippy::disallowed_types
 )]
 
+mod animtiles;
 mod arith;
 mod array_rule;
 mod art;
@@ -479,5 +480,6 @@ pub(crate) fn blank_world<'a>(
         cycling: crate::cycle::Cycling::default(),
         canvases: crate::canvas::power_on(model),
         canvas_held: false,
+        anim: Default::default(),
     }
 }

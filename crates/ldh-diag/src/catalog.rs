@@ -553,6 +553,10 @@ catalog! {
         "{kind} {name} is {size}; a {kind}'s sides are whole tiles, multiples of 8",
         "declare {name} {fix}, and draw its art to that size",
         [("kind", "picture"), ("name", "odd"), ("size", "12x8"), ("fix", "16x8")];
+    TilesStripSize = "D-TILES-STRIP-SIZE", Never,
+        "tiles {name}: {file} is {size}; its maps are cell {cell}, so its kinds are {cell}x{cell} and both sides are whole kinds, multiples of {cell}",
+        "draw {file} as {fix}, in whole {cell}x{cell} kinds side by side",
+        [("name", "world"), ("file", "assets/tiles/world.png"), ("size", "56x8"), ("cell", "16"), ("fix", "64x16")];
     ToneNote = "D-TONE-NOTE", Never,
         "sfx {name}: {note} is no note from C2 to C8 (a letter A to G, s for a sharp, then the octave)",
         "write a note from C2 to C8, such as E6 or Fs5",

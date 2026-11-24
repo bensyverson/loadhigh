@@ -364,7 +364,7 @@ A `proc` that takes a `map` and is called with one map, or the same one at every
 
 fixtures/parse/design/05-kernel-rogue.L<n>.ldh are named by the line each code block starts at, so any line added above a block fails scripts' `test_freeze_fixtures` until `python3 -B -I scripts/freeze_fixtures.py syntax` renames them (delete the old names, add the new ones, in the same commit).
 
-## 2026-11-23 — A ROM looks blank to `gbcli view` until about 150 frames from boot, and a no-queue program keeps the boot logo's tiles
+## 2026-11-23 — A ROM looks blank to `gbcli view` until about 150 frames from boot
 
 `gbcli run g.gb --frames 3` stops inside the DMG boot ROM, so `view tiles` and `view memory $8010` show the Nintendo logo's tiles (`f0 00 f0 00 fc 00 …`) whatever the cartridge does; give a run 150 frames or more before reading video memory. Past that, a program with no write queue (no text, map, sprite or camera) still shows those tiles, since only the queue's start-up clears VRAM (runtime.asm `IF DEF(QUEUE)`; job RqAfSP's note 2). Separately, a tileset's tile data is loaded at power-on (ldh-gb tilesets.rs), so a map whose cells name tiles `view map` shows correctly but `view tiles` shows blank is the bug this fixed: look at the data, not the cells.
 
@@ -380,3 +380,9 @@ rv75b_fixes and rv76_fixes (crates/ldh/tests/it) need a construct `ldh check` ac
 ## 2026-11-24 — A screen probe that draws its own glyphs must declare them as the game font
 
 ldh-oracle's `coded_font` probes (window_screens, text_cells, text_waits, rv163, rv204, rv226, rv234) poke made-up glyph tiles into the ROM and hand the interpreter the same as art named `coded`. Since ldh-std ships the built-in font, a program with no `font:` draws that, and the interpreter ignores `coded` (the old "one declared font is the game font" fallback is gone), so every such probe read 0 against the ROM's ink. Parse the source through `support::coded_game`, which names `coded` the game font; a probe of the real built-in font hands neither side anything (oracle builtin_font.rs).
+
+`gbcli run g.gb --frames 3` stops inside the DMG boot ROM, so `view tiles` and `view memory $8010` show the Nintendo logo's tiles (`f0 00 f0 00 fc 00 …`) whatever the cartridge does; give a run 150 frames or more before reading video memory. Past that every program's video memory starts blank (a program with no write queue cleared nothing until 2026-11-24, job nAfYnz). Separately, a tileset's tile data is loaded at power-on (ldh-gb tilesets.rs), so a map whose cells name tiles `view map` shows correctly but `view tiles` shows blank is the bug this fixed: look at the data, not the cells.
+
+## 2026-11-24 — A screenshot compare after `run_rom` runs the ROM two ticks on
+
+ldh-oracle tests that stop the ROM at a tick with `run_rom`, then `Run frames: 2` and a shot, compare a screen two ticks later than the interpreter's after the same count (tile_art.rs does not notice: nothing there changes). For anything that changes over ticks (tile animation, a fade) hold the ROM to the interpreter with `ldh test --on both`, a test `tick n` for each n: its look check reads tile data once the last tick's frame has drained (crates/ldh/tests/it/animtiles_on_both.rs).

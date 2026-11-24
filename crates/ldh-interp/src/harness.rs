@@ -110,7 +110,13 @@ impl<'g, 'f, 'a> Harness<'g, 'f, 'a> {
         // The screen as the test leaves it, which the ROM's tiles must
         // draw as the interpreter's art does (companion.rs ▸ look).
         if let Some(rom) = self.rom.as_deref_mut() {
-            let cells = crate::observe::screen_cells(&self.interp.model, &self.interp.world, &[]);
+            let world = &self.interp.world;
+            // Each cell as it is drawn: an animated base shows the frame
+            // its tile data holds (animtiles.rs).
+            let cells = crate::observe::screen_cells(&self.interp.model, world, &[])
+                .into_iter()
+                .map(|(a, c)| (a, c.map(|c| world.screen.drawn(c))))
+                .collect();
             if let Err(end) = rom.look(self.ticks, cells) {
                 rom.end();
                 self.rom = None;

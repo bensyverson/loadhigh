@@ -21,6 +21,7 @@ mod alias;
 mod analysis;
 mod angles;
 mod anims;
+mod animtiles;
 mod any_arrays;
 mod array_args;
 mod array_rules;

@@ -1,3 +1,4 @@
+mod animtiles;
 mod ast_call;
 mod ast_decl;
 mod ast_error;

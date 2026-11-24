@@ -561,6 +561,7 @@ fn lower_once(
     let logs = crate::edit_logs::placed_logs(&m, &statics)?;
     let (maps, map_tiles, tile_runs) =
         crate::maps::maps(m.p, &shadows, &logs, glyphs, tileset_art)?;
+    let anim_tiles = crate::animtiles::lir(&m, &maps, &tile_runs)?;
     let sprites = crate::sprites::place(&m, &statics, art, parts, glyphs + map_tiles, profile)?;
     // The pictures a `blit` draws, past the sprites' tiles (blits.rs).
     let tile_bytes = usize::from(profile.vram.tile_bytes);
@@ -789,6 +790,7 @@ fn lower_once(
         sprites,
         maps,
         tile_runs,
+        anim_tiles,
         pictures,
         canvases,
         palettes: crate::bg_pal::palettes(&m, palette_art),

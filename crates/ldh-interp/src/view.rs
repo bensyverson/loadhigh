@@ -50,6 +50,8 @@ pub fn origin() -> Val {
 /// first tick's group (queue.rs ▸ seamless_draw).
 pub fn drain(model: &Model<'_>, world: &mut World<'_>) -> R<()> {
     let b = &model.profile().write_budget;
+    // The scene's tile animation's step, after its own writes (animtiles.rs).
+    crate::animtiles::step(model, world);
     // The camera streamer's lines, then tile streaming, each in the room
     // what came before leaves (stream_lines.rs; question 729 (b)).
     crate::stream_lines::catch_up(model, world, world.flushed());

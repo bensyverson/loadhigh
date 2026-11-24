@@ -288,6 +288,9 @@ pub struct World<'a> {
     /// phase 6 holds its canvases back: they first trickle in its first
     /// tick (canvas.rs). Set and taken within one tick, so never traced.
     pub canvas_held: bool,
+    /// The background tile animation's runner for the scene that ticks and
+    /// the scene waiting to (animtiles.rs).
+    pub anim: crate::animtiles::Anim,
 }
 
 impl<'a> World<'a> {

@@ -131,6 +131,7 @@ mod std_modules;
 mod stored_template_holes;
 mod stored_templates;
 mod strings;
+mod strip_sizes;
 mod symbols;
 mod syntax_suggestions;
 mod table_types;
@@ -165,6 +166,7 @@ pub use sources::{
     name_under, source_files,
 };
 pub use std_modules::{StdModule, std_module};
+pub use strip_sizes::strip_size_faults;
 pub use symbols::{CallableSig, Def, FieldSig, KindSig, Symbols, VariantSig};
 
 /// The result of checking a program: the typed program and its diagnostics,

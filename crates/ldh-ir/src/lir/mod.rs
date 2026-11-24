@@ -9,6 +9,7 @@
 //! the target's profile, and the code that realizes them (patterns.md) is
 //! the backend's.
 
+mod animtiles;
 mod camera;
 mod canvases;
 mod cartridge;
@@ -37,6 +38,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::input::Button;
 
+pub use animtiles::{
+    AnimBase, AnimDecl, AnimSet, AnimSource, AnimTiles, MAX_DECLS as MAX_ANIM_DECLS,
+};
 pub use camera::{Camera, Stream, StreamMap};
 pub use canvases::{Canvas, CanvasDraw, CanvasRead};
 pub use cartridge::{Cartridge, RomLayout};
@@ -64,7 +68,7 @@ pub use text_waits::{
     TEXT_WAIT_STATE, Targets, TextWait, TextWaitRun, VAR_STEP_LETTERS, VAR_TYPE_BYTES, VarSayWait,
     var_type_address,
 };
-pub use tilesets::{TileRun, TilesetArt};
+pub use tilesets::{StripSize, TileRun, TilesetArt};
 
 /// The tile a background map cell never written shows: kept blank (all
 /// shade 0) as the interpreter draws such a cell, so nothing else is
@@ -154,6 +158,10 @@ pub struct Program {
     /// the host gave no art.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tile_runs: Vec<TileRun>,
+    /// The scenes' background tile animation, when some scene whose map's
+    /// tileset has an `animtiles` runs one (04 §7).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub anim_tiles: Option<AnimTiles>,
     /// The pictures a `blit` draws, [`Op::Blit`]'s index.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pictures: Vec<Picture>,

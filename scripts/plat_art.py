@@ -6,8 +6,7 @@ Run from anywhere: python3 -I -B scripts/plat_art.py. It writes
 fixtures/programs/assets/sprites/hero.png (96x16: idle, run1, run2, jump, fall,
 slain, left to right), walker.png (48x16: walk1, walk2, flat) and
 assets/tiles/level_tiles.png (56x8, one 8x8 tile per kind of `tiles level_tiles`,
-each a flat shade or a checker of two, `empty` white). The backend does not load
-tileset art yet, so the map's tiles show blank on the built ROM either way.
+each a flat shade or a checker of two, `empty` white).
 
 Each sprite frame is a 16x16 figure with a clear rim and both of its 8x16 units painted, so every actor
 draws two objects as S7's ROM does; the frames differ by a band whose row is the
@@ -22,10 +21,10 @@ water4), drawn the same way. The platformer (examples/platformer/platformer.ldh)
 the same art as fixtures/programs/assets/. Sokoban
 (examples/sokoban/sokoban.ldh): sprites/hero.png, the scroller's, whose first
 three frames its `sprite hero 16x16 (down, up, side)` takes, crate.png (16x16:
-box) and tiles/cells.png (24x8: wall, floor, target). 01's Pong with its tests
+box) and tiles/cells.png (48x16: wall, floor, target). 01's Pong with its tests
 (examples/pong/pong.ldh): sprites/paddle.png (8x24: bar) and ball.png (8x8:
 dot). The RPG (examples/rpg/rpg.ldh): sprites/hero.png (six frames),
-tiles/world_tiles.png (seven tiles) and bg/slime.png, bat.png and golem.png
+tiles/world_tiles.png (112x16: seven 16x16 kinds) and bg/slime.png, bat.png and golem.png
 (48x48 portraits). So `ldh build` and `ldh test --on rom` build each.
 """
 
@@ -154,13 +153,13 @@ def picture(name, index, out, size=48):
 
 
 def rpg_art(assets=os.path.join(EXAMPLES, "rpg", "assets")):
-    """examples/rpg/rpg.ldh: sprites/hero.png (96x16), tiles/world_tiles.png (56x8)
-    and bg/<foe>.png, three 48x48 portraits. Its `palette` lines are declared in
+    """examples/rpg/rpg.ldh: sprites/hero.png (96x16), tiles/world_tiles.png (112x16,
+    seven kinds for its `cell 16` map) and bg/<foe>.png, three 48x48 portraits. Its `palette` lines are declared in
     the program and its sfx and songs need no PNG."""
     out = os.path.join(assets, "sprites")
     os.makedirs(out, exist_ok=True)
     sheet("hero.png", 6, out=out)
-    tiles(RPG_TILES, assets, "world_tiles.png")
+    tiles(RPG_TILES, assets, "world_tiles.png", size=16)  # its map is `cell 16`
     bg = os.path.join(assets, "bg")
     os.makedirs(bg, exist_ok=True)
     for i, foe in enumerate(RPG_PICTURES):

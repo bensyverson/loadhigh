@@ -65,7 +65,7 @@ pub fn add_missing_glyphs(
 }
 
 /// Adds `found` to `report`, the whole in file then source order.
-fn finish(
+pub(crate) fn finish(
     sources: &[SourceFile],
     report: &mut SourcesReport,
     found: Vec<Diagnostic>,

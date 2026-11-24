@@ -340,6 +340,9 @@ pub fn scene_start(a: &mut Asm, p: &Program, si: usize) -> Result<(), EmitError>
         a.op("ldh [hCurBank], a");
         a.op("ld [rROMB0], a");
     }
+    // The tile animation takes the scene over at its first tick that
+    // started no scene (animtiles.asm).
+    crate::animtiles::scene_start(a, p, si);
     a.op(format!("ld a, {si}"));
     a.op("ld [wScene], a");
     if s.cycle.is_some() && p.sprites.is_some() {

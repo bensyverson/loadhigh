@@ -20,6 +20,7 @@
 )]
 
 mod anims;
+mod animtiles;
 mod arith;
 mod arrays;
 mod asm;
@@ -305,6 +306,7 @@ fn emit_from(
     seamless::constants(&mut a, p)?;
     bg_pal::constants(&mut a, p);
     canvases::constants(&mut a, p)?;
+    animtiles::constants(&mut a, p)?;
     shadows::constants(&mut a, p)?;
     stream::constants(&mut a, p)?;
     points::constants(&mut a, p);
@@ -317,6 +319,9 @@ fn emit_from(
     embed(&mut a, RUNTIME);
     if p.queue.is_some() {
         embed(&mut a, QUEUE);
+    }
+    if animtiles::any(p) {
+        embed(&mut a, animtiles::ANIMTILES);
     }
     if fill::any(p) {
         embed(&mut a, fill::FILL);
@@ -444,6 +449,7 @@ fn emit_from(
     sprites::data(&mut a, p, &file)?;
     pictures::data(&mut a, p, &file);
     canvases::data(&mut a, p, &file);
+    animtiles::data(&mut a, p, &file);
     parts::data(&mut a, p, &file)?;
     sprites::phase6(&mut a, p, &file);
     Ok((a.text, a.units))

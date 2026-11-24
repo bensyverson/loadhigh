@@ -41,11 +41,11 @@ PONG = {
     "sprites/paddle.png": (8, 24),
     "sprites/ball.png": (8, 8),
 }
-# The RPG's (examples/rpg/rpg.ldh): a six-frame hero, seven world tiles, and
+# The RPG's (examples/rpg/rpg.ldh): a six-frame hero, seven 16x16 world tiles, and
 # three 48x48 portraits read by their `from` paths.
 RPG = {
     "sprites/hero.png": (16 * 6, 16),
-    "tiles/world_tiles.png": (8 * 7, 8),
+    "tiles/world_tiles.png": (16 * 7, 16),  # its map is `cell 16`
     "bg/slime.png": (48, 48),
     "bg/bat.png": (48, 48),
     "bg/golem.png": (48, 48),

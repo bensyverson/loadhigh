@@ -114,3 +114,32 @@ fn a_tile_that_holds_other_pixels_than_the_interpreters_diverges() {
     // A cell the interpreter never wrote is blank on the ROM.
     diverged(looks.cells(3, &[(0x9800, None)], &maps, &good));
 }
+
+#[test]
+fn a_never_written_cell_is_held_blank_in_a_program_with_no_write_queue_too() {
+    let Some((lowered, typed)) = lowered() else {
+        return;
+    };
+    // The same program with its queue taken away: start-up clears video
+    // memory in every program (runtime.asm ▸ Start), so the cell the
+    // interpreter never wrote is blank here as well, and a ROM that keeps
+    // the boot logo's tile in it diverges (job nAfYnz).
+    let mut lir = lowered.lir.clone();
+    lir.queue = None;
+    let mut looks = Looks::new(&lir, &typed);
+    looks.set_art(lowered.art.clone());
+    let logo = {
+        let mut m = vec![0u8; 0x800];
+        m[0] = 1;
+        m
+    };
+    let mut data = vec![0u8; TILE_DATA_LEN as usize];
+    data[16..32].copy_from_slice(&[
+        0xF0, 0, 0xF0, 0, 0xFC, 0, 0xFC, 0, 0xF3, 0, 0xF3, 0, 0, 0, 0, 0,
+    ]);
+    let path = diverged(looks.cells(3, &[(0x9800, None)], &logo, &data));
+    assert!(path.contains("$9800"), "{path}");
+    looks
+        .cells(3, &[(0x9800, None)], &vec![0u8; 0x800], &data)
+        .expect("tile 0, blank, agrees");
+}

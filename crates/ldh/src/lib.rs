@@ -17,6 +17,7 @@ mod build_banks;
 mod build_rom0;
 pub mod check;
 mod check_fonts;
+mod check_strips;
 pub mod envelope;
 pub mod error;
 pub mod fix;
@@ -95,6 +96,7 @@ fn check_verb(a: &CheckArgs) -> Result<Output, CliError> {
         deny_warnings: a.deny_warnings,
     };
     let mut report = ldh_interp::check_game(&sources, &options)?;
+    check_strips::add_strip_sizes(path, &sources, a.target, &mut report)?;
     check_fonts::add_missing_glyphs(path, &sources, a.target, &mut report)?;
     let files = check::revs(&sources);
     let color = if a.color { Color::Always } else { Color::Never };

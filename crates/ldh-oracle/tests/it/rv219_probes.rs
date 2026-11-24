@@ -158,7 +158,8 @@ fn every_kernels_words_are_sound_wherever_the_state_ends() {
              var w: u32 = 70000\nvar f: fx = 1.5\nlet NAMES: text[2] = [\"AB\", \"CD\"]\n\
              var pad: u8[{pad}] = [for i in 0..{pad}: 0]\n\
              var high: u8[{high}] = [for i in 0..{high}: 0]\nsong tune\ncanvas cv 8x8\n\
-             scene S {{\n  plot(cv, 0, 0, 1)\n  text \"{{f:.1}}{{c}}{{w}}{{NAMES[n % 2]}}\" at (0, 0)\n  \
+             tiles ts (a, b)\nanimtiles swirl (a, b) every 2\nmap m cell 8 tiles ts legend {{ \'.\': a }} \"\"\"\n.\n\"\"\"\n\
+             scene S {{\n  map m\n  plot(cv, 0, 0, 1)\n  text \"{{f:.1}}{{c}}{{w}}{{NAMES[n % 2]}}\" at (0, 0)\n  \
              every frame {{ w = w * (n as u32) }}\n  cut fade 2 {{ n = 2 }}\n  goto T\n}}\n\
              scene T {{\n  messages rows 4 at row 14\n  music tune\n  await say \"HI\"\n  loop {{ yield }}\n}}\nstart S\n"
         )

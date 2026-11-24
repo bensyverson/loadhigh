@@ -418,6 +418,7 @@ mod std_start_order;
 mod stored_template_shows;
 mod stored_templates;
 mod strict_locals;
+mod strip_sizes;
 mod system_event_names;
 mod table_body;
 mod task_copies;
