@@ -175,6 +175,27 @@ fn a_frame_past_the_sprites_frames_stops_the_run() {
     assert!(format!("{e:?}").contains("Bounds"), "{e:?}");
 }
 
+/// The interpreter drew a sprite held in a place (its `Val::Asset` is the
+/// same however the program reached it) while the cartridge could not, so
+/// D-STAMP-SPRITE-HANDLE refuses it in the checker (08 Revision 1923), and
+/// the interpreter takes no program the checker refused: it never draws.
+#[test]
+fn a_stamp_of_a_held_sprite_is_refused_before_the_interpreter_runs_it() {
+    let src = program("  let s = brush\n  stamp(pad, s, 0, 0, 0)");
+    let files = parse_clean("t.ldh", &src);
+    let checked = check(&files);
+    assert!(
+        checked
+            .diagnostics
+            .iter()
+            .any(|d| d.code == ldh_diag::Code::StampSpriteHandle),
+        "{:?}",
+        checked.diagnostics
+    );
+    assert!(checked.runnable().is_none());
+    assert!(Interp::new(&checked).is_err());
+}
+
 #[test]
 fn a_sprite_the_run_was_given_no_sheet_for_still_stops_by_name() {
     let src = program("  stamp(pad, brush, 0, 0, 0)");

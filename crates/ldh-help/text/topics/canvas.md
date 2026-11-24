@@ -21,11 +21,11 @@ Draw with statements, x and y in canvas pixels, (0, 0) the top left:
 
 A pixel off the canvas is skipped, quietly, but ink_at and extent off it
 stop ldh run, as does an ink past 3. A read sees every call before it.
-A stamp's shades are inks (shade 0 is clear: it leaves the pad as it was),
-and it stops at the sprite's declared size, not the padded 8 by 16 objects.
-Frame k counts from 0, as the sprite lists its frames; one past the last
-stops ldh run. Name the sprite in the call: ldh run, trace and test then
-convert its art, so ldh run needs gbcli for any game that stamps.
+A stamp's shades are inks (shade 0 leaves the pad as it was), and it stops at
+the sprite's declared size, not the padded 8 by 16 objects. Frame k counts
+from 0, as the sprite lists its frames; one past the last stops ldh run.
+Name the sprite in the call, not a variable (D-STAMP-SPRITE-HANDLE); ldh run,
+trace and test convert its art, so ldh run needs gbcli when a game stamps.
 
 blit(pad, 2, 1) puts the canvas on the background at tile column 2, row 1,
 once; after that, drawing changes pixels and never the map. Name the canvas
@@ -78,5 +78,5 @@ scene Easel {
 start Easel
 ```
 
-Codes: D-CANVAS-SIZE, D-BLIT-CANVAS-HANDLE, D-FN-IMPURE, D-SAVED-TAG-CLASH
+Codes: D-CANVAS-SIZE, D-BLIT-CANVAS-HANDLE, D-STAMP-SPRITE-HANDLE, D-FN-IMPURE, D-SAVED-TAG-CLASH
 See also: drawing, saving

@@ -742,6 +742,10 @@ catalog! {
         "{handle} holds a canvas in a variable or place; blit shows only a canvas named at the call",
         "name the canvas in the blit, as blit(pad, 2, 1), in the scene that shows it",
         [("handle", "c")];
+    StampSpriteHandle = "D-STAMP-SPRITE-HANDLE", Never,
+        "{handle} holds a sprite in a variable or place; stamp draws only a sprite named at the call",
+        "name the sprite at the call, as stamp(pad, brush, 0, 8, 8); to choose between sprites, stamp in each branch of an if",
+        [("handle", "s")];
     FixedRowUndeclared = "D-FIXED-ROW-UNDECLARED", Sometimes,
         "{what} at row {row} is on the fixed layer, outside the rows scene {scene} declares ({rows}), so it never shows",
         "declare row {row} in the HUD's overlay, hud top {hud} overlay {row}, or draw the text on bg",

@@ -195,6 +195,8 @@ impl Lower<'_> {
         else {
             return Err(LowerError::Internal("a `stamp` of other arguments".into()));
         };
+        // D-STAMP-SPRITE-HANDLE refuses this in the checker (04 §7
+        // Revision 1923); a typed AST built any other way stops here.
         let Some(a) = ldh_ir::canvas::stamps::sprite_of(c) else {
             return Err(self.unsupported(
                 "a `stamp` of a sprite held in a place (name the sprite at the call)",

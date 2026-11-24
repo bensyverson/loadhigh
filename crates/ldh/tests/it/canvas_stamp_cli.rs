@@ -112,3 +112,35 @@ fn ldh_test_on_both_judges_a_stamped_canvas() {
     assert_eq!(code, Some(0), "{text}");
     assert!(text.contains("interp: pass, rom: pass"), "{text}");
 }
+
+/// A sprite held in a place is D-STAMP-SPRITE-HANDLE in every verb that
+/// checks, before anything converts art or builds (no gbcli is given): the
+/// interpreter used to draw it and the build to refuse it late.
+#[test]
+fn a_stamp_of_a_held_sprite_is_refused_by_every_verb_before_any_art_or_build() {
+    let held = GAME.replace(
+        "stamp(pad, ball, 0, 4, 4)",
+        "let s = ball\n  stamp(pad, s, 0, 4, 4)",
+    );
+    let source =
+        format!("{held}test Stamps \"a held sprite\" {{\n  tick 1\n  expect seen == 3\n}}\n");
+    let dir = scratch("held", &source);
+    for args in [
+        &["check", "g.ldh"][..],
+        &["run", "g.ldh", "--logic-ticks", "1"],
+        &["trace", "g.ldh", "--logic-ticks", "1"],
+        &["test", "g.ldh"],
+        &["test", "g.ldh", "--on", "both"],
+        &["build", "g.ldh"],
+    ] {
+        let (code, text) = ldh(&dir, None, args);
+        // `check` reports it (exit 1); the other verbs refuse the program
+        // as one that does not check (exit 4), never as unsupported (5).
+        let want = if args[0] == "check" { 1 } else { 4 };
+        assert_eq!(code, Some(want), "{args:?}: {text}");
+        assert!(text.contains("D-STAMP-SPRITE-HANDLE"), "{args:?}: {text}");
+        assert!(!text.contains("unsupported"), "{args:?}: {text}");
+    }
+    let (_, text) = ldh(&dir, None, &["check", "g.ldh"]);
+    assert!(text.contains("name the sprite at the call"), "{text}");
+}

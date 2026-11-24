@@ -134,6 +134,7 @@ mod side_tables;
 mod sink;
 mod spawns;
 mod sprite_parts;
+mod stamp_sprite;
 mod state;
 mod std_merge;
 pub(crate) use std_merge::reached as std_reached;

@@ -6,6 +6,7 @@
 //! gave (ldh-ir `bake_frame`), cut at the declared frame. A program that
 //! stamps nothing carries none of it.
 
+use ldh_ir::ast::{Arg, ExprKind, StmtKind};
 use ldh_ir::lir::{ArtObject, CanvasDraw, Op, Operand, SheetArt};
 
 const HEAD: &str = "game G { target: dmg, edition: 1 }\ncanvas pad 32x16\nsprite other 8x8 (a)\nsprite brush 8x8 (tip, wide)\n";
@@ -137,11 +138,45 @@ fn with_no_art_at_all_a_stamp_lowers_to_a_sheet_of_no_frames() {
     assert!(brush.frames.is_empty());
 }
 
+/// D-STAMP-SPRITE-HANDLE (08 Revision 1923) refuses a held sprite in the
+/// checker, so a checked program never reaches the lowering's refusal; a
+/// typed AST built any other way does: here a checked stamp of `brush`
+/// whose sprite operand is rewritten to a value no declaration names.
 #[test]
-fn a_stamp_of_a_sprite_held_in_a_place_is_refused() {
-    let src = scene("let s = brush\n  stamp(pad, s, 0, 0, 0)");
-    let e = lowered(&src, &art()).unwrap_err().to_string();
-    assert!(e.contains("stamp"), "{e}");
+fn a_stamp_of_a_sprite_held_in_a_place_is_refused_by_the_checker_and_the_lowering() {
+    let held = scene("let s = brush\n  stamp(pad, s, 0, 0, 0)");
+    let parses = vec![ldh_syntax::check("stamp.ldh", &held)];
+    let refused = ldh_check::check(&parses);
+    assert!(refused.runnable().is_none());
+    assert!(
+        refused
+            .diagnostics
+            .iter()
+            .any(|d| d.code == ldh_diag::Code::StampSpriteHandle),
+        "{:?}",
+        refused.diagnostics
+    );
+
+    let src = scene("stamp(pad, brush, 0, 0, 0)");
+    let parses = vec![ldh_syntax::check("stamp.ldh", &src)];
+    let mut checked = ldh_check::check(&parses);
+    assert!(checked.runnable().is_some());
+    let mut rewritten = 0;
+    for s in &mut checked.typed.scenes {
+        for stmt in &mut s.script.block {
+            if let StmtKind::Call(c) = &mut stmt.kind
+                && let Some(Arg::Value(sprite)) = c.args.get_mut(1)
+            {
+                sprite.kind = ExprKind::None;
+                rewritten += 1;
+            }
+        }
+    }
+    assert_eq!(rewritten, 1);
+    let e = ldh_lower::lower_with_art(&checked, &art())
+        .unwrap_err()
+        .to_string();
+    assert!(e.contains("stamp") && e.contains("name the sprite"), "{e}");
 }
 
 #[test]

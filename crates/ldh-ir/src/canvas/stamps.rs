@@ -40,7 +40,8 @@ pub fn calls(p: &Program) -> Vec<&Call> {
 }
 
 /// The sprite a `stamp` call names, when its sprite argument is a
-/// declared sprite's name; None for one held in a place.
+/// declared sprite's name; None for one held in a place, which the checker
+/// refuses (D-STAMP-SPRITE-HANDLE), so only an unchecked tree has one.
 pub fn sprite_of(c: &Call) -> Option<AssetId> {
     match c.args.get(1)? {
         Arg::Value(Expr {

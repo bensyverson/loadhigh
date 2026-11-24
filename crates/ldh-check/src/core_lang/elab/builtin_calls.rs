@@ -8,7 +8,7 @@
 //! signature) binds its arguments as a declared callable's.
 
 use ldh_ir::ast::{
-    Arg as IrArg, AssetKind, Builtin, Call as IrCall, Callee as IrCallee, Expr as Typed,
+    Arg as IrArg, AssetKind, Builtin, Call as IrCall, Callee as IrCallee, CanvasOp, Expr as Typed,
     ExprKind as TKind, Origin, Type,
 };
 use ldh_syntax::ast::BinOp as SOp;
@@ -440,6 +440,9 @@ impl<'a> Elab<'a, '_> {
             }
             (Ok(args), Some(ret)) if b == Builtin::Center => self.centered(c.origin, ret, args),
             (Ok(args), Some(ret)) if b == Builtin::Blit => self.blitted(c.origin, ret, args),
+            (Ok(args), Some(ret)) if b == Builtin::Canvas(CanvasOp::Stamp) => {
+                self.stamped(c.origin, ret, args)
+            }
             (Ok(args), Some(ret)) => Val::Typed(Typed {
                 ty: ret,
                 origin: c.origin,

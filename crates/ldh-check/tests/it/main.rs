@@ -13,6 +13,7 @@ mod by_value_exclusivity;
 mod canvas;
 mod canvas_blit_handle;
 mod canvas_pending_let;
+mod canvas_stamp_handle;
 mod cartridge;
 mod cfg;
 mod collection_index;
