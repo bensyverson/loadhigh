@@ -70,8 +70,13 @@ pub(crate) fn build(
     let made = ldh_gbcli::build_asm_with(gbcli, &work.join("banked"), &asm, &sources, rom);
     // A link that finds no room in ROM0 for a game the plan admitted means
     // the plan's padding estimate fell short: D-ROM-OVERFLOW, not gbcli's
-    // raw placement error.
-    if let Some(ldh_gb::Rom0Overflow::Placement { section }) = crate::build_rom0::overflow(&made) {
+    // raw placement error. A bank 1 failure is the plan's own bank, not
+    // that estimate, so it stays raw.
+    if let Some(ldh_gb::Rom0Overflow::Placement {
+        section,
+        in_rom0: true,
+    }) = crate::build_rom0::overflow(&made)
+    {
         let planned = plan.used.first().copied().unwrap_or(0);
         return Ok(Banked::Overflow(link_overflow(&at.0, &section, planned)));
     }

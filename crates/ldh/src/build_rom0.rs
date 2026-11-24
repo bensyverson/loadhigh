@@ -295,7 +295,7 @@ fn backend_refusal(
 /// The section the overflow names, quoted for the refusal.
 fn overflowing(o: &Rom0Overflow) -> String {
     match o {
-        Rom0Overflow::Placement { section }
+        Rom0Overflow::Placement { section, .. }
         | Rom0Overflow::Section { section, .. }
         | Rom0Overflow::Bank { section, .. } => {
             format!("section `{section}`")

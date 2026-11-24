@@ -32,7 +32,8 @@ fn a_link_that_places_a_section_nowhere_in_bank_1_is_an_overflow() {
     assert_eq!(
         rom0_overflow(m),
         Some(Rom0Overflow::Placement {
-            section: "g.ldh:3:S0.main".into()
+            section: "g.ldh:3:S0.main".into(),
+            in_rom0: false,
         })
     );
 }
@@ -43,7 +44,8 @@ fn a_link_that_places_a_section_nowhere_in_rom0_is_an_overflow() {
     assert_eq!(
         rom0_overflow(m),
         Some(Rom0Overflow::Placement {
-            section: "g.ldh:9:S2.main".into()
+            section: "g.ldh:9:S2.main".into(),
+            in_rom0: true,
         })
     );
 }
