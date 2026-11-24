@@ -63,3 +63,15 @@ fn a_loop_that_waits_again_or_reads_more_than_buttons_is_not_flagged() {
     // A `wait press` waits for the next press, a tick at least.
     silent(&scene("    wait press a\n    n += 1\n"), CODE);
 }
+
+/// An actor's loop that ends with `kill` leaves (rv279 F1): the loop is not
+/// a spin.
+#[test]
+fn a_loop_that_kills_its_actor_leaves() {
+    silent(
+        &format!(
+            "{GAME}var n: u8 = 0\nactor Mine 8x8 {{\n  loop {{\n    wait until pressed.a\n    n += 1\n    if n > 3 {{\n      kill\n    }}\n  }}\n}}\nscene S {{\n  spawn Mine()\n  wait 1\n}}\nstart S\n"
+        ),
+        CODE,
+    );
+}

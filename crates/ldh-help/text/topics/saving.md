@@ -28,10 +28,9 @@ To test a save, a test block can load a save file and cut the power:
   power_cycle               restart; only the cartridge memory survives
 The path is read from the folder of the .ldh file the test is in, and the
 file must be the game's sram: bytes long, as the ROM's .sav is.
-ldh run takes --sav f the same way.
 
 Cost: a record is copied byte for byte and checked, so it grows with what
-is saved. With one small var, save is about 3,200 M-cycles (a tick is
+is saved. With one small var, save is about 2,900 M-cycles (a tick is
 17,556) and restore and has_save about 700. A saved canvas dominates: with
 a 128 by 96 one (3 KB), save and restore are each about 97,000, five
 frames, in one tick that no other work shares (do them in a cut), and

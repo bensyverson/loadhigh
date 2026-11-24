@@ -69,7 +69,7 @@ fn canvas_says_how_to_look_at_it() {
 #[test]
 fn saving_has_cost_lines() {
     has(&["saving"], "Cost:");
-    has(&["saving"], "save is about 3,200 M-cycles");
+    has(&["saving"], "save is about 2,900 M-cycles");
     has(&["saving"], "has_save stays about 700");
     has(&["saving"], "ldh measure --keys-file keys.txt");
 }

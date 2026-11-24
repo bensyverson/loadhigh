@@ -15,7 +15,7 @@
 //! body may change it.
 
 use ldh_diag::{Code, Diagnostic};
-use ldh_ir::ast::{BinaryOp, Expr, ExprKind, Stmt, StmtKind, UnaryOp, WaitFor};
+use ldh_ir::ast::{BinaryOp, Expr, ExprKind, KillTarget, Stmt, StmtKind, UnaryOp, WaitFor};
 
 use crate::Ctx;
 use crate::walk::{self, Visit};
@@ -53,7 +53,10 @@ impl<'a> Visit<'a> for Body {
             | StmtKind::Cut { .. }
             | StmtKind::Race { .. }
             | StmtKind::Par { .. } => self.waits += 1,
-            StmtKind::Break | StmtKind::Return(_) | StmtKind::Goto { .. } => self.exits = true,
+            StmtKind::Break
+            | StmtKind::Return(_)
+            | StmtKind::Goto { .. }
+            | StmtKind::Kill(KillTarget::SelfActor) => self.exits = true,
             _ => {}
         }
     }
