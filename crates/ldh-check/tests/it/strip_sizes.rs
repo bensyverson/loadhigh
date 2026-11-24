@@ -108,3 +108,31 @@ fn a_tileset_no_map_draws_has_no_cell_to_fit() {
     let src = "tiles loose (a, b)\nscene S {\n  loop { yield }\n}\nstart S\n";
     assert!(faults(src, &[strip("loose", 56, 8)]).is_empty());
 }
+
+/// A PNG header can claim any width: rounding it up to whole cells must
+/// not overflow (review rv271 F2). A size with no multiple of the cell
+/// above it gets the one below as its remedy.
+#[test]
+fn a_header_width_near_u32_max_gives_a_remedy_not_a_panic() {
+    for (w, h) in [(u32::MAX, u32::MAX), (0xFFFF_FFF9, 16), (16, 0xFFFF_FFF9)] {
+        let d = faults(&game(16, 8), &[strip("world", w, h)]);
+        assert_eq!(d.len(), 1, "{w}x{h}: {d:?}");
+        assert!(
+            d[0].message.contains(&format!("is {w}x{h}")),
+            "{}",
+            d[0].message
+        );
+        let fix = d[0].remedy.clone().expect("a remedy");
+        // Both sides of the remedy are whole 16-pixel kinds, 16 or more.
+        let size = fix
+            .split_whitespace()
+            .find(|t| t.contains('x') && t.chars().next().unwrap().is_ascii_digit())
+            .unwrap_or_else(|| panic!("no size in {fix:?}"));
+        let (fw, fh) = size.trim_end_matches(',').split_once('x').unwrap();
+        let (fw, fh): (u32, u32) = (fw.parse().unwrap(), fh.parse().unwrap());
+        assert!(
+            fw >= 16 && fw % 16 == 0 && fh >= 16 && fh % 16 == 0,
+            "{fix}"
+        );
+    }
+}

@@ -146,6 +146,31 @@ fn a_repeated_frame_holds_on_the_cartridge() {
     );
 }
 
+/// A held frame queues nothing, seen through the write budget (review
+/// rv271 F5): two `cell 16` bases (a step is 2 x 69 + 8 = 146, under B =
+/// 170) that hold their first frame for a step, and a one-base declaration
+/// every 7 ticks. On tick 35 (the shared schedule's first tick where they
+/// meet) `hot`'s held step and `cold`'s step land together, 77 charged. A
+/// ROM that queued the held step too would charge 215 and tear, where the
+/// interpreter does not, so the tile data at the end of tick 35 differs.
+/// Tile data alone cannot see a held step that queues the same pixels
+/// again, which is why this meets a second step on one tick.
+#[test]
+fn a_held_frame_queues_nothing_beside_a_step_that_fills_the_budget() {
+    let source = "tiles ts (grass, a0, a1, b0, b1, r0, r1)\n\
+         animtiles hot (a0, a0, a1) (b0, b0, b1) every 5\n\
+         animtiles cold (r0, r1) every 7\n\
+         map m cell 16 legend { '.': grass, 'a': a0, 'b': b0, 'r': r0 } \"\"\"\n\
+         .a.b.r.\n\"\"\"\n\
+         scene S {\n  map m\n  loop { yield }\n}\nstart S\n";
+    agree(
+        "held-budget",
+        source,
+        &[("assets/tiles/ts.png", strip(16, &[0, 1, 2, 3, 4, 5, 6]))],
+        40,
+    );
+}
+
 /// A `goto` to another scene of the same tileset restarts the count: the
 /// old scene's tick that started it steps, the new scene's first tick
 /// writes frame 0 again.

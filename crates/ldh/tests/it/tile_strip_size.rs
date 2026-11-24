@@ -74,6 +74,50 @@ fn ldh_check_reports_a_strip_that_does_not_fit_its_maps_cell() {
     );
 }
 
+/// `game` with the map's `cell 8` left out, which defaults to 8, and a
+/// comment that says `cell` where it means nothing.
+fn game_default_cell(name: &str, comment: bool, strip: (u32, u32)) -> PathBuf {
+    let dir = game(name, 8, strip);
+    let note = if comment { "// not a cell size\n" } else { "" };
+    let src = format!(
+        "game G {{ target: dmg, edition: 1 }}\n{note}\
+         tiles ts (grass, wall)\n\
+         map field tiles ts legend {{ '.': grass, '#': wall }} \"\"\"\n.#\n\"\"\"\n\
+         scene S {{\n  loop {{ yield }}\n}}\nstart S\n"
+    );
+    std::fs::write(dir.join("g.ldh"), src).unwrap();
+    dir
+}
+
+#[test]
+fn ldh_check_reports_a_strip_against_the_default_cell_of_a_map_that_says_no_cell() {
+    // 12 pixels is not whole 8-pixel kinds, and no word of the source is
+    // `cell` (review rv271 F3).
+    let dir = game_default_cell("default-cell", false, (12, 8));
+    assert!(
+        !std::fs::read_to_string(dir.join("g.ldh"))
+            .unwrap()
+            .contains("cell")
+    );
+    let (code, out) = ldh(&dir, &["check", "g.ldh"]);
+    assert_eq!(code, Some(1), "{out}");
+    assert!(out.contains("D-TILES-STRIP-SIZE"), "{out}");
+    assert!(
+        out.contains("assets/tiles/ts.png is 12x8; its maps are cell 8"),
+        "{out}"
+    );
+}
+
+#[test]
+fn the_word_cell_in_a_comment_changes_nothing() {
+    let fits = game_default_cell("comment-fits", true, (16, 8));
+    let (code, out) = ldh(&fits, &["check", "g.ldh"]);
+    assert_eq!(code, Some(0), "{out}");
+    let bad = game_default_cell("comment-bad", true, (12, 8));
+    let (code, out) = ldh(&bad, &["check", "g.ldh"]);
+    assert_eq!(code, Some(1), "{out}");
+}
+
 #[test]
 fn ldh_check_passes_a_strip_of_whole_cells_and_a_cell_8_map_over_any() {
     let fits = game("fits", 16, (48, 16));

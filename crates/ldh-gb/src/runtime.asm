@@ -116,7 +116,8 @@ Start:
 	; program: the interpreter draws a cell nothing wrote blank. The LCD
 	; is turned off only in VBlank. A program with a write queue keeps it
 	; off, since the start scene's tick 0 runs with it off (04 §7 ▸ Scene
-	; start); another turns it back on at once, as the boot ROM left it.
+	; start); another turns it back on once ProgramInit has copied its
+	; tiles, as the boot ROM left it: video memory drops writes in mode 3.
 .vblank
 	ldh a, [rLY]
 	cp 144
@@ -152,11 +153,12 @@ ENDC
 	inc a
 	ldh [hTickReady], a     ; 2: the display off, as MainLoop reads it
 	call QTickBegin
-ELSE
+ENDC
+	call ProgramInit        ; copies the tiles with the display off in every program
+IF !DEF(QUEUE)
 	ld a, $91               ; the boot ROM's LCDC: LCD on, BG on, tile data at $8000
 	ldh [rLCDC], a
 ENDC
-	call ProgramInit
 IF DEF(SOUND)
 	call SoundInit
 ENDC

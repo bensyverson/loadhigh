@@ -5,6 +5,7 @@
 
 use ldh_check::{SourceFile, SourcesReport};
 use ldh_ir::ast::AssetKind;
+use ldh_syntax::ast::ItemKind;
 use ldh_target::Target;
 
 use crate::check_fonts::finish;
@@ -23,12 +24,17 @@ pub fn add_strip_sizes(
     if report.has_errors() {
         return Ok(());
     }
-    // A cheap test before the load and the second check: no source says
-    // `cell`, so no map is of a cell size to fit.
-    if !sources.iter().any(|s| s.text.contains("cell")) {
+    let game = crate::game::load(path, target)?;
+    // A cheap test before the second check: no source declares a map, so
+    // no cell size is there to fit (a map's `cell` defaults to 8, so the
+    // word's absence from the text proves nothing).
+    if !game
+        .parses
+        .iter()
+        .any(|p| p.file().items().any(|i| i.kind == ItemKind::Map))
+    {
         return Ok(());
     }
-    let game = crate::game::load(path, target)?;
     let Some(checked) = game.check().checked else {
         return Ok(());
     };

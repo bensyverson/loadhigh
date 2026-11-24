@@ -46,8 +46,8 @@ pub fn strip_size_faults(checked: &Checked<'_>, strips: &[StripSize]) -> Vec<Dia
         let size = format!("{}x{}", strip.width, strip.height);
         let fix = format!(
             "{}x{}",
-            strip.width.next_multiple_of(cell).max(cell),
-            strip.height.next_multiple_of(cell).max(cell)
+            whole_cells(strip.width, cell),
+            whole_cells(strip.height, cell)
         );
         let d = Diagnostic::from_catalog(
             Code::TilesStripSize,
@@ -74,4 +74,12 @@ fn misfits(strip: &StripSize, cell: u8) -> bool {
         || strip.height == 0
         || !strip.width.is_multiple_of(cell)
         || !strip.height.is_multiple_of(cell)
+}
+
+/// `side` rounded up to whole `cell`s, at least one; a header can claim a
+/// size with no multiple of `cell` above it, which rounds down instead.
+fn whole_cells(side: u32, cell: u32) -> u32 {
+    side.checked_next_multiple_of(cell)
+        .unwrap_or(side - side % cell)
+        .max(cell)
 }
