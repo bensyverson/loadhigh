@@ -168,6 +168,7 @@ pub fn plan(p: &Program, banked: &Banked, map: &str) -> Result<BankPlan, RomOver
             Unit::Table(n) => format!("Table{n}"),
             Unit::Map(h) => format!("map {}", p.maps[h].name),
             Unit::PartsStore(i) => format!("parts store {i}"),
+            Unit::Tiles(i) => format!("tileset {}", p.tile_runs[i].tileset),
             Unit::Walk(si) => format!("{} walk", p.scenes[si].name),
             Unit::Music => "music".to_owned(),
         }
@@ -539,14 +540,15 @@ pub fn plan(p: &Program, banked: &Banked, map: &str) -> Result<BankPlan, RomOver
         places.insert(u, Place::Bank(bank));
     }
 
-    // Each parted sprite's store, first-fit largest first: every read of
-    // it maps its bank (the descriptor's `BANK(PartsStore_<i>)`), so any
-    // bank is right (patterns.md Errata 204).
+    // Each parted sprite's store and each tileset's tiles, first-fit
+    // largest first: every read of one maps its bank (the descriptor's
+    // `BANK(PartsStore_<i>)`, ProgramInit's `BANK(TilesetTiles<i>)`), so
+    // any bank is right (patterns.md Errata 204).
     let mut stores: Vec<Unit> = banked
         .units
         .iter()
         .map(|(_, u)| *u)
-        .filter(|u| matches!(u, Unit::PartsStore(_)))
+        .filter(|u| matches!(u, Unit::PartsStore(_) | Unit::Tiles(_)))
         .collect();
     stores.sort_by_key(|&u| (std::cmp::Reverse(size(u)), u));
     for u in stores {

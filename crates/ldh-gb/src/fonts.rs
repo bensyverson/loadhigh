@@ -25,7 +25,7 @@ fn tiles_label(run: usize) -> String {
 }
 
 /// Whether a run loads tiles.
-fn has_tiles(p: &Program) -> bool {
+pub(crate) fn has_tiles(p: &Program) -> bool {
     p.fonts.iter().any(|r| !r.tiles.is_empty())
 }
 
@@ -55,7 +55,7 @@ pub(crate) fn init(a: &mut Asm, p: &Program) {
             hex((TILE_BLOCK + TILE_BYTES * u32::from(run.first)) as u16)
         ));
         a.op(format!("ld bc, {}", run.tiles.len()));
-        a.op("call FontCopy");
+        a.op("call CopyTiles");
     }
 }
 

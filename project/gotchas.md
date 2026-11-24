@@ -361,3 +361,7 @@ A `proc` that takes a `map` and is called with one map, or the same one at every
 ## 2026-11-23 — A banner in 05-kernel-rogue.md moves the frozen design-block fixtures
 
 fixtures/parse/design/05-kernel-rogue.L<n>.ldh are named by the line each code block starts at, so any line added above a block fails scripts' `test_freeze_fixtures` until `python3 -B -I scripts/freeze_fixtures.py syntax` renames them (delete the old names, add the new ones, in the same commit).
+
+## 2026-11-23 — A ROM looks blank to `gbcli view` until about 150 frames from boot, and a no-queue program keeps the boot logo's tiles
+
+`gbcli run g.gb --frames 3` stops inside the DMG boot ROM, so `view tiles` and `view memory $8010` show the Nintendo logo's tiles (`f0 00 f0 00 fc 00 …`) whatever the cartridge does; give a run 150 frames or more before reading video memory. Past that, a program with no write queue (no text, map, sprite or camera) still shows those tiles, since only the queue's start-up clears VRAM (runtime.asm `IF DEF(QUEUE)`; job RqAfSP's note 2). Separately, a tileset's tile data is loaded at power-on (ldh-gb tilesets.rs), so a map whose cells name tiles `view map` shows correctly but `view tiles` shows blank is the bug this fixed: look at the data, not the cells.

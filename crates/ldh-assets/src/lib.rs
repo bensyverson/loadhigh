@@ -10,7 +10,8 @@
 //! sprite's sheets into its store, slots and index; [`png`] writes the interpreter's
 //! framebuffer as `ldh run --shot` does; [`sheets`] hands the lowering
 //! the converted sprite sheets as `ldh build` places them, and
-//! [`pictures`] the converted pictures a `blit` draws, and [`palettes`]
+//! [`pictures`] the converted pictures a `blit` draws, [`tilesets`] each
+//! tileset's tiles by kind, and [`palettes`]
 //! each palette's BGP byte a `bg.pal` write stores — built by
 //! [`shade_table`] from gbcli's per-color answer, a palette gray its
 //! shade whatever the rule (question 993).
@@ -27,6 +28,7 @@ mod shade;
 mod shade_table;
 mod sheets;
 mod songs;
+mod tilesets;
 
 pub use convert::{AssetError, convert};
 pub use fonts::{fonts, variable_fonts};
@@ -36,3 +38,4 @@ pub use plan::{Pad, Plan, PlannedImage, plan};
 pub use shade_table::color_hex;
 pub use sheets::sheets;
 pub use songs::{SONG_EXTENSIONS, songs};
+pub use tilesets::tilesets;

@@ -101,3 +101,84 @@ fn an_mbc5_game_of_two_long_scenes_puts_them_in_two_banks() {
     assert_ne!(b0, "00");
     assert_ne!(b1, "00");
 }
+
+/// A banked game's tileset is a unit the plan places in a switchable bank
+/// (ldh-gb tilesets.rs), which ProgramInit maps around its copy into
+/// video memory: the tiles are there when the game runs, though no
+/// bank-1 code could reach them. Two long scenes force the banked
+/// layout; the tileset is two 8x8 kinds, a solid black one and a solid
+/// light gray one (leaf RqAfSP).
+#[test]
+fn a_banked_games_tileset_is_in_a_bank_and_loaded_at_power_on() {
+    let Some(bin) = gbcli() else {
+        eprintln!("skipped: no gbcli (set LDH_GBCLI)");
+        return;
+    };
+    let src = format!(
+        "game G {{ target: dmg, edition: 1 }}\nvar x: u8 = 0\ntiles ts (black, gray)\n\
+         map m cell 8 legend {{ 'b': black, 'g': gray }} \"\"\"\nbgbg\n\"\"\"\n\
+         scene S0 {{\n  map m\n{}  goto S1\n}}\nscene S1 {{\n{}  goto S0\n}}\nstart S0\n",
+        steps(400),
+        steps(400)
+    );
+    let dir = scratch("banked-tiles");
+    fs::write(dir.join("g.ldh"), &src).unwrap();
+    fs::create_dir_all(dir.join("assets/tiles")).unwrap();
+    let shades: Vec<u8> = (0..8)
+        .flat_map(|_| (0..16).map(|x| if x < 8 { 3 } else { 1 }))
+        .collect();
+    fs::write(
+        dir.join("assets/tiles/ts.png"),
+        ldh_assets::png::encode(16, 8, &shades),
+    )
+    .unwrap();
+    let run = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_ldh"))
+            .args(args)
+            .current_dir(&dir)
+            .env("LDH_GBCLI", &bin)
+            .output()
+            .unwrap()
+    };
+    let o = run(&["build", "g.ldh", "--out", "g.gb"]);
+    assert_eq!(
+        o.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+    let sym = fs::read_to_string(dir.join("g.sym")).unwrap();
+    let bank = sym
+        .lines()
+        .find(|l| l.ends_with(" TilesetTiles0"))
+        .and_then(|l| l.split(':').next())
+        .unwrap_or_else(|| panic!("TilesetTiles0 in {sym}"));
+    assert_ne!(bank, "00", "the tiles are in a switchable bank");
+    let gb = |args: &[&str]| {
+        Command::new(&bin)
+            .args(args)
+            .current_dir(&dir)
+            .output()
+            .unwrap()
+    };
+    let o = gb(&[
+        "run",
+        "g.gb",
+        "--session",
+        "banked-tiles",
+        "--frames",
+        "200",
+    ]);
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    let o = gb(&["view", "memory", "$8010", "32", "--session", "banked-tiles"]);
+    let text = String::from_utf8_lossy(&o.stdout).into_owned();
+    // Tile 1 (kind 0) solid black, tile 2 (kind 1) not blank and not it.
+    assert!(
+        text.contains("ff ff ff ff ff ff ff ff"),
+        "kind 0's tile is loaded: {text}"
+    );
+    assert!(
+        !text.contains("00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"),
+        "kind 1's tile is not blank: {text}"
+    );
+}

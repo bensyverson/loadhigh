@@ -99,6 +99,7 @@ fn lower_once(
         pictures: picture_art,
         fonts: font_art,
         palettes: palette_art,
+        tilesets: tileset_art,
     } = *host;
     let rewritten = checked.runnable().and_then(crate::for_arrays::rewrite);
     let m = match &rewritten {
@@ -558,7 +559,8 @@ fn lower_once(
     let glyphs = font.len() + owned.map_or(0, |o| usize::from(o.len));
     let shadows = crate::scene_maps::shadows(&shown, &union.shadows);
     let logs = crate::edit_logs::placed_logs(&m, &statics)?;
-    let (maps, map_tiles) = crate::maps::maps(m.p, &shadows, &logs, glyphs)?;
+    let (maps, map_tiles, tile_runs) =
+        crate::maps::maps(m.p, &shadows, &logs, glyphs, tileset_art)?;
     let sprites = crate::sprites::place(&m, &statics, art, parts, glyphs + map_tiles, profile)?;
     // The pictures a `blit` draws, past the sprites' tiles (blits.rs).
     let tile_bytes = usize::from(profile.vram.tile_bytes);
@@ -786,6 +788,7 @@ fn lower_once(
         queue,
         sprites,
         maps,
+        tile_runs,
         pictures,
         canvases,
         palettes: crate::bg_pal::palettes(&m, palette_art),

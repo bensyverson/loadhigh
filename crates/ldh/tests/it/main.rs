@@ -115,6 +115,7 @@ mod test_on_rom_power;
 mod test_on_rom_reads;
 mod test_sav;
 mod test_variable_fonts;
+mod tile_looks;
 mod unit_args;
 mod unit_check;
 mod unit_envelope;

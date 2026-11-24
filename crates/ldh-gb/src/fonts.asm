@@ -4,18 +4,6 @@
 ; a hole routine wrote. ldh-gb appends it after the write queue's layer
 ; (hTextPtr) when the program draws in a declared font.
 
-SECTION "fonts.asm:@LINE@:copy", ROM0
-; Start-up, the LCD off (ProgramInit): BC bytes from HL to DE.
-FontCopy:
-	ld a, b
-	or c
-	ret z
-	ld a, [hl+]
-	ld [de], a
-	inc de
-	dec bc
-	jr FontCopy
-
 SECTION "fonts.asm:@LINE@:remap", ROM0
 ; In: HL the text buffer's start, DE a remap table (db n, then n pairs of
 ; db from, to). Each byte from HL up to hTextPtr that is some pair's from

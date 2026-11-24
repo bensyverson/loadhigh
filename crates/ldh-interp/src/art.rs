@@ -106,6 +106,34 @@ impl ConvertedImage {
         out
     }
 
+    /// The tile entry of kind `kind` of a tileset drawn by a map of `cell
+    /// 8` or, with `cell16`, `cell 16`, and for the latter its tile (`col`,
+    /// `row`) of the two by two: kinds count across the strip a cell's
+    /// width at a time, so a `cell 16` strip's kind k is the two tiles at
+    /// 2 × (k mod per_row) and the two below (09 ▸ the tileset's strip).
+    /// None for a tile the strip does not hold. The framebuffer draws
+    /// from it and ldh-assets hands it to the lowering, so the two read
+    /// the strip one way.
+    pub fn kind_tile(
+        &self,
+        kind: u32,
+        cell16: bool,
+        col: u8,
+        row: u8,
+    ) -> Option<&gbcli_protocol::TileEntry> {
+        let (tx, ty) = if cell16 {
+            let per_row = (self.asset.width / 2).max(1);
+            (
+                2 * (kind % per_row) + u32::from(col),
+                2 * (kind / per_row) + u32::from(row),
+            )
+        } else {
+            let per_row = self.asset.width.max(1);
+            (kind % per_row, kind / per_row)
+        };
+        self.tile_at(tx, ty)
+    }
+
     /// The tile index of source tile (`tx`, `ty`), counted as the image's
     /// tile map counts (one entry a tile, a sheet's one an object); None
     /// for a sheet's transparent unit or a tile outside the image.

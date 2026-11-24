@@ -30,6 +30,7 @@ mod blit;
 mod builtins;
 mod call;
 mod canvas;
+mod cell_art;
 mod chain;
 mod change;
 mod check_game;
@@ -100,6 +101,7 @@ mod warn;
 mod wlog;
 
 pub use art::{Art, ConvertedImage, FrameObject};
+pub use cell_art::cell_tile;
 pub use change::Placement;
 pub use check_game::check_game;
 pub use companion::{Cmp, Companion, Measure, Observation, RomOutcome};

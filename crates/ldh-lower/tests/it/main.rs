@@ -92,6 +92,7 @@ mod table_cursor_crossing;
 mod task_shares;
 mod text;
 mod text_waits;
+mod tile_runs;
 mod trail_frames;
 mod union_pages;
 mod var_says;

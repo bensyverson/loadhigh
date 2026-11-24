@@ -30,6 +30,7 @@ mod sprites;
 mod term;
 mod text_store;
 mod text_waits;
+mod tilesets;
 mod visit;
 
 use serde::{Deserialize, Serialize};
@@ -63,6 +64,7 @@ pub use text_waits::{
     TEXT_WAIT_STATE, Targets, TextWait, TextWaitRun, VAR_STEP_LETTERS, VAR_TYPE_BYTES, VarSayWait,
     var_type_address,
 };
+pub use tilesets::{TileRun, TilesetArt};
 
 /// The tile a background map cell never written shows: kept blank (all
 /// shade 0) as the interpreter draws such a cell, so nothing else is
@@ -147,6 +149,11 @@ pub struct Program {
     /// The program's maps, a map value (a handle, a `u8`) indexing them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub maps: Vec<Map>,
+    /// Each tileset a map draws, its tiles loaded at power-on with the
+    /// display off at the tile its maps' `first_tile` names; empty when
+    /// the host gave no art.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tile_runs: Vec<TileRun>,
     /// The pictures a `blit` draws, [`Op::Blit`]'s index.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pictures: Vec<Picture>,

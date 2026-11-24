@@ -33,7 +33,7 @@ PLATFORMER = {
 SOKOBAN = {
     "sprites/hero.png": (16 * 6, 16),
     "sprites/crate.png": (16, 16),
-    "tiles/cells.png": (8 * 3, 8),
+    "tiles/cells.png": (16 * 3, 16),  # its maps are `cell 16`
 }
 # 01's Pong (examples/pong/pong.ldh): `sprite paddle 8x24 (bar)`, `sprite ball
 # 8x8 (dot)`.

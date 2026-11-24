@@ -220,19 +220,8 @@ fn cell_index(model: &Model<'_>, art: &Art, font: Option<&FontAsset>, c: Cell, u
             let Some(image) = art.images.get(&model.typed.assets[tiles.index()].name) else {
                 return 0;
             };
-            let kind = u32::from(kind);
-            let (tx, ty) = if cell16 {
-                let per_row = (image.asset.width / 2).max(1);
-                (
-                    2 * (kind % per_row) + u32::from(col),
-                    2 * (kind / per_row) + u32::from(row),
-                )
-            } else {
-                let per_row = image.asset.width.max(1);
-                (kind % per_row, kind / per_row)
-            };
             image
-                .tile_at(tx, ty)
+                .kind_tile(u32::from(kind), cell16, col, row)
                 .map_or(0, |e| image.pixel(e.index, u, v))
         }
         // Drawn from the screen's owned tiles (render).
@@ -262,18 +251,11 @@ fn font_of<'g>(
     game: Option<&'g FontAsset>,
     f: Option<ldh_ir::ast::AssetId>,
 ) -> Option<&'g FontAsset> {
-    match f {
-        Some(f) => art.fonts.get(&model.typed.assets[f.index()].name),
-        None => game,
-    }
+    crate::cell_art::font_of(model.typed, art, game, f)
 }
 
 /// The game font: the game's `font:`, else the one the art holds when it
 /// holds one (ldh-std ships no built-in font yet).
 fn font<'g>(model: &Model<'_>, art: &'g Art) -> Option<&'g FontAsset> {
-    match model.typed.game.as_ref().and_then(|g| g.font) {
-        Some(f) => art.fonts.get(&model.typed.assets[f.index()].name),
-        None if art.fonts.len() == 1 => art.fonts.values().next(),
-        None => None,
-    }
+    crate::cell_art::game_font(model.typed, art)
 }

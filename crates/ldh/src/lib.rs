@@ -31,6 +31,7 @@ mod shade_listing;
 pub mod shot;
 pub mod sources;
 pub mod test_rom;
+pub mod test_rom_look;
 mod test_rom_reads;
 pub mod test_verb;
 

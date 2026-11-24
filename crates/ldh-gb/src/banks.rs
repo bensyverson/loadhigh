@@ -74,6 +74,10 @@ pub enum Unit {
     /// units; its descriptor and tables stay in ROM0 (patterns.md Errata
     /// 178, 204).
     PartsStore(usize),
+    /// Tileset run `i`'s tiles, `TilesetTiles<i>`, which ProgramInit
+    /// copies to video memory with the run's bank mapped, so any bank is
+    /// right (tilesets.rs).
+    Tiles(usize),
     /// Scene `si`'s walk, `Tick_<si>` with its phases 3 and 4, which
     /// `TickScene` enters only while the scene is current and its bank
     /// mapped (patterns.md Errata 431).

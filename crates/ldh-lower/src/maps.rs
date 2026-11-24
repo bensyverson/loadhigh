@@ -29,13 +29,16 @@ pub(crate) fn handle(p: &ast::Program, a: AssetId) -> Option<usize> {
 /// `shadows` of the `ram` maps scenes show and the `logs` of the `edits`
 /// maps; and the tiles the maps'
 /// tilesets take past the font's `glyphs` (each tileset's kinds in order,
-/// from the first tile past the glyphs; tile 0 stays blank).
+/// from the first tile past the glyphs; tile 0 stays blank), as a count
+/// and, for each tileset whose art the host gave in `art`, the run the
+/// ROM loads.
 pub(crate) fn maps(
     p: &ast::Program,
     shadows: &[(AssetId, u16)],
     logs: &[(AssetId, lir::EditLog)],
     glyphs: usize,
-) -> Result<(Vec<lir::Map>, usize), LowerError> {
+    art: &[lir::TilesetArt],
+) -> Result<(Vec<lir::Map>, usize, Vec<lir::TileRun>), LowerError> {
     // Each tileset's first tile and its maps' cell size: a `cell 16`
     // map's kind takes four tiles (patterns.md Errata 36).
     let mut tilesets: Vec<(AssetId, usize, u8)> = Vec::new();
@@ -52,6 +55,7 @@ pub(crate) fn maps(
         .position(|n| n == "solid")
         .map_or(0, |i| 1u8 << i);
     let mut out = Vec::new();
+    let mut runs = Vec::new();
     for (ai, d) in p.assets.iter().enumerate() {
         let AssetData::Map(m) = &d.data else {
             continue;
@@ -92,6 +96,11 @@ pub(crate) fn maps(
                     d.name
                 ))
             })?;
+        if !runs.iter().any(|r: &lir::TileRun| r.first == first_tile)
+            && let Some(run) = tile_run(p, m.tileset, first_tile, kinds * per_kind, art)
+        {
+            runs.push(run);
+        }
         let shadow = shadows
             .iter()
             .find(|(a, _)| a.index() == ai)
@@ -139,7 +148,28 @@ pub(crate) fn maps(
     if out.len() > 128 {
         return Err(unsupported("more than 128 maps".into()));
     }
-    Ok((out, tiles))
+    Ok((out, tiles, runs))
+}
+
+/// Tileset `tileset`'s run of `count` tiles loaded at `first`, from its
+/// art in `art`: a tile the art lacks blank, as the interpreter draws one
+/// the strip does not hold. None when the host gave no art for it.
+fn tile_run(
+    p: &ast::Program,
+    tileset: AssetId,
+    first: u8,
+    count: usize,
+    art: &[lir::TilesetArt],
+) -> Option<lir::TileRun> {
+    let name = &p.assets.get(tileset.index())?.name;
+    let found = art.iter().find(|a| a.name == *name)?;
+    let mut tiles = found.tiles.clone();
+    tiles.resize(count * 16, 0);
+    Some(lir::TileRun {
+        tileset: name.clone(),
+        first,
+        tiles,
+    })
 }
 
 impl Lower<'_> {

@@ -227,7 +227,8 @@ pub fn lower_with_pictures(
 
 /// What a host converted for the lowering (07 ▸ Portability: the
 /// lowering reads no file): each sprite's sheet, each parted sprite's
-/// store, each picture, each font's glyphs, and each palette's BGP byte.
+/// store, each picture, each font's glyphs, each palette's BGP byte and
+/// each tileset's tiles.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct HostArt<'h> {
     pub sheets: &'h [lir::SheetArt],
@@ -235,6 +236,8 @@ pub struct HostArt<'h> {
     pub pictures: &'h [lir::PictureArt],
     pub fonts: &'h [lir::FontArt],
     pub palettes: &'h [lir::PaletteArt],
+    /// Each tileset's art, whose tiles the ROM loads at power-on.
+    pub tilesets: &'h [lir::TilesetArt],
 }
 
 /// [`lower`] with everything a host converted.
@@ -295,6 +298,7 @@ pub fn lower_with_fonts(
             pictures,
             fonts,
             palettes: &[],
+            tilesets: &[],
         },
     )
 }

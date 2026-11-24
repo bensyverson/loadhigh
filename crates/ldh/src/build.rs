@@ -133,32 +133,21 @@ pub(crate) fn build_into(
     build_rom(path, g, checked, rom, passes, None)
 }
 
-/// [`build_into`], powering on in scene `start` where it names one
-/// (`ldh test --on rom`'s ROM for a test `in` another scene than the
-/// program's `start`), and the LIR built.
-pub(crate) fn build_lir_into(
-    path: &str,
-    g: &game::Game,
-    checked: &Checked<'_>,
-    rom: &Path,
-    passes: &ldh_opt::Passes,
-    start: Option<&str>,
-) -> Result<(Layout, ldh_ir::lir::Program), CliError> {
-    build_rom(path, g, checked, rom, passes, start).map(|b| (b.layout, b.lir))
-}
-
 /// What [`build_rom`] built: the layout map, the LIR, the assembly
-/// the ROM was built from (the placed one, for a banked game), and the
+/// the ROM was built from (the placed one, for a banked game), the
 /// colors the conversion's shading decided, which `ldh build`'s listing
-/// reads.
+/// reads, and the art it was made from.
 pub(crate) struct BuiltRom {
     pub layout: Layout,
     pub lir: ldh_ir::lir::Program,
     pub asm: String,
     pub shades: Vec<gbcli_protocol::ColorShade>,
+    pub art: ldh_interp::Art,
 }
 
-/// [`build_lir_into`], keeping the assembly too, which `ldh budget`
+/// [`build_into`], powering on in scene `start` where it names one
+/// (`ldh test --on rom`'s ROM for a test `in` another scene than the
+/// program's `start`), keeping the assembly too, which `ldh budget`
 /// reads beside the build's `.map`.
 pub(crate) fn build_rom(
     path: &str,
@@ -235,6 +224,7 @@ pub(crate) fn build_rom(
         lir,
         asm,
         shades: lowered.shades,
+        art: lowered.art,
     })
 }
 
@@ -268,6 +258,9 @@ pub struct Lowered {
     pub asm: String,
     pub sources: Vec<ldh_ir::lir::AsmSource>,
     pub shades: Vec<gbcli_protocol::ColorShade>,
+    /// The art the ROM was made from, which `ldh test --on both` holds the
+    /// ROM's tiles to (test_rom.rs).
+    pub art: ldh_interp::Art,
 }
 
 /// The game at `path`, checked as `checked`, lowered, rewritten by `passes` and
@@ -306,10 +299,13 @@ pub fn lower_and_emit_from(
     // path ▸ Decisions 1); a song with no file, of neither form or wanting
     // the timer stops the build here, naming it.
     let songs = crate::shot::songs_for(gbcli, path, checked.runnable(), "ldh build")?;
-    let (sheets, pictures, fonts) = match checked.runnable() {
+    let (sheets, pictures, tilesets, fonts) = match checked.runnable() {
         Some(typed) => (
             ldh_assets::sheets(typed, &art, &parts),
             ldh_assets::pictures(typed, &art),
+            // The tiles a map's cells show, which the ROM loads at
+            // power-on (ldh-gb tilesets.rs).
+            ldh_assets::tilesets(typed, &art),
             // A variable font's glyphs too, which a say in one types
             // (ldh-lower var_says.rs).
             ldh_assets::fonts(typed, &art)
@@ -317,7 +313,7 @@ pub fn lower_and_emit_from(
                 .chain(ldh_assets::variable_fonts(typed, &art))
                 .collect(),
         ),
-        None => (Vec::new(), Vec::new(), Vec::new()),
+        None => (Vec::new(), Vec::new(), Vec::new(), Vec::new()),
     };
     // Each palette's BGP byte, which a `bg.pal` write stores.
     let palettes = ldh_assets::palettes(&art);
@@ -327,14 +323,18 @@ pub fn lower_and_emit_from(
         pictures: &pictures,
         fonts: &fonts,
         palettes: &palettes,
+        tilesets: &tilesets,
     };
-    let mut lir =
-        if sheets.is_empty() && pictures.is_empty() && fonts.is_empty() && palettes.is_empty() {
-            lir
-        } else {
-            ldh_lower::lower_with_host(checked, &host)
-                .map_err(|e| crate::ir::lower_error(path, e))?
-        };
+    let mut lir = if sheets.is_empty()
+        && pictures.is_empty()
+        && tilesets.is_empty()
+        && fonts.is_empty()
+        && palettes.is_empty()
+    {
+        lir
+    } else {
+        ldh_lower::lower_with_host(checked, &host).map_err(|e| crate::ir::lower_error(path, e))?
+    };
     ldh_opt::optimize(&mut lir, passes);
     if let Some(name) = start {
         lir.start = lir
@@ -354,7 +354,8 @@ pub fn lower_and_emit_from(
         lir,
         asm,
         sources,
-        shades: art.shades,
+        shades: art.shades.clone(),
+        art,
     })
 }
 

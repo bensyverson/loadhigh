@@ -121,17 +121,18 @@ SCROLLER_TILES = ("empty", "wall", "ledge", "spike", "coin", "door",
 SOKOBAN_TILES = ("wall", "floor", "target")
 
 
-def tiles(kinds=PLAT_TILES, assets=ASSETS, name="level_tiles.png"):
-    """One 8x8 tile per kind, side by side, as assets/tiles/<name>."""
+def tiles(kinds=PLAT_TILES, assets=ASSETS, name="level_tiles.png", size=8):
+    """One size x size kind per entry, side by side, as assets/tiles/<name>: the
+    8x8 pattern, repeated across a larger kind (`cell 16` maps take 16)."""
     looks = [TILE_LOOKS[k] for k in kinds]
-    w = 8 * len(looks)
+    w = size * len(looks)
     pixels = []
-    for y in range(8):
+    for y in range(size):
         for x in range(w):
-            a, b = looks[x // 8]
+            a, b = looks[x // size]
             pixels.append(a if (x + y) % 2 == 0 else b)
     os.makedirs(os.path.join(assets, "tiles"), exist_ok=True)
-    png(os.path.join(assets, "tiles", name), w, 8, pixels)
+    png(os.path.join(assets, "tiles", name), w, size, pixels)
 
 RPG_TILES = ("wall", "water", "floor", "grass", "inn", "save_crystal", "town_floor")
 RPG_PICTURES = ("slime", "bat", "golem")
@@ -189,7 +190,7 @@ def sokoban_art(assets=os.path.join(EXAMPLES, "sokoban", "assets")):
     os.makedirs(out, exist_ok=True)
     sheet("hero.png", 6, out=out)
     sheet("crate.png", 1, out=out)
-    tiles(SOKOBAN_TILES, assets, "cells.png")
+    tiles(SOKOBAN_TILES, assets, "cells.png", size=16)  # its maps are `cell 16`
 
 
 def pong_art(assets=os.path.join(EXAMPLES, "pong", "assets")):

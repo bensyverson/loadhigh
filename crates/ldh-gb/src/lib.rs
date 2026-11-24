@@ -78,6 +78,7 @@ mod targets;
 mod text;
 mod text_store;
 mod text_waits;
+mod tilesets;
 mod track;
 mod var_waits;
 mod walk;
@@ -320,6 +321,9 @@ fn emit_from(
     if fill::any(p) {
         embed(&mut a, fill::FILL);
     }
+    if tilesets::copy_needed(p) {
+        embed(&mut a, tilesets::TILE_COPY);
+    }
     if fonts::any(p) {
         embed(&mut a, fonts::FONTS);
     }
@@ -428,6 +432,7 @@ fn emit_from(
     anims::step(&mut a, p, &file)?;
     text::data(&mut a, p, &file);
     fonts::data(&mut a, p, &file);
+    tilesets::data(&mut a, p, &file);
     hud::data(&mut a, p, &file);
     raster::data(&mut a, p, &file);
 

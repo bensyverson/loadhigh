@@ -12,6 +12,7 @@ mod chain_writes;
 mod check_game;
 mod clear;
 mod clear_edits;
+mod companion_look;
 mod const_faults;
 mod cut;
 mod cut_body_stop;

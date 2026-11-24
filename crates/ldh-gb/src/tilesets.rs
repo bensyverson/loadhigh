@@ -1,0 +1,83 @@
+//! Tilesets on the ROM (04 §7 ▸ Scene start; 09 ▸ Shared types across the
+//! seam): each map tileset's tiles, loaded at power-on with the display
+//! off at the tile its maps' `first_tile` names, as a font's glyphs are
+//! (fonts.rs), so every cell of a map shows the pixels the interpreter
+//! draws. All of a game's tilesets are resident, each in the slots the
+//! lowering gave it (ldh-lower maps.rs), so a scene change swaps no tile
+//! data.
+
+use ldh_ir::lir::Program;
+
+use crate::asm::{Asm, hex};
+use crate::banks::Unit;
+
+/// tile_copy.asm, embedded where a font's or a tileset's tiles load.
+pub(crate) const TILE_COPY: &str = include_str!("tile_copy.asm");
+
+/// The `$8000` block's first tile, where tile numbers count from.
+const TILE_BLOCK: u32 = 0x8000;
+/// The bytes of one tile.
+const TILE_BYTES: u32 = 16;
+
+fn label(run: usize) -> String {
+    format!("TilesetTiles{run}")
+}
+
+/// Whether tile_copy.asm is needed.
+pub(crate) fn copy_needed(p: &Program) -> bool {
+    crate::fonts::has_tiles(p) || !p.tile_runs.is_empty()
+}
+
+/// ProgramInit's part, the display off: each tileset's tiles into video
+/// memory at its first tile, in a banked program with the run's bank
+/// mapped around the copy, the caller's mapped again after (as a
+/// trampoline does).
+pub(crate) fn init(a: &mut Asm, p: &Program) {
+    let banked = a.bank.banked();
+    for (i, run) in p.tile_runs.iter().enumerate() {
+        if run.tiles.is_empty() {
+            continue;
+        }
+        if banked {
+            a.op("ldh a, [hCurBank]");
+            a.op("push af");
+            a.op(format!("ld a, BANK({})", label(i)));
+            a.op("ldh [hCurBank], a");
+            a.op("ld [rROMB0], a");
+        }
+        a.op(format!("ld hl, {}", label(i)));
+        a.op(format!(
+            "ld de, {}",
+            hex((TILE_BLOCK + TILE_BYTES * u32::from(run.first)) as u16)
+        ));
+        a.op(format!("ld bc, {}", run.tiles.len()));
+        a.op("call CopyTiles");
+        if banked {
+            a.op("pop af");
+            a.op("ldh [hCurBank], a");
+            a.op("ld [rROMB0], a");
+        }
+    }
+}
+
+/// Each tileset's tiles, in bank 1 where the layout is unbanked (ROM0 is
+/// the scarcer), else a unit the plan places in a switchable bank.
+pub(crate) fn data(a: &mut Asm, p: &Program, file: &str) {
+    let banked = a.bank.banked();
+    for (i, run) in p.tile_runs.iter().enumerate() {
+        if run.tiles.is_empty() {
+            continue;
+        }
+        let owner = format!("tileset {}", run.tileset);
+        if banked {
+            a.unit_section((file, 1, &owner), "ROMX", Unit::Tiles(i));
+        } else {
+            a.section(file, 1, &owner, crate::rom0::BANK1);
+        }
+        a.label(label(i));
+        for row in run.tiles.chunks(16) {
+            let bytes: Vec<String> = row.iter().map(u8::to_string).collect();
+            a.op(format!("db {}", bytes.join(", ")));
+        }
+    }
+}

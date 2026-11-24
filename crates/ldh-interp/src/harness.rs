@@ -107,6 +107,16 @@ impl<'g, 'f, 'a> Harness<'g, 'f, 'a> {
     /// How the companion's run ended: its stop, or agreement to the end of
     /// a test it ran whole; None when none ran.
     pub fn finish_rom(&mut self) -> Option<RomOutcome> {
+        // The screen as the test leaves it, which the ROM's tiles must
+        // draw as the interpreter's art does (companion.rs ▸ look).
+        if let Some(rom) = self.rom.as_deref_mut() {
+            let cells = crate::observe::screen_cells(&self.interp.model, &self.interp.world, &[]);
+            if let Err(end) = rom.look(self.ticks, cells) {
+                rom.end();
+                self.rom = None;
+                self.rom_end = Some(end);
+            }
+        }
         if let Some(rom) = self.rom.take() {
             let end = rom.finish();
             rom.end();

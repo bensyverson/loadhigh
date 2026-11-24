@@ -153,6 +153,23 @@ pub trait Companion {
         })
     }
 
+    /// The screen's visible cells as the test left them, each with what
+    /// the interpreter's screen holds there, handed over once as the
+    /// test's body ends: the ROM's tile at each, once the last tick's
+    /// frame has drained, must hold the pixels the interpreter draws for
+    /// the cell (cell_art.rs ▸ `cell_tile`). No statement of the test
+    /// asks for it: every test is held to it, so a ROM that draws other
+    /// tiles than the interpreter cannot pass. A machine with no art to
+    /// hold to leaves the default.
+    fn look(
+        &mut self,
+        ticks: u32,
+        cells: Vec<(u16, Option<crate::screen::Cell>)>,
+    ) -> Result<(), RomOutcome> {
+        let _ = (ticks, cells);
+        Ok(())
+    }
+
     /// The test's `power_cycle`: the machine turned off and on keeping its
     /// battery's RAM, the buttons held still held (07 ▸ `ldh test`);
     /// `power_on` is the interpreter's record after its own cycle, before
