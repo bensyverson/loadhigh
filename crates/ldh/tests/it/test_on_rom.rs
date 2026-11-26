@@ -226,7 +226,12 @@ fn prerelease_the_rpg_agrees_on_both_where_the_rom_runs_its_tests() {
         eprintln!("skipped: no gbcli (set LDH_GBCLI)");
         return;
     };
-    let (out, v) = ldh_test(&bin, "examples/rpg/rpg.ldh", "both");
+    let (out, v) = ldh_test(
+        &bin,
+        "examples/rpg/rpg.ldh",
+        "both",
+        Some(PRERELEASE_WALL_GUARD),
+    );
     assert_eq!(out.status.code(), Some(0), "{v}");
     let rows: Vec<(&str, &str, &str)> = v["result"]["tests"]
         .as_array()
