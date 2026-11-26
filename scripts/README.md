@@ -35,9 +35,6 @@ Analysis and prototype tooling, in Python and shell. It is not the toolchain, wh
 ## Sound
 
 - `sound_periods.py` and `sound_periods_compare.py`: std.sound's period table, and its differences from hUGEDriver's.
-- `wav_highpass.py`: applies the Game Boy's output high-pass filter (SameBoy's accurate model) to a WAV gbcli rendered, since gbcli renders with the filter off.
-- `wav_probe.py`: measures a wave-channel reload's buzz in a WAV: the share of the signal's amplitude envelope on the reload rate and its first harmonics (a Hann-windowed Goertzel, in dB), beside the raw spectrum's share and the largest sample step near a reload boundary. A steady tone reads as no buzz; a gap, click or phase jump at each reload does not. Calibrated on a static 32-sample table, where the raw share is 0 dB and the envelope share is the floor. Tests in `test_wav_probe.py`.
-- `fm_instruments.py`: renders integer-math FM + ADSR instruments (pad, lead, bell, pluck, bass) at 8 kHz, cut to the wave channel's 4 bits three ways (round, dither, error feedback), to WAVs in `local/fm/` with a 16-bit before-the-cut file beside each; prints the quantization SNR and a guessed per-sample cycle cost. A listening prototype for [leaf `RHSMqp`](../project/backlog.md); it also renders a looped pad (attack and decay, one exactly repeating 8,192-sample slice, release; stored size and bake cycles against an unlooped render), at 8 and 4 kHz, and shift demos (-12 to +12 semitones) with a zero-order hold at the wave voice's register grid. `--pack PATH` writes a chord as the S17 ROM streams it: a 16-byte header naming the prefix, slice and tail in samples, then two 4-bit levels a byte (`pack_file`/`unpack_header`). Nothing here ran on a Game Boy.
 
 ## Art
 
