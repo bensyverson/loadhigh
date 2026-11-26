@@ -106,6 +106,28 @@ impl<'a> Exec<'_, 'a> {
                 };
                 Ok(Val::Num(ldh_tables::SIN.at(a)))
             }
+            // The byte-angle built-ins read the same tables the ROM does
+            // (ldh-tables trig.rs; 04 ▸ 6 ▸ Byte angles).
+            (Builtin::Rotated, [Val::Vec2(x, y), by]) => {
+                let (rx, ry) = ldh_tables::rotated(&ldh_tables::SIN, *x, *y, by.int(at)? as u8);
+                Ok(Val::Vec2(rx, ry))
+            }
+            (Builtin::AngleOf, [Val::Vec2(x, y)]) => Ok(Val::Num(Value::new(
+                i64::from(ldh_tables::angle_of(*x, *y)),
+                result()?,
+            ))),
+            (Builtin::Aim, [Val::Vec2(fx, fy), Val::Vec2(tx, ty), Val::Num(speed), dirs]) => {
+                let (dx, dy) = (
+                    ldh_tables::whole_offset(*tx, *fx),
+                    ldh_tables::whole_offset(*ty, *fy),
+                );
+                let dirs = u16::try_from(dirs.int(at)?).unwrap_or(0);
+                let aimed =
+                    ldh_tables::aim(&ldh_tables::SIN, dx, dy, *speed, dirs).map_err(|_| {
+                        Unsupported::new("an `aim` whose `dirs` is not a power of two to 256", at)
+                    })?;
+                Ok(Val::Vec2(aimed.vx, aimed.vy))
+            }
             (Builtin::Rand(stream), [lo, hi]) => {
                 let (lo, hi) = (lo.int(at)?, hi.int(at)?);
                 // `world.rng` is the default stream, then the program's
@@ -134,6 +156,7 @@ impl<'a> Exec<'_, 'a> {
             (Builtin::ScrollXAt | Builtin::ScrollYAt, [line]) => {
                 self.scroll_at(b == Builtin::ScrollXAt, line.int(at)?, result()?)
             }
+            (Builtin::ShowAt, [line]) => self.show_at(line.int(at)?, result()?),
             (Builtin::Restore, [slot]) => self.restore_slot(slot, at),
             (Builtin::Canvas(op), vals) => self.canvas_op(op, vals, at),
             (Builtin::HasSave, [slot]) => self.has_save(slot, at),

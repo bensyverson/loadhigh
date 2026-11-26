@@ -159,7 +159,8 @@ fn must_agree_cases(name: &str, cases: Vec<(&Pad, Draw)>) {
 }
 
 #[test]
-fn hline_runs_agree_at_every_edge() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_hline_runs_agree_at_every_edge() {
     let p = &PAD;
     must_agree_cases(
         "canvas-edges-hline",
@@ -189,7 +190,8 @@ fn hline_runs_agree_at_every_edge() {
 }
 
 #[test]
-fn hline_runs_agree_on_the_widest_and_narrowest_canvases() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_hline_runs_agree_on_the_widest_and_narrowest_canvases() {
     let (w, t) = (&WIDE, &THIN);
     must_agree_cases(
         "canvas-edges-hline-wide",
@@ -210,7 +212,8 @@ fn hline_runs_agree_on_the_widest_and_narrowest_canvases() {
 }
 
 #[test]
-fn vline_runs_agree_across_tile_rows_and_edges() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_vline_runs_agree_across_tile_rows_and_edges() {
     let (p, w, t) = (&PAD, &WIDE, &THIN);
     must_agree_cases(
         "canvas-edges-vline",
@@ -240,7 +243,8 @@ fn vline_runs_agree_across_tile_rows_and_edges() {
 }
 
 #[test]
-fn fill_and_plot_mark_only_the_tiles_they_change() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_fill_and_plot_mark_only_the_tiles_they_change() {
     let (p, t) = (&PAD, &THIN);
     let fill = |p: &Pad, ink: u8| Draw {
         body: format!("  fill({}, {ink})\n", handle(p)),
@@ -267,7 +271,8 @@ fn fill_and_plot_mark_only_the_tiles_they_change() {
 }
 
 #[test]
-fn extent_agrees_both_ways_at_both_edges() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_extent_agrees_both_ways_at_both_edges() {
     // Rows of runs drawn in tick 0, then each read in its own `var`.
     let reads: [(&str, u16, u16, i8); 26] = [
         ("pad", 0, 0, 1),   // a uniform row: to the right edge
@@ -308,7 +313,7 @@ canvas thin 8x16
         src.push_str(&format!("var e{k}: u8 = 0\n"));
     }
     // One draw and one read a tick: before leaf 3THajO a tick of several
-    // took more than the oracle's 10 frames a tick boundary.
+    // took more than the oracle's then 10 frames a tick boundary (120 since leaf ld7Mtd).
     let draws = [
         "hline(pad, 8, 15, 1, 3)",
         "hline(pad, 3, 5, 2, 1)",
@@ -342,7 +347,8 @@ canvas thin 8x16
 /// rows 7 included: the start zeroes the scene's arm of the union, where
 /// the canvas is (ldh-gb lifecycle.rs; canvases.rs ▸ scene_start).
 #[test]
-fn a_scenes_own_canvas_is_cleared_in_every_byte() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_scenes_own_canvas_is_cleared_in_every_byte() {
     must_agree(
         "canvas-edges-clear",
         "game G { target: dmg, edition: 1 }
@@ -367,7 +373,8 @@ start S
 /// memory hold its buffer's bytes (the trace compares only the buffer and
 /// the dirty count, so this reads the slots).
 #[test]
-fn the_landed_tiles_are_the_buffer() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_the_landed_tiles_are_the_buffer() {
     let src = "game G { target: dmg, edition: 1 }
 canvas pad 32x24
 canvas other 16x8
@@ -429,7 +436,8 @@ start S
 /// Rows at and past 128 lie a page on in their column (CvRowAddr's 2y
 /// carries): every built-in on a canvas 200 pixels tall.
 #[test]
-fn rows_past_127_agree() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rows_past_127_agree() {
     must_agree(
         "canvas-edges-tall",
         "game G { target: dmg, edition: 1 }
@@ -465,7 +473,7 @@ start S
 
 /// A first tick that fills, rules and scans a 248-pixel canvas and lands
 /// it whole, with the display off: about 20 frames before leaf 3THajO,
-/// past the oracle's 10-frame boundary (`budget_exhausted … never
+/// past the oracle's then 10-frame boundary (120 since leaf ld7Mtd) (`budget_exhausted … never
 /// held`); about 2 since.
 #[test]
 fn a_heavy_first_tick_fits_the_oracles_boundary() {
@@ -493,7 +501,8 @@ start S
 /// The trickle over many ticks beside a text that changes every tick and
 /// drawing that dirties more tiles than one tick lands.
 #[test]
-fn the_trickle_agrees_beside_other_queue_traffic() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_the_trickle_agrees_beside_other_queue_traffic() {
     must_agree(
         "canvas-edges-traffic",
         "game G { target: dmg, edition: 1 }

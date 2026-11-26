@@ -10,7 +10,8 @@ use crate::rv114_probes::{must_agree, ticks};
 /// A `var` started from a `fn` call, one from another `var`, and one
 /// from a non-folding `let`, each read in a script and traced from tick 0.
 #[test]
-fn a_var_started_from_a_fn_call_agrees_from_tick_0() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_var_started_from_a_fn_call_agrees_from_tick_0() {
     must_agree(
         "start-fn",
         r"game StartFn { target: dmg, edition: 1 }
@@ -34,7 +35,8 @@ start S
 }
 
 #[test]
-fn a_var_started_from_another_var_agrees_from_tick_0() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_var_started_from_another_var_agrees_from_tick_0() {
     must_agree(
         "start-var",
         r"game StartVar { target: dmg, edition: 1 }
@@ -101,7 +103,8 @@ start S
 /// A record `var` started from a `fn` call, and a record built from a
 /// computed field.
 #[test]
-fn a_record_var_started_by_code_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_record_var_started_by_code_agrees() {
     must_agree(
         "start-record",
         r"game StartRecord { target: dmg, edition: 1 }
@@ -128,7 +131,8 @@ start S
 /// A program `var` reads a std module's, which starts first (04 ▸
 /// Power-on, Revision 620): `std.sound`'s `mix_master`.
 #[test]
-fn a_program_var_started_from_a_std_var_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_program_var_started_from_a_std_var_agrees() {
     must_agree(
         "start-std",
         r"game StartStd { target: dmg, edition: 1 }

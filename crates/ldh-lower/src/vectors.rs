@@ -26,6 +26,10 @@ impl Lower<'_> {
     ) -> Option<Result<Vec<Operand>, LowerError>> {
         let o = &e.origin;
         match &e.kind {
+            // `aim` and `rotated` (angles.rs).
+            ExprKind::Call(c) if crate::angles::is_vector_call(c) => {
+                return Some(self.angle_vector_parts(c, o));
+            }
             // `-v`: each component negated by its scalar's row (04 §6).
             ExprKind::Unary {
                 op: ast::UnaryOp::Neg,

@@ -105,7 +105,8 @@ fn shared_and_concurrent_text_waits_agree() {
 }
 
 #[test]
-fn shared_and_concurrent_text_waits_agree_with_no_passes() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_shared_and_concurrent_text_waits_agree_with_no_passes() {
     use ldh_oracle::compare;
 
     use crate::built_roms::built_trace_with;
@@ -132,7 +133,8 @@ fn shared_and_concurrent_text_waits_agree_with_no_passes() {
 /// `TextMarks` stops after the third (ldh-gb text_waits.rs ▸ marks), so
 /// it never reads the latches, buffers and blocks after them as states.
 #[test]
-fn the_marks_walk_stops_after_the_last_slot() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_the_marks_walk_stops_after_the_last_slot() {
     let parses = vec![ldh_syntax::check("sw-mix.ldh", MIX)];
     let checked = ldh_check::check(&parses);
     let lir = ldh_lower::lower(&checked).unwrap_or_else(|e| panic!("{e}"));

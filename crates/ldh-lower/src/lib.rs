@@ -19,7 +19,9 @@
 
 mod alias;
 mod analysis;
+mod angles;
 mod anims;
+mod animtiles;
 mod any_arrays;
 mod array_args;
 mod array_rules;
@@ -53,6 +55,7 @@ mod finally_stmts;
 mod finals;
 mod fixed_mul;
 mod fold;
+mod fold_fn;
 mod for_arrays;
 mod frames;
 mod glyphs;
@@ -60,6 +63,7 @@ mod indexed;
 mod kernel_words;
 mod kills;
 mod layout_map;
+mod live_callables;
 mod map_args;
 mod maps;
 mod matches;
@@ -69,6 +73,7 @@ mod model;
 mod named_sites;
 mod naming;
 mod operands;
+mod overrun;
 mod parts;
 mod payloads;
 mod picked_waits;
@@ -87,6 +92,7 @@ mod races;
 mod rand_streams;
 mod ranges;
 mod raster;
+mod raster_fill;
 mod reach;
 mod recycle_refs;
 mod recycles;
@@ -109,11 +115,13 @@ mod slot_groups;
 mod snapshots;
 mod songs;
 mod spawn_args;
+mod spawn_params;
 mod spawn_values;
 mod spills;
 mod sprite_cycle;
 mod sprite_looks;
 mod sprites;
+mod stamps;
 mod statics;
 mod stmts;
 mod stored_says;
@@ -144,7 +152,7 @@ mod waits;
 mod walk;
 mod written;
 
-pub use error::LowerError;
+pub use error::{LowerError, WramHalf, WramOverrun};
 pub use layout_map::{layout_map, path_in_scene};
 pub use sprite_looks::holds;
 /// WRAM's placement, for its tests (rv197_probes.rs).
@@ -225,7 +233,8 @@ pub fn lower_with_pictures(
 
 /// What a host converted for the lowering (07 ▸ Portability: the
 /// lowering reads no file): each sprite's sheet, each parted sprite's
-/// store, each picture, each font's glyphs, and each palette's BGP byte.
+/// store, each picture, each font's glyphs, each palette's BGP byte and
+/// each tileset's tiles.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct HostArt<'h> {
     pub sheets: &'h [lir::SheetArt],
@@ -233,6 +242,8 @@ pub struct HostArt<'h> {
     pub pictures: &'h [lir::PictureArt],
     pub fonts: &'h [lir::FontArt],
     pub palettes: &'h [lir::PaletteArt],
+    /// Each tileset's art, whose tiles the ROM loads at power-on.
+    pub tilesets: &'h [lir::TilesetArt],
 }
 
 /// [`lower`] with everything a host converted.
@@ -277,7 +288,7 @@ pub fn lower_with_options(
 /// [`lower_with_pictures`] with each declared font's converted glyphs
 /// (ldh-assets' `fonts`), whose tiles the ROM loads at their glyph
 /// numbers (04 §7 ▸ Fonts in text); a font whose art is not given loads
-/// none, as the built-in font loads none.
+/// none; the built-in game font's tiles are ldh-std's.
 pub fn lower_with_fonts(
     checked: &ldh_check::Checked<'_>,
     art: &[lir::SheetArt],
@@ -293,6 +304,7 @@ pub fn lower_with_fonts(
             pictures,
             fonts,
             palettes: &[],
+            tilesets: &[],
         },
     )
 }

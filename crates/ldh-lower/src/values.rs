@@ -294,6 +294,7 @@ impl Lower<'_> {
                     },
                 );
             }
+            (Builtin::AngleOf, [v]) => self.angle_of_into(v, dst, o)?,
             (Builtin::Rand(stream), [lo, hi]) => {
                 if dst.ty().bytes() != 1 {
                     return Err(self.unsupported("a `rand` wider than a byte", o));

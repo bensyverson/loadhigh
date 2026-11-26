@@ -17,6 +17,7 @@ use ldh_syntax::ast::{Name, Pattern, PatternShape};
 mod qualified;
 
 use crate::implicit::Members;
+use crate::parts::Look;
 use crate::symbols::{Symbols, VariantSig};
 use crate::ty::Ty;
 
@@ -132,7 +133,41 @@ impl<'a, 's> Rules<'a, 's> {
         ty: &Ty,
         decl: &str,
     ) -> bool {
-        self.qualified_names_nothing(path) || self.qualified_of_another_type(p, path, ty, decl)
+        self.frame_by_name(p, path, ty)
+            || self.qualified_names_nothing(path)
+            || self.qualified_of_another_type(p, path, ty, decl)
+    }
+
+    /// `hero.a` or `.a` against a frame, where `a` is a frame of the sprite
+    /// the matched type names (or of the sprite written): D-TYPE-MISMATCH
+    /// saying a frame is matched by its index, with the remedy
+    /// `match f as u8`. A frame is a number under the hood, not an enum,
+    /// so it takes no member arm (leaf Nud4Sx). True when reported.
+    fn frame_by_name(&mut self, p: Pattern<'a>, path: &[Name<'a>], ty: &Ty) -> bool {
+        let Ty::Frame(_) = ty else { return false };
+        let [sprite, member] = path else {
+            return false;
+        };
+        if self.syms.sprite_look_of(sprite.text, member.text) != Some(Look::Frame) {
+            return false;
+        }
+        self.frame_arm_by_name(p);
+        true
+    }
+
+    /// The report of [`Self::frame_by_name`] at pattern `p`.
+    fn frame_arm_by_name(&mut self, p: Pattern<'a>) {
+        let (start, end) = p.syntax().range();
+        let written = p.syntax().text();
+        let d = Diagnostic::new(
+            Code::TypeMismatch,
+            self.parse.span(start, end),
+            format!(
+                "`{written}` names a frame, and a match arm takes a frame's index, not its name"
+            ),
+        )
+        .with_remedy("match the frame as a number: `match f as u8 { 0 => …, 1 => …, _ => … }`");
+        self.diags.push(d);
     }
 
     /// A variant's sub-patterns, typed by its payload fields in order.
@@ -203,6 +238,17 @@ impl<'a, 's> Rules<'a, 's> {
         ty: &Ty,
     ) -> Option<VariantSig<'a>> {
         let Some(members) = Members::of(ty) else {
+            // `.b` against a frame: a name the sprite has is a frame, matched
+            // by its index; one it lacks is unknown, named with its sprite.
+            if let Ty::Frame(sprite) = ty {
+                if self.syms.sprite_look_of(sprite, name.text) == Some(Look::Frame) {
+                    self.frame_arm_by_name(p);
+                } else {
+                    let qualified = format!("{sprite}.{}", name.text);
+                    self.unknown(&qualified, "", name.token.start, name.token.end());
+                }
+                return None;
+            }
             // `.up` against a `u8`: as an is test's `x is .up` is.
             if has_no_members(ty) {
                 let qualified = format!("{}.{}", ty.clone().defaulted(), name.text);

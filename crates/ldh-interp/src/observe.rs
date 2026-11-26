@@ -8,7 +8,7 @@
 use ldh_ir::ast::{AssetId, BinaryOp, BuiltinValue, Expr, ExprKind, Mask, Name};
 use ldh_tables::BinOp;
 
-use crate::companion::{Cmp, Measure, Observation};
+use crate::companion::{Cmp, LineRead, Measure, Observation};
 use crate::memory::World;
 use crate::model::Model;
 use crate::screen::Cell;
@@ -62,6 +62,12 @@ pub(crate) fn tile(
             kind,
         },
     );
+}
+
+/// A line read (`scroll_x_at`, `scroll_y_at`, `show_at`) of screen line
+/// `line`, answering `value`.
+pub(crate) fn line(world: &mut World<'_>, read: LineRead, line: u8, value: u8) {
+    log(world, Observation::Line { read, line, value });
 }
 
 /// `screen`'s cells: every screen row's, but the fixed layer's when it

@@ -30,7 +30,8 @@ start S
 "#;
 
 #[test]
-fn rv128_a_race_reentered_from_a_later_winner_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv128_a_race_reentered_from_a_later_winner_agrees() {
     must_agree("rv128-reenter", REENTER, &ticks(20));
 }
 
@@ -56,7 +57,8 @@ start S
 "#;
 
 #[test]
-fn rv128_a_menu_race_reentered_after_a_press_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv128_a_menu_race_reentered_after_a_press_agrees() {
     let input =
         r#"{"ticks": 20, "keys": [[3, ["a"]], [5, []], [9, ["a"]], [11, []]], "pokes": []}"#;
     must_agree("rv128-menu", MENU, input);
@@ -88,7 +90,8 @@ start S
 "#;
 
 #[test]
-fn rv128_two_races_in_sequence_in_a_loop_agree() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv128_two_races_in_sequence_in_a_loop_agree() {
     must_agree("rv128-seq", SEQ, &ticks(30));
 }
 
@@ -118,7 +121,8 @@ start S
 "#;
 
 #[test]
-fn rv128_an_inner_race_reentered_from_its_later_winner_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv128_an_inner_race_reentered_from_its_later_winner_agrees() {
     must_agree("rv128-inner", INNER, &ticks(30));
 }
 
@@ -157,7 +161,8 @@ start S
 "#;
 
 #[test]
-fn rv128_a_race_in_a_suspend_body_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv128_a_race_in_a_suspend_body_agrees() {
     must_agree("rv128-susp", SUSPENDED, &ticks(16));
 }
 
@@ -193,7 +198,8 @@ start S
 "#;
 
 #[test]
-fn rv128_a_race_in_a_handler_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv128_a_race_in_a_handler_agrees() {
     must_agree("rv128-handler", HANDLER, &ticks(30));
 }
 
@@ -227,7 +233,8 @@ start S
 "#;
 
 #[test]
-fn rv128_top_level_lets_of_several_types_agree() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv128_top_level_lets_of_several_types_agree() {
     must_agree("rv128-lets", LETS, &ticks(12));
 }
 
@@ -291,7 +298,8 @@ start S
 "#;
 
 #[test]
-fn rv128_an_actors_race_in_its_suspend_body_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv128_an_actors_race_in_its_suspend_body_agrees() {
     must_agree("rv128-kind-susp", KIND_SUSPENDED, &ticks(16));
 }
 
@@ -326,7 +334,8 @@ start S
 "#;
 
 #[test]
-fn rv128_a_slot_reused_after_a_kill_mid_race_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv128_a_slot_reused_after_a_kill_mid_race_agrees() {
     must_agree("rv128-killed", KILLED, &ticks(24));
 }
 
@@ -354,7 +363,8 @@ start Level
 "#;
 
 #[test]
-fn rv128_text_over_a_map_without_a_hud_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv128_text_over_a_map_without_a_hud_agrees() {
     must_agree("rv128-text-map", TEXT_MAP, &ticks(8));
 }
 
@@ -381,7 +391,8 @@ start S
 "#;
 
 #[test]
-fn rv128_a_call_on_the_shallower_side_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv128_a_call_on_the_shallower_side_agrees() {
     must_agree("rv128-call-left", CALL_LEFT, &ticks(12));
 }
 
@@ -411,6 +422,7 @@ start S
 "#;
 
 #[test]
-fn rv128_a_kill_in_a_later_branch_stops_the_actors_later_trails() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv128_a_kill_in_a_later_branch_stops_the_actors_later_trails() {
     must_agree("rv128-kill-branch", KILL_BRANCH, &ticks(24));
 }

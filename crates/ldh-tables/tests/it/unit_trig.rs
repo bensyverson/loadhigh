@@ -52,3 +52,27 @@ fn aim_snaps_to_dirs_and_refuses_a_bad_count() {
     assert_eq!(aim(&SIN, 1, 1, speed, 3), Err(BadDirs(3)));
     assert_eq!(aim(&SIN, 1, 1, speed, 512), Err(BadDirs(512)));
 }
+
+#[test]
+fn rotated_turns_by_a_byte_angle_and_wraps_its_sums() {
+    let v = |raw: i64| Value::new(raw, Scalar::Fx);
+    // A quarter turn takes (1, 0) to (0, 1): y grows downward.
+    let (x, y) = rotated(&SIN, v(256), v(0), 64);
+    assert_eq!((x.raw(), y.raw()), (0, 256));
+    // No turn is the identity; a half turn negates.
+    assert_eq!(rotated(&SIN, v(300), v(-77), 0), (v(300), v(-77)));
+    let (x, y) = rotated(&SIN, v(256), v(0), 128);
+    assert_eq!((x.raw(), y.raw()), (-256, 0));
+}
+
+#[test]
+fn angle_of_reads_the_raw_fx_bytes_and_whole_offset_floors() {
+    let fx = |raw: i64| Value::new(raw, Scalar::Fx);
+    assert_eq!(angle_of(fx(0), fx(0)), 0);
+    assert_eq!(angle_of(fx(512), fx(512)), 32);
+    assert_eq!(angle_of(fx(-512), fx(0)), 128);
+    let px = |raw: i64| Value::new(raw, Scalar::Px);
+    // 10.0 - 9.5 is half a pixel: its floor is 0.
+    assert_eq!(whole_offset(px(10 * 256), px(9 * 256 + 128)), 0);
+    assert_eq!(whole_offset(px(9 * 256 + 128), px(10 * 256)), -1);
+}

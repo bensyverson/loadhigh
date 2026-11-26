@@ -108,6 +108,9 @@ impl<'a> Symbols<'a> {
             Def::Enum => Ty::Enum(owned),
             Def::Kind => Ty::Kind(owned),
             Def::Protocol => Ty::Protocol(owned),
+            // A sprite's name is the type of its frames (03 ▸ Tile kinds
+            // and frames, Revision 1900), as an enum's is of its members.
+            Def::Asset(AssetKind::Sprite) => Ty::Frame(owned),
             _ => Ty::Unknown,
         })
     }

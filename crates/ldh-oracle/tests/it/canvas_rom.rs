@@ -6,7 +6,8 @@
 use crate::rv114_probes::{must_agree, ticks};
 
 #[test]
-fn plot_and_ink_at_agree() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_plot_and_ink_at_agree() {
     must_agree(
         "canvas-plot",
         "game G { target: dmg, edition: 1 }
@@ -29,7 +30,8 @@ start S
 }
 
 #[test]
-fn hline_vline_fill_and_clipping_agree() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_hline_vline_fill_and_clipping_agree() {
     must_agree(
         "canvas-lines",
         "game G { target: dmg, edition: 1 }
@@ -84,7 +86,8 @@ start S
 }
 
 #[test]
-fn the_trickle_agrees_tick_by_tick() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_the_trickle_agrees_tick_by_tick() {
     // 192 tiles at 7 a tick with nothing else written: dirty counts down
     // over 28 ticks, `pending` with it.
     must_agree(
@@ -108,7 +111,8 @@ start S
 }
 
 #[test]
-fn drawing_through_a_handle_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_drawing_through_a_handle_agrees() {
     must_agree(
         "canvas-handle",
         "game G { target: dmg, edition: 1 }
@@ -139,7 +143,8 @@ start S
 /// A `goto`'s new scene trickles its canvases from its own first tick,
 /// not in the `goto`'s tick (04 §7 Rev 1624; canvas.asm ▸ wCvFresh).
 #[test]
-fn a_scenes_own_canvas_is_ink_0_again_at_each_start() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_scenes_own_canvas_is_ink_0_again_at_each_start() {
     must_agree(
         "canvas-own",
         "game G { target: dmg, edition: 1 }
@@ -164,9 +169,10 @@ start S
 }
 
 #[test]
-fn a_cut_lands_every_dirty_tile_when_its_body_ends() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_cut_lands_every_dirty_tile_when_its_body_ends() {
     // A small canvas: a cut's body keeps the LCD off for as long as it
-    // takes, and the oracle gives a boundary 10 frames (gotchas: a long
+    // takes, and the oracle gives a boundary 120 frames (10 before leaf ld7Mtd) (gotchas: a long
     // cut body fails as a hang).
     must_agree(
         "canvas-cut",

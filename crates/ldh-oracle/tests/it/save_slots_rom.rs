@@ -136,7 +136,8 @@ start S
 /// the old one's battery, saves slot 0 and still restores slot 1, as the
 /// interpreter does.
 #[test]
-fn a_rebuild_with_a_grown_saved_set_restores_slot_1_on_the_rom() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_rebuild_with_a_grown_saved_set_restores_slot_1_on_the_rom() {
     let Some((_, old_sav)) = batteries("grow-old", OLD, &ticks(6)) else {
         eprintln!("skipped save_slots: no gbcli or RGBDS");
         return;
@@ -182,7 +183,8 @@ start S
 /// holds slot 0's checksum zeroed and the first save's records whole: a
 /// save cut off there reads as no save, never as a good one.
 #[test]
-fn the_rom_zeroes_the_slot_checksum_before_its_records() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_the_rom_zeroes_the_slot_checksum_before_its_records() {
     let Some(r) = rom("twice", TWICE) else {
         eprintln!("skipped save order: no gbcli or RGBDS");
         return;

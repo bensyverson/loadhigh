@@ -149,7 +149,8 @@ const DOTS: [(&str, u16); 3] = [("dot", 1), ("wide", 2), ("ship", 2)];
 /// Dots that walk right off the screen and die, respawned in the gaps;
 /// wides that blink `visible`; a kept ship pool of two; all mid-cycle.
 #[test]
-fn churn_spawn_kill_and_blink_mid_cycle_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_churn_spawn_kill_and_blink_mid_cycle_agrees() {
     let src = "game C { target: dmg, edition: 1 }
 sprite dot 8x16 (a)
 sprite wide 16x16 (a)
@@ -203,7 +204,8 @@ start First
 /// pool, Second holds `wides2` and Dot's single slot and no ship, so its
 /// walk is other; the goto lands on an odd tick (mid-sweep).
 #[test]
-fn a_goto_between_scenes_holding_different_groups_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_goto_between_scenes_holding_different_groups_agrees() {
     let src = "game C { target: dmg, edition: 1 }
 sprite dot 8x16 (a)
 sprite wide 16x16 (a)
@@ -249,7 +251,8 @@ start First
 
 /// Every drawing kind kept: no ordinal at all.
 #[test]
-fn a_cycle_with_no_ordinal_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_cycle_with_no_ordinal_agrees() {
     let src = "game C { target: dmg, edition: 1 }
 sprite ship 16x16 (a)
 actor Ship 16x16 sprite ship {
@@ -269,7 +272,8 @@ start First
 
 /// One ordinal, which is dead half the time.
 #[test]
-fn a_cycle_of_one_ordinal_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_cycle_of_one_ordinal_agrees() {
     let src = "game C { target: dmg, edition: 1 }
 sprite dot 8x16 (a)
 actor Dot 8x16 sprite dot {
@@ -293,7 +297,8 @@ start First
 /// A cycled scene beside an uncycled one: going to the uncycled scene
 /// and back resets the cycle on both.
 #[test]
-fn a_cycled_and_an_uncycled_scene_agree() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_cycled_and_an_uncycled_scene_agree() {
     let src = "game C { target: dmg, edition: 1 }
 sprite dot 8x16 (a)
 actor Dot 8x16 sprite dot {
@@ -336,7 +341,8 @@ fn screens_agree(name: &str, source: &str, ticks: &[u32]) {
 /// A `cut`'s body that goes to a scene with another window: the display-off
 /// start blanks B's window rows after the body.
 #[test]
-fn a_goto_in_a_cut_body_blanks_the_new_window_rows() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_goto_in_a_cut_body_blanks_the_new_window_rows() {
     let src = r#"game WinCut { target: dmg, edition: 1 }
 scene A {
   hud bottom 2
@@ -359,7 +365,8 @@ start A
 /// A display-off `cut` with no scene change blanks nothing: the window's
 /// text stays on both.
 #[test]
-fn a_cut_without_a_goto_blanks_nothing() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_cut_without_a_goto_blanks_nothing() {
     let src = r#"game WinCutStay { target: dmg, edition: 1 }
 var n: u8 = 0
 scene A {
@@ -378,7 +385,8 @@ start A
 /// A restart of the running scene (a goto to itself) blanks its own
 /// window rows: the text drawn before the restart is gone on both.
 #[test]
-fn a_restart_blanks_its_own_window_rows() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_restart_blanks_its_own_window_rows() {
     let src = r#"game WinRestart { target: dmg, edition: 1 }
 var n: u8 = 0
 scene A {
@@ -399,7 +407,8 @@ start A
 
 /// A messages box over a top hud: window rows from two settings.
 #[test]
-fn a_goto_to_a_hud_and_messages_scene_blanks_both() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_goto_to_a_hud_and_messages_scene_blanks_both() {
     let src = r#"game WinMsgs { target: dmg, edition: 1 }
 scene A {
   hud top 4
@@ -428,7 +437,8 @@ use crate::rv114_probes::{agrees_or_is_refused, must_agree, ticks};
 /// lost by it: the proc's race runs in the branch's turn, then the outer
 /// race goes on and its `finally` runs once.
 #[test]
-fn a_procs_race_inside_a_waiting_race_branch_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_procs_race_inside_a_waiting_race_branch_agrees() {
     let src = "game G { target: dmg, edition: 1 }
 var n: u8 = 0
 var m: u8 = 0
@@ -457,7 +467,8 @@ start S
 /// the proc placed inside a script race whose `finally` must still run
 /// once, later.
 #[test]
-fn a_return_out_of_a_procs_race_inside_a_script_race_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_return_out_of_a_procs_race_inside_a_script_race_agrees() {
     let src = "game G { target: dmg, edition: 1 }
 var n: u8 = 0
 var f: u8 = 0

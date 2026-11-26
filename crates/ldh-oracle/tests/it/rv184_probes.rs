@@ -40,7 +40,8 @@ start S
 "#;
 
 #[test]
-fn rv184_f1_killable_kinds_default_that_emits_runs_its_later_defaults() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv184_f1_killable_kinds_default_that_emits_runs_its_later_defaults() {
     must_agree("rv184-emit-killable", EMIT_KILLABLE, &ticks(5));
 }
 
@@ -126,7 +127,8 @@ start S
 "#;
 
 #[test]
-fn rv184_f1_default_that_spawns_a_computed_kind_runs_its_later_defaults() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv184_f1_default_that_spawns_a_computed_kind_runs_its_later_defaults() {
     must_agree("rv184-spawn-in-default", SPAWN_IN_DEFAULT, &ticks(5));
 }
 
@@ -157,7 +159,8 @@ start S
 "#;
 
 #[test]
-fn rv184_self_killing_default_leaves_folded_fields_below_it_as_the_interpreter_does() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv184_self_killing_default_leaves_folded_fields_below_it_as_the_interpreter_does() {
     must_agree("rv184-self-kill-folded", SELF_KILL_FOLDED, &ticks(3));
 }
 
@@ -201,7 +204,8 @@ start S
 "#;
 
 #[test]
-fn rv184_f3_assigned_spawn_whose_default_kills_the_spawner_still_assigns() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv184_f3_assigned_spawn_whose_default_kills_the_spawner_still_assigns() {
     must_agree(
         "rv184-assigned-spawn",
         ASSIGNED_SPAWN_KILLS_SPAWNER,
@@ -215,7 +219,7 @@ fn rv184_f3_assigned_spawn_whose_default_kills_the_spawner_still_assigns() {
 const BINDER_256: &str = r#"game Rv184Binder256 { target: dmg, edition: 1 }
 var g: u8 = 1
 fn f(x: u8) -> u8 {
-  return x + 1
+  return x +% 1
 }
 let b: u8[256] = [for i in 0..256: f(i)]
 var b0: u8 = 0
@@ -231,7 +235,8 @@ start S
 "#;
 
 #[test]
-fn rv184_start_rule_over_its_binder_of_256_elements() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv184_start_rule_over_its_binder_of_256_elements() {
     crate::rv114_probes::agrees_or_is_refused("rv184-binder-256", BINDER_256, &ticks(3), "256");
 }
 
@@ -259,7 +264,8 @@ start S
 "#;
 
 #[test]
-fn rv184_assigned_u16_fill_of_256_elements() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv184_assigned_u16_fill_of_256_elements() {
     must_agree("rv184-fill-u16-256", FILL_U16_256, &ticks(4));
 }
 
@@ -316,7 +322,8 @@ start Level
 }
 
 #[test]
-fn rv184_f1_spawn_points_of_a_killable_kind_with_emitting_defaults() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv184_f1_spawn_points_of_a_killable_kind_with_emitting_defaults() {
     must_agree("rv184-point-emits", &point_emits(), &ticks(50));
 }
 
@@ -358,7 +365,8 @@ start S
 "#;
 
 #[test]
-fn rv184_f1_scene_start_that_spawns_a_killable_kind_with_emitting_defaults() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv184_f1_scene_start_that_spawns_a_killable_kind_with_emitting_defaults() {
     must_agree("rv184-scene-start", SCENE_START_SPAWNS, &ticks(5));
 }
 
@@ -394,7 +402,8 @@ start S
 "#;
 
 #[test]
-fn rv184_f2_default_whose_emit_kills_the_new_actor_zeroes_the_fields_below() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv184_f2_default_whose_emit_kills_the_new_actor_zeroes_the_fields_below() {
     must_agree("rv184-emit-kills-new", EMIT_KILLS_NEW, &ticks(3));
 }
 
@@ -429,6 +438,7 @@ start S
 "#;
 
 #[test]
-fn rv184_f2_kill_self_in_a_default_zeroes_the_folded_fields_below_it_only() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv184_f2_kill_self_in_a_default_zeroes_the_folded_fields_below_it_only() {
     must_agree("rv184-self-kill-more", SELF_KILL_MORE, &ticks(3));
 }

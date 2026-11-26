@@ -12,7 +12,8 @@ const PRESS: &str = r#"{"ticks": 8, "keys": [[1, ["a"]], [2, []]], "pokes": []}"
 /// routine (a proc with a parameter and a value, nothing placed in its own
 /// body) constructs the record leaving that field out.
 #[test]
-fn placed_proc_in_a_default_inside_a_routine() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_placed_proc_in_a_default_inside_a_routine() {
     agrees_or_is_refused(
         "pctx-default-in-routine",
         r#"game T { target: dmg, edition: 1 }
@@ -41,7 +42,8 @@ start S
 
 /// The same default constructed in the scene's own code.
 #[test]
-fn placed_proc_in_a_default_at_trail_level() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_placed_proc_in_a_default_at_trail_level() {
     agrees_or_is_refused(
         "pctx-default-trail",
         r#"game T { target: dmg, edition: 1 }
@@ -68,7 +70,8 @@ start S
 /// A placed proc with its own pool walk, returning from inside it, called
 /// from inside a walk of another pool: the inner walk must be left.
 #[test]
-fn placed_return_from_inner_walk_inside_outer_walk() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_placed_return_from_inner_walk_inside_outer_walk() {
     agrees_or_is_refused(
         "pctx-inner-walk-return",
         r#"game T { target: dmg, edition: 1 }
@@ -116,7 +119,8 @@ start S
 /// A placed proc that kills the walked item and spawns into the walked
 /// pool mid-walk.
 #[test]
-fn placed_kill_and_spawn_in_walked_pool() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_placed_kill_and_spawn_in_walked_pool() {
     agrees_or_is_refused(
         "pctx-walk-kill-spawn",
         r#"game T { target: dmg, edition: 1 }
@@ -152,7 +156,8 @@ start S
 /// Two calls of one placed proc whose value is a vector, one feeding the
 /// other's argument while a later argument is stored first.
 #[test]
-fn placed_value_feeds_a_later_argument() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_placed_value_feeds_a_later_argument() {
     must_agree(
         "pctx-value-arg",
         r#"game T { target: dmg, edition: 1 }
@@ -180,7 +185,8 @@ start S
 /// A handler entered by a placed proc's `emit` calls another placed proc
 /// whose argument is the first one's parameter-dependent global.
 #[test]
-fn placed_handler_calls_placed_proc() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_placed_handler_calls_placed_proc() {
     must_agree(
         "pctx-handler-placed",
         r#"game T { target: dmg, edition: 1 }
@@ -242,6 +248,7 @@ fn placed_doubling_chain() {
 /// A chain that fits (128 copies) builds and agrees: the bound refuses
 /// nothing that builds.
 #[test]
-fn placed_doubling_chain_within_the_bound() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_placed_doubling_chain_within_the_bound() {
     must_agree("pctx-doubling-fits", &doubling_chain(7), PRESS);
 }

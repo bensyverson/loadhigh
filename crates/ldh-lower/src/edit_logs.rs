@@ -28,7 +28,19 @@ pub(crate) fn edit_logs(m: &Model<'_>) -> Result<Vec<(AssetId, u8)>, LowerError>
             at: m.at(&d.origin),
         };
         if map.cell != 8 {
-            return Err(refuse(format!("a `cell {}` `edits` map", map.cell)));
+            // A log entry is one cell; the streamer's ring does not draw a
+            // `cell 16` one, so only a map the hardware map holds whole.
+            let hw = m.profile().maps;
+            let side = usize::from(map.cell / 8).max(1);
+            let width = map.rows.first().map_or(0, Vec::len) * side;
+            if width > usize::from(hw.width_tiles)
+                || map.rows.len() * side > usize::from(hw.height_tiles)
+            {
+                return Err(refuse(format!(
+                    "a `cell {}` `edits` map past the hardware map (the camera streamer's ring)",
+                    map.cell
+                )));
+            }
         }
         if map.storage.double {
             return Err(refuse("a `double` `edits` map".into()));

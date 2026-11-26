@@ -17,8 +17,17 @@ runs between two ticks with the display off: that wait is listed apart,
 before the tick it delays, and left out of that tick's cost. A goto X
 seamless keeps the display on, so its ticks count like any other. A
 tick over the frame is the warning
-W-TICK-OVERRAN, never an error. Choose keys that drive the costly paths:
-the figure covers only the ticks that ran. This is the authoritative
+W-TICK-OVERRAN, never an error, and the report then lists that tick's
+costliest routines under the scene (own and with callees, by the
+declaration each came from): the ROM runs again with gbcli's profile on
+for it: that list, where the cycles went after the inliner has folded
+the calls together, is what to read before rewriting anything. Choose keys
+that drive the costly paths: the figure covers only the ticks that ran,
+and a scene the keys never reach is "not reached". A script that visits
+every action is long, so keep it beside the game as keys.txt, one event
+or several a line, # starting a comment, and write ldh measure . --keys-file
+keys.txt (ldh run and ldh trace read the same file, and a quoted string of
+forty events is harder on a shell than a file). This is the authoritative
 cycle figure; gbcli measure FROM..TO times one address span.
 
 CLASS
@@ -32,13 +41,13 @@ FLAGS
   --passes LIST         the optimization passes run on the LIR: all (default), none, or names joined by commas (inline,forward)
   --deny-warnings       exit 1 when a tick overran the frame
   --wall-guard SECONDS  gbcli's host-time guard on each request, 1-3600 (default 60)
-  --json                print {ok, result: {target, logic_ticks, frame_m, scenes, unapplied_keys}, warnings} as one line
+  --json                print {ok, result: {target, logic_ticks, frame_m, scenes, top, unapplied_keys}, warnings} as one line
 
 EXIT
   0  measured; a tick over the frame is a warning
   1  --deny-warnings and a tick overran the frame
   2  an unknown flag or key event, or --scene (not built yet)
-  3  a tick ran past 10 frames on the ROM (budget_exhausted), or gbcli's wall
+  3  a tick ran past 120 frames on the ROM (budget_exhausted), or gbcli's wall
      guard fired (wall_guard)
   4  PATH is missing or unreadable, the game has errors (check_failed), or gbcli
      could not build, load or read the ROM (build_failed)

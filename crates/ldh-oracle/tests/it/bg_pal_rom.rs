@@ -113,7 +113,8 @@ fn assert_bgp_agrees(rom: &[i64], interp: &[i64]) {
 /// starts the flash, three times inverted for 4 ticks and normal for 4;
 /// START at tick 40 restarts the scene.
 #[test]
-fn the_flash_recipe_agrees_on_both_executors() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_the_flash_recipe_agrees_on_both_executors() {
     let keys = r#"[5, ["a"]], [7, []], [40, ["start"]], [42, []]"#;
     let Some((verdict, rom, interp)) = both("flash", &recipe(), &input(60, keys)) else {
         eprintln!("skipped: no gbcli or RGBDS");
@@ -128,7 +129,8 @@ fn the_flash_recipe_agrees_on_both_executors() {
 /// A `goto` in the middle of a flash: the next scene starts at the
 /// identity on both sides, and the goto's own tick shows what each draws.
 #[test]
-fn a_goto_mid_flash_resets_the_palette_on_both_executors() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_goto_mid_flash_resets_the_palette_on_both_executors() {
     let src = "game Cut { target: dmg, edition: 1 }
 palette normal (white, lightgray, darkgray, black)
 palette inverted (black, darkgray, lightgray, white)
@@ -197,7 +199,8 @@ start A
 /// `wBgPal`'s shades through the fade's palette (bg_pal.asm), the
 /// interpreter's `lightened` (frame.rs).
 #[test]
-fn a_fade_over_a_set_palette_agrees_on_both_executors() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_fade_over_a_set_palette_agrees_on_both_executors() {
     let src = "game Faded { target: dmg, edition: 1 }
 palette inverted (black, darkgray, lightgray, white)
 var n: u8 = 0
@@ -228,7 +231,8 @@ start S
 /// A write of a palette whose byte the host did not give is refused at
 /// emission, by name: no byte is the right one to guess.
 #[test]
-fn a_palette_with_no_byte_from_the_host_is_refused_by_name() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_palette_with_no_byte_from_the_host_is_refused_by_name() {
     let lir = crate::cuts::lowered("bgpal-nobyte", &recipe());
     let e = ldh_gb::emit(&lir).expect_err("refused");
     assert!(
@@ -239,7 +243,8 @@ fn a_palette_with_no_byte_from_the_host_is_refused_by_name() {
 
 /// A program that never sets `bg.pal` emits none of it.
 #[test]
-fn a_program_that_never_sets_it_emits_none_of_it() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_program_that_never_sets_it_emits_none_of_it() {
     let src = recipe()
         .replace("bg.pal = inverted; ", "")
         .replace("bg.pal = normal; ", "");

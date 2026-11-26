@@ -1,0 +1,156 @@
+// Tests: each runs on the interpreter and, with --on both, on the ROM.
+
+test G1 "a seed grows its world: the same seed, the same lair" in World {
+  set seed = 4242
+  expect within 250: world_ready
+  expect lair_x == 45
+  expect lair_y == 6
+  expect tile_at(world, lair_x, lair_y) == land.stairs
+  expect tile_at(world, START_X, START_Y) == land.grass
+}
+
+test G2 "another seed grows another world" in World {
+  set seed = 99
+  expect within 250: world_ready
+  expect lair_x == 9
+  expect lair_y == 37
+  expect tile_at(world, lair_x, lair_y) == land.stairs
+}
+
+test M1 "a press moves the hero one cell, and the world takes a turn" in World {
+  expect within 250: world_ready
+  press right
+  tick 10
+  expect hx == 29
+  expect hy == 24
+  expect turns == 1
+  expect Hero.pos.x == 464
+}
+
+test C1 "walking into a foe strikes it" in World {
+  expect within 250: world_ready
+  set foes_here[0]?.cx = 29
+  set foes_here[0]?.cy = 24
+  set foes_here[0]?.hp = 9
+  set foes_here[0]?.up = true
+  press right
+  tick 3
+  expect hx == 28
+  expect (foes_here[0]?.hp ?? 9) < 9
+}
+
+test C2 "a slain foe goes down and gives experience" in World {
+  expect within 250: world_ready
+  set foes_here[0]?.cx = 29
+  set foes_here[0]?.cy = 24
+  set foes_here[0]?.hp = 1
+  set foes_here[0]?.kind = foe_kinds.SKELETON
+  set foes_here[0]?.up = true
+  press right
+  tick 3
+  expect foes_here[0]?.up == false
+  expect xp == 4
+  expect within 3: shown("SKELETON DIES")
+}
+
+test I1 "a potion heals six" in World {
+  set potions = 1
+  set hp = 3
+  expect within 250: world_ready
+  press b
+  tick 3
+  expect hp == 9
+  expect potions == 0
+}
+
+test L1 "the stairs lead through a wipe to the lair" in World {
+  set seed = 4242
+  expect within 250: world_ready
+  set hx = 45
+  set hy = 7
+  press up
+  expect within 40: hx == 1
+  expect veil == 255
+  expect within 30: tile_at(lair, 0, 7) == land.exit
+  expect within 10: shown("THE OGRE AWAKES!")
+}
+
+test L2 "the ogre takes a blow" in Lair {
+  tick 24
+  set hx = 4
+  set hy = 5
+  press up
+  expect within 20: ohp < 30
+  expect hy == 5
+}
+
+test L3 "the ogre steps toward the hero" in Lair {
+  tick 24
+  set turns = 0
+  press b
+  expect within 20: oy == 3
+  expect within 3: Ogre.cell.y == 3 && ogre_covers(3, 5)
+  expect Ogre.shown
+  expect tile_at(lair, 3, 2) == land.floor
+}
+
+test L4 "the ogre smashes a hero beside it" in Lair {
+  tick 24
+  set hx = 2
+  set hy = 3
+  set hp = 20
+  press b
+  expect within 40: hp < 20 || shown("THE OGRE MISSES")
+}
+
+test L5 "felling the ogre wins the game" in Lair {
+  tick 24
+  set playing = true
+  set ohp = 1
+  set hx = 4
+  set hy = 5
+  press up
+  expect within 200: shown("THE OGRE IS SLAIN!")
+  expect playing == false
+}
+
+test L6 "the lair's exit leads back to the world, below the stairs" in Lair {
+  tick 24
+  set back_x = 28
+  set back_y = 23
+  press left
+  expect within 30: hx == 28 && hy == 24
+  expect within 250: world_ready
+  expect tile_at(world, START_X, START_Y) == land.grass
+}
+
+test D1 "a hero at zero hp dies, and the save says so" in World {
+  expect within 250: world_ready
+  set playing = true
+  set hp = 0
+  expect within 5: shown("YOU HAVE DIED")
+  expect playing == false
+}
+
+test S1 "a save keeps the seed and the hero, and continuing grows the same world" {
+  tick 3
+  press right
+  tick 2
+  press a
+  expect within 300: world_ready
+  press right
+  tick 12
+  press start
+  tick 2
+  expect seed == 4
+  expect lair_x == 44 && lair_y == 7
+  power_cycle
+  tick 3
+  expect within 10: shown("CONTINUE")
+  press a
+  expect within 300: world_ready
+  expect hx == 29
+  expect seed == 4
+  expect lair_x == 44 && lair_y == 7
+  expect tile_at(world, 44, 7) == land.stairs
+}

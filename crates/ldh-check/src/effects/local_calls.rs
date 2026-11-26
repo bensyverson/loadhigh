@@ -191,11 +191,13 @@ impl<'a> Walker<'_, 'a> {
             "abs" | "sign" | "min" | "max" | "clamp" | "floor" | "ceil" | "round" | "sin"
             | "cos" | "aim" | "rotated" | "angle_of" | "len" | "any" | "all" => {}
             "rand" => self.write(Target::Device(Device::Random), at),
-            "settile" | "clear_edits" | "blit" | "clear" | "center" => self.write(background, at),
+            "settile" | "clear_edits" | "repaint" | "blit" | "clear" | "center" => {
+                self.write(background, at);
+            }
             // Reads only (facts.rs ▸ builtin_reads, recorded above): the
             // background, sound and music, the save slots, a canvas.
-            "tile_at" | "props_at" | "shown" | "scroll_x_at" | "scroll_y_at" | "played"
-            | "has_save" => {}
+            "tile_at" | "props_at" | "shown" | "scroll_x_at" | "scroll_y_at" | "show_at"
+            | "played" | "has_save" => {}
             n if builtins::CANVAS_READS.contains(&n) => {}
             // Drawing writes the canvas its first argument names, a
             // proc-level effect (03 ▸ A canvas).

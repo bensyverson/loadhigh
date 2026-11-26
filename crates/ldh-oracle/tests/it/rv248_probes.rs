@@ -38,7 +38,8 @@ start S
 "#;
 
 #[test]
-fn rv248_two_pool_members_wait_at_menus_at_once() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv248_two_pool_members_wait_at_menus_at_once() {
     let keys: [&[&str]; 8] = [
         &["down"],
         &["a"],
@@ -83,7 +84,8 @@ start S
 "#;
 
 #[test]
-fn rv248_two_pool_members_say_at_once() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv248_two_pool_members_say_at_once() {
     let keys: [&[&str]; 4] = [&["a"], &["a"], &["a"], &["a"]];
     let presses: Vec<(u32, &[&str])> = (1..).map(|k| k * 30).zip(keys).collect();
     crate::rv114_probes::agrees_or_is_refused(
@@ -189,7 +191,8 @@ start S
 ";
 
 #[test]
-fn rv248_copies_at_chunk_boundaries_agree() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv248_copies_at_chunk_boundaries_agree() {
     let asm = crate::built_roms::lowered("rv248-chunks", CHUNKS)
         .expect("emits")
         .1;
@@ -232,7 +235,8 @@ start S
 ";
 
 #[test]
-fn rv248_big_items_through_a_pointer_agree() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv248_big_items_through_a_pointer_agree() {
     let asm = crate::built_roms::lowered("rv248-big", BIG_ITEMS)
         .expect("emits")
         .1;

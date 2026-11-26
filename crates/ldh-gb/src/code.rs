@@ -431,7 +431,7 @@ fn op(a: &mut Asm, cx: &ScriptCx<'_>, op: &Op) -> Result<(), EmitError> {
         Op::Addr { dst, of } => crate::calls::addr(a, *dst, of)?,
         Op::LoadAt { dst, array, index } => crate::arrays::load(a, dst, *array, index)?,
         Op::StoreAt { array, index, src } => crate::arrays::store(a, *array, index, src)?,
-        Op::BandStore { axis, line, src } => crate::raster::store(a, *axis, line, src)?,
+        Op::BandStore { axis, line, src } => crate::raster::store(a, cx.p, *axis, line, src)?,
         Op::Shift { dst, left, n } => crate::arith::shift(a, dst, *left, *n)?,
         Op::AddrData { dst, bytes } => {
             let n = match a.data.iter().position(|d| d == bytes) {
@@ -495,7 +495,7 @@ fn op(a: &mut Asm, cx: &ScriptCx<'_>, op: &Op) -> Result<(), EmitError> {
             cy: row,
             tile,
             allow_tear,
-        } => crate::maps::settile(a, cx.p, map, col, row, tile, *allow_tear)?,
+        } => crate::map_settile::settile(a, cx.p, map, col, row, tile, *allow_tear)?,
         Op::ClearEdits { map, allow_tear } => crate::maps::clear_edits(a, map, *allow_tear),
         Op::Save { slot } => crate::saves::save(a, slot),
         Op::Restore { slot, ok } => crate::saves::restore(a, slot, ok.as_ref())?,

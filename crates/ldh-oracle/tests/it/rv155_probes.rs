@@ -80,7 +80,8 @@ start One
 "#;
 
 #[test]
-fn rv155_an_actors_bare_cut_in_a_gotos_tick_is_dropped() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv155_an_actors_bare_cut_in_a_gotos_tick_is_dropped() {
     must_agree("rv155-goto-actor", GOTO_ACTOR, &ticks(12));
 }
 
@@ -116,7 +117,8 @@ start One
 "#;
 
 #[test]
-fn rv155_a_faded_cut_in_a_gotos_tick_is_dropped() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv155_a_faded_cut_in_a_gotos_tick_is_dropped() {
     must_agree("rv155-goto-faded", GOTO_FADED, &ticks(14));
 }
 
@@ -173,12 +175,14 @@ start S
 }
 
 #[test]
-fn rv155_a_pooled_cutter_at_the_end_of_its_first_pool() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv155_a_pooled_cutter_at_the_end_of_its_first_pool() {
     must_agree("rv155-pool-last", &pooled("PoolLast", true), &ticks(22));
 }
 
 #[test]
-fn rv155_a_pooled_cutter_at_the_start_of_its_second_pool() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv155_a_pooled_cutter_at_the_start_of_its_second_pool() {
     must_agree("rv155-pool-first", &pooled("PoolFirst", false), &ticks(22));
 }
 
@@ -208,7 +212,8 @@ start S
 "#;
 
 #[test]
-fn rv155_cuts_in_press_handlers_before_every_handlers() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv155_cuts_in_press_handlers_before_every_handlers() {
     let input = r#"{"ticks": 34, "keys": [[4, ["a"]], [5, []], [9, ["b"]], [10, []], [17, ["a"]], [18, []], [22, ["b"]], [23, []], [28, ["a"]], [29, []]], "pokes": []}"#;
     must_agree("rv155-press", HANDLERS, input);
 }
@@ -248,7 +253,8 @@ start S
 "#;
 
 #[test]
-fn rv155_a_cut_in_the_turn_a_suspension_ends() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv155_a_cut_in_the_turn_a_suspension_ends() {
     must_agree("rv155-susp-then-cut", SUSPEND_THEN_CUT, &ticks(36));
 }
 
@@ -276,7 +282,8 @@ start S
 "#;
 
 #[test]
-fn rv155_a_cut_body_spawns_an_every_actor() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv155_a_cut_body_spawns_an_every_actor() {
     must_agree("rv155-body-spawns", BODY_SPAWNS, &ticks(24));
 }
 
@@ -307,7 +314,8 @@ start S
 "#;
 
 #[test]
-fn rv155_a_cutter_spawns_an_every_actor_before_its_cut() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv155_a_cutter_spawns_an_every_actor_before_its_cut() {
     must_agree("rv155-spawn-then-cut", SPAWN_THEN_CUT, &ticks(24));
 }
 
@@ -338,6 +346,7 @@ start One
 "#;
 
 #[test]
-fn rv155_sound_across_first_tick_bare_cuts() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv155_sound_across_first_tick_bare_cuts() {
     must_agree("rv155-sound-first", SOUND_FIRST, &ticks(24));
 }

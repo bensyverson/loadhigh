@@ -31,10 +31,11 @@
 //!   in a cut's body has every line it gains written with the body's own
 //!   writes, at once; its spawns wait for the next tick's phase 5.
 //!
-//! A `ram` map larger than the screen with legend spawns, and one past the
-//! hardware map that is `ram` (question 80 (4): the streamer drawing a
-//! shadow is ruled, not built), `double` or a `cell 16` one with an `edits`
-//! log, stop the run as Unsupported.
+//! A `ram` map is held as a ring as any other is, its lines read from its
+//! shadow as they stand when queued (question 80 (4); leaf MbIu2X). A `ram`
+//! map larger than the screen with legend spawns, and one past the
+//! hardware map that is `double` or a `cell 16` one with an `edits` log,
+//! stop the run as Unsupported.
 
 use ldh_ir::ast::{AssetData, AssetId, MapCells, MapData};
 use ldh_target::stream::{CellTiles, Scrolls};
@@ -71,13 +72,12 @@ enum Point {
     Spent,
 }
 
-const RING_RAM: &str = "the camera streamer's ring for a `ram` map larger than the hardware's, drawn from its shadow (question 80 (4))";
-const POINTS_RAM: &str = "the camera streamer's spawn points in a `ram` map larger than the screen, which it does not stream (question 80 (4))";
+const POINTS_RAM: &str = "the camera streamer's spawn points in a `ram` map larger than the screen, which the streamer of a shadow does not make (question 80 (4))";
 const RING_DOUBLE: &str = "the camera streamer's ring for a `double` map";
-/// Defense in depth: `Model::new` refuses every `cell 16` `edits` map, so
-/// no checked program reaches this branch (its name is the lowering's, at
-/// the map's declaration); a caller handing [`ring_needed`] a map directly
-/// stops here with the streamer's name.
+/// Defense in depth: `Model::new` refuses a `cell 16` `edits` map past the
+/// hardware map, so no checked program reaches this branch (its name is
+/// the lowering's, at the map's declaration); a caller handing
+/// [`ring_needed`] a map directly stops here with the streamer's name.
 const RING_EDITS16: &str =
     "the camera streamer's ring for a `cell 16` `edits` map larger than the hardware's";
 
@@ -111,9 +111,7 @@ pub fn ring_needed(model: &Model<'_>, m: &MapData) -> Result<bool, &'static str>
     if cols <= p.maps.width_tiles && rows <= p.maps.height_tiles {
         return Ok(false);
     }
-    if m.storage.cells == MapCells::Ram {
-        Err(RING_RAM)
-    } else if m.storage.double {
+    if m.storage.double {
         Err(RING_DOUBLE)
     } else if matches!(m.storage.cells, MapCells::Edits(_)) && m.cell != 8 {
         Err(RING_EDITS16)

@@ -24,31 +24,31 @@ local or a parameter, or indexing by one, takes its value when stored, so
 fn label(x: u8) -> text { return "HP {x}" } works; any other is read when
 shown, so "HP {player.hp}" tracks the field, and a template may mix both.
 A text in a local or parameter is copied as the glyphs it shows when
-stored, so fn greet(n: text) -> text { return "HI {n}" } works and
-s = "{s}" in a loop never nests. A text shown past 128 glyphs (a say's too),
-or copied past 1024, stops the run, as does one whose holes reach itself.
+stored, so fn greet(n: text) -> text { return "HI {n}" } works.
 
 Text goes to the fixed layer when the scene has one (hud, messages), else
 to the background. say and dialog need a box: messages rows 4 at row 14.
 The fixed layer shows only its declared rows, for text and menu alike:
 hud top 1 overlay 9 for a PAUSE banner on row 9 (D-FIXED-ROW-UNDECLARED).
-A scene with neither has none, so on fixed shows nothing there, and a text
-running on past column 31 must stay in declared rows too.
+A scene with neither has none: on fixed shows nothing there.
 
 menu gives a Choice: .Pick(index) or .Back (B pressed). Options: at (c, r),
 wrap, axis horizontal, disabled [1], start i. menu targets foes lists the
 names in an array of records with name and hp, leaving out those at hp 0;
 .Pick, start and disabled name the array's own indexes.
 
-Fonts: the built-in font is fixed, 8 by 8, ASCII 32 to 126. Declare others:
+Fonts: with none in the header, text uses the built-in 8 by 8 font (ASCII, and
+the say and menu marks). To use your own, declare a fixed font and name it:
+  font arcade fixed from "assets/fonts/arcade.yaff"
+  game Shop { target: dmg, edition: 1, font: arcade }
+A box may name another: messages rows 4 at row 14 font talk, with
   font talk variable from "assets/fonts/talk.yaff"
-  messages rows 4 at row 14 font talk
 Text in a variable font draws over ticks, so it waits: it may stand only
 where a wait may, and never in a hud or with holes. speed N types a letter
 every N ticks; speed max as fast as the tick's write budget allows.
 
 Traps: text in a fixed font draws at once and costs write budget: a long
-redraw every tick can go over it. A template that can pass 128 glyphs warns.
+redraw every tick can go over it.
 A Choice is a union: test it with is .Back or match, never ==. A text is
 shown, never compared: == on one, or a text pattern in a match, is
 D-TEXT-EQUALITY; keep what it stands for in an enum.

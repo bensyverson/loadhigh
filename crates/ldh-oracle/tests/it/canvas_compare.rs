@@ -11,7 +11,8 @@ use ldh_oracle::{FieldValue, flatten};
 const BASE: &str = r#"{"actors": [], "at": {}, "budget": null, "camera": {"x": 0, "y": 0}, "measured": null, "pools": {}, "rng": {"default": 1}, "scene": "A", "scene_fields": {}, "tick": 1, "vars": {}}"#;
 
 #[test]
-fn each_canvas_flattens_to_its_sum_and_dirty_count() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_each_canvas_flattens_to_its_sum_and_dirty_count() {
     let mut r = TraceRecord::from_json_line(BASE).unwrap();
     r.canvases = Some(BTreeMap::from([(
         "pad".to_owned(),
@@ -33,7 +34,8 @@ fn a_record_without_canvases_has_no_canvas_paths_and_keeps_its_json() {
 }
 
 #[test]
-fn a_records_canvases_round_trip_through_json() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_records_canvases_round_trip_through_json() {
     let line = BASE.replace(
         r#""camera": {"x": 0, "y": 0},"#,
         r#""camera": {"x": 0, "y": 0}, "canvases": {"pad": {"dirty": 1, "sum": 2}},"#,

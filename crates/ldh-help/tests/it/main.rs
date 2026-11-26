@@ -1,6 +1,10 @@
 mod common;
 mod examples_check;
+mod frame_casts;
 mod names_resolve;
+mod paint_dx;
+mod raster_help;
 mod routing;
 mod rv257_probes;
 mod std_pages;
+mod tests_page_drain;

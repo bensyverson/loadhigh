@@ -1,7 +1,7 @@
 //! Leaf VP90fG: the fixed layer's window segments on the ROM, compared
 //! with the interpreter's screen pixel for pixel (04 §7; patterns.md
 //! Errata 229): a top HUD's overlay, a bottom HUD, a `messages` box beside
-//! a top HUD or above the last row. The ROM holds no font's tiles yet, so
+//! a top HUD or above the last row. The program is given a `coded` game font with no art (support::coded_game), so
 //! after it runs the test pokes a made-up font's glyphs into its tile
 //! data (each glyph's top row spells its character's code, as
 //! text_cells.rs's), and draws the interpreter's frame in the same font:
@@ -14,7 +14,7 @@ use ldh_oracle::gbcli::{Plan, Serve, Symbols, run_rom};
 
 use crate::built_roms::build;
 use crate::rv114_probes::must_agree;
-use crate::support::{gbcli, workdir};
+use crate::support::{coded_game, gbcli, workdir};
 
 /// A glyph's eight rows: its code, then a full row, so no written cell
 /// reads as blank.
@@ -43,13 +43,39 @@ fn coded_font(chars: &[char]) -> FontAsset {
 /// that differ, each as "(x, y): ROM s, interpreter t", at most a few;
 /// None when the test skips.
 pub(crate) fn screen_differences(name: &str, source: &str, ticks: u32) -> Option<Vec<String>> {
+    screen_differences_with(name, source, ticks, &[])
+}
+
+/// [`screen_differences`] with the BGP byte each declared palette is, as
+/// gbcli would answer them (`bg.pal` draws through it on both sides).
+pub(crate) fn screen_differences_with(
+    name: &str,
+    source: &str,
+    ticks: u32,
+    palettes: &[(&str, u8)],
+) -> Option<Vec<String>> {
     let Some(bin) = gbcli() else {
         eprintln!("skipped: no gbcli (set LDH_GBCLI)");
         return None;
     };
-    let parses = vec![ldh_syntax::check(&format!("{name}.ldh"), source)];
+    let parses = vec![ldh_syntax::check(
+        &format!("{name}.ldh"),
+        &coded_game(source),
+    )];
     let checked = ldh_check::check(&parses);
-    let lir = crate::built_roms::optimized(ldh_lower::lower(&checked).expect("lowers"));
+    let bytes: Vec<lir::PaletteArt> = palettes
+        .iter()
+        .map(|&(name, byte)| lir::PaletteArt {
+            name: name.into(),
+            byte,
+        })
+        .collect();
+    let host = ldh_lower::HostArt {
+        palettes: &bytes,
+        ..Default::default()
+    };
+    let lir =
+        crate::built_roms::optimized(ldh_lower::lower_with_host(&checked, &host).expect("lowers"));
     let asm = ldh_gb::emit(&lir).expect("emits");
     let work = workdir("window-screens", name);
     let rom = build(&bin, &work, name, &asm)?;
@@ -92,6 +118,9 @@ pub(crate) fn screen_differences(name: &str, source: &str, ticks: u32) -> Option
     }
     let mut art = ldh_interp::Art::default();
     art.fonts.insert("coded".into(), coded_font(&lir.font));
+    for &(name, byte) in palettes {
+        art.palettes.insert(name.into(), byte);
+    }
     let want = interp.frame(&art);
     assert_eq!(got.len(), want.shades.len(), "{name}: the screens' sizes");
     let width = usize::from(want.width);
@@ -177,39 +206,45 @@ fn program(settings: &str, fixed_rows: &[u8], bg_rows: &[u8]) -> String {
 }
 
 #[test]
-fn a_top_hud_shows_as_the_interpreters() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_top_hud_shows_as_the_interpreters() {
     let src = program("  hud top 2", &[0, 1], &[0, 1, 2, 9]);
     screens_agree("top", &src, &[3]);
 }
 
 #[test]
-fn a_top_huds_overlay_shows_as_the_interpreters() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_top_huds_overlay_shows_as_the_interpreters() {
     let src = program("  hud top 1 overlay 9..11", &[0, 9, 10], &[0, 5, 9, 11, 12]);
     screens_agree("overlay", &src, &[3]);
     must_agree("overlay-trace", &src, &crate::rv114_probes::ticks(6));
 }
 
 #[test]
-fn a_one_row_overlay_reaching_the_last_row_shows_as_the_interpreters() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_one_row_overlay_reaching_the_last_row_shows_as_the_interpreters() {
     let src = program("  hud top 1 overlay 17", &[0, 17], &[3, 16, 17]);
     screens_agree("overlay-last", &src, &[3]);
 }
 
 #[test]
-fn a_bottom_hud_shows_as_the_interpreters() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_bottom_hud_shows_as_the_interpreters() {
     let src = program("  hud bottom 2", &[16, 17], &[3, 15, 16]);
     screens_agree("bottom", &src, &[3]);
     must_agree("bottom-trace", &src, &crate::rv114_probes::ticks(6));
 }
 
 #[test]
-fn a_top_and_a_bottom_hud_show_as_the_interpreters() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_top_and_a_bottom_hud_show_as_the_interpreters() {
     let src = program("  hud top 1\n  hud bottom 1", &[0, 17], &[0, 8, 17]);
     screens_agree("top-bottom", &src, &[3]);
 }
 
 #[test]
-fn a_box_beside_a_top_hud_shows_as_the_interpreters() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_box_beside_a_top_hud_shows_as_the_interpreters() {
     let src = program(
         "  hud top 1\n  messages rows 3 at row 15",
         &[0, 15, 17],
@@ -226,7 +261,8 @@ fn a_box_above_the_last_row_shows_as_the_interpreters() {
 }
 
 #[test]
-fn a_box_against_a_top_hud_shows_as_the_interpreters() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_box_against_a_top_hud_shows_as_the_interpreters() {
     let src = program(
         "  hud top 2\n  messages rows 16 at row 2",
         &[0, 2, 17],

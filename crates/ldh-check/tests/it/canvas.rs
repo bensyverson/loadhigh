@@ -86,7 +86,6 @@ record Tool {{ slate: canvas, ink: u8 = 3 }}
 proc dab(c: canvas, x: u8, y: u8, ink: u8) {{
   plot(c, x, y, ink)
   if c.width > 8 && !c.pending {{ hline(c, 0, c.width -| 1, c.height -| 1, ink) }}
-  blit(c, 0, 0)
 }}
 fn dark(c: canvas, x: u8, y: u8) -> bool {{
   return ink_at(c, x, y) == 3 && extent(c, x, y, 1) > x
@@ -416,10 +415,12 @@ fn drawing_is_proc_level_and_reading_fn_level() {
 fn blit_takes_a_canvas_wherever_it_takes_a_picture() {
     let src = |stmt: &str| {
         format!(
-            "canvas pad 128x96\n{SPRITE}proc show(c: canvas) {{\n  blit(c, 1, 1)\n}}\nscene S {{\n  {stmt}\n  loop {{ yield }}\n}}\nstart S\n"
+            "canvas pad 128x96\n{SPRITE}proc show(p: picture) {{\n  blit(p, 1, 1)\n}}\nscene S {{\n  {stmt}\n  loop {{ yield }}\n}}\nstart S\n"
         )
     };
-    clean(&src("blit(pad, 2, 1)\n  blit(art, 0, 0)\n  show(pad)"));
+    clean(&src("blit(pad, 2, 1)\n  blit(art, 0, 0)\n  show(art)"));
+    // Only a canvas named at the call: a held one is
+    // D-BLIT-CANVAS-HANDLE's (canvas_blit_handle.rs).
     assert_eq!(codes(&src("blit(3, 0, 0)")), ["D-TYPE-MISMATCH"]);
     assert_eq!(codes(&src("blit(brush, 0, 0)")), ["D-TYPE-MISMATCH"]);
 }

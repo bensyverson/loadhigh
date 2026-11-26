@@ -73,7 +73,7 @@ fn judge_clean(what: &str, doc: &Doc, problems: &mut Vec<String>) {
 fn every_topic_example_checks_with_no_errors() {
     let mut problems = Vec::new();
     let topics = common::topics();
-    assert_eq!(topics.len(), 17, "07's topics but exit-codes");
+    assert_eq!(topics.len(), 19, "07's topics but exit-codes");
     for doc in &topics {
         judge_clean("topic", doc, &mut problems);
     }
@@ -144,16 +144,9 @@ fn every_code_page_example_gives_its_code_or_checks_clean() {
             }
         }
     }
-    assert_eq!(with_examples, 85, "the code pages with written examples");
+    assert_eq!(with_examples, 87, "the code pages with written examples");
     assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
-
-/// What `ldh check` says of every program that uses `std.bigsprite`: the
-/// checker cannot type `tile_at` and `settile` through the module's bare
-/// `map` parameter in `mend`, though the same source inlined into a
-/// program with one tileset checks clean. Exact, so fixing the checker
-/// fails this test and the allowance goes.
-const BIGSPRITE_GAPS: &str = "83:44: D-CHECKER-GAP: the checker cannot type this yet: the result of tile_at; 83:44: D-CHECKER-GAP: the checker cannot type this yet: no type for parameter tile of settile";
 
 #[test]
 fn every_std_module_example_checks_with_no_errors() {
@@ -163,13 +156,8 @@ fn every_std_module_example_checks_with_no_errors() {
             panic!("ldh help std {}", m.name());
         };
         let got = describe(&errors(&diagnostics(m.name(), p.example.source)));
-        let want = if m == ldh_std::Module::Bigsprite {
-            BIGSPRITE_GAPS
-        } else {
-            ""
-        };
-        if got != want {
-            problems.push(format!("std {}: want [{want}], got [{got}]", m.name()));
+        if !got.is_empty() {
+            problems.push(format!("std {}: want none, got [{got}]", m.name()));
         }
     }
     assert!(problems.is_empty(), "{}", problems.join("\n"));

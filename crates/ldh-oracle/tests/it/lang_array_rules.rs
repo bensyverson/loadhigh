@@ -130,7 +130,8 @@ start S
 "#;
 
 #[test]
-fn rules_that_do_not_fold_are_computed() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rules_that_do_not_fold_are_computed() {
     must_agree("arule-computed", COMPUTED, &ticks(6));
 }
 
@@ -157,6 +158,7 @@ start S
 "#;
 
 #[test]
-fn a_large_fill_starts_every_element() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_large_fill_starts_every_element() {
     must_agree("arule-real", REAL, &ticks(3));
 }

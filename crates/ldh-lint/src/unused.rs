@@ -334,7 +334,8 @@ fn unnamed_tops(cx: &Ctx<'_>, reads: &Reads<'_>) -> Vec<Diagnostic> {
             out.push(unused(cx, g.origin, &format!("{word} {}", g.name), None));
         }
     }
-    for a in &cx.typed.assets {
+    let stamped = stamped_sprites(cx.typed);
+    for (i, a) in cx.typed.assets.iter().enumerate() {
         if !cx.own(a.origin) {
             continue;
         }
@@ -342,6 +343,9 @@ fn unnamed_tops(cx: &Ctx<'_>, reads: &Reads<'_>) -> Vec<Diagnostic> {
             AssetKind::Sfx if once(&a.name) => {
                 out.push(unused(cx, a.origin, &format!("sfx {}", a.name), None));
             }
+            // `stamp` draws a frame by its number, so a stamped sprite's
+            // frames are read without being named.
+            AssetKind::Sprite if stamped.contains(&i) => {}
             AssetKind::Sprite => {
                 for m in a.members.iter().skip(1) {
                     if once(m) {
@@ -354,4 +358,15 @@ fn unnamed_tops(cx: &Ctx<'_>, reads: &Reads<'_>) -> Vec<Diagnostic> {
         }
     }
     out
+}
+
+/// The sprites (by place in the typed AST's assets) some `stamp` names,
+/// whose frames it reads by number. The checker refuses a stamp of a sprite
+/// held in a place (D-STAMP-SPRITE-HANDLE), and only a checked program is
+/// linted, so each stamp names one.
+fn stamped_sprites(p: &ldh_ir::ast::Program) -> HashSet<usize> {
+    (ldh_ir::canvas::stamps::calls(p).into_iter())
+        .filter_map(ldh_ir::canvas::stamps::sprite_of)
+        .map(|a| a.index())
+        .collect()
 }

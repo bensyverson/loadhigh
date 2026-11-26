@@ -8,8 +8,8 @@
 //! it (the second hardware map, a row at its row, as `shown` reads it),
 //! else the background at the line's scroll: a raster band's `scroll.x`
 //! and `scroll.y` where one names the line, else the camera's; a `show`
-//! band's false blanks the line, sprites and all, to shade 0 (question
-//! 79 (a)). Then, below a top `hud`'s rows (above its split the cartridge
+//! band's false blanks the line, sprites and all, to the palette's index 0
+//! (question 79 (a); 04 Revision 1790). Then, below a top `hud`'s rows (above its split the cartridge
 //! has OBJ off, 05 ▸ HUD), the objects the profile lets the line show, the first
 //! `per_line` of the table that cover it, the profile's priority picking
 //! which draws where two overlap, a transparent pixel letting the next
@@ -96,10 +96,13 @@ pub fn render(model: &Model<'_>, world: &World<'_>, art: &Art) -> Framebuffer {
     let mut missing_glyphs = Vec::new();
     for line in 0..height {
         let l = usize::from(line);
+        let row = &mut shades[l * usize::from(width)..(l + 1) * usize::from(width)];
         if world.bands.show.get(l).copied().flatten() == Some(false) {
+            // The disabled background draws index 0 through BGP.
+            let blank = (bgp & 3).saturating_sub(world.screen.shift);
+            row.fill(blank);
             continue;
         }
-        let row = &mut shades[l * usize::from(width)..(l + 1) * usize::from(width)];
         let on_fixed = fixed[usize::from(line / tile)];
         let sx = world
             .bands
@@ -143,7 +146,7 @@ pub fn render(model: &Model<'_>, world: &World<'_>, art: &Art) -> Framebuffer {
                     let ink = world.screen.owned(n)[usize::from(v)] & (0x80 >> u) != 0;
                     if ink { 3 } else { 0 }
                 }
-                Some(c) => cell_index(model, art, font, c, u, v),
+                Some(c) => cell_index(model, art, font, world.screen.drawn(c), u, v),
                 None => 0,
             };
             *px = (bgp >> (2 * *px)) & 3;
@@ -220,19 +223,8 @@ fn cell_index(model: &Model<'_>, art: &Art, font: Option<&FontAsset>, c: Cell, u
             let Some(image) = art.images.get(&model.typed.assets[tiles.index()].name) else {
                 return 0;
             };
-            let kind = u32::from(kind);
-            let (tx, ty) = if cell16 {
-                let per_row = (image.asset.width / 2).max(1);
-                (
-                    2 * (kind % per_row) + u32::from(col),
-                    2 * (kind / per_row) + u32::from(row),
-                )
-            } else {
-                let per_row = image.asset.width.max(1);
-                (kind % per_row, kind / per_row)
-            };
             image
-                .tile_at(tx, ty)
+                .kind_tile(u32::from(kind), cell16, col, row)
                 .map_or(0, |e| image.pixel(e.index, u, v))
         }
         // Drawn from the screen's owned tiles (render).
@@ -262,18 +254,10 @@ fn font_of<'g>(
     game: Option<&'g FontAsset>,
     f: Option<ldh_ir::ast::AssetId>,
 ) -> Option<&'g FontAsset> {
-    match f {
-        Some(f) => art.fonts.get(&model.typed.assets[f.index()].name),
-        None => game,
-    }
+    crate::cell_art::font_of(model.typed, art, game, f)
 }
 
-/// The game font: the game's `font:`, else the one the art holds when it
-/// holds one (ldh-std ships no built-in font yet).
+/// The game font: the game's `font:`, else ldh-std's built-in font.
 fn font<'g>(model: &Model<'_>, art: &'g Art) -> Option<&'g FontAsset> {
-    match model.typed.game.as_ref().and_then(|g| g.font) {
-        Some(f) => art.fonts.get(&model.typed.assets[f.index()].name),
-        None if art.fonts.len() == 1 => art.fonts.values().next(),
-        None => None,
-    }
+    crate::cell_art::game_font(model.typed, art)
 }

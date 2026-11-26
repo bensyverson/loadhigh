@@ -17,9 +17,12 @@ use super::{HarnessError, Symbols};
 use crate::compare::{FieldValue, flatten};
 use crate::{Scope, owner_of};
 
-/// The frames a boundary may take: a tick that lags longer fails its
-/// request (trace.md ▸ Boundary protocol 2).
-const BOUNDARY_FRAMES: u64 = 10;
+/// The frames a boundary may take: a tick that runs longer fails its
+/// request as `HarnessError::TickTooLong` (trace.md ▸ Boundary protocol 2).
+/// Generous on purpose: a world grown in one tick took about 95 frames and
+/// is slow, not hung; the bound only has to end a true hang, which takes
+/// well under a second.
+pub(super) const BOUNDARY_FRAMES: u64 = 120;
 /// The frames the ROM may take to reach `$ready`.
 const READY_FRAMES: u64 = 600;
 

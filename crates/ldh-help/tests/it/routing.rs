@@ -93,7 +93,7 @@ fn an_unknown_topic_names_the_nearest_and_lists_the_topics() {
         panic!("{e:?}");
     };
     assert_eq!(near, &["traps"]);
-    assert_eq!(topics.len(), 18);
+    assert_eq!(topics.len(), 20);
     assert_eq!(e.text(), golden("error-unknown-topic.txt"));
 }
 
@@ -193,7 +193,7 @@ fn a_recipe_word_that_matches_none_is_an_error_never_an_empty_page() {
         panic!("{e:?}");
     };
     assert_eq!(near, &["countdown", "count"]);
-    assert_eq!(goals.len(), 21);
+    assert_eq!(goals.len(), 22);
     assert_eq!(e.text(), golden("error-unknown-recipe.txt"));
 }
 

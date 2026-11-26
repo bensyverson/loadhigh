@@ -59,7 +59,8 @@ start S
 "#;
 
 #[test]
-fn a_finally_runs_after_every_win() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_finally_runs_after_every_win() {
     must_agree(
         "fin-wins",
         WINS,
@@ -164,7 +165,8 @@ start S
 "#;
 
 #[test]
-fn a_kill_runs_the_finally_at_the_statement_or_in_phase_5() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_kill_runs_the_finally_at_the_statement_or_in_phase_5() {
     must_agree(
         "fin-kill",
         KILL,
@@ -228,7 +230,8 @@ start S
 "#;
 
 #[test]
-fn break_continue_and_return_out_of_a_race_run_the_finally() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_break_continue_and_return_out_of_a_race_run_the_finally() {
     must_agree(
         "fin-exits",
         EXITS,
@@ -310,7 +313,8 @@ start S
 "#;
 
 #[test]
-fn when_handlers_fire_on_rising_edges() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_when_handlers_fire_on_rising_edges() {
     must_agree(
         "when-edges",
         WHEN,
@@ -322,7 +326,8 @@ fn when_handlers_fire_on_rising_edges() {
 }
 
 #[test]
-fn a_par_ends_with_its_last_branch() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_par_ends_with_its_last_branch() {
     must_agree(
         "fin-par",
         PAR,

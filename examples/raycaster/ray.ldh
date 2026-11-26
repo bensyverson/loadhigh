@@ -1,0 +1,143 @@
+// The raycasting kernel: a 16 by 16 maze as a byte a cell, a DDA that walks one ray
+// across the grid, and a renderer that draws 32 two-pixel shaded, jointed wall
+// columns onto a canvas. It is a module only by being a file in the folder:
+// everything here is plain ldh, no std member, no asm.
+//
+// Units: a cell is 256 units, a position a u16, an angle a u8 (256 to a turn,
+// 0 east, 64 south because y runs down the screen).
+
+// # is a wall, 1 in MAZE; a cell is at row * 16 + column.
+//   ################
+//   #..#...........#
+//   #..#.#####.###.#
+//   #....#...#...#.#
+//   ####.#.#.###.#.#
+//   #....#.#.....#.#
+//   #.####.#######.#
+//   #......#.......#
+//   #.######.#####.#
+//   #.#......#...#.#
+//   #.#.######.#.#.#
+//   #.#........#.#.#
+//   #.##########.#.#
+//   #............#.#
+//   #.##########.#.#
+//   ################
+let MAZE: u8[256] = [
+  1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+  1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1,
+  1, 0, 0, 1, 0, 1, 1, 1, 1, 1, 0, 1, 1, 1, 0, 1,
+  1, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1,
+  1, 1, 1, 1, 0, 1, 0, 1, 0, 1, 1, 1, 0, 1, 0, 1,
+  1, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 1, 0, 1,
+  1, 0, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 0, 1,
+  1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1,
+  1, 0, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 0, 1,
+  1, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1,
+  1, 0, 1, 0, 1, 1, 1, 1, 1, 1, 0, 1, 0, 1, 0, 1,
+  1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 1,
+  1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 1, 0, 1,
+  1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1,
+  1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 1, 0, 1,
+  1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+]
+
+canvas view 64x48
+
+// What each column showed when it was last drawn.
+var ptop: u8[32] = [for i in 0..32: 24]
+var pbot: u8[32] = [for i in 0..32: 24]
+var pink: u8[32] = [for i in 0..32: 0]
+
+// What the last cast found.
+var hit_d: u16 = 0      // distance along the ray, in units
+var hit_side: u8 = 0    // 0: it crossed a wall facing east or west; 1: north or south
+var hit_u: u8 = 0       // where along that wall it landed, 0 to 255
+
+fn solid(cx: u8, cy: u8) -> bool {
+  return MAZE[((cy & 15) << 4) | (cx & 15)] == 1
+}
+
+// Walk one ray from (ox, oy) at angle a to the first wall (DDA: always step
+// whichever grid line is nearer).
+proc cast(ox: u16, oy: u16, a: u8) {
+  let i = min(a, 254)
+  let c = COS256[i]
+  let s = SIN256[i]
+  let ddx = DDX[i]
+  let ddy = DDY[i]
+  var mx = (ox >> 8) as u8
+  var my = (oy >> 8) as u8
+  let fx0 = ox & 255
+  let fy0 = oy & 255
+  var ex = fx0
+  if c > 0 { ex = 256 - fx0 }
+  var ey = fy0
+  if s > 0 { ey = 256 - fy0 }
+  var sdx = (ex * (ddx >> 4)) >> 4
+  var sdy = (ey * (ddy >> 4)) >> 4
+  var side: u8 = 0
+  var d = sdx
+  while true max 24 {
+    if sdx < sdy {
+      if c > 0 { mx += 1 } else { mx -= 1 }
+      side = 0
+      d = sdx
+      sdx = sdx +| ddx
+    } else {
+      if s > 0 { my += 1 } else { my -= 1 }
+      side = 1
+      d = sdy
+      sdy = sdy +| ddy
+    }
+    if solid(mx, my) { break }
+  }
+  hit_d = d
+  hit_side = side
+  // The wall coordinate the ray met, along the wall: y for an east-west wall.
+  let reach = (d as i32)
+  if side == 0 {
+    hit_u = ((oy as i32 + ((reach * (s as i32)) >> 8)) as! u8)
+  } else {
+    hit_u = ((ox as i32 + ((reach * (c as i32)) >> 8)) as! u8)
+  }
+}
+
+// Draw one pixel column: the old wall [ot, ob) is nested in or around the new
+// one [top, bot), both centered, so only the rows that changed are drawn.
+proc draw_col(x: u8, ot: u8, ob: u8, oi: u8, top: u8, bot: u8, ink: u8) {
+  if top > ot { vline(view, x, ot, top - 1, 0) }
+  if bot < ob { vline(view, x, bot, ob - 1, 1) }
+  if ink != oi {
+    vline(view, x, top, bot - 1, ink)
+  } else {
+    if top < ot { vline(view, x, top, ot - 1, ink) }
+    if bot > ob { vline(view, x, ob, bot - 1, ink) }
+  }
+}
+
+// Cast rays first to first + n - 1 of the 32 and draw each as a two pixel
+// wide column: ceiling, floor and a wall whose height falls with distance.
+proc render(ox: u16, oy: u16, ang: u8, first: u8, n: u8) {
+  for k in 0..n {
+    let ray = (first + k) & 31
+    let a = ang +% ((ray << 1) +% 225)
+    cast(ox, oy, a)
+    let perp = ((min(hit_d >> 4, 255)) * CORR[ray << 1]) >> 4
+    let h = HGT[min(perp >> 4, 254) as u8]
+    let top = (48 - h) >> 1
+    let bot = top + h
+    // Joints in the brickwork: every 64 units of wall, a stripe takes the other shade.
+    var ink: u8 = 3
+    if hit_side == 0 { ink = 2 }
+    if (hit_u & 63) < 12 { ink = 5 - ink }
+    let ot = ptop[ray]
+    let ob = pbot[ray]
+    let oi = pink[ray]
+    draw_col(ray << 1, ot, ob, oi, top, bot, ink)
+    draw_col((ray << 1) + 1, ot, ob, oi, top, bot, ink)
+    ptop[ray] = top
+    pbot[ray] = bot
+    pink[ray] = ink
+  }
+}

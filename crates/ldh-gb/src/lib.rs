@@ -20,6 +20,7 @@
 )]
 
 mod anims;
+mod animtiles;
 mod arith;
 mod arrays;
 mod asm;
@@ -48,11 +49,14 @@ pub mod hugedriver;
 mod kernel_words;
 mod lifecycle;
 mod map_data;
+mod map_settile;
 mod maps;
 mod math32;
 pub mod music;
 mod pictures;
 mod raster;
+mod raster_pieces;
+mod raster_show;
 
 mod parts;
 mod peep;
@@ -77,6 +81,7 @@ mod targets;
 mod text;
 mod text_store;
 mod text_waits;
+mod tilesets;
 mod track;
 mod var_waits;
 mod walk;
@@ -89,7 +94,7 @@ use ldh_ir::lir::{Program, Raise, ScriptOwner, Song};
 
 use crate::asm::{Asm, hex};
 
-pub use bank_plan::plan as plan_banks;
+pub use bank_plan::{plan as plan_banks, rom0_padding};
 pub use banks::{
     BANK_BYTES, BankPlan, Banked, MAX_BANK, Place, RomOverflow, TRAMPOLINE_BYTES, Unit,
     script_scenes, section_sizes,
@@ -303,6 +308,7 @@ fn emit_from(
     seamless::constants(&mut a, p)?;
     bg_pal::constants(&mut a, p);
     canvases::constants(&mut a, p)?;
+    animtiles::constants(&mut a, p)?;
     shadows::constants(&mut a, p)?;
     stream::constants(&mut a, p)?;
     points::constants(&mut a, p);
@@ -316,11 +322,20 @@ fn emit_from(
     if p.queue.is_some() {
         embed(&mut a, QUEUE);
     }
+    if animtiles::any(p) {
+        embed(&mut a, animtiles::ANIMTILES);
+    }
     if fill::any(p) {
         embed(&mut a, fill::FILL);
     }
+    if tilesets::copy_needed(p) {
+        embed(&mut a, tilesets::TILE_COPY);
+    }
     if fonts::any(p) {
         embed(&mut a, fonts::FONTS);
+    }
+    if fonts::needs_rows(p) {
+        embed(&mut a, fonts::ROWS);
     }
     if pictures::any(p) {
         embed(&mut a, pictures::BLIT);
@@ -374,6 +389,9 @@ fn emit_from(
         for file in canvases::CANVAS {
             embed(&mut a, file);
         }
+        if canvases::stamps(p) {
+            embed(&mut a, canvases::STAMP);
+        }
     }
     if sound::timed(p) {
         embed(&mut a, sound::TIMER);
@@ -423,9 +441,11 @@ fn emit_from(
     points::data(&mut a, p, &file)?;
     map_data::data(&mut a, p, &file)?;
     maps::picture(&mut a, p, &file);
+    map_settile::settile_table(&mut a, p, &file);
     anims::step(&mut a, p, &file)?;
     text::data(&mut a, p, &file);
     fonts::data(&mut a, p, &file);
+    tilesets::data(&mut a, p, &file);
     hud::data(&mut a, p, &file);
     raster::data(&mut a, p, &file);
 
@@ -434,6 +454,7 @@ fn emit_from(
     sprites::data(&mut a, p, &file)?;
     pictures::data(&mut a, p, &file);
     canvases::data(&mut a, p, &file);
+    animtiles::data(&mut a, p, &file);
     parts::data(&mut a, p, &file)?;
     sprites::phase6(&mut a, p, &file);
     Ok((a.text, a.units))

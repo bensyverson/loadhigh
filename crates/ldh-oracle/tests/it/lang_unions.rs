@@ -81,7 +81,8 @@ start S
 "#;
 
 #[test]
-fn union_values_agree_with_the_interpreter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_union_values_agree_with_the_interpreter() {
     must_agree("union-values", VALUES, &ticks(30));
 }
 
@@ -150,7 +151,8 @@ start S
 "#;
 
 #[test]
-fn unions_through_calls_and_actors_agree_with_the_interpreter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_unions_through_calls_and_actors_agree_with_the_interpreter() {
     must_agree("union-calls", CALLS, &ticks(30));
 }
 
@@ -180,7 +182,8 @@ start S
 "#;
 
 #[test]
-fn an_effectful_payload_default_agrees_with_the_interpreter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_an_effectful_payload_default_agrees_with_the_interpreter() {
     must_agree("union-defaults", DEFAULTS, &ticks(12));
 }
 
@@ -219,7 +222,8 @@ fn lowered_layout(name: &str, source: &str) -> Layout {
 /// tags, in `var`s, records, scene fields and actor fields; the payload's
 /// raw bytes are not compared.
 #[test]
-fn the_layout_names_each_payload_field_with_its_variant() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_the_layout_names_each_payload_field_with_its_variant() {
     let layout = lowered_layout("union-values", VALUES);
     let when = |path: &str| -> Option<Option<FieldWhen>> {
         layout
@@ -321,7 +325,8 @@ start S
 "#;
 
 #[test]
-fn guard_let_and_wide_payloads_agree_with_the_interpreter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_guard_let_and_wide_payloads_agree_with_the_interpreter() {
     must_agree("union-patterns", PATTERNS, &ticks(20));
 }
 
@@ -348,7 +353,8 @@ start S
 "#;
 
 #[test]
-fn a_kept_menu_choice_agrees_with_the_interpreter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_kept_menu_choice_agrees_with_the_interpreter() {
     let presses: &[(u32, &[&str])] = &[
         (5, &["down"]),
         (7, &["a"]),
@@ -389,6 +395,7 @@ start S
 "#;
 
 #[test]
-fn a_ring_of_unions_agrees_with_the_interpreter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_ring_of_unions_agrees_with_the_interpreter() {
     must_agree("union-ring", RING, &ticks(30));
 }

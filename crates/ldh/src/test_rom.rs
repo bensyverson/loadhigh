@@ -29,6 +29,8 @@ use ldh_oracle::{FieldValue, Scope, compare};
 
 use crate::build;
 use crate::error::CliError;
+use crate::test_rom_lines::{Frames, Line};
+use crate::test_rom_look::{Looks, TILE_DATA, TILE_DATA_LEN};
 use crate::test_rom_reads::{BGP, Facts, MAPS, MAPS_LEN, agree, hex_bytes, judge_measure};
 
 /// One ROM a test can power on: the scene it starts in, and its reads.
@@ -43,6 +45,15 @@ struct Machine {
     tear: Option<u16>,
     /// The flag a display-off tick sets (`hTickOff`, ldh-gbcli measure).
     tick_off: Option<u16>,
+}
+
+/// A read waiting on a tick's drained frame.
+enum Waiting {
+    /// What the test read (`shown`, `screen`, `tear`).
+    Read(Observation),
+    /// The screen's visible cells at the test's end, whose tiles the ROM
+    /// must hold the interpreter's pixels in (test_rom_look.rs).
+    Look(Vec<(u16, Option<ldh_interp::Cell>)>),
 }
 
 /// A test's run: its session, the machine, and its last record on the
@@ -67,7 +78,13 @@ struct Run {
     /// LCD's first VBlank (`lcd_off`'s, not `lag`'s; 06 ▸ Trace format).
     lag: i64,
     /// Reads waiting on a tick's drained frame: the ticks run when read.
-    pending: Vec<(u32, Observation)>,
+    pending: Vec<(u32, Waiting)>,
+    /// Line reads (`scroll_x_at`, `scroll_y_at`, `show_at`) waiting on the
+    /// frame their tick published, which is drawn two frames after the
+    /// tick's stop (test_rom_lines.rs): each tick runs under gbcli's
+    /// raster timeline until none waits.
+    lines: Vec<Line>,
+    frames: Frames,
 }
 
 /// The ROMs a test run builds and every test's machine on them.
@@ -78,6 +95,8 @@ pub struct RomCompanion {
     machines: Vec<Machine>,
     scope: Scope,
     facts: Facts,
+    /// The interpreter's art, which the ROM's tile data is held to.
+    looks: Looks,
     run: Option<Run>,
     tests: u32,
 }
@@ -105,9 +124,17 @@ impl RomCompanion {
             layout,
             machines: vec![main],
             facts: Facts::new(lir, typed),
+            looks: Looks::new(lir, typed),
             run: None,
             tests: 0,
         })
+    }
+
+    /// Holds the ROM's tile data to `art`, the art it was made from, from
+    /// here on (test_rom_look.rs); a ROM built without art is not.
+    pub fn with_art(mut self, art: ldh_interp::Art) -> RomCompanion {
+        self.looks.set_art(art);
+        self
     }
 
     /// Adds the ROM at `rom`, built as `lir` to power on in another scene.
@@ -141,6 +168,15 @@ impl RomCompanion {
             None => 0,
         };
         for (ticks, o) in std::mem::take(&mut run.pending) {
+            let o = match o {
+                Waiting::Read(o) => o,
+                Waiting::Look(cells) => {
+                    let data =
+                        read_memory(&mut run.serve, TILE_DATA, TILE_DATA_LEN).map_err(error)?;
+                    self.looks.cells(ticks, &cells, &vram, &data)?;
+                    continue;
+                }
+            };
             match o {
                 Observation::Shown { text, rows, value } => {
                     let rom = self.facts.shown(&text, &rows, &vram, bgp);
@@ -188,30 +224,65 @@ impl RomCompanion {
                     measure_left,
                     ..
                 } => judge_measure(at, &text, "tear", tear, cmp, other, measure_left)?,
-                _ => {}
+                other => {
+                    return Err(RomOutcome::Error(format!(
+                        "a read that cannot wait on a drained frame: {other:?}"
+                    )));
+                }
             }
         }
         Ok(())
     }
 
-    /// One more tick with the buttons held and no pokes, so the reads
-    /// waiting on the last tick's drained frame can be made.
+    /// More ticks with the buttons held and no pokes, so the reads waiting
+    /// on the last tick's drained frame can be made: one for those, and
+    /// for a line read as many as it takes its frame to be drawn (at most
+    /// [`LINE_DRAIN_TICKS`]).
     fn drain_last(&mut self) -> Result<(), RomOutcome> {
-        let Some(run) = self.run.as_mut() else {
-            return Ok(());
-        };
-        if run.pending.is_empty() {
-            return Ok(());
+        let mut extra = 0;
+        loop {
+            let Some(run) = self.run.as_mut() else {
+                return Ok(());
+            };
+            if run.pending.is_empty() && run.lines.is_empty() {
+                return Ok(());
+            }
+            if extra == LINE_DRAIN_TICKS {
+                let what = run.lines.first().map_or_else(
+                    || "a read".to_owned(),
+                    |l| format!("`{}({})` read on tick {}", l.read.word(), l.line, l.ticks),
+                );
+                return Err(RomOutcome::Skipped {
+                    at: None,
+                    why: format!("{what}, whose frame was not drawn in {extra} more ticks"),
+                });
+            }
+            extra += 1;
+            let m = &self.machines[run.machine];
+            let clear: Vec<(u16, u8)> = m.played.iter().map(|&(_, a)| (a, 0)).collect();
+            let held = run.steps.held();
+            let stop = run
+                .steps
+                .tick_drawing(
+                    &mut run.serve,
+                    &m.plan,
+                    &held,
+                    &[],
+                    (&clear, &[]),
+                    !run.lines.is_empty(),
+                )
+                .map_err(|e| RomOutcome::Error(e.to_string()))?;
+            run.frames.feed(&stop.drawn, &run.lines);
+            run.frames.judge(&mut run.lines)?;
+            self.resolve()?;
         }
-        let m = &self.machines[run.machine];
-        let clear: Vec<(u16, u8)> = m.played.iter().map(|&(_, a)| (a, 0)).collect();
-        let held = run.steps.held();
-        run.steps
-            .tick_writing(&mut run.serve, &m.plan, &held, &[], &clear, &[])
-            .map_err(|e| RomOutcome::Error(e.to_string()))?;
-        self.resolve()
     }
 }
+
+/// The most ticks a test's end runs to draw the frame a line read waits on:
+/// the frame is the second to complete after the read's stop, which a tick
+/// that lags (a frame lost to a long tick) can push out by one a tick.
+const LINE_DRAIN_TICKS: u32 = 8;
 
 /// A ROM `lir` built at `rom`, its symbols read from the `.sym` beside it.
 fn machine(
@@ -336,6 +407,8 @@ impl Companion for RomCompanion {
         // Power-on's state is compared before any poke or tick, so a test
         // that runs none, or pokes first, still checks where the ROM starts.
         judge(&self.scope, power_on, &ready)?;
+        let tiles = read_memory(&mut serve, TILE_DATA, TILE_DATA_LEN).map_err(error)?;
+        self.looks.power_on(&tiles)?;
         self.run = Some(Run {
             serve,
             steps,
@@ -347,6 +420,8 @@ impl Companion for RomCompanion {
             off: true,
             lag: 0,
             pending: Vec::new(),
+            lines: Vec::new(),
+            frames: Frames::default(),
         });
         Ok(())
     }
@@ -367,8 +442,16 @@ impl Companion for RomCompanion {
         let reads: Vec<u16> = m.tick_off.into_iter().collect();
         let stop = run
             .steps
-            .tick_writing(&mut run.serve, &m.plan, held, &pokes, &clear, &reads)
+            .tick_drawing(
+                &mut run.serve,
+                &m.plan,
+                held,
+                &pokes,
+                (&clear, &reads),
+                !run.lines.is_empty(),
+            )
             .map_err(|e| RomOutcome::Error(e.to_string()))?;
+        run.frames.feed(&stop.drawn, &run.lines);
         run.last = after.clone();
         // The first tick's frames are power-on's; a tick lit after a
         // display-off one waits for the LCD's first VBlank.
@@ -380,6 +463,7 @@ impl Companion for RomCompanion {
         run.off = off;
         run.frame = stop.frame;
         judge(&self.scope, after, &stop.record)?;
+        run.frames.judge(&mut run.lines)?;
         self.resolve()
     }
 
@@ -425,11 +509,40 @@ impl Companion for RomCompanion {
                 other,
                 measure_left,
             } => judge_measure(at, &text, "lag", run.lag, cmp, other, measure_left),
+            Observation::Line { read, line, value } => {
+                if ticks == 0 {
+                    return Err(RomOutcome::Skipped {
+                        at: None,
+                        why: format!(
+                            "`{}({line})` read before the first tick, when no frame has been \
+                             published for it",
+                            read.word()
+                        ),
+                    });
+                }
+                if run.lines.is_empty() {
+                    run.frames.reset();
+                }
+                run.lines.push(run.frames.wait(ticks, read, line, value));
+                Ok(())
+            }
             o => {
-                run.pending.push((ticks, o));
+                run.pending.push((ticks, Waiting::Read(o)));
                 Ok(())
             }
         }
+    }
+
+    fn look(
+        &mut self,
+        ticks: u32,
+        cells: Vec<(u16, Option<ldh_interp::Cell>)>,
+    ) -> Result<(), RomOutcome> {
+        let Some(run) = self.run.as_mut() else {
+            return Err(RomOutcome::Error("no ROM session".into()));
+        };
+        run.pending.push((ticks, Waiting::Look(cells)));
+        Ok(())
     }
 
     fn power_cycle(&mut self, power_on: &TraceRecord) -> Result<(), RomOutcome> {
@@ -438,11 +551,11 @@ impl Companion for RomCompanion {
         };
         // A read waiting on the last tick's drained frame would need one
         // more tick, which could change the battery's RAM before the cycle.
-        if !run.pending.is_empty() {
+        if !run.pending.is_empty() || !run.lines.is_empty() {
             return Err(RomOutcome::Skipped {
                 at: None,
-                why: "a read waiting on a drained frame (`shown`, `screen`, `tear`) right \
-                      before `power_cycle`"
+                why: "a read waiting on a drained frame (`shown`, `screen`, `tear`, a line's \
+                      scroll or `show_at`) right before `power_cycle`"
                     .into(),
             });
         }
@@ -537,10 +650,7 @@ pub fn build_for_tests(
     g: &crate::game::Game,
     checked: &ldh_check::Checked<'_>,
 ) -> Result<RomBuild, CliError> {
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_nanos());
-    let work = std::env::temp_dir().join(format!("ldh-test-{}-{nanos}", std::process::id()));
+    let work = build::scratch_dir("ldh-test");
     let rom = work.join("game.gb");
     let mut out = RomBuild {
         work: work.clone(),
@@ -557,17 +667,19 @@ pub fn build_for_tests(
             Err(e)
         }
     };
-    let (_, lir) = match build::build_lir_into(path, g, checked, &rom, &passes, None) {
-        Ok(built) => built,
+    let built = match build::build_rom(path, g, checked, &rom, &passes, None) {
+        Ok(built) => (built.lir, built.art),
         Err(e) => {
             out.built = Err(refused(e)?);
             return Ok(out);
         }
     };
+    let (lir, art) = built;
     let Some(typed) = checked.runnable() else {
         return Ok(out);
     };
-    let mut companion = RomCompanion::new(path, &build::gbcli(), &work, &rom, &lir, typed)?;
+    let mut companion =
+        RomCompanion::new(path, &build::gbcli(), &work, &rom, &lir, typed)?.with_art(art);
     let mut scenes: Vec<&str> = typed
         .tests
         .iter()
@@ -579,8 +691,8 @@ pub fn build_for_tests(
     scenes.dedup();
     for (i, scene) in scenes.into_iter().enumerate() {
         let at = work.join(format!("start-{i}.gb"));
-        let (_, lir) = build::build_lir_into(path, g, checked, &at, &passes, Some(scene))?;
-        companion.add_start(path, &at, &lir)?;
+        let built = build::build_rom(path, g, checked, &at, &passes, Some(scene))?;
+        companion.add_start(path, &at, &built.lir)?;
     }
     out.built = Ok(companion);
     Ok(out)

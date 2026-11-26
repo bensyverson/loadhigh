@@ -18,6 +18,8 @@ ldh-check.workspace = true
 ldh-tables.workspace = true
 ldh-target.workspace = true
 ldh-ir.workspace = true
+# The built-in game font's glyphs (builtin_font.rs).
+ldh-std.workspace = true
 # The run's warnings are 08's W- diagnostics (warn.rs).
 ldh-diag.workspace = true
 # The key script's events: gbcli's own grammar (07 ▸ Shared types).

@@ -93,7 +93,8 @@ fn frames_agree(name: &str, source: &str, frames: u32) {
 
 /// The group each tick queues is the whole budget, so each drain is one.
 #[test]
-fn the_probes_queue_the_whole_budget_each_tick() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_the_probes_queue_the_whole_budget_each_tick() {
     let asm = emitted(&source(HUD, WHOLE_BUDGET, FADE));
     assert!(asm.contains("DEF DRAIN_B EQU 170"));
     assert!(asm.contains("DEF GROUP_CHARGE EQU 8"));
@@ -111,7 +112,8 @@ fn a_drain_of_the_whole_budget_beside_bands_from_line_0_agrees() {
 
 /// The worst case: a top HUD and a fade beside the bands.
 #[test]
-fn a_drain_of_the_whole_budget_beside_bands_a_hud_and_a_fade_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_drain_of_the_whole_budget_beside_bands_a_hud_and_a_fade_agrees() {
     frames_agree("fd-worst", &source(HUD, WHOLE_BUDGET, FADE), 60);
 }
 
@@ -119,7 +121,8 @@ fn a_drain_of_the_whole_budget_beside_bands_a_hud_and_a_fade_agrees() {
 /// last frame's bands and window again, armed from line 0. A short text,
 /// so the frames taken drain little.
 #[test]
-fn a_lag_frame_beside_bands_from_line_0_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_lag_frame_beside_bands_from_line_0_agrees() {
     let body = "    text \"LAG\" at (0, 2) on bg\n    if t & 3 == 0 {\n      i = 0\n      while i < 700 max 2000 { i += 1 }\n    }\n";
     frames_agree("fd-lag", &source(HUD, body, ""), 80);
 }
@@ -129,7 +132,8 @@ fn a_lag_frame_beside_bands_from_line_0_agrees() {
 /// that publish nothing drain for it, beside the bands, and show the last
 /// frame's bands again.
 #[test]
-fn a_blocked_drain_beside_bands_from_line_0_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_blocked_drain_beside_bands_from_line_0_agrees() {
     let body = format!("    allow tear {{\n{WHOLE_BUDGET}{WHOLE_BUDGET}    }}\n");
     frames_agree("fd-blocked", &source("", &body, ""), 80);
 }

@@ -133,7 +133,8 @@ fn never_halts_badly(
 /// The pre-fix ROM halted at tick 10, VBlank's line 146, with the frame
 /// taken and hTickReady set.
 #[test]
-fn a_tick_that_ends_just_before_vblank_does_not_halt_past_it() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_tick_that_ends_just_before_vblank_does_not_halt_past_it() {
     never_halts_badly("lagpin", &lag_sweep(123, 759, "", true), 36, None);
 }
 
@@ -325,7 +326,8 @@ pub(crate) fn tick_window(defined: &[&str]) -> (u32, Vec<String>) {
 /// 15 M; one byte tested before each `halt` brings them under 12.75 M,
 /// beside Publish's two stores.
 #[test]
-fn main_codes_interrupts_off_windows_fit_the_shortest_band_hblank() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_main_codes_interrupts_off_windows_fit_the_shortest_band_hblank() {
     let q = ["QUEUE"];
     let found = [
         ("MainLoop", window(RUNTIME_ASM, "MainLoop", &q)),

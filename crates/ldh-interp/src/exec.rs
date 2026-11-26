@@ -125,14 +125,28 @@ fn repeat_step<'a>(frames: &mut Vec<Frame<'a>>, env: &Env) -> Flow<'a> {
 pub const STEPS_PER_TICK: u32 = 1 << 22;
 
 impl<'w, 'a> Exec<'w, 'a> {
-    /// The limit a tick stops with past its step budget, naming the
-    /// statement the trail is at; out of line, off `run`'s frame.
+    /// The limit a tick stops with past its step budget, naming the loop
+    /// that has gone round most since the trail last waited (the runaway:
+    /// the statement the last step happened to be in would be an inner
+    /// loop's, or any other, by chance), else the statement the trail is
+    /// at; out of line, off `run`'s frame.
     #[inline(never)]
     fn over_budget(&self, frames: &[Frame<'a>]) -> Fault {
-        let at = frames.iter().rev().find_map(|f| match f {
+        let current = |f: &Frame<'a>| match f {
             Frame::Block { stmts, next, .. } => stmts.get(next.saturating_sub(1)),
             _ => None,
-        });
+        };
+        // The outermost on a tie: its rounds hold the inner loops'.
+        let runaway = frames
+            .iter()
+            .enumerate()
+            .filter_map(|(i, f)| match f {
+                Frame::While { count, .. } if *count > 1 && i > 0 => Some((i, *count)),
+                _ => None,
+            })
+            .max_by_key(|&(i, count)| (count, std::cmp::Reverse(i)))
+            .and_then(|(i, _)| current(&frames[i - 1]));
+        let at = runaway.or_else(|| frames.iter().rev().find_map(current));
         Fault::limit(Limit::StepBudget, at.map_or("", |s| self.text(&s.origin)))
     }
 

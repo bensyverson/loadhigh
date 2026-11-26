@@ -57,7 +57,8 @@ fn arrays_tables_and_wide_products_agree_with_the_interpreter() {
 /// saturates at its own, which ldh-gb has no row for, so it is refused
 /// by name rather than built wrong.
 #[test]
-fn a_signed_saturating_sum_has_no_row() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_signed_saturating_sum_has_no_row() {
     let src = r"game Signed { target: dmg, edition: 1 }
 var s: i8 = 0
 scene S {

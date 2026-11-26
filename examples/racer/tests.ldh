@@ -1,0 +1,127 @@
+// Tests for Road Rush: steering, speed, collisions and the finish.
+
+test D1 "gas builds speed and letting go coasts" in Race {
+  tick 1
+  expect car.speed == 0
+  hold a for 60
+  expect car.speed > 1
+  let fast = car.speed
+  release a
+  tick 30
+  expect car.speed < fast
+  expect car.speed > 0
+}
+
+test S1 "right steers right and left steers left" in Race {
+  tick 1
+  hold a for 30
+  hold right for 20
+  expect car.lane > 0
+  hold left for 60
+  expect car.lane < 0
+}
+
+test S2 "the sprite follows the car's lane" in Race {
+  tick 1
+  hold a for 30
+  hold right for 20
+  expect Me.pos.x > 64
+}
+
+test D2 "brake slows the car" in Race {
+  tick 1
+  hold a for 80
+  let fast = car.speed
+  hold b for 10
+  expect car.speed < fast
+}
+
+test D3 "leaving the road slows the car" in Race {
+  tick 1
+  hold a for 80
+  expect car.speed > 2
+  set car.lane = 100
+  hold a for 40
+  expect car.off
+  expect car.speed < 2
+}
+
+test C1 "ramming a rival costs a hit and slows the car" in Race {
+  tick 1
+  if let o = others.first {
+    o.gap = 30
+    o.lane = 0
+  }
+  set car.speed = 3.0
+  expect within 30: hits == 1
+  expect car.speed < 3
+}
+
+test C2 "the third hit wrecks the car" in Race {
+  tick 1
+  set hits = 2
+  if let o = others.first {
+    o.gap = 30
+    o.lane = 0
+  }
+  set car.speed = 3.0
+  expect within 30: outcome == Outcome.wrecked
+}
+
+test F1 "finishing the last lap ends the race" in Race {
+  tick 1
+  set run.lap = 2
+  set run.seg = 7
+  set run.into = 150
+  hold a for 120
+  expect within 200: outcome == Outcome.won
+}
+
+test F2 "a lap short of the finish keeps racing" in Race {
+  tick 1
+  set run.lap = 0
+  set run.seg = 7
+  set run.into = 150
+  hold a for 200
+  expect run.lap == 1
+  expect outcome == Outcome.racing
+}
+
+test B1 "the road bends on the lines below the horizon and not at the car" in Race {
+  tick 1
+  set run.seg = 1
+  hold a for 60
+  expect scroll_x_at(76) != 0
+  expect scroll_x_at(143) == 0
+  expect scroll_x_at(10) == view.sky_x
+}
+
+test B2 "a straight road is not bent" in Race {
+  tick 1
+  set run.seg = 0
+  hold a for 30
+  expect scroll_x_at(80) == 0
+  expect scroll_x_at(120) == 0
+}
+
+test B3 "the stripes move toward the car" in Race {
+  tick 1
+  hold a for 10
+  let before = scroll_y_at(120)
+  hold a for 40
+  let mid = scroll_y_at(120)
+  hold a for 40
+  expect scroll_y_at(120) != before || mid != before
+  expect scroll_y_at(120) != before
+}
+
+test R1 "a rival far ahead is drawn higher on the screen than a near one" in Race {
+  tick 1
+  set others[0]?.gap = 200
+  set others[0]?.lane = 28
+  tick 2
+  expect (others[0]?.pos.y ?? 0) < 100
+  set others[0]?.gap = 20
+  tick 2
+  expect (others[0]?.pos.y ?? 0) > 110
+}

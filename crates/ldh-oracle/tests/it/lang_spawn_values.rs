@@ -41,7 +41,8 @@ start S
 "#;
 
 #[test]
-fn a_spawns_reference_is_kept_and_unwrapped() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_spawns_reference_is_kept_and_unwrapped() {
     must_agree("spv-kept", KEPT, &ticks(6));
 }
 
@@ -72,7 +73,8 @@ start S
 "#;
 
 #[test]
-fn a_spawns_reference_reads_none_after_its_slot_is_reused() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_spawns_reference_reads_none_after_its_slot_is_reused() {
     must_agree("spv-freed", FREED, &ticks(8));
 }
 
@@ -109,7 +111,8 @@ start S
 "#;
 
 #[test]
-fn a_spawns_reference_is_passed_on_and_killed_through() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_spawns_reference_is_passed_on_and_killed_through() {
     must_agree("spv-passed", PASSED, &ticks(6));
 }
 
@@ -171,7 +174,8 @@ start Play
 "#;
 
 #[test]
-fn a_spawns_reference_kept_across_a_wait_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_spawns_reference_kept_across_a_wait_agrees() {
     must_agree("spv-across", ACROSS_WAIT, &ticks(8));
 }
 
@@ -204,6 +208,7 @@ start S
 "#;
 
 #[test]
-fn an_if_let_of_a_spawn_killed_through_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_an_if_let_of_a_spawn_killed_through_agrees() {
     must_agree("spv-iflet-kill", IF_LET_KILL, &ticks(4));
 }

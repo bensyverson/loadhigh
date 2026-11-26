@@ -23,9 +23,10 @@ use ldh_syntax::ast::Node;
 
 use super::{Body, Event, Reads};
 use crate::const_let::{RUN_TIME_BUILTINS, fn_reads, stream_rand};
-use crate::effects::{Target, builtin_reads};
+use crate::effects::{Device, Target, builtin_reads};
 use crate::program::{NodeKey, Resolution};
 use crate::symbols::Def;
+use crate::ty::{AssetKind, Ty};
 
 use crate::template_walk::{Layer, Mode, Stored, Walker};
 
@@ -60,6 +61,11 @@ impl<'a> Reads<'_, 'a> {
                 NodeKind::CallExpr if m.live => {
                     if let Some(event) = self.call(file, n) {
                         out.push((n, event));
+                    }
+                }
+                NodeKind::FieldExpr if m.live => {
+                    if let Some(state) = self.canvas_pending(file, n) {
+                        out.push((n, Event::Reads(state)));
                     }
                 }
                 _ => {}
@@ -112,6 +118,22 @@ impl<'a> Reads<'_, 'a> {
             Resolution::Builtin if RUN_TIME_BUILTINS.contains(&text) => Some(text.to_owned()),
             _ => None,
         }
+    }
+
+    /// What field read `n` reads when it is a canvas's `pending`, the
+    /// dirty bits the trickle clears, which a canvas handle or its name
+    /// reads alike; a side is a constant (04 §7 ▸ Canvases).
+    fn canvas_pending(&self, file: usize, n: Node<'a>) -> Option<String> {
+        let base = n.children().next()?;
+        let field = n.words().last()?;
+        let key = NodeKey::of(file, base);
+        let named = matches!(
+            self.program.resolutions.get(&key),
+            Some(Resolution::Item(Def::Asset(AssetKind::Canvas)))
+        );
+        let held = self.program.expr_types.get(&key) == Some(&Ty::Asset(AssetKind::Canvas));
+        (field.text == "pending" && (named || held))
+            .then(|| Target::Device(Device::Canvas).to_string())
     }
 
     /// What call `n` reads by what it calls: a proc, a task, a `fn` by

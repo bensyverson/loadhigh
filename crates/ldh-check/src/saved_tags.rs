@@ -16,7 +16,7 @@
 use std::collections::HashMap;
 
 use ldh_diag::{Code, Diagnostic};
-use ldh_ir::ast::{AssetData, AssetId, Mutability, Program, RecordId, Type};
+use ldh_ir::ast::{AssetData, AssetId, Mutability, Program, Type};
 use ldh_ir::{canvas, sav};
 use ldh_syntax::ast::ItemKind;
 
@@ -106,19 +106,27 @@ pub(crate) fn check(program: &CheckedProgram<'_>, typed: &Program) -> Vec<Diagno
     out
 }
 
-/// Whether `t` holds a record that holds itself, through the records,
-/// arrays and optionals `sav::type_form` spells out (`path`: the records
-/// being read), so that the form, which follows them, would not end.
-fn holds_itself(p: &Program, t: &Type, path: &mut Vec<RecordId>) -> bool {
+/// Whether `t` holds a record or union that holds itself, through the
+/// records, unions, arrays and optionals `sav::type_form` spells out
+/// (`path`: the ones being read), so that the form, which follows them,
+/// would not end.
+fn holds_itself(p: &Program, t: &Type, path: &mut Vec<Type>) -> bool {
     match t {
-        Type::Record(id) => {
-            if path.contains(id) {
+        Type::Record(_) | Type::Union(_) => {
+            if path.contains(t) {
                 return true;
             }
-            path.push(*id);
-            let held = (p.records.get(id.index()).into_iter())
-                .flat_map(|d| &d.fields)
-                .any(|f| holds_itself(p, &f.ty, path));
+            path.push(t.clone());
+            let held = match t {
+                Type::Record(id) => (p.records.get(id.index()).into_iter())
+                    .flat_map(|d| &d.fields)
+                    .any(|f| holds_itself(p, &f.ty, path)),
+                Type::Union(id) => (p.unions.get(id.index()).into_iter())
+                    .flat_map(|d| &d.variants)
+                    .flat_map(|v| &v.fields)
+                    .any(|f| holds_itself(p, &f.ty, path)),
+                _ => false,
+            };
             path.pop();
             held
         }

@@ -5,7 +5,7 @@ version = 4
 [[package]]
 name = "gbcli-core"
 version = "0.1.0"
-source = "git+ssh://git@github.com/bensyverson/gbcli.git?rev=385a170df6464a4cab4d566a16e26ca6735ac572#385a170df6464a4cab4d566a16e26ca6735ac572"
+source = "git+ssh://git@github.com/bensyverson/gbcli.git?rev=14a3702acbea568c806188b35ece4b8e1e3d55ed#14a3702acbea568c806188b35ece4b8e1e3d55ed"
 dependencies = [
  "gbcli-flash",
 ]
@@ -13,12 +13,12 @@ dependencies = [
 [[package]]
 name = "gbcli-flash"
 version = "0.1.0"
-source = "git+ssh://git@github.com/bensyverson/gbcli.git?rev=385a170df6464a4cab4d566a16e26ca6735ac572#385a170df6464a4cab4d566a16e26ca6735ac572"
+source = "git+ssh://git@github.com/bensyverson/gbcli.git?rev=14a3702acbea568c806188b35ece4b8e1e3d55ed#14a3702acbea568c806188b35ece4b8e1e3d55ed"
 
 [[package]]
 name = "gbcli-protocol"
 version = "0.1.0"
-source = "git+ssh://git@github.com/bensyverson/gbcli.git?rev=385a170df6464a4cab4d566a16e26ca6735ac572#385a170df6464a4cab4d566a16e26ca6735ac572"
+source = "git+ssh://git@github.com/bensyverson/gbcli.git?rev=14a3702acbea568c806188b35ece4b8e1e3d55ed#14a3702acbea568c806188b35ece4b8e1e3d55ed"
 dependencies = [
  "gbcli-core",
  "serde",
@@ -162,6 +162,7 @@ dependencies = [
  "ldh-check",
  "ldh-diag",
  "ldh-ir",
+ "ldh-std",
  "ldh-syntax",
  "ldh-tables",
  "ldh-target",
@@ -200,6 +201,7 @@ dependencies = [
  "ldh-diag",
  "ldh-ir",
  "ldh-opt",
+ "ldh-std",
  "ldh-syntax",
  "ldh-tables",
  "ldh-target",

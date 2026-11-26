@@ -74,6 +74,17 @@ pub enum Unit {
     /// units; its descriptor and tables stay in ROM0 (patterns.md Errata
     /// 178, 204).
     PartsStore(usize),
+    /// Tileset run `i`'s tiles, `TilesetTiles<i>`, which ProgramInit
+    /// copies to video memory with the run's bank mapped, so any bank is
+    /// right (tilesets.rs).
+    Tiles(usize),
+    /// Font run `i`'s tiles, `FontTiles<i>`, copied by ProgramInit with
+    /// the run's bank mapped (fonts.rs), so any bank is right.
+    FontTiles(usize),
+    /// The blitted pictures' tiles, `PictureTiles`, which `PicturesInit`
+    /// copies to video memory with the unit's bank mapped (pictures.rs),
+    /// so any bank is right.
+    PictureTiles,
     /// Scene `si`'s walk, `Tick_<si>` with its phases 3 and 4, which
     /// `TickScene` enters only while the scene is current and its bank
     /// mapped (patterns.md Errata 431).
@@ -140,7 +151,7 @@ pub struct RomOverflow {
 pub fn section_sizes(map: &str) -> HashMap<String, u32> {
     rom_sections(map)
         .into_iter()
-        .map(|(_, name, bytes)| (name, bytes))
+        .map(|(_, name, bytes, _)| (name, bytes))
         .collect()
 }
 
@@ -149,14 +160,23 @@ pub fn section_sizes(map: &str) -> HashMap<String, u32> {
 pub(crate) fn rom0_sections(map: &str) -> Vec<(String, u32)> {
     rom_sections(map)
         .into_iter()
-        .filter(|(rom0, _, _)| *rom0)
-        .map(|(_, name, bytes)| (name, bytes))
+        .filter(|(rom0, ..)| *rom0)
+        .map(|(_, name, bytes, _)| (name, bytes))
+        .collect()
+}
+
+/// Where each section an rgblink `.map` lists in ROM0 starts, by name.
+pub(crate) fn rom0_starts(map: &str) -> HashMap<String, u32> {
+    rom_sections(map)
+        .into_iter()
+        .filter(|(rom0, ..)| *rom0)
+        .map(|(_, name, _, start)| (name, start))
         .collect()
 }
 
 /// Every ROM section an rgblink `.map` lists, in its order: whether it is
-/// in ROM0, its name and its bytes.
-fn rom_sections(map: &str) -> Vec<(bool, String, u32)> {
+/// in ROM0, its name, its bytes and its start address.
+fn rom_sections(map: &str) -> Vec<(bool, String, u32, u32)> {
     let mut out = Vec::new();
     let mut bank = None;
     for line in map.lines() {
@@ -178,8 +198,12 @@ fn rom_sections(map: &str) -> Vec<(bool, String, u32)> {
             .split_once("($")
             .and_then(|(_, r)| r.split_once(' '))
             .and_then(|(hex, _)| u32::from_str_radix(hex, 16).ok());
+        let start = rest
+            .strip_prefix('$')
+            .and_then(|r| r.split_once('-'))
+            .and_then(|(hex, _)| u32::from_str_radix(hex, 16).ok());
         if let (Some(bytes), Some(name)) = (bytes, rest.split('"').nth(1)) {
-            out.push((rom0, name.to_owned(), bytes));
+            out.push((rom0, name.to_owned(), bytes, start.unwrap_or(0)));
         }
     }
     out

@@ -1,3 +1,4 @@
+mod animtiles;
 mod ast_call;
 mod ast_decl;
 mod ast_error;
@@ -15,5 +16,6 @@ mod rv224_probes;
 mod rv43_place_depth;
 mod sav_format;
 mod sav_slots;
+mod stamps;
 mod tone_pitch;
 mod trace_bands;

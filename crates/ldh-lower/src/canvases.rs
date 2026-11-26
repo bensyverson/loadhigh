@@ -16,6 +16,7 @@
 
 use ldh_ir::ast::{self, Arg, AssetData, AssetId, CanvasOp, Origin, declaration_order};
 use ldh_ir::lir::{Canvas, CanvasDraw, CanvasRead, Op, Operand};
+use ldh_tables::Scalar;
 
 use crate::LowerError;
 use crate::code::Lower;
@@ -107,12 +108,17 @@ pub(crate) fn lir(
         };
         let tiles = usize::from(e.c.tiles());
         if next + tiles > 256 {
-            return Err(LowerError::Unsupported {
+            return Err(LowerError::Limit {
                 what: format!(
-                    "canvas `{}`'s tiles past the 256 one background map indexes (from tile {next}, {tiles} tiles)",
-                    e.name
+                    "canvas `{}`'s {tiles} tiles, from tile {next}, run past the 256 tiles one background map indexes: \
+                     every canvas of every scene is placed at once, after the {first} {taken} the blank tile, \
+                     font glyphs, maps, sprites and pictures take, so all the canvases together must fit in {}",
+                    e.name,
+                    256usize.saturating_sub(first),
+                    taken = if first == 1 { "tile" } else { "tiles" },
                 ),
-                at: String::new(),
+                remedy: "make a canvas smaller, or draw into one canvas from both scenes"
+                    .to_owned(),
             });
         }
         out.push(Canvas {
@@ -167,13 +173,70 @@ impl Lower<'_> {
             CanvasOp::Hline => CanvasDraw::Hline,
             CanvasOp::Vline => CanvasDraw::Vline,
             CanvasOp::Fill => CanvasDraw::Fill,
-            CanvasOp::Stamp => {
-                return Err(self.unsupported("`stamp` (a sprite's frame drawn on a canvas)", o));
-            }
+            CanvasOp::Stamp => return self.canvas_stamp(o, c),
             _ => return Err(LowerError::Internal("a canvas read as a statement".into())),
         };
         let (canvas, args) = self.canvas_args(o, c, draw.arity())?;
         self.op(o, Op::CanvasDraw { draw, canvas, args });
+        Ok(())
+    }
+
+    /// `stamp(c, s, frame, x, y)`: the sprite is a constant, its index
+    /// among the program's sprites (stamps.rs bakes its frames), so the
+    /// op's arguments are that, the frame, x and y.
+    fn canvas_stamp(&mut self, o: &Origin, c: &ast::Call) -> Result<(), LowerError> {
+        let [
+            Arg::Value(handle),
+            Arg::Value(_),
+            Arg::Value(frame),
+            Arg::Value(x),
+            Arg::Value(y),
+        ] = c.args.as_slice()
+        else {
+            return Err(LowerError::Internal("a `stamp` of other arguments".into()));
+        };
+        // D-STAMP-SPRITE-HANDLE refuses this in the checker (04 §7
+        // Revision 1923); a typed AST built any other way stops here.
+        let Some(a) = ldh_ir::canvas::stamps::sprite_of(c) else {
+            return Err(self.unsupported(
+                "a `stamp` of a sprite held in a place (name the sprite at the call)",
+                o,
+            ));
+        };
+        let decl = &self.m.p.assets[a.index()];
+        if !decl.parts.is_empty() {
+            return Err(self.unsupported(
+                &format!(
+                    "a `stamp` of the parted sprite `{}` (its look changes at run time)",
+                    decl.name
+                ),
+                o,
+            ));
+        }
+        let index = ldh_ir::canvas::stamps::sprite_index(self.m.p, a)
+            .ok_or_else(|| LowerError::Internal("a `stamp` of no sprite".into()))?;
+        let canvas = self.expr(handle)?;
+        let mut args = vec![Operand::Imm {
+            value: index as i64,
+            ty: Scalar::U8,
+        }];
+        for e in [frame, x, y] {
+            let v = self.expr(e)?;
+            if v.ty().bytes() != 1 {
+                return Err(LowerError::Internal(
+                    "a canvas built-in's argument wider than a byte".into(),
+                ));
+            }
+            args.push(v);
+        }
+        self.op(
+            o,
+            Op::CanvasDraw {
+                draw: CanvasDraw::Stamp,
+                canvas,
+                args,
+            },
+        );
         Ok(())
     }
 

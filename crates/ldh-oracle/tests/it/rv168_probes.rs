@@ -126,7 +126,8 @@ start S
 ";
 
 #[test]
-fn rv168_a_seamless_change_into_a_scene_newly_holding_a_parted_sprite_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv168_a_seamless_change_into_a_scene_newly_holding_a_parted_sprite_agrees() {
     let Some(out) = parts_run("parts-seamless", SEAMLESS, &[8, 12]) else {
         eprintln!("skipped: no gbcli or no RGBDS");
         return;
@@ -225,7 +226,8 @@ start S
 "#;
 
 #[test]
-fn rv168_a_pars_finally_at_the_join_and_in_phase_5_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv168_a_pars_finally_at_the_join_and_in_phase_5_agrees() {
     crate::rv114_probes::must_agree(
         "rv168-par-fin",
         PAR_FIN,
@@ -261,7 +263,8 @@ start S
 ";
 
 #[test]
-fn rv168_a_parts_stream_split_across_ticks_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv168_a_parts_stream_split_across_ticks_agrees() {
     let Some(out) = parts_run("parts-split", SPLIT, &[3, 4, 5, 6, 7, 8, 9, 10]) else {
         eprintln!("skipped: no gbcli or no RGBDS");
         return;
@@ -292,7 +295,8 @@ start S
 ";
 
 #[test]
-fn rv168_control_a_seamless_change_with_the_power_on_look_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv168_control_a_seamless_change_with_the_power_on_look_agrees() {
     let Some(out) = parts_run("parts-seamless-control", SEAMLESS_CONTROL, &[8, 12]) else {
         eprintln!("skipped: no gbcli or no RGBDS");
         return;

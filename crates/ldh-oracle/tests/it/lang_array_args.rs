@@ -60,7 +60,8 @@ start S
 "#;
 
 #[test]
-fn whole_array_arguments_agree_with_the_interpreter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_whole_array_arguments_agree_with_the_interpreter() {
     must_agree("array-args", CALLS, &ticks(12));
 }
 

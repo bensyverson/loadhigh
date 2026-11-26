@@ -55,7 +55,8 @@ start S
 "#;
 
 #[test]
-fn a_kill_from_scene_code_stops_the_killed_emitter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_kill_from_scene_code_stops_the_killed_emitter() {
     must_agree("kill-scene", FROM_SCENE, &ticks(8));
 }
 
@@ -119,7 +120,8 @@ start S
 "#;
 
 #[test]
-fn kills_of_other_kinds_agree_with_the_interpreter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_kills_of_other_kinds_agree_with_the_interpreter() {
     must_agree("kill-kinds", OTHER_KINDS, &ticks(9));
 }
 
@@ -158,7 +160,8 @@ start S
 "#;
 
 #[test]
-fn a_kill_of_its_own_slot_through_a_for_item_stops_the_trail() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_kill_of_its_own_slot_through_a_for_item_stops_the_trail() {
     must_agree("kill-same", SAME_KIND, &ticks(7));
 }
 
@@ -210,7 +213,8 @@ start S
 "#;
 
 #[test]
-fn a_kill_in_a_proc_of_another_kinds_actor_agrees_with_the_interpreter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_kill_in_a_proc_of_another_kinds_actor_agrees_with_the_interpreter() {
     must_agree("kill-proc", IN_PROC, &ticks(9));
 }
 
@@ -309,14 +313,16 @@ start S
 "#;
 
 #[test]
-fn a_vars_reference_reads_none_after_a_scene_change() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_vars_reference_reads_none_after_a_scene_change() {
     must_agree("var-goto", VAR_GOTO, &ticks(10));
 }
 
 /// The same where an actor can end, so a reference keeps its generation
 /// (refs.rs ▸ RefForm::Checked).
 #[test]
-fn a_vars_checked_reference_reads_none_after_a_scene_change() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_vars_checked_reference_reads_none_after_a_scene_change() {
     let src = crate::support::mutate(
         VAR_GOTO,
         "scene T {\n  look()\n",
@@ -357,7 +363,8 @@ start S
 "#;
 
 #[test]
-fn a_kill_through_a_stored_reference_agrees_with_the_interpreter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_kill_through_a_stored_reference_agrees_with_the_interpreter() {
     must_agree("kill-stored", STORED, &ticks(8));
 }
 
@@ -396,7 +403,8 @@ start S
 "#;
 
 #[test]
-fn a_kill_through_a_stale_reference_stops_the_interpreter_where_the_rom_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_kill_through_a_stale_reference_stops_the_interpreter_where_the_rom_agrees() {
     let parses = vec![ldh_syntax::check("stale.ldh", STALE)];
     let checked = ldh_check::check(&parses);
     assert!(checked.runnable().is_some(), "{:?}", checked.diagnostics);

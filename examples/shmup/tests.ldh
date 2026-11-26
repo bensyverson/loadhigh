@@ -1,0 +1,114 @@
+// The game's tests: `ldh test examples/shmup`, and with `--on both` on the
+// ROM beside the interpreter.
+
+test T1 "start leaves the title for stage 1" {
+  expect within 30: shown("PRESS START")
+  press start
+  expect within 20: shown("STAGE 1")
+  expect lives == 3
+  expect level == 1
+}
+
+test T2 "holding A fires lances that climb" in Play {
+  tick 2
+  hold a for 2
+  expect shots.count == 1
+  tick 6
+  expect (shots[0]?.pos.y ?? 200) < 100
+}
+
+test T3 "the first line of darts can be shot down" in Play {
+  hold left until Ship.pos.x < 30 within 60
+  release left
+  hold a for 300
+  expect score > 0
+}
+
+test T4 "a hit costs a life and a weapon level" in Play {
+  set level = 3
+  tick 2
+  set ouch = true
+  tick 1
+  expect lives == 2
+  expect level == 2
+  expect invuln > 100
+}
+
+test T5 "blinking after a hit, another hit does nothing" in Play {
+  tick 2
+  set ouch = true
+  tick 1
+  set ouch = true
+  tick 1
+  expect lives == 2
+}
+
+test T6 "the raised shield takes a hit and drains" in Play {
+  tick 2
+  hold b for 3
+  expect shield.up
+  set ouch = true
+  tick 1
+  expect lives == 3
+  expect shield.energy < 90
+}
+
+test T7 "the last life lost ends the game" in Play {
+  set lives = 1
+  tick 2
+  set ouch = true
+  expect within 120: shown("GAME OVER")
+}
+
+test T8 "a P pickup levels the weapon, up to 4" in Play {
+  tick 2
+  collect(.pow)
+  expect level == 2
+  collect(.pow)
+  collect(.pow)
+  collect(.pow)
+  expect level == 4
+}
+
+test T9 "the shield runs dry when held, and the HUD shows it" in Play {
+  tick 2
+  hold b for 200
+  expect shield.energy < 24
+  expect within 2: shown("S-----")
+}
+
+test T10 "the stage runs through its waves to the boss, and the boss falls" in Play {
+  set level = 4
+  set lives = 9
+  set invuln = 250
+  hold a for 240
+  set invuln = 250
+  hold a for 240
+  set invuln = 250
+  hold a for 240
+  set invuln = 250
+  hold a for 240
+  set invuln = 250
+  hold a for 240
+  set invuln = 250
+  hold a for 240
+  set invuln = 250
+  hold a for 240
+  set invuln = 250
+  hold a for 240
+  set invuln = 250
+  hold a for 240
+  set invuln = 250
+  hold a for 240
+  set invuln = 250
+  hold a for 240
+  set invuln = 250
+  hold a for 240
+  set invuln = 250
+  hold a for 240
+  set invuln = 250
+  hold a for 240
+  set invuln = 250
+  hold a until shown("STAGE 1 CLEAR") within 900
+  expect boss_down
+}

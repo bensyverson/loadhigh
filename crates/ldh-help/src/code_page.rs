@@ -229,6 +229,14 @@ const EXAMPLES: &[(&str, &str)] = &[
         include_str!("../text/codes/D-SAVED-TAG-CLASH.md"),
     ),
     (
+        "D-BLIT-CANVAS-HANDLE",
+        include_str!("../text/codes/D-BLIT-CANVAS-HANDLE.md"),
+    ),
+    (
+        "D-STAMP-SPRITE-HANDLE",
+        include_str!("../text/codes/D-STAMP-SPRITE-HANDLE.md"),
+    ),
+    (
         "D-SAVE-SLOTS",
         include_str!("../text/codes/D-SAVE-SLOTS.md"),
     ),

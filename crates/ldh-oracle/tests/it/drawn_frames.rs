@@ -3,7 +3,9 @@
 //! picture is each line's (SCX, SCY), whether the window shows on it and
 //! whether objects do: the scroll from gbcli's raster timeline (`drawn`),
 //! the window and object bits replayed from its register writes (WX, WY,
-//! LCDC), each landing on the first line drawn after it. A frame must be
+//! LCDC), each landing on the first line drawn after it; a line a `show`
+//! band blanks is one whose LCDC bit 0 is clear (it hides the window too,
+//! and bit 1 hides the objects). A frame must be
 //! some tick's whole picture, scroll and window together (a lag frame
 //! repeats the last), and no scroll or window register may change while a
 //! line is drawn. The first frame after the LCD turns on is skipped: the
@@ -26,6 +28,8 @@ struct Picture {
     scy: Vec<u8>,
     window: Vec<bool>,
     objects: Vec<bool>,
+    /// False on a line a `show` band blanks.
+    shown: Vec<bool>,
 }
 
 /// The window and object bits per line of a scene showing `rows` (bit r
@@ -59,6 +63,7 @@ fn interp_pictures(
         scy: vec![0; 144],
         window: vec![false; 144],
         objects: vec![!sprites; 144],
+        shown: vec![true; 144],
     }];
     for _ in 0..n {
         interp.tick(&[]).unwrap();
@@ -66,11 +71,20 @@ fn interp_pictures(
         let camera = interp.record().camera;
         let (cx, cy) = ((camera.x >> 8) as u8, (camera.y >> 8) as u8);
         let (window, objects) = window_of(interp.scene());
+        let shown: Vec<bool> = (0..144).map(|l| bands.show[l] != Some(false)).collect();
+        // A blank line shows neither the window nor objects.
+        let blank = |v: Vec<bool>, keep: bool| {
+            v.iter()
+                .zip(&shown)
+                .map(|(&x, &s)| if s { x } else { keep })
+                .collect()
+        };
         out.push(Picture {
             scx: (0..144).map(|l| bands.scroll_x[l].unwrap_or(cx)).collect(),
             scy: (0..144).map(|l| bands.scroll_y[l].unwrap_or(cy)).collect(),
-            window,
-            objects,
+            window: blank(window, false),
+            objects: blank(objects, !sprites),
+            shown,
         });
     }
     out
@@ -163,6 +177,7 @@ pub(crate) fn every_frame_with(
         }
         let mut window = Vec::with_capacity(144);
         let mut objects = Vec::with_capacity(144);
+        let mut shown = Vec::with_capacity(144);
         for line in 0..144u16 {
             while let Some(&(wf, wl, i, v)) = writes.get(next) {
                 if (wf, wl) > (f.frame, line) {
@@ -175,7 +190,10 @@ pub(crate) fn every_frame_with(
                 }
                 next += 1;
             }
-            window.push(regs.lcdc & 0x20 != 0 && u16::from(regs.wy) <= line && regs.wx <= 166);
+            let bg = regs.lcdc & 0x01 != 0;
+            shown.push(bg);
+            window
+                .push(bg && regs.lcdc & 0x20 != 0 && u16::from(regs.wy) <= line && regs.wx <= 166);
             objects.push(!sprites || regs.lcdc & 0x02 != 0);
         }
         if first || off_frames.contains(&(f.frame.wrapping_sub(1))) {
@@ -188,6 +206,7 @@ pub(crate) fn every_frame_with(
             scy: f.scy.clone(),
             window,
             objects,
+            shown,
         };
         if !pics.contains(&got) {
             bad.push(nearest(f.frame, &got, &pics));
@@ -208,6 +227,7 @@ fn nearest(frame: u32, got: &Picture, pics: &[Picture]) -> String {
             || p.scy[l] != got.scy[l]
             || p.window[l] != got.window[l]
             || p.objects[l] != got.objects[l]
+            || p.shown[l] != got.shown[l]
     };
     let (k, d) = pics
         .iter()
@@ -221,15 +241,17 @@ fn nearest(frame: u32, got: &Picture, pics: &[Picture]) -> String {
         .take(8)
         .map(|&l| {
             format!(
-                "line {l}: ROM ({}, {}, window {}, objects {}) interp ({}, {}, window {}, objects {})",
+                "line {l}: ROM ({}, {}, window {}, objects {}, shown {}) interp ({}, {}, window {}, objects {}, shown {})",
                 got.scx[l],
                 got.scy[l],
                 got.window[l],
                 got.objects[l],
+                got.shown[l],
                 p.scx[l],
                 p.scy[l],
                 p.window[l],
-                p.objects[l]
+                p.objects[l],
+                p.shown[l]
             )
         })
         .collect();

@@ -8,7 +8,7 @@
 //! signature) binds its arguments as a declared callable's.
 
 use ldh_ir::ast::{
-    Arg as IrArg, AssetKind, Builtin, Call as IrCall, Callee as IrCallee, Expr as Typed,
+    Arg as IrArg, AssetKind, Builtin, Call as IrCall, Callee as IrCallee, CanvasOp, Expr as Typed,
     ExprKind as TKind, Origin, Type,
 };
 use ldh_syntax::ast::BinOp as SOp;
@@ -267,18 +267,24 @@ impl<'a> Elab<'a, '_> {
         if l.waiting() && r.waiting() {
             // Any expected type a literal stands in for (04:92): an
             // integer, fixed point, an `Index` (review rv46 M7).
+            let lits: Vec<Lit> = [&l, &r]
+                .iter()
+                .filter_map(|v| match v {
+                    Val::Lit { lit, .. } => Some(*lit),
+                    _ => None,
+                })
+                .collect();
             let int = match (target(want), want) {
+                // A draw is whole numbers (04 §6, Revision 1760): into a
+                // fixed-point place it is an integer the place then refuses,
+                // so its remedy can say how to convert it.
+                (Some((Type::Scalar(s), _)), _) if s.fixed() => {
+                    super::if_expr::ints_holding(&lits, false).map(Type::Scalar)
+                }
                 (Some((t @ (Type::Scalar(_) | Type::Index(..)), _)), _) if t != &Type::BOOL => {
                     Some(t.clone())
                 }
                 (_, Want::Integer(_) | Want::Unsigned(_)) => {
-                    let lits: Vec<Lit> = [&l, &r]
-                        .iter()
-                        .filter_map(|v| match v {
-                            Val::Lit { lit, .. } => Some(*lit),
-                            _ => None,
-                        })
-                        .collect();
                     super::if_expr::ints_holding(&lits, matches!(want, Want::Unsigned(_)))
                         .map(Type::Scalar)
                 }
@@ -319,6 +325,9 @@ impl<'a> Elab<'a, '_> {
 
     /// `rand`'s bounds, one of them typed, meeting as `+`'s operands do.
     fn rand_met(&mut self, origin: Origin, l: Val, r: Val) -> Val {
+        if let Some(refused) = self.rand_fixed_bound(&l, &r) {
+            return refused;
+        }
         let at = At {
             whole: origin,
             op: SOp::Add,
@@ -340,6 +349,9 @@ impl<'a> Elab<'a, '_> {
     }
 
     fn rand_of(&mut self, origin: Origin, l: Val, r: Val) -> Val {
+        if let Some(refused) = self.rand_fixed_bound(&l, &r) {
+            return refused;
+        }
         match (l, r) {
             (Val::Typed(l), Val::Typed(r)) if l.ty == r.ty => {
                 let ty = l.ty.clone();
@@ -428,6 +440,9 @@ impl<'a> Elab<'a, '_> {
             }
             (Ok(args), Some(ret)) if b == Builtin::Center => self.centered(c.origin, ret, args),
             (Ok(args), Some(ret)) if b == Builtin::Blit => self.blitted(c.origin, ret, args),
+            (Ok(args), Some(ret)) if b == Builtin::Canvas(CanvasOp::Stamp) => {
+                self.stamped(c.origin, ret, args)
+            }
             (Ok(args), Some(ret)) => Val::Typed(Typed {
                 ty: ret,
                 origin: c.origin,
@@ -476,6 +491,7 @@ fn builtin_of(name: &str) -> Option<Builtin> {
         "props_at" => Builtin::PropsAt,
         "settile" => Builtin::Settile,
         "clear_edits" => Builtin::ClearEdits,
+        "repaint" => Builtin::Repaint,
         "blit" => Builtin::Blit,
         "save" => Builtin::Save,
         "restore" => Builtin::Restore,
@@ -484,6 +500,7 @@ fn builtin_of(name: &str) -> Option<Builtin> {
         "angle_of" => Builtin::AngleOf,
         "scroll_x_at" => Builtin::ScrollXAt,
         "scroll_y_at" => Builtin::ScrollYAt,
+        "show_at" => Builtin::ShowAt,
         _ => return super::canvas_members::built_in(name).map(Builtin::Canvas),
     })
 }

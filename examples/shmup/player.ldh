@@ -1,0 +1,159 @@
+// The player: the ship, its hits and pickups, and the blasts and pickups
+// enemies leave behind.
+
+use std.shmup
+
+// ---------------------------------------------------------------- effects
+
+actor Boom 16x16 sprite boom {
+  frame = flash
+  wait 3
+  frame = burst
+  wait 6
+  frame = smoke
+  wait 8
+  kill
+}
+pool booms: Boom[4] recycle
+
+actor Item 8x8 sprite item {
+  kind: Kind = .pow
+  t: u8 = 0
+  every frame {
+    pos.y += 0.5
+    t +%= 1
+    let lit = (t & 8) == 0
+    match kind {
+      .pow => { frame = if lit { pow } else { pow_dark } }
+      .shld => { frame = if lit { shld } else { shld_dark } }
+      .life => { frame = if lit { life } else { life_dark } }
+    }
+    if pos.y > 144 { kill }
+  }
+}
+pool items: Item[2]
+
+proc destroyed(at: v2, points: u16, drop: bool, kind: Kind) {
+  score +|= points
+  hud_dirty = true
+  blasts.push(Blast(at: at, drop: drop, kind: kind))
+  sfx_boom()
+}
+
+// ---------------------------------------------------------------- hits
+
+// The shots inside an enemy's box, the box (dx, dy) into the enemy's
+// sprite and w by h: each shot is used up, and the count returned.
+// An `on hit Shot` handler would cost code for every pair of slots (6 shots
+// by 11 enemies); this loop costs it once. It compares screen bytes, not px,
+// which is several times cheaper: (sx -% x0) < w holds just when sx is in
+// x0 .. x0 + w - 1, and a shot off the screen's edge wraps far outside.
+// Shots are checked on even ticks only, against a box 8 px taller, since a
+// shot climbs 12 px in two ticks and every box is at least 10 tall.
+var even: bool = false
+
+proc struck(at: v2, dx: u8, dy: u8, w: u8, h: u8) -> u8 {
+  var n: u8 = 0
+  if shots.count == 0 || !even { return n }
+  let x0 = (at.x as! u8) +% dx -% 4
+  let y0 = (at.y as! u8) +% dy -% 2
+  for s in shots {
+    if ((s.pos.y as! u8) -% y0) < h + 8 && ((s.pos.x as! u8) -% x0) < w {
+      kill s
+      n += 1
+    }
+  }
+  return n
+}
+
+// ---------------------------------------------------------------- player
+
+// A hit lands here from any handler; the ship takes it in its own tick.
+var ouch: bool = false
+
+proc damage() {
+  ouch = true
+}
+
+proc take_hit() {
+  ouch = false
+  if invuln > 0 || lives == 0 { return }
+  let held_off = shmup.absorb(&shield, SHIELD)
+  if held_off {
+    hud_dirty = true
+    return
+  }
+  lives -= 1
+  level = max(level -| 1, 1)
+  invuln = 120
+  hud_dirty = true
+  sfx_hurt()
+  for b in bullets { kill b }
+  if Ship.alive { blasts.push(Blast(at: Ship.pos)) }
+}
+
+proc collect(k: Kind) {
+  match k {
+    .pow => { if level < MAX_LEVEL { level += 1 } else { score +|= 50 } }
+    .shld => { shield.energy = SHIELD.full }
+    .life => { lives = min(lives + 1, 9) }
+  }
+  score +|= 10
+  hud_dirty = true
+  sfx_pickup()
+}
+
+// The pad moves the ship 1.5 px a tick, and B holds the shield up.
+proc steer(inout p: v2) {
+  if held.left && p.x > 0 { p.x -= 1.5 }
+  if held.right && p.x < 144 { p.x += 1.5 }
+  if held.up && p.y > 12 { p.y -= 1.5 }
+  if held.down && p.y < 128 { p.y += 1.5 }
+  shmup.shield(&shield, SHIELD, held.b)
+  if bar(shield.energy) != bar_shown { hud_dirty = true }
+}
+
+// The shield gauge's cells, 0 to 5: one for each 24 of 120.
+var bar_shown: u8 = 5
+
+fn bar(e: u8) -> u8 {
+  if e >= 120 { return 5 }
+  if e >= 96 { return 4 }
+  if e >= 72 { return 3 }
+  if e >= 48 { return 2 }
+  if e >= 24 { return 1 }
+  return 0
+}
+
+actor Ship 16x16 hitbox 4x4 at (6, 7) sprite ship {
+  cool: u8 = 0
+  on hit Bullet as b {
+    kill b
+    damage()
+  }
+  on hit Item as got {
+    collect(got.kind)
+    kill got
+  }
+  every frame {
+    if ouch { take_hit() }
+    if lives == 0 {
+      visible = false
+      return
+    }
+    steer(&pos)
+    cool -|= 1
+    if held.a && cool == 0 {
+      fire_player(pos + (4, -4))
+      sfx_shot()
+      cool = FIRE_PACE[level - 1]
+    }
+    if shield.up { anim shimmer } else { anim fly }
+    if invuln > 0 {
+      invuln -= 1
+      visible = (invuln & 4) == 0
+    } else {
+      visible = true
+    }
+  }
+}

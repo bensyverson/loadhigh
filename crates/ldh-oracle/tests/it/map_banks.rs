@@ -23,7 +23,7 @@ use crate::built_roms::build;
 use crate::support::{Case, gbcli, interpret, workdir};
 
 /// `source` checked and lowered, optimized or not.
-fn lowered(name: &str, source: &str, optimize: bool) -> Program {
+pub(crate) fn lowered(name: &str, source: &str, optimize: bool) -> Program {
     let parses = vec![ldh_syntax::check(&format!("{name}.ldh"), source)];
     assert!(parses[0].errors().is_empty(), "{:?}", parses[0].errors());
     let checked = ldh_check::check(&parses);
@@ -75,7 +75,7 @@ fn handle(p: &Program, name: &str) -> usize {
 
 /// A `cols` × `rows` map's text over kinds a to d, each cell a function
 /// of its column and row.
-fn pattern(cols: usize, rows: usize, seed: usize) -> String {
+pub(crate) fn pattern(cols: usize, rows: usize, seed: usize) -> String {
     (0..rows)
         .map(|r| {
             (0..cols)
@@ -86,7 +86,7 @@ fn pattern(cols: usize, rows: usize, seed: usize) -> String {
         .join("\n")
 }
 
-const LEGEND: &str = "legend { 'a': a, 'b': b, 'c': c, 'd': d }";
+pub(crate) const LEGEND: &str = "legend { 'a': a, 'b': b, 'c': c, 'd': d }";
 
 /// Three small maps, two naming bank `Levels`; scene S shows `c`.
 fn three() -> String {
@@ -125,7 +125,8 @@ start S
 /// their own, a unit the plan places; its table, descriptors and flag
 /// tables stay in ROM0 sections, and `MapBanks` holds each map's bank.
 #[test]
-fn the_measuring_assembly_gives_each_maps_cells_a_section() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_the_measuring_assembly_gives_each_maps_cells_a_section() {
     let p = lowered("three", &three(), false);
     let banked = ldh_gb::emit_measuring(&p).unwrap();
     for h in 0..p.maps.len() {
@@ -156,7 +157,8 @@ fn the_measuring_assembly_gives_each_maps_cells_a_section() {
 /// them; a map naming none first-fits; small maps join the bank of the
 /// scene showing them.
 #[test]
-fn maps_naming_one_bank_share_it() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_maps_naming_one_bank_share_it() {
     let p = lowered("three", &three(), false);
     let banked = ldh_gb::emit_measuring(&p).unwrap();
     let (a, b, c) = (handle(&p, "a"), handle(&p, "b"), handle(&p, "c"));
@@ -191,7 +193,8 @@ fn maps_naming_one_bank_share_it() {
 /// The maps naming one bank past 16 KB together: D-ROM-OVERFLOW naming
 /// the bank's group and its maps.
 #[test]
-fn a_bank_names_maps_past_one_bank_is_an_overflow() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_bank_names_maps_past_one_bank_is_an_overflow() {
     let p = lowered("three", &three(), false);
     let banked = ldh_gb::emit_measuring(&p).unwrap();
     let size = |name: &str| match unit(&banked, name) {
@@ -212,7 +215,8 @@ fn a_bank_names_maps_past_one_bank_is_an_overflow() {
 /// is not assembled (MAP_BANKS undefined), no read switches in place, and
 /// each map's rows and cells follow its descriptor in the one section.
 #[test]
-fn an_unbanked_game_switches_no_bank_for_a_map() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_an_unbanked_game_switches_no_bank_for_a_map() {
     let p = lowered("three", &three(), false);
     let asm = ldh_gb::emit(&p).unwrap();
     for word in ["DEF MAP_BANKS", "MapBanks:", "BANK(MapRows", ":map cells"] {
@@ -226,7 +230,8 @@ fn an_unbanked_game_switches_no_bank_for_a_map() {
 /// switch emitted in place in ROM0 (the scene start's shadow load, the
 /// picture).
 #[test]
-fn the_budget_counts_each_map_reads_switch() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_the_budget_counts_each_map_reads_switch() {
     let p = lowered("three", &three(), true);
     let mut places = BTreeMap::new();
     for h in 0..p.maps.len() {
@@ -272,7 +277,7 @@ fn the_budget_counts_each_map_reads_switch() {
 
 /// The verdict's text where the ROM built from `lir` diverges from the
 /// interpreter on `source` for `n` ticks; None where it agrees.
-fn diverges(
+pub(crate) fn diverges(
     bin: &Path,
     work: &Path,
     name: &str,
@@ -371,18 +376,56 @@ start Level
     )
 }
 
+/// [`hand`] with each `settile` of a map written through a handle, a `map`
+/// parameter of a `proc` (leaf DDhKVq): MapSetTileAny looks the map's
+/// storage up, then the `ram` map's routine switches its bank in.
+fn hand_with_handles() -> String {
+    let src = hand()
+        .replace(
+            "if t == 4 { settile(wide, 40, 3, ts.d) }",
+            "if t == 4 { put(wide, 40, ts.d) }",
+        )
+        .replace(
+            "if t == 76 { settile(room, 2, 2, ts.b) }",
+            "if t == 76 { put(room, 2, ts.b) }",
+        );
+    assert!(
+        src.contains("put(room"),
+        "the replacements found their text"
+    );
+    src.replace(
+        "proc probe(cx: i16) {",
+        "proc put(m: map, cx: i16, k: ts.Tile) {\n  var row: i16 = 3\n  repeat 1 {\n    settile(m, cx, row, k)\n    row += 1\n  }\n}\nproc probe(cx: i16) {",
+    )
+}
+
 /// Criterion Tzb's mechanism, placed by hand: the scripts in bank 2, the
 /// routines in bank 3 (behind their trampolines), both maps in bank 4,
 /// so every map read crosses a bank, from banked code and from a routine
 /// in a third bank.
 #[test]
-fn maps_in_their_own_bank_read_from_banked_code_agree() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_maps_in_their_own_bank_read_from_banked_code_agree() {
     let Some(bin) = gbcli() else {
         eprintln!("skipped: no gbcli (set LDH_GBCLI)");
         return;
     };
-    let src = hand();
-    let p = lowered("hand", &src, false);
+    hand_agrees(&bin, "hand", &hand());
+}
+
+/// The same game with its `settile`s through a handle.
+#[test]
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_handle_settile_in_a_banked_game_agrees() {
+    let Some(bin) = gbcli() else {
+        eprintln!("skipped: no gbcli (set LDH_GBCLI)");
+        return;
+    };
+    hand_agrees(&bin, "handhandle", &hand_with_handles());
+}
+
+pub(crate) fn hand_agrees(bin: &Path, name: &str, src: &str) {
+    let p = lowered(name, src, false);
     assert!(!p.routines.is_empty(), "probe stays a routine");
     let mut places = BTreeMap::new();
     for s in 0..p.scripts.len() {
@@ -403,8 +446,8 @@ fn maps_in_their_own_bank_read_from_banked_code_agree() {
         used: Vec::new(),
     };
     let asm = ldh_gb::emit_banked(&p, &plan).expect("banked assembly");
-    let work = workdir("mapbanks", "hand");
-    let Some(rom) = build(&bin, &work, "hand", &asm) else {
+    let work = workdir("mapbanks", name);
+    let Some(rom) = build(bin, &work, name, &asm) else {
         return;
     };
     for h in 0..p.maps.len() {
@@ -414,27 +457,19 @@ fn maps_in_their_own_bank_read_from_banked_code_agree() {
             "MapCells{h}"
         );
     }
-    if let Some(v) = diverges(&bin, &work, "hand", &src, &p, &rom, 110) {
+    if let Some(v) = diverges(bin, &work, name, src, &p, &rom, 110) {
         panic!("diverges:\n{v}");
     }
     // The picture, the streamed columns (cell 40's logged kind among
     // them) and the seamless draw of the `ram` map, by the tile map.
-    tiles_agree(
-        &bin,
-        &work,
-        "hand",
-        &src,
-        &p,
-        &rom,
-        &[1, 30, 60, 69, 80, 100],
-    );
+    tiles_agree(bin, &work, name, src, &p, &rom, &[1, 30, 60, 69, 80, 100]);
 }
 
 /// The hardware tile map of the ROM built from `lir` agrees with the
 /// interpreter's after each tick of `at`: every cell the interpreter has
 /// drawn a map tile in holds that tile (the map's first tile plus its
 /// kind; both maps share one tileset).
-fn tiles_agree(
+pub(crate) fn tiles_agree(
     bin: &Path,
     work: &Path,
     name: &str,

@@ -203,8 +203,17 @@ pub(crate) fn shadow_oam(
     let at = crate::statics::off_half(at, bytes, half);
     let new_end = at + bytes;
     if new_end + u32::from(profile.stack_bytes) > u32::from(wram.end()) + 1 {
-        return Err(unsupported(
-            "a program whose state, write queue and shadow OAM overrun WRAM".into(),
+        return Err(crate::overrun::error(
+            crate::overrun::Failed {
+                what: "a program whose state, write queue and shadow OAM overrun WRAM",
+                region: "shadow OAM",
+                need: bytes,
+                start: at,
+                end: u32::from(end),
+                symbols,
+                at: String::new(),
+            },
+            profile,
         ));
     }
     symbols.push(Symbol {

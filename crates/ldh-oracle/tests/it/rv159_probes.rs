@@ -14,7 +14,8 @@ use crate::rv114_probes::{agrees_or_is_refused, must_agree, ticks};
 /// the outer `Spawn_G` finds none. Refused by name (recycles.rs ▸
 /// arguments_spawn) since a proc that spawns is placed in its caller.
 #[test]
-fn rv159_recycle_argument_default_spawns_into_the_same_pool() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv159_recycle_argument_default_spawns_into_the_same_pool() {
     let src = r#"game RvNest { target: dmg, edition: 1 }
 var k: u8 = 0
 actor Spark 8x8 {
@@ -48,7 +49,8 @@ start S
 /// `n`; the spawn's written argument reads `n`. The interpreter runs the
 /// kind's defaults first (start_fields), then the arguments.
 #[test]
-fn rv159_kind_field_default_runs_before_the_written_argument() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv159_kind_field_default_runs_before_the_written_argument() {
     let src = r#"game RvKindDef { target: dmg, edition: 1 }
 var n: u8 = 1
 var k: u8 = 0
@@ -105,7 +107,8 @@ start S
 /// A variable subscript read, then a later default that writes the
 /// element.
 #[test]
-fn rv159_variable_subscript_read_before_a_default_writes_it() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv159_variable_subscript_read_before_a_default_writes_it() {
     let src = r#"game RvIndexV { target: dmg, edition: 1 }
 var arr: u8[2] = [1, 2]
 var i: u8 = 1
@@ -129,7 +132,8 @@ start S
 /// `kk?.v ?? 0`, an optional field of a stored reference, then a later
 /// default that writes that field.
 #[test]
-fn rv159_optional_field_read_before_a_default_writes_it() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv159_optional_field_read_before_a_default_writes_it() {
     let src = r#"game RvOptField { target: dmg, edition: 1 }
 var o1: u8 = 0
 var kk: K? = none
@@ -156,7 +160,8 @@ start S
 /// A union payload field's default runs a proc (DefaultOf::Payload, which
 /// composite::default_of answers None for).
 #[test]
-fn rv159_payload_default_runs_after_the_earlier_read() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv159_payload_default_runs_after_the_earlier_read() {
     let src = r#"game RvPay { target: dmg, edition: 1 }
 var n: u8 = 1
 var o1: u8 = 0
@@ -180,7 +185,8 @@ start S
 
 /// A whole record read by name, then a later default that writes it.
 #[test]
-fn rv159_whole_record_read_before_a_default_writes_it() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv159_whole_record_read_before_a_default_writes_it() {
     let src = r#"game RvWhole { target: dmg, edition: 1 }
 record P { a: u8 = 0, c: u8 = 0 }
 var p: P = P(a: 1, c: 2)
@@ -209,7 +215,8 @@ start S
 /// replacement frees and refills the slot within the tick: the
 /// interpreter reads `none`, the ROM the new member.
 #[test]
-fn rv159_local_reference_to_the_replaced_member_reads_none() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv159_local_reference_to_the_replaced_member_reads_none() {
     let src = r#"game RvLocalRef { target: dmg, edition: 1 }
 var k: u8 = 0
 var seen: u8 = 0
@@ -245,7 +252,8 @@ start S
 /// The same as the local reference probe, with a `var` holding a
 /// reference so refs.rs picks the checked form.
 #[test]
-fn rv159_local_reference_to_the_replaced_member_checked_form() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv159_local_reference_to_the_replaced_member_checked_form() {
     let src = r#"game RvLocalRef2 { target: dmg, edition: 1 }
 var k: u8 = 0
 var seen: u8 = 0
@@ -285,7 +293,8 @@ start S
 /// held_as, the `for` item arm), so after its replacement the ROM sees
 /// the new member where the interpreter's item reads `none`.
 #[test]
-fn rv159_for_item_alive_after_its_replacement() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv159_for_item_alive_after_its_replacement() {
     let src = r#"game RvForAlive { target: dmg, edition: 1 }
 var k: u8 = 0
 var alive_after: u8 = 0
@@ -317,7 +326,8 @@ start S
 
 /// The same with no stored reference (the address-only form).
 #[test]
-fn rv159_for_item_alive_after_its_replacement_address_form() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv159_for_item_alive_after_its_replacement_address_form() {
     let src = r#"game RvForAlive2 { target: dmg, edition: 1 }
 var k: u8 = 0
 var alive_after: u8 = 0
@@ -354,7 +364,8 @@ start S
 /// then diverged at tick 1, the ROM evaluating the value first and writing
 /// `arr[1]` (04, Revision 999; leaf `zkgx2s`).
 #[test]
-fn rv159_indexed_assignment_reads_its_index_before_the_value() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv159_indexed_assignment_reads_its_index_before_the_value() {
     let src = r#"game RvAssignAt { target: dmg, edition: 1 }
 var arr: u8[2] = [0, 0]
 var i: u8 = 0
@@ -377,7 +388,8 @@ start S
 
 /// The compound form, `arr[i] += Q().b`: diverges as the plain form does.
 #[test]
-fn rv159_indexed_compound_assignment_reads_its_index_before_the_value() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv159_indexed_compound_assignment_reads_its_index_before_the_value() {
     let src = r#"game RvAssignAt2 { target: dmg, edition: 1 }
 var arr: u8[2] = [0, 0]
 var i: u8 = 0
@@ -401,7 +413,8 @@ start S
 /// A record array element's field, `recs[i].a = Q().b`: diverges as the
 /// plain form does, at `vars.recs[0].a`.
 #[test]
-fn rv159_indexed_field_assignment_reads_its_index_before_the_value() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv159_indexed_field_assignment_reads_its_index_before_the_value() {
     let src = r#"game RvAssignAt3 { target: dmg, edition: 1 }
 record P { a: u8 = 0, c: u8 = 0 }
 var recs: P[2] = [P(), P()]
@@ -427,7 +440,8 @@ start S
 /// later item (the spawn order differs from the slot order after a phase
 /// 5 free): the walk then meets that slot holding a pending member.
 #[test]
-fn rv159_for_body_replaces_a_later_item() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv159_for_body_replaces_a_later_item() {
     let src = r#"game RvForLater { target: dmg, edition: 1 }
 var k: u8 = 0
 var walked: u8 = 0
@@ -471,7 +485,8 @@ start S
 /// in a proc is not lowered. Leaf NTixAa made the walk follow defaults,
 /// so the spawn is refused as one that may replace a running member.
 #[test]
-fn rv159_emit_through_a_record_default_reaches_a_recycling_spawn() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv159_emit_through_a_record_default_reaches_a_recycling_spawn() {
     let src = r#"game RvEmitDef { target: dmg, edition: 1 }
 var k: u8 = 0
 var after: u8 = 0
@@ -514,7 +529,8 @@ start S
 /// (so outside `Lower::stmt`'s pinning), whose right side's default
 /// writes the left side's source.
 #[test]
-fn rv159_when_condition_reads_before_its_default() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv159_when_condition_reads_before_its_default() {
     let src = r#"game RvWhen { target: dmg, edition: 1 }
 var n: u8 = 1
 var o1: u8 = 0
@@ -538,7 +554,8 @@ start S
 /// Twelve pinned reads in one construction, past patterns.md §1's eight
 /// temporary bytes, then a default that writes them all.
 #[test]
-fn rv159_many_pinned_reads_spill_in_order() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv159_many_pinned_reads_spill_in_order() {
     let src = r#"game RvSpill { target: dmg, edition: 1 }
 var a: u8 = 1
 var b: u8 = 2
@@ -579,7 +596,8 @@ start S
 /// the same place, before B's side of the pair is tested; the new member
 /// is pending, so its side fires nothing on the interpreter.
 #[test]
-fn rv159_hit_handler_replaces_the_other_side_in_place() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv159_hit_handler_replaces_the_other_side_in_place() {
     let src = r#"game RvHit { target: dmg, edition: 1 }
 var ahits: u8 = 0
 var bhits: u8 = 0
@@ -606,7 +624,8 @@ start S
 
 /// The same, the new member placed away from A.
 #[test]
-fn rv159_hit_handler_replaces_the_other_side_elsewhere() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv159_hit_handler_replaces_the_other_side_elsewhere() {
     let src = r#"game RvHit2 { target: dmg, edition: 1 }
 var ahits: u8 = 0
 var bhits: u8 = 0
@@ -635,7 +654,8 @@ start S
 /// A pool shared by two scenes: scene A fills it part way and goes to B,
 /// which fills and overfills it, then back to A.
 #[test]
-fn rv159_recycle_pool_across_scene_changes() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv159_recycle_pool_across_scene_changes() {
     let src = r#"game RvScenes { target: dmg, edition: 1 }
 var k: u8 = 0
 actor Spark 8x8 {
@@ -666,7 +686,8 @@ start A
 /// Kills in the middle of the spawn order freed by phase 5, then
 /// replacements: the order must close up over the freed indices.
 #[test]
-fn rv159_recycle_after_middle_frees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv159_recycle_after_middle_frees() {
     let src = r#"game RvMid { target: dmg, edition: 1 }
 var k: u8 = 0
 actor Spark 8x8 {

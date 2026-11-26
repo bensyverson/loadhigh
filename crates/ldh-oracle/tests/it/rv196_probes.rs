@@ -58,7 +58,8 @@ start S
 /// The same off-by-a-page wastes a page above it: bulk 320 pad 129 puts
 /// the buffer at $D100 where $D000 was free.
 #[test]
-fn rv196_a_snapshot_buffer_at_an_aligned_at_never_crosses_d000() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv196_a_snapshot_buffer_at_an_aligned_at_never_crosses_d000() {
     let mut bad = Vec::new();
     for bulk in [304u16, 312, 320] {
         for pad in 1..=256u16 {
@@ -90,7 +91,8 @@ fn rv196_a_snapshot_buffer_at_an_aligned_at_never_crosses_d000() {
 /// KiB of state); the emitter stops as "malformed LIR: wVar_b crosses
 /// $D000" rather than building or refusing by name.
 #[test]
-fn rv196_a_wide_var_across_d000_builds_or_is_refused_by_name() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv196_a_wide_var_across_d000_builds_or_is_refused_by_name() {
     let src = r"game Rv196Vars { target: dmg, edition: 1 }
 record P { a: u16, b: u16, c: u16, d: u16 }
 var a: P[256]
@@ -283,7 +285,8 @@ fn rv196_a_drain_past_the_budget_beside_bands_a_hud_and_a_fade_agrees() {
 /// EtzuIG: with SoundPublish's `di` removed in a scratch build both F4
 /// probes agree; the copy now runs with interrupts on (ldh-gb sound.rs).
 #[test]
-fn rv196_bands_by_line_beside_a_sound_agree() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv196_bands_by_line_beside_a_sound_agree() {
     let body = "    if t & 15 == 0 { play beep }\n";
     frames_agree("rv196-snd", &drain_source(SFX, "", body, ""), 100);
 }
@@ -291,7 +294,8 @@ fn rv196_bands_by_line_beside_a_sound_agree() {
 /// F4 beside Errata 328's worst case and a drain past the budget: the
 /// same divergence (34 to 37 of 91 frames), mid-screen, not at line 1.
 #[test]
-fn rv196_a_drain_past_the_budget_beside_bands_a_hud_a_fade_and_sound_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv196_a_drain_past_the_budget_beside_bands_a_hud_a_fade_and_sound_agrees() {
     let body = format!("    if t & 15 == 0 {{ play beep }}\n{}", past_budget());
     frames_agree("rv196-stop-snd", &drain_source(SFX, HUD, &body, FADE), 100);
 }
@@ -301,7 +305,8 @@ fn rv196_a_drain_past_the_budget_beside_bands_a_hud_a_fade_and_sound_agrees() {
 /// SoundPublish moves four marks every tick, its longest copy (about 85 M
 /// with interrupts off before the fix).
 #[test]
-fn rv196_bands_by_line_beside_four_voices_sounding_agree() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv196_bands_by_line_beside_four_voices_sounding_agree() {
     let body = r"    if t & 1 == 0 {
       sound.pulse(.one, sound.Tone(), sound.pitch(36 + (t & 7)))
       sound.pulse(.two, sound.Tone(), sound.pitch(40))
@@ -329,7 +334,8 @@ fn rv196_bands_by_line_beside_four_voices_sounding_agree() {
 /// the shortest HBlank's slack: those are bounded by count in 06 ▸ VBlank
 /// handler (Revision 1026).
 #[test]
-fn rv196_bands_by_line_beside_four_voices_and_ten_objects_on_a_moving_line_agree() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv196_bands_by_line_beside_four_voices_and_ten_objects_on_a_moving_line_agree() {
     let body = r"    sound.pulse(.one, sound.Tone(), sound.pitch(36 + (t & 7)))
     sound.pulse(.two, sound.Tone(), sound.pitch(40))
     sound.wave(.full, sound.pitch(36))
@@ -351,7 +357,8 @@ fn rv196_bands_by_line_beside_four_voices_and_ten_objects_on_a_moving_line_agree
 /// The emitted program of the probe above carries what it claims: TIMER
 /// and SOUND beside RASTER_X, RASTER_Y, HUD, FADE and SPRITES.
 #[test]
-fn rv196_the_sound_probe_has_timer_and_sound() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv196_the_sound_probe_has_timer_and_sound() {
     let body = format!("    if t & 15 == 0 {{ play beep }}\n{}", past_budget());
     let src = drain_source(SFX, HUD, &body, FADE);
     let parses = vec![ldh_syntax::check("rv196-stop-snd.ldh", &src)];

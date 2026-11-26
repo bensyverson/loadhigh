@@ -59,6 +59,8 @@ impl Lower<'_> {
             {
                 BlitPicture::Fixed(picture_count(self.m.p) + c)
             }
+            // D-BLIT-CANVAS-HANDLE refuses this in the checker (04 §7
+            // Revision 1690); a typed AST built any other way stops here.
             _ if matches!(p.ty, ast::Type::Asset(ast::AssetKind::Canvas)) => {
                 return Err(self.unsupported("a `blit` of a canvas held in a place", o));
             }

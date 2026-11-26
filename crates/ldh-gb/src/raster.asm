@@ -73,6 +73,10 @@ ENDC
 IF DEF(RASTER_Y)
 hRasterPY:: db
 ENDC
+IF DEF(RASTER_S)
+hRasterNS:: db          ; LCDC for the next line, when a band shows by line
+hRasterPS:: db          ; the shown `show` page's high byte
+ENDC
 
 SECTION "raster.asm:@LINE@:raster", ROM0
 
@@ -93,6 +97,13 @@ IF DEF(RASTER_Y)
 	ld a, HIGH(wRasterY)
 	ldh [hRasterPY], a
 	ld [wRasterKept + RS_PY], a
+ENDC
+IF DEF(RASTER_S)
+	ld a, HIGH(wRasterS)
+	ldh [hRasterPS], a
+	ld [wRasterKept + RS_PS], a
+	ld a, LCDC_SHOWN
+	ld [wRasterKept + RS_L0S], a
 ENDC
 	ld a, $FF               ; no take to settle, and no entry kept
 	; (FlushPublished keeps the first frame's staging before LcdOn)
@@ -214,6 +225,11 @@ IF DEF(RASTER_Y)
 	xor d
 	ld [wRasterStage + RS_PY], a
 ENDC
+IF DEF(RASTER_S)
+	ldh a, [hRasterPS]
+	xor d
+	ld [wRasterStage + RS_PS], a
+ENDC
 IF DEF(CAMERA)
 	ldh a, [hCamScx]
 	ld [wRasterStage + RS_CAM], a
@@ -245,6 +261,10 @@ RasterFrame:
 	ldh [rSCX], a
 	ld a, [wRasterKept + RS_L0 + 1]
 	ldh [rSCY], a
+IF DEF(RASTER_S)
+	ld a, [wRasterKept + RS_L0S]
+	ldh [rLCDC], a
+ENDC
 	ret
 
 ; Calls scene A's routine from the table at HL. A, H and L die.

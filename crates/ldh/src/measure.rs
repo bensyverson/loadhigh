@@ -13,7 +13,10 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use gbcli_protocol::{ErrorBody, WallGuardSeconds};
 use ldh_diag::text::{Color, render};
 use ldh_diag::{Code, Diagnostic};
-use ldh_gbcli::measure::{MeasureError, Probe, Report, Script, measure_ticks, report};
+use ldh_gbcli::measure::{
+    MeasureError, Probe, Report, Script, Sections, Source, TickProfile, measure_ticks,
+    profile_ticks, report,
+};
 use ldh_gbcli::{HarnessError, Serve};
 use ldh_help::{ErrorCode, ExitCode, Verb};
 use ldh_interp::DEFAULT_LOGIC_TICKS;
@@ -117,10 +120,10 @@ pub fn parse(rest: &[String]) -> Result<MeasureArgs, UsageError> {
 }
 
 /// The folder a measurement builds and runs in, removed when it ends.
-struct Work(PathBuf);
+pub(crate) struct Work(pub(crate) PathBuf);
 
 impl Work {
-    fn new() -> Work {
+    pub(crate) fn new() -> Work {
         let nanos = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_or(0, |d| d.as_nanos());
@@ -140,7 +143,81 @@ struct Measured<'a> {
     logic_ticks: u32,
     frame_m: u64,
     scenes: &'a [ldh_gbcli::measure::SceneReport],
+    /// Each overran scene's worst tick's costliest routines (W-TICK-OVERRAN
+    /// points here); absent when no scene overran.
+    #[serde(skip_serializing_if = "<[Top]>::is_empty")]
+    top: &'a [Top],
     unapplied_keys: &'a [String],
+}
+
+/// How many routines a worst tick's breakdown lists.
+const TOP_ROUTINES: u32 = 8;
+
+/// One overran scene's worst tick: its costliest routines, most exclusive
+/// cycles first, each as the declaration its code was lowered from.
+#[derive(Serialize)]
+struct Top {
+    scene: String,
+    tick: u32,
+    routines: Vec<TopRoutine>,
+}
+
+#[derive(Serialize)]
+struct TopRoutine {
+    /// The `.sym` label at the routine's entry.
+    name: Option<String>,
+    /// The section the linker's map puts its address in, named as ldh-gb
+    /// emitted it; none for an address no section holds.
+    source: Option<Source>,
+    calls: u64,
+    exclusive_m: u64,
+    inclusive_m: u64,
+}
+
+/// The breakdown of each overran scene's worst tick, found by running the
+/// ROM again with gbcli's profile on for those ticks.
+fn tops(
+    serve: &mut Serve,
+    probe: &Probe,
+    script: &Script,
+    r: &Report,
+    map: &Sections,
+) -> Result<Vec<Top>, MeasureError> {
+    let overruns = r.overruns();
+    let ticks: Vec<u32> = overruns.iter().map(|(_, w)| w.tick).collect();
+    if ticks.is_empty() {
+        return Ok(Vec::new());
+    }
+    let profiles: Vec<TickProfile> = profile_ticks(serve, probe, script, &ticks, TOP_ROUTINES)?;
+    Ok(overruns
+        .iter()
+        .filter_map(|(scene, w)| {
+            let p = profiles.iter().find(|p| p.tick == w.tick)?;
+            Some(Top {
+                scene: (*scene).to_owned(),
+                tick: w.tick,
+                routines: p
+                    .routines
+                    .iter()
+                    .map(|c| TopRoutine {
+                        name: c.name.clone(),
+                        // The file's own name: the map holds the path the
+                        // build was given, which a reader of the report
+                        // has no use for.
+                        source: map.locate(c.bank, c.addr).map(|s| Source {
+                            file: std::path::Path::new(&s.file)
+                                .file_name()
+                                .map_or(s.file.clone(), |n| n.to_string_lossy().into_owned()),
+                            ..s.clone()
+                        }),
+                        calls: c.calls,
+                        exclusive_m: c.exclusive_m,
+                        inclusive_m: c.inclusive_m,
+                    })
+                    .collect(),
+            })
+        })
+        .collect())
 }
 
 pub fn measure_verb(a: &MeasureArgs) -> Result<Output, CliError> {
@@ -176,10 +253,13 @@ pub fn measure_verb(a: &MeasureArgs) -> Result<Output, CliError> {
         .map_err(|e| harness_error(path, MeasureError::Harness(e)))?;
     serve.set_wall_guard(a.wall_guard);
     let costs = measure_ticks(&mut serve, &probe, &script).map_err(|e| harness_error(path, e))?;
-    drop(serve);
     let names = probe.scene.as_ref().map_or(&[][..], |s| &s.names[..]);
     let frame_m = frame_m(g.target);
     let r = report(&costs, names, frame_m);
+    let map = std::fs::read_to_string(rom.with_extension("map")).unwrap_or_default();
+    let top = tops(&mut serve, &probe, &script, &r, &Sections::parse(&map))
+        .map_err(|e| harness_error(path, e))?;
+    drop(serve);
     let warnings = overrun_warnings(&r, &g.parses);
     let unapplied: Vec<String> = keys.unapplied.iter().map(|e| e.to_string()).collect();
     let mut lines: Vec<String> = warnings
@@ -205,6 +285,7 @@ pub fn measure_verb(a: &MeasureArgs) -> Result<Output, CliError> {
         logic_ticks,
         frame_m,
         scenes: &r.scenes,
+        top: &top,
         unapplied_keys: &unapplied,
     };
     if a.json {
@@ -215,7 +296,7 @@ pub fn measure_verb(a: &MeasureArgs) -> Result<Output, CliError> {
         });
     }
     Ok(Output {
-        stdout: text(path, g.target.name(), logic_ticks, &r),
+        stdout: text(path, g.target.name(), logic_ticks, &r, &top),
         stderr,
         exit,
     })
@@ -248,7 +329,7 @@ fn share(per_mille: u64) -> String {
 /// One line per scene, its exempt ticks (scene changes and display-off
 /// ticks) and its cuts' between-ticks waits indented under it in tick
 /// order.
-fn text(path: &str, target: &str, logic_ticks: u32, r: &Report) -> String {
+fn text(path: &str, target: &str, logic_ticks: u32, r: &Report, top: &[Top]) -> String {
     let mut out = format!(
         "measured {path} on {target}: {logic_ticks} logic ticks, frame {} M-cycles\n",
         thousands(r.frame_m)
@@ -310,6 +391,34 @@ fn text(path: &str, target: &str, logic_ticks: u32, r: &Report) -> String {
         for (_, line) in apart {
             out.push_str(&line);
         }
+        if let Some(t) = top.iter().find(|t| t.scene == s.scene) {
+            out.push_str(&top_lines(t));
+        }
+    }
+    out
+}
+
+/// A worst tick's costliest routines, one a line: its own M-cycles, then
+/// with its callees', its calls, and the declaration it came from.
+fn top_lines(t: &Top) -> String {
+    let mut out = format!(
+        "  top routines in scene {}, tick {} (M-cycles: own, with callees):\n",
+        t.scene, t.tick
+    );
+    for r in &t.routines {
+        let what = match (&r.source, &r.name) {
+            (Some(s), _) => format!("{}:{} {}", s.file, s.line, s.what),
+            (None, Some(n)) => n.clone(),
+            (None, None) => "(no label)".to_owned(),
+        };
+        out.push_str(&format!(
+            "    {:>7} {:>7}  {} ({} {})\n",
+            thousands(r.exclusive_m),
+            thousands(r.inclusive_m),
+            what,
+            r.calls,
+            if r.calls == 1 { "call" } else { "calls" }
+        ));
     }
     out
 }
@@ -410,6 +519,13 @@ pub fn harness_error(path: &str, e: MeasureError) -> CliError {
                 "{}; LDH_GBCLI names the binary, else gbcli on PATH",
                 h.remedy()
             ),
+        ),
+        // Only the oracle's boundary runs make one; ldh measure's own runs
+        // answer a long tick as `MeasureError::TickTooLong`.
+        HarnessError::TickTooLong { tick, frames, .. } => CliError::new(
+            ErrorCode::BudgetExhausted,
+            format!("tick {tick} of {path} took more than {frames} frames on the ROM"),
+            h.remedy(),
         ),
         HarnessError::Pipe(_) => CliError::new(
             ErrorCode::ToolchainMissing,

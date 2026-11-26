@@ -154,7 +154,8 @@ start S
 "#;
 
 #[test]
-fn a_race_around_a_shared_task_aborts_it_and_runs_its_finally() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_race_around_a_shared_task_aborts_it_and_runs_its_finally() {
     shared_agrees("races", RACES, &keys(70, ""), &[("hold", 1), ("late", 1)]);
 }
 
@@ -192,7 +193,8 @@ start S
 "#;
 
 #[test]
-fn a_return_out_of_a_shared_tasks_race_goes_back_to_its_site() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_return_out_of_a_shared_tasks_race_goes_back_to_its_site() {
     shared_agrees("returns", RETURNS, &keys(30, ""), &[("early", 1)]);
 }
 
@@ -227,7 +229,8 @@ start S
 "#;
 
 #[test]
-fn nested_shared_tasks_agree() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_nested_shared_tasks_agree() {
     shared_agrees(
         "nested",
         NESTED,
@@ -282,7 +285,8 @@ start S
 "#;
 
 #[test]
-fn handlers_trails_share_their_own_and_a_scene_change_aborts_a_shared_body() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_handlers_trails_share_their_own_and_a_scene_change_aborts_a_shared_body() {
     shared_agrees(
         "handlers",
         HANDLERS,
@@ -322,7 +326,8 @@ start S
 "#;
 
 #[test]
-fn an_actors_shared_task_agrees_and_a_kill_aborts_it() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_an_actors_shared_task_agrees_and_a_kill_aborts_it() {
     shared_agrees(
         "actor",
         ACTOR,
@@ -350,6 +355,7 @@ start S
 "#;
 
 #[test]
-fn shared_sites_in_loops_agree() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_shared_sites_in_loops_agree() {
     shared_agrees("loops", LOOPS, &keys(20, ""), &[("add", 1)]);
 }

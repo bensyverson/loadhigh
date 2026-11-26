@@ -2,11 +2,15 @@
 
 A game is a set of scenes, one running at a time. start Title names the
 first. A scene's body holds, in order: settings, fields, handlers, then its
-script. Settings are fixed facts, written with no = or :.
+script. Settings are fixed facts, written with no = or :. A game folder is
+one program: every .ldh file in it, and names are shared between them; but
+each file names its own std modules (use std.sound), and use FILE is no use.
 
   map level1               the map it shows and spawns from
   hud top 1                rows that never scroll (or hud bottom 2)
-  hud top 1 overlay 9      and row 9 below it shows the fixed layer too
+  hud top 1 overlay 9      and row 9 below it shows the fixed layer too;
+                           text ... at (c, 9) draws there, center(t, 9) does
+                           not: center always draws on the background
   messages rows 4 at row 14   the box say and dialog write in
   raster road              a raster band it shows (ldh help raster)
   sprites cycle keep Ship  take turns when sprites overflow a line
@@ -14,6 +18,7 @@ script. Settings are fixed facts, written with no = or :.
 
   goto Play                end this scene; Play starts next tick
   goto Play seamless       no blank frames; Play's first tick is budgeted
+                           wait until !loading holds until it has streamed in
   cut fade 16 { goto Play }   fade out over 16 ticks; Play fades in
   cut fade 16 { ... }      fade out, run the body, fade in: 32 ticks
   cut { clear(bg) }        blank the screen for one change; 1 tick

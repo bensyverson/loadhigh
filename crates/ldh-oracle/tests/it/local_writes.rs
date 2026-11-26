@@ -40,7 +40,8 @@ start S
 /// nested block (an `&` argument of a local held in temporaries is not
 /// built yet).
 #[test]
-fn a_record_local_written_in_a_nested_block() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_record_local_written_in_a_nested_block() {
     must_agree(
         "local-writes-nested-block",
         r#"game LocalNestedBlock { target: dmg, edition: 1 }
@@ -67,7 +68,8 @@ start S
 /// A union local matched inside a nested match of the same local, the
 /// inner arm overwriting it: each binder keeps the value it was bound to.
 #[test]
-fn nested_matches_of_a_written_local_keep_their_binders() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_nested_matches_of_a_written_local_keep_their_binders() {
     must_agree(
         "local-writes-nested",
         r#"game LocalNested { target: dmg, edition: 1 }

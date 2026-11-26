@@ -108,6 +108,10 @@ pub enum Builtin {
     /// `clear_edits(m)`: empties an `edits` map's log, putting its logged
     /// cells back (question 730 (b)).
     ClearEdits,
+    /// `repaint(m, x, y)`: puts the map's own current tile for cell (x, y)
+    /// back on the background, as `settile(m, x, y, tile_at(m, x, y))`
+    /// does, with no tile type to name.
+    Repaint,
     Blit,
     /// `clear(fixed)` or `clear(bg)`: the layer is the built-in's operand,
     /// a word and no value, so the call has no arguments and no result.
@@ -119,6 +123,7 @@ pub enum Builtin {
     AngleOf,
     ScrollXAt,
     ScrollYAt,
+    ShowAt,
     /// A canvas's built-in or read-only field (03 ▸ A canvas; 04 §7 ▸
     /// Canvases): the canvas is `args[0]`, by value, then the built-in's
     /// own arguments in parameter order; a field takes none of its own.

@@ -130,7 +130,9 @@ impl Lower<'_> {
         let ty = match held {
             Held::Table(t) => table_type(self.m.p, TableId(t as u32)),
             Held::Global(_) => root.ty.clone(),
-            Held::Sin => return Err(LowerError::Internal("a cursor into SIN".into())),
+            Held::Sin | Held::Atan => {
+                return Err(LowerError::Internal("a cursor into SIN or ATAN".into()));
+            }
         };
         let row = leaves(self.m.p, &ty, self.m.refs)
             .ok_or_else(|| self.unsupported("a constant whose type has no leaves", o))?;

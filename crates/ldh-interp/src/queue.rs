@@ -35,6 +35,7 @@
 
 use std::collections::VecDeque;
 
+use ldh_ir::animtiles::FrameWrite;
 use ldh_target::{Entry, Record, Write, WriteBudget};
 
 use crate::error::DebugCheck;
@@ -49,16 +50,30 @@ struct Landing {
     /// A variable font's owned tile and its pixels, for a write of one
     /// (vartype.rs).
     owned: Option<(u16, [u8; 8])>,
+    /// A background tile animation's step: the base it rewrites and the
+    /// frame it lands (animtiles.rs).
+    frame: Option<FrameWrite>,
 }
 
 impl Landing {
     fn land(&self, screen: &mut Screen) {
         let e = self.entry;
-        match self.owned {
-            Some((n, rows)) => screen.land_owned(n, rows),
-            None => screen.land(e.address, e.length, self.cells.as_deref()),
+        match (self.owned, self.frame) {
+            (Some((n, rows)), _) => screen.land_owned(n, rows),
+            (None, Some(f)) => screen.land_frame(f),
+            (None, None) => screen.land(e.address, e.length, self.cells.as_deref()),
         }
     }
+}
+
+/// What a write lands where it is applied: the cells it writes, one a
+/// byte; a variable font's owned tile and its pixels; or a tile
+/// animation's frame. A write of plain tile data carries none.
+#[derive(Clone, Copy, Debug, Default)]
+struct Payload<'a> {
+    cells: Option<&'a [Cell]>,
+    owned: Option<(u16, [u8; 8])>,
+    frame: Option<FrameWrite>,
 }
 
 /// A record in the ring: where it starts, what it is charged against B,
@@ -173,7 +188,16 @@ impl Queue {
         if how.allow_tear && self.open_tearing == Tearing::Refused {
             self.open_tearing = Tearing::Allowed;
         }
-        self.push(b, w, how, cells, None, screen);
+        self.push(
+            b,
+            w,
+            how,
+            Payload {
+                cells,
+                ..Payload::default()
+            },
+            screen,
+        );
     }
 
     /// A write of owned tile `n`'s data in this tick's group, `w` its one
@@ -189,7 +213,31 @@ impl Queue {
         if how.allow_tear && self.open_tearing == Tearing::Refused {
             self.open_tearing = Tearing::Allowed;
         }
-        self.push(b, w, how, None, Some((n, rows)), screen);
+        let payload = Payload {
+            owned: Some((n, rows)),
+            ..Payload::default()
+        };
+        self.push(b, w, how, payload, screen);
+    }
+
+    /// A background tile animation's step in this tick's group: `w` the
+    /// base's tile data, landing `frame`'s pixels in it (animtiles.rs).
+    pub fn write_frame(
+        &mut self,
+        b: &WriteBudget,
+        w: Write,
+        how: Append,
+        frame: FrameWrite,
+        screen: &mut Screen,
+    ) {
+        if how.allow_tear && self.open_tearing == Tearing::Refused {
+            self.open_tearing = Tearing::Allowed;
+        }
+        let payload = Payload {
+            frame: Some(frame),
+            ..Payload::default()
+        };
+        self.push(b, w, how, payload, screen);
     }
 
     /// `w`'s entries, each with its share of `cells`.
@@ -198,10 +246,14 @@ impl Queue {
         b: &WriteBudget,
         w: Write,
         how: Append,
-        cells: Option<&[Cell]>,
-        owned: Option<(u16, [u8; 8])>,
+        payload: Payload<'_>,
         screen: &mut Screen,
     ) {
+        let Payload {
+            cells,
+            owned,
+            frame,
+        } = payload;
         let entries = if how.fill {
             b.shape_fill(w)
         } else {
@@ -227,6 +279,7 @@ impl Queue {
                 entry,
                 cells,
                 owned,
+                frame,
             };
             self.append(b, record, landing, how.flushed, screen);
         }
@@ -323,7 +376,11 @@ impl Queue {
     ) {
         self.open_tearing = Tearing::Exempt;
         for (w, cells) in draw {
-            self.push(b, *w, Append::default(), Some(cells), None, screen);
+            let payload = Payload {
+                cells: Some(cells),
+                ..Payload::default()
+            };
+            self.push(b, *w, Append::default(), payload, screen);
         }
     }
 

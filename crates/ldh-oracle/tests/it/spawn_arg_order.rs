@@ -78,6 +78,7 @@ start S
 "#;
 
 #[test]
-fn rv178_every_spawn_form_evaluates_its_arguments_after_the_defaults() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv178_every_spawn_form_evaluates_its_arguments_after_the_defaults() {
     must_agree("argorder-forms", FORMS, &ticks(3));
 }

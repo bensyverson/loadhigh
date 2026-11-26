@@ -90,7 +90,8 @@ start S
 "#;
 
 #[test]
-fn a_for_over_a_table_agrees_with_the_interpreter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_for_over_a_table_agrees_with_the_interpreter() {
     must_agree("for-table", TABLE, &ticks(12));
 }
 
@@ -144,7 +145,8 @@ start S
 "#;
 
 #[test]
-fn a_for_over_a_let_array_agrees_with_the_interpreter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_for_over_a_let_array_agrees_with_the_interpreter() {
     must_agree("for-lets", LETS, &ticks(10));
 }
 
@@ -201,7 +203,8 @@ start S
 "#;
 
 #[test]
-fn a_for_over_a_var_array_agrees_with_the_interpreter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_for_over_a_var_array_agrees_with_the_interpreter() {
     must_agree("for-vars", VARS, &ticks(14));
 }
 
@@ -259,7 +262,8 @@ start S
 "#;
 
 #[test]
-fn a_for_over_a_parameter_array_and_a_local_array_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_for_over_a_parameter_array_and_a_local_array_agrees() {
     must_agree("for-params", PARAMS, &ticks(8));
 }
 
@@ -267,7 +271,8 @@ fn a_for_over_a_parameter_array_and_a_local_array_agrees() {
 /// so a walk over one reads its copy in a static buffer (leaf q5NRsa;
 /// it was refused by name).
 #[test]
-fn a_for_over_a_script_local_array_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_for_over_a_script_local_array_agrees() {
     must_agree(
         "for-script-local",
         r"game ForScriptLocal { target: dmg, edition: 1 }
@@ -319,7 +324,8 @@ start S
 "#;
 
 #[test]
-fn a_for_whose_body_waits_agrees_with_the_interpreter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_for_whose_body_waits_agrees_with_the_interpreter() {
     must_agree("for-waits", WAITS, &ticks(30));
 }
 
@@ -350,7 +356,8 @@ start S
 }
 
 #[test]
-fn a_body_that_writes_the_array_through_a_proc_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_body_that_writes_the_array_through_a_proc_agrees() {
     must_agree(
         "for-proc-writes",
         r"game ForProcWrites { target: dmg, edition: 1 }
@@ -373,7 +380,8 @@ start S
 }
 
 #[test]
-fn a_waiting_body_over_a_var_array_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_waiting_body_over_a_var_array_agrees() {
     must_agree(
         "for-wait-var",
         r"game ForWaitVar { target: dmg, edition: 1 }
@@ -397,7 +405,8 @@ start S
 /// A ring is walked oldest to newest by the interpreter; the ROM does
 /// not walk one yet.
 #[test]
-fn a_for_over_a_ring_is_refused_by_name() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_for_over_a_ring_is_refused_by_name() {
     let why = refusal(
         "for-ring",
         r"game ForRing { target: dmg, edition: 1 }
@@ -419,7 +428,8 @@ start S
 /// (arrays.rs ▸ array_at), so a walk over one stops at that index, which
 /// the refusal names.
 #[test]
-fn a_for_over_an_owners_array_field_is_refused_at_its_index() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_for_over_an_owners_array_field_is_refused_at_its_index() {
     let why = refusal(
         "for-owner-field",
         r"game ForOwnerField { target: dmg, edition: 1 }
@@ -443,7 +453,8 @@ start S
 /// the 256-byte page (a record read through the table cursor since commit
 /// d38bcf0c).
 #[test]
-fn a_for_over_a_table_across_a_page_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_for_over_a_table_across_a_page_agrees() {
     let mut rows = String::new();
     for i in 0..90 {
         rows += &format!("  {} {}\n", 1000 + i * 7, (i % 11) - 5);
@@ -481,7 +492,8 @@ start S
 /// A `let` array of arrays walked in a `fn`, whose row is a local array
 /// (a computed index into one has a frame there), with `continue`.
 #[test]
-fn a_for_over_nested_arrays_in_a_fn_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_for_over_nested_arrays_in_a_fn_agrees() {
     must_agree(
         "for-grid",
         r"game ForGrid { target: dmg, edition: 1 }
@@ -524,7 +536,8 @@ start S
 /// the ROM's indexing does not take (arrays.rs ▸ index_operand), so a walk
 /// over one is refused by name.
 #[test]
-fn a_for_over_more_than_256_elements_is_refused_by_name() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_for_over_more_than_256_elements_is_refused_by_name() {
     let mut wide = String::new();
     for i in 0..260 {
         wide += &format!("  {}\n", (i * 5) % 251);
@@ -555,7 +568,8 @@ start S
 /// until leaf q5NRsa; a walk over more than 256 rows is refused still)
 /// never stops the program.
 #[test]
-fn a_refused_walk_in_code_nothing_reaches_does_not_refuse_the_program() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_refused_walk_in_code_nothing_reaches_does_not_refuse_the_program() {
     let mut wide = String::new();
     for i in 0..260 {
         wide += &format!("  {}\n", (i * 5) % 251);

@@ -402,16 +402,21 @@ impl Lower<'_> {
     /// across a wait in a trail's code; None for a temporary's local or
     /// a frame's.
     pub(crate) fn trail_local(&self, b: &ast::Binder) -> Option<Vec<Operand>> {
+        self.trail_local_at(b.origin).map(|(cells, _)| cells)
+    }
+
+    /// As [`Lower::trail_local`] for the binder at `origin`, with its type.
+    pub(crate) fn trail_local_at(&self, origin: Origin) -> Option<(Vec<Operand>, ast::Type)> {
         if self.framed() {
             return None;
         }
-        let l = self.statics.repeats(self.owner).locals.get(&b.origin)?;
+        let l = self.statics.repeats(self.owner).locals.get(&origin)?;
         let lv = leaves(self.m.p, &l.ty, self.m.refs)?;
-        Some(
-            lv.iter()
-                .map(|x| self.owner_cell(l.offset + x.rel, x.ty))
-                .collect(),
-        )
+        let cells = lv
+            .iter()
+            .map(|x| self.owner_cell(l.offset + x.rel, x.ty))
+            .collect();
+        Some((cells, l.ty.clone()))
     }
 
     /// A byte of the owner's record: through the base the walk saved

@@ -114,6 +114,23 @@ fn a_top_level_let_or_sfx_never_named_is_unused() {
     silent(&used, "L-UNUSED");
 }
 
+/// A frame is named in its sprite's declaration and drawn by `stamp` by
+/// its number (04 §7 ▸ Canvases, Revision 1860), so a stamped sprite's
+/// frames are read; a sprite nothing stamps keeps the rule.
+#[test]
+fn the_frames_of_a_stamped_sprite_are_read_by_number() {
+    let stamped = format!(
+        "{GAME}canvas pad 16x16\nsprite brush 8x8 (tip, wide, tall)\nscene S {{\n  stamp(pad, brush, 1, 0, 0)\n  wait 1\n}}\nstart S\n"
+    );
+    silent(&stamped, "L-UNUSED");
+    let held = format!(
+        "{GAME}canvas pad 16x16\nsprite brush 8x8 (tip, wide)\nsprite other 8x8 (a, b)\nscene S {{\n  stamp(pad, brush, 1, 0, 0)\n  wait 1\n}}\nstart S\n"
+    );
+    let ds = with_code(&held, "L-UNUSED");
+    let messages: Vec<&str> = ds.iter().map(|d| d.message.as_str()).collect();
+    assert_eq!(messages, ["frame b of sprite other is never read"]);
+}
+
 #[test]
 fn a_root_field_is_never_unused() {
     // pos, frame and the rest are the runtime's to read.

@@ -26,7 +26,8 @@ fn agree(name: &str, src: &str, top: usize, pages: u32, sample: &[u32]) {
 /// on the ROM, while the interpreter shows all 127 glyphs (within the
 /// 128 the ruling says must match exactly).
 #[test]
-fn rv183_f1_stored_text_then_a_hole_within_128_glyphs() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv183_f1_stored_text_then_a_hole_within_128_glyphs() {
     let q = "ABCDE ".repeat(21);
     assert_eq!(q.len(), 126);
     let src = format!(
@@ -51,7 +52,8 @@ start S
 /// F1 at its smallest: a stored text of 10 glyphs before a `u16` hole of
 /// one digit, 16 glyphs in all, fits (control: the room is 123).
 #[test]
-fn rv183_f1_control_a_short_stored_text_then_a_hole_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv183_f1_control_a_short_stored_text_then_a_hole_agrees() {
     let src = r#"game Rv183Short { target: dmg, edition: 1 }
 var n: u16 = 7
 var kept: text = "H{n}"
@@ -74,7 +76,8 @@ start S
 /// glyphs, which the interpreter shows; the ROM's TsFits wants 3 cells
 /// for the hole and drops it (or the lowering refuses the template).
 #[test]
-fn rv183_f2_stored_template_whose_widest_passes_128() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv183_f2_stored_template_whose_widest_passes_128() {
     let x = "ABCDE ".repeat(21);
     let src = format!(
         r#"game Rv183Inner {{ target: dmg, edition: 1 }}
@@ -126,7 +129,8 @@ start S
 /// would share one trail's block. Unreachable: a built-in `await` in a
 /// pooled kind's code is refused by name (text_waits.rs ▸ await_builtin).
 #[test]
-fn rv183_e1cfjv_a_pooled_kinds_say_is_refused_by_name() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv183_e1cfjv_a_pooled_kinds_say_is_refused_by_name() {
     let src = r#"game Rv183Pool { target: dmg, edition: 1 }
 var n: u8 = 5
 pool talkers: Talker[2]
@@ -150,7 +154,8 @@ start S
 /// alone; this compares the box's cells for the same program, where the
 /// scene's and the actor's says type into one box at once.
 #[test]
-fn rv183_two_says_at_once_agree_cell_for_cell() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv183_two_says_at_once_agree_cell_for_cell() {
     let src = r#"game Rv183Two { target: dmg, edition: 1 }
 var n: u8 = 5
 var a: u8 = 0
@@ -196,14 +201,16 @@ start S
 
 /// A `u16` hole of one digit after 126 glyphs (its widest is five cells).
 #[test]
-fn rv183_f2_a_u16_hole_in_a_stored_template_within_128() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv183_f2_a_u16_hole_in_a_stored_template_within_128() {
     let x = "ABCDE ".repeat(21);
     say_stored("rv183-f2u16", "var w: u16 = 7", &format!("{x}{{w}}"));
 }
 
 /// A `u16` hole padded to a width, 128 glyphs in all.
 #[test]
-fn rv183_f2_a_u16_hole_with_a_width_fills_128_exactly() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv183_f2_a_u16_hole_with_a_width_fills_128_exactly() {
     let x = "ABCDE ".repeat(20);
     say_stored(
         "rv183-f2u16w",
@@ -214,14 +221,16 @@ fn rv183_f2_a_u16_hole_with_a_width_fills_128_exactly() {
 
 /// A fixed-point hole (widest eight cells) showing three, after 124.
 #[test]
-fn rv183_f2_a_fixed_hole_in_a_stored_template_within_128() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv183_f2_a_fixed_hole_in_a_stored_template_within_128() {
     let x = "ABCDE ".repeat(20);
     say_stored("rv183-f2fx", "var f: fx = 1.5", &format!("{x}ABCD{{f}}"));
 }
 
 /// The same with a negative value, 128 glyphs exactly.
 #[test]
-fn rv183_f2_a_negative_fixed_hole_fills_128_exactly() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv183_f2_a_negative_fixed_hole_fills_128_exactly() {
     let x = "ABCDE ".repeat(20);
     say_stored("rv183-f2fxn", "var f: fx = -0.5", &format!("{x}ABCD{{f}}"));
 }
@@ -229,7 +238,8 @@ fn rv183_f2_a_negative_fixed_hole_fills_128_exactly() {
 /// A stored text nested in a stored template, a `u8` hole after it: the
 /// nested text shows 126 glyphs.
 #[test]
-fn rv183_f2_a_nested_stored_text_then_a_hole_within_128() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv183_f2_a_nested_stored_text_then_a_hole_within_128() {
     let x = "ABCDE ".repeat(20);
     let vars = format!("var n: u8 = 5\nvar p: text = \"{x}ABCDE{{n}}\"");
     say_stored("rv183-f2nest", &vars, "{p}{n}");

@@ -133,7 +133,7 @@ pub(crate) fn lines_differ(name: &str, source: &str, samples: &[u32]) -> Option<
 /// and every whole frame of the first 90 shows some tick's picture
 /// (rv187_probes.rs ▸ every_frame), which covers the ticks the samples
 /// leave out: scene changes and lag frames among them.
-fn agrees_at(name: &str, source: &str, samples: &[u32]) {
+pub(crate) fn agrees_at(name: &str, source: &str, samples: &[u32]) {
     must_agree(name, source, &ticks(60));
     if let Some(differ) = lines_differ(name, source, samples) {
         assert!(differ.is_empty(), "{name}:\n{}", differ.join("\n"));
@@ -173,7 +173,8 @@ start Main
 /// The title's water from fixtures/parse/s4/raster.ldh, and a fixed sky above
 /// it: scroll.x by line, fixed stretches, and lines no band names.
 #[test]
-fn scroll_x_by_line_and_fixed_stretches_agree() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_scroll_x_by_line_and_fixed_stretches_agree() {
     let src = program(
         "raster water scroll.x {\n  lines 0..16: 0\n  lines 16..48: sky\n  lines 96..144: WAVE[(line +% t) & 31]\n}",
         "  raster water",
@@ -183,7 +184,8 @@ fn scroll_x_by_line_and_fixed_stretches_agree() {
 
 /// scroll.y alone, by line and fixed.
 #[test]
-fn scroll_y_by_line_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_scroll_y_by_line_agrees() {
     let src = program(
         "raster hills scroll.y {\n  lines 8..40: sky\n  lines 40..120: HILL[line & 15] +% t\n}",
         "  raster hills",
@@ -194,7 +196,8 @@ fn scroll_y_by_line_agrees() {
 /// A scroll.x band and a scroll.y band over the same lines, and over
 /// lines where only one moves: every kind of stretch in one schedule.
 #[test]
-fn both_axes_by_line_agree() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_both_axes_by_line_agree() {
     let src = program(
         "raster curve scroll.x {\n  lines 16..48: sky\n  lines 48..144: WAVE[(line +% t) & 31]\n}\nraster hills scroll.y {\n  lines 32..64: t\n  lines 64..128: HILL[(line >> 2) & 15]\n}",
         "  raster curve\n  raster hills",
@@ -204,7 +207,8 @@ fn both_axes_by_line_agree() {
 
 /// Two bands on one target whose lines do not overlap (question 70).
 #[test]
-fn two_bands_on_one_target_agree() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_two_bands_on_one_target_agree() {
     let src = program(
         "raster top scroll.x {\n  lines 0..40: WAVE[line & 31]\n}\nraster bottom scroll.x {\n  lines 100..144: sky\n}",
         "  raster top\n  raster bottom",
@@ -327,7 +331,8 @@ start Main
 /// A band that reads a top-level `let` the lowering cannot fold: power-on
 /// computes its cell, as for one a trail reads.
 #[test]
-fn a_band_reading_a_computed_let_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_band_reading_a_computed_let_agrees() {
     let src = program(
         "fn offset(n: u8) -> u8 { return n +% 5 }\nlet OFF: u8 = offset(3)\nraster a scroll.x {\n  lines 8..40: OFF +% t\n  lines 40..80: WAVE[(line +% OFF) & 31]\n}",
         "  raster a",
@@ -339,7 +344,8 @@ fn a_band_reading_a_computed_let_agrees() {
 /// own bands, whatever the last scene's pages held, and a scene with no
 /// band keeps the camera's scroll on every line.
 #[test]
-fn a_scene_change_shows_the_new_scenes_bands() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_scene_change_shows_the_new_scenes_bands() {
     let src = r#"game Bands { target: dmg, edition: 1 }
 let WAVE: u8[32] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 7, 6, 5, 4, 3, 2, 1, 0, 255, 254, 253, 252, 251, 250, 249, 248, 249, 250, 251, 252, 253, 254, 255]
 var t: u8 = 0
@@ -435,7 +441,8 @@ start A
 /// its frame (a lag frame) shows the schedule again from the pages it
 /// showed.
 #[test]
-fn lines_no_band_names_keep_the_cameras_scroll() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_lines_no_band_names_keep_the_cameras_scroll() {
     let src = r#"game Bands { target: dmg, edition: 1 }
 let WAVE: u8[32] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 7, 6, 5, 4, 3, 2, 1, 0, 255, 254, 253, 252, 251, 250, 249, 248, 249, 250, 251, 252, 253, 254, 255]
 var t: u8 = 0

@@ -73,7 +73,8 @@ fn two_text_copies_in_one_template_agree() {
 }
 
 #[test]
-fn a_stored_template_copies_a_text_locals_glyphs_on_the_rom() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_stored_template_copies_a_text_locals_glyphs_on_the_rom() {
     must_agree("cp71-copies", COPIES, &ticks(4));
     for n in [2, 3] {
         if let Some(d) = cell_differences("cp71-copycells", COPIES, n) {

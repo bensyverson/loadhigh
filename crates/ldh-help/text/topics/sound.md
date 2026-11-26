@@ -1,7 +1,10 @@
 # Sound effects, music and the four voices
 
-  sfx blip coin            declare sound effects by name
-  song theme               declare a song (hUGETracker music)
+  sfx blip: tone E6 to A6 for 4   an effect: a pulse2 note sliding between
+                           two notes over 4 ticks; a bare name (sfx blip
+                           coin) declares silent effects, play does nothing
+  song theme               declare a song (hUGETracker music): its file is
+                           assets/song/theme.uge or .song, not assets/music
   play blip                start an effect; heard with the next frame
   music theme              start a song;  music stop,  music pause
 
@@ -40,7 +43,7 @@ game Sound { target: dmg, edition: 1 }
 
 use std.sound
 
-sfx blip
+sfx blip: tone E6 to A6 for 4
 song theme
 
 scene Title {

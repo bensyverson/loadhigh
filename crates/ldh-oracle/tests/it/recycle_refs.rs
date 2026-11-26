@@ -12,7 +12,8 @@ use crate::rv114_probes::{agrees_or_is_refused, must_agree, ticks};
 
 /// A `for` item copied into a local before the body's spawn replaces it.
 #[test]
-fn a_local_copy_of_a_for_item_reads_none_after_its_replacement() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_local_copy_of_a_for_item_reads_none_after_its_replacement() {
     let src = r#"game RrForLet { target: dmg, edition: 1 }
 var k: u8 = 0
 var got: u8 = 0
@@ -81,7 +82,8 @@ start S
 /// A task's actor parameter, its member replaced by a spawn in the task's
 /// body: the interpreter reads it `none` from then on.
 #[test]
-fn a_task_actor_parameter_reads_none_after_its_replacement() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_task_actor_parameter_reads_none_after_its_replacement() {
     let src = r#"game RrTask { target: dmg, edition: 1 }
 var k: u8 = 0
 var got: u8 = 0
@@ -122,7 +124,8 @@ start S
 /// today, since a use of a binder is not lowered as a value; when it is,
 /// the binder needs its generation at the handler's entry.
 #[test]
-fn a_hit_binder_reads_none_after_its_replacement() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_hit_binder_reads_none_after_its_replacement() {
     let src = r#"game RrHit { target: dmg, edition: 1 }
 var got: u8 = 0
 var n: u8 = 0

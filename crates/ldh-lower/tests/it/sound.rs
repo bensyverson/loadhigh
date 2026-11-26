@@ -109,11 +109,11 @@ fn refusal(src: &str) -> String {
 }
 
 #[test]
-fn an_index_wider_than_a_byte_is_refused_by_name() {
+fn an_index_wider_than_a_u16_is_refused_by_name() {
     let e = refusal(
         r"game W { target: dmg, edition: 1 }
 var a: u8[4]
-var i: u16 = 0
+var i: u32 = 0
 var x: u8 = 0
 scene S {
   every frame { x = a[i % 4] }
@@ -122,7 +122,7 @@ scene S {
 start S
 ",
     );
-    assert!(e.contains("an index wider than a byte"), "{e}");
+    assert!(e.contains("an index wider than a u16"), "{e}");
 }
 
 /// A whole array assigned copies leaf by leaf, as a record does (leaf

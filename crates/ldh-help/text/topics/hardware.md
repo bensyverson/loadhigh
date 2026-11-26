@@ -6,11 +6,18 @@ What checks also fits the machine; ldh budget shows how close you are.
   ldh budget --rom         ROM by bank and by class (code, tables, tiles,
                            text, maps), and each bank switch's cost
   ldh budget --wram        RAM: 8,192 bytes for vars, scene fields, pools
-  ldh measure              the real cycle figure, from a run of the ROM
+  ldh measure              the real cycle figure, from a run of the ROM;
+                           for a tick over the frame, its costliest
+                           routines, which the inliner hides from the source
+  ldh run --on rom --shot  the screen the ROM shows, a canvas included
 Not built yet: --oam (40 sprite objects on screen, 10 on one line),
 --writes (170 bytes of background writes a tick; a write costs its
 length + 5, and a tick 8 more), --vram (tile memory), and --cycles (an
 upper bound on a tick's time, against the frame with a 60% headroom line).
+
+A shift by a variable count runs one bit a pass, a loop of up to the width:
+for a hot read, a byte table indexed (row << 4) | col beat (ROWS[row] >> col)
+& 1 by about 15% of a raycaster's cast.
 
 A budget over its limit fails ldh budget (exit 1), except the cycle bound:
 only ldh measure can show a tick that overran, as the warning W-TICK-OVERRAN.

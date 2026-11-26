@@ -15,8 +15,9 @@ use ldh_ir::lir::{BlockId, Compare, Cond, Op, Operand, Term};
 use crate::LowerError;
 use crate::code::{Lower, Turn};
 
-/// A binder a pattern binds, and the scrutinee leaves it names.
-pub(crate) type Binding = (u32, Vec<Operand>);
+/// A binder a pattern binds (its slot and its origin), and the scrutinee
+/// leaves it names.
+pub(crate) type Binding = (u32, Origin, Vec<Operand>);
 
 /// What lowering one arm may change that the next arm must start without.
 struct ArmState {
@@ -165,7 +166,7 @@ impl Lower<'_> {
         let (value, leaf) = match (&p.kind, leaves) {
             (PatternKind::Wild, _) => return Ok(()),
             (PatternKind::Bind(b), _) => {
-                binds.push((b.slot.0, leaves.to_vec()));
+                binds.push((b.slot.0, b.origin, leaves.to_vec()));
                 return Ok(());
             }
             (PatternKind::Tuple(ps), [x, y]) if ps.len() == 2 => {
@@ -258,13 +259,28 @@ impl Lower<'_> {
 
     /// Binds `binds` for the guard and the body: in a frame, by copying
     /// the leaves into the binder's slot; elsewhere the binder names the
-    /// temporaries themselves ([`Lower::bind_names`]).
+    /// temporaries themselves ([`Lower::bind_names`]), or, where a wait
+    /// separates it from a use (trail_frames.rs), the owner's bytes the
+    /// leaves are copied into here.
     pub(crate) fn bind(&mut self, o: &Origin, binds: &[Binding]) -> Result<(), LowerError> {
         if !self.framed() {
+            for (_, origin, leaves) in binds {
+                if let Some((cells, _)) = self.stored_binder(*origin, leaves) {
+                    for (dst, src) in cells.into_iter().zip(leaves) {
+                        self.op(
+                            o,
+                            Op::Copy {
+                                dst,
+                                src: src.clone(),
+                            },
+                        );
+                    }
+                }
+            }
             self.bind_names(binds);
             return Ok(());
         }
-        for (slot, leaves) in binds {
+        for (slot, _, leaves) in binds {
             let dst = self.frame_local(ast::LocalSlot(*slot), o)?;
             for (d, s) in dst.into_iter().zip(leaves) {
                 self.op(
@@ -279,11 +295,29 @@ impl Lower<'_> {
         Ok(())
     }
 
-    fn bind_names(&mut self, binds: &[Binding]) {
+    /// The owner's bytes a binder's value lives in across a wait, and its
+    /// type, where the walk kept it (trail_frames.rs) in leaves of the
+    /// scrutinee's own shape; None for a temporary's.
+    fn stored_binder(
+        &self,
+        origin: Origin,
+        leaves: &[Operand],
+    ) -> Option<(Vec<Operand>, ast::Type)> {
+        let (cells, ty) = self.trail_local_at(origin)?;
+        let same =
+            cells.len() == leaves.len() && cells.iter().zip(leaves).all(|(c, l)| c.ty() == l.ty());
+        same.then_some((cells, ty))
+    }
+
+    pub(crate) fn bind_names(&mut self, binds: &[Binding]) {
         if self.framed() {
             return;
         }
-        for (slot, leaves) in binds {
+        for (slot, origin, leaves) in binds {
+            if let Some((cells, ty)) = self.stored_binder(*origin, leaves) {
+                self.bind_trail_local(*slot, &ty, cells);
+                continue;
+            }
             match leaves.as_slice() {
                 [one] => {
                     self.locals.insert(*slot, one.clone());

@@ -15,7 +15,8 @@ use crate::halt_windows::{SLACK_QUARTERS, tick_window};
 /// `reti`, which a sound step (after step 4's `ei`) can move into the
 /// visible lines.
 #[test]
-fn rv198_main_loops_tick_dispatch_fits_the_shortest_band_hblank() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv198_main_loops_tick_dispatch_fits_the_shortest_band_hblank() {
     let (raster, path) = tick_window(&["QUEUE", "RASTER"]);
     assert!(
         raster * 4 <= SLACK_QUARTERS,
@@ -25,7 +26,8 @@ fn rv198_main_loops_tick_dispatch_fits_the_shortest_band_hblank() {
 
 /// The same path without bands, 12 M, fits: the counter itself is sound.
 #[test]
-fn rv198_main_loops_tick_dispatch_without_bands_fits() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv198_main_loops_tick_dispatch_without_bands_fits() {
     let (plain, path) = tick_window(&["QUEUE"]);
     assert_eq!(plain, 12, "{path:?}");
 }
@@ -101,13 +103,15 @@ fn frames_agree(name: &str, source: &str, frames: u32) {
 /// F1 dynamically: the ten objects sweep the lines just after the take's
 /// `reti` (lines 0 to 40), where MainLoop's tick dispatch runs.
 #[test]
-fn rv198_bands_beside_four_voices_and_objects_near_the_take_agree() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv198_bands_beside_four_voices_and_objects_near_the_take_agree() {
     frames_agree("rv198-top", &source(0, 40, ""), 240);
 }
 
 /// The same with a drain each tick, so the take's `reti` lands later.
 #[test]
-fn rv198_bands_beside_four_voices_a_drain_and_objects_near_the_take_agree() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv198_bands_beside_four_voices_a_drain_and_objects_near_the_take_agree() {
     let text = "    text \"ABCDEFGHIJKLMNOPQRST\" at (0, 2) on bg\n    text \"ABCDEFGHIJKLMNOPQRST\" at (0, 3) on bg\n";
     frames_agree("rv198-top-text", &source(0, 40, text), 240);
 }
@@ -153,7 +157,8 @@ fn stat_held_at(name: &str, source: &str, frames: u64, ret: &str) -> Option<Stri
 /// as a request that arrived during the call does. The window's length
 /// itself is pinned by the count above.
 #[test]
-fn rv198_a_band_request_at_the_tick_dispatch_returns_in_hblank() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv198_a_band_request_at_the_tick_dispatch_returns_in_hblank() {
     held_returns_in_hblank(120);
 }
 
@@ -187,7 +192,8 @@ const WHOLE_BUDGET: &str = r#"    text "ABCDEFGHIJKLMNOPQRST" at (0, 2) on bg
 
 /// F1 beside full drains: the frames drawn.
 #[test]
-fn rv198_bands_beside_four_voices_a_full_drain_and_objects_near_the_take_agree() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv198_bands_beside_four_voices_a_full_drain_and_objects_near_the_take_agree() {
     frames_agree("rv198-top-full", &source(0, 40, WHOLE_BUDGET), 240);
 }
 

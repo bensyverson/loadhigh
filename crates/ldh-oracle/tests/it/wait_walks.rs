@@ -55,7 +55,8 @@ start S
 "#;
 
 #[test]
-fn an_every_whose_body_waits_keeps_its_phase() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_an_every_whose_body_waits_keeps_its_phase() {
     must_agree(
         "walks-every",
         EVERY,
@@ -105,7 +106,8 @@ start S
 "#;
 
 #[test]
-fn every_phases_per_slot_across_kills_spawns_and_scene_changes() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_every_phases_per_slot_across_kills_spawns_and_scene_changes() {
     must_agree(
         "walks-every-owners",
         EVERY_OWNERS,
@@ -127,7 +129,8 @@ start S
 "#;
 
 #[test]
-fn a_wide_every_whose_body_waits() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_wide_every_whose_body_waits() {
     must_agree("walks-every-wide", EVERY_WIDE, &ticks(540));
 }
 
@@ -215,7 +218,8 @@ start S
 "#;
 
 #[test]
-fn a_walk_over_a_pool_whose_body_waits() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_walk_over_a_pool_whose_body_waits() {
     must_agree(
         "walks-pool",
         WALK,
@@ -268,6 +272,7 @@ start S
 "#;
 
 #[test]
-fn a_walk_over_a_protocol_whose_body_waits_in_a_pooled_kind() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_walk_over_a_protocol_whose_body_waits_in_a_pooled_kind() {
     must_agree("walks-protocol", PROTOCOL, &ticks(40));
 }

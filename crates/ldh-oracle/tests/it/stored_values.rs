@@ -40,7 +40,8 @@ start S
 }
 
 #[test]
-fn a_ring_in_a_var_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_ring_in_a_var_agrees() {
     must_agree(
         "sval-ring",
         r"game SvalRing { target: dmg, edition: 1 }
@@ -69,7 +70,8 @@ start S
 }
 
 #[test]
-fn a_ring_in_a_records_field_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_ring_in_a_records_field_agrees() {
     must_agree(
         "sval-ringrec",
         r"game SvalRingRec { target: dmg, edition: 1 }

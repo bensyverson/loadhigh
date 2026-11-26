@@ -37,7 +37,8 @@ start S
 "#;
 
 #[test]
-fn await_operands_from_locals_across_a_wait_agree() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_await_operands_from_locals_across_a_wait_agree() {
     must_agree(
         "rv182-await",
         AWAIT_LOCALS,
@@ -86,7 +87,8 @@ start S
 "#;
 
 #[test]
-fn place_indexes_and_for_bounds_from_locals_across_a_wait_agree() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_place_indexes_and_for_bounds_from_locals_across_a_wait_agree() {
     must_agree("rv182-places", PLACES, &input(30, &[]));
 }
 

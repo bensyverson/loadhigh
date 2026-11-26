@@ -76,3 +76,89 @@ start S
     );
     assert_eq!(stored_local_bytes(&p), 1);
 }
+
+/// A menu's `.Pick(i)` binder, read after a wait in its arm, is kept like
+/// any local a wait separates from its use (paint DX: `let c = await menu`,
+/// `match c { .Pick(i) => { wait 4; … i … } }` checked and ran, then failed
+/// to build).
+#[test]
+fn a_match_arm_binder_read_after_a_wait_is_stored() {
+    let text = "game P { target: dmg, edition: 1 }
+var pick: u8 = 0
+scene S {
+  messages rows 4 at row 14
+  let c = await menu [\"A\", \"B\"] at (4, 14)
+  match c {
+    .Pick(i) => {
+      wait 4
+      pick = i
+    }
+    .Back => { pick = 9 }
+  }
+  loop { yield }
+}
+start S
+";
+    let p = lower_text("p", text).expect("lowers");
+    assert_eq!(stored_local_bytes(&p), 1);
+}
+
+/// The same binder from an `if let`, and from a `guard let`, the wait in
+/// the body or after the guard.
+#[test]
+fn an_if_let_and_a_guard_let_binder_read_after_a_wait_are_stored() {
+    let if_let = "game P { target: dmg, edition: 1 }
+var pick: u8 = 0
+scene S {
+  messages rows 4 at row 14
+  let c = await menu [\"A\", \"B\"] at (4, 14)
+  if let .Pick(i) = c {
+    wait 4
+    pick = i
+  }
+  loop { yield }
+}
+start S
+";
+    let p = lower_text("p", if_let).expect("an if let lowers");
+    assert_eq!(stored_local_bytes(&p), 1);
+    let guard = "game P { target: dmg, edition: 1 }
+var pick: u8 = 0
+scene S {
+  messages rows 4 at row 14
+  let c = await menu [\"A\", \"B\"] at (4, 14)
+  guard let .Pick(i) = c else { goto S }
+  wait 4
+  pick = i
+  loop { yield }
+}
+start S
+";
+    let p = lower_text("p", guard).expect("a guard let lowers");
+    assert_eq!(stored_local_bytes(&p), 1);
+}
+
+/// A binder never read after a wait takes no byte, and a guard reading the
+/// binder is unchanged.
+#[test]
+fn a_match_arm_binder_a_wait_does_not_separate_from_its_use_takes_no_byte() {
+    let text = "game P { target: dmg, edition: 1 }
+var pick: u8 = 0
+scene S {
+  messages rows 4 at row 14
+  let c = await menu [\"A\", \"B\"] at (4, 14)
+  match c {
+    .Pick(i) if i > 0 => {
+      pick = i
+      wait 4
+    }
+    .Pick(i) => { pick = i }
+    .Back => { pick = 9 }
+  }
+  loop { yield }
+}
+start S
+";
+    let p = lower_text("p", text).expect("lowers");
+    assert_eq!(stored_local_bytes(&p), 0);
+}

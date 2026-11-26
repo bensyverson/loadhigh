@@ -1,4 +1,6 @@
-//! D-BLIT-OUTSIDE-MAP (rulings ▸ Eighty-ninth round 5, question 573 (a)):
+//! D-BLIT-CANVAS-HANDLE (04 §7 ▸ Canvases, Revision 1661; 08 Revision
+//! 1690): a `blit` of a canvas held in a variable or place, which names no
+//! canvas at the call. D-BLIT-OUTSIDE-MAP (rulings ▸ Eighty-ninth round 5, question 573 (a)):
 //! a `blit(picture, col, row)`, or a canvas's (08 Revision 1598), the checker can see runs past the hardware
 //! map's right or bottom edge. Each queue entry is one tile row, so a row
 //! that crosses the map's last column would run on into the next map row,
@@ -12,8 +14,8 @@
 
 use ldh_diag::Code;
 use ldh_ir::ast::{
-    Arg as IrArg, Builtin, Call as IrCall, Callee as IrCallee, Expr as Typed, ExprKind as TKind,
-    Name as IrName, Origin, Type,
+    Arg as IrArg, AssetKind, Builtin, Call as IrCall, Callee as IrCallee, Expr as Typed,
+    ExprKind as TKind, Name as IrName, Origin, Type,
 };
 
 use super::{Elab, Reported, Val};
@@ -23,7 +25,9 @@ impl Elab<'_, '_> {
     /// refusal.
     pub(super) fn blitted(&mut self, origin: Origin, ret: Type, args: Vec<IrArg>) -> Val {
         if let [IrArg::Value(p), IrArg::Value(col), IrArg::Value(row)] = args.as_slice()
-            && let Err(why) = self.blit_bounds(p, col, row)
+            && let Err(why) = self
+                .blit_named(p)
+                .and_then(|()| self.blit_bounds(p, col, row))
         {
             return Val::Typed(self.error_expr_of(origin, ret, why));
         }
@@ -35,6 +39,19 @@ impl Elab<'_, '_> {
                 args,
             }),
         })
+    }
+
+    /// A canvas `p` blitted must be named at the call: a scene shows the
+    /// canvas whose name it writes, and a handle's canvas is not one any
+    /// scene names (04 §7 ▸ Canvases), so its tiles have no slots there.
+    fn blit_named(&mut self, p: &Typed) -> Result<(), Reported> {
+        if p.ty != Type::Asset(AssetKind::Canvas) || matches!(p.kind, TKind::Name(IrName::Asset(_)))
+        {
+            return Ok(());
+        }
+        let handle = self.text(p.origin).trim().to_owned();
+        let d = self.catalog(Code::BlitCanvasHandle, p.origin, &[("handle", &handle)]);
+        Err(self.report(d))
     }
 
     /// Picture `p` blitted from (`col`, `row`): refused where the checker

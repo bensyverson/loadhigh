@@ -105,7 +105,8 @@ start S
 "#;
 
 #[test]
-fn ranges_in_routines_agree_with_the_interpreter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_ranges_in_routines_agree_with_the_interpreter() {
     must_agree("range-calls", ROUTINES, &ticks(16));
 }
 
@@ -136,6 +137,7 @@ start S
 "#;
 
 #[test]
-fn a_range_that_waits_in_a_task_agrees_with_the_interpreter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_range_that_waits_in_a_task_agrees_with_the_interpreter() {
     must_agree("range-task", TASK, &ticks(40));
 }

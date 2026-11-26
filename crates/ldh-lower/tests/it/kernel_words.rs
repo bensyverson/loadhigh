@@ -144,6 +144,43 @@ fn four_byte_arithmetic_places_math32s_words() {
     assert_eq!(kernels(&p), [Kernel::Math32]);
 }
 
+/// canvas_stamp.asm's words are linked by a `stamp` alone, beside the
+/// canvas kernel's, on one page like every kernel's.
+#[test]
+fn a_stamp_places_the_stamp_kernels_words_and_a_plot_does_not() {
+    let sheet = lir::SheetArt {
+        name: "brush".into(),
+        tiles: vec![0xFF; 32],
+        width: 8,
+        height: 16,
+        frames: vec![vec![lir::ArtObject {
+            dx: 0,
+            dy: 0,
+            tile: 0,
+            flip_x: false,
+            flip_y: false,
+        }]],
+    };
+    let text = |stmt: &str| {
+        format!(
+            "game P {{ target: dmg, edition: 1 }}\ncanvas pad 16x16\nsprite brush 8x8 (a)\nscene S {{\n  {stmt}\n  loop {{ yield }}\n}}\nstart S\n"
+        )
+    };
+    let lowered = |stmt: &str| {
+        let parses = vec![ldh_syntax::check("k.ldh", &text(stmt))];
+        let checked = ldh_check::check(&parses);
+        ldh_lower::lower_with_art(&checked, std::slice::from_ref(&sheet)).unwrap()
+    };
+    assert_eq!(
+        kernels(&lowered("stamp(pad, brush, 0, 1, 1)")),
+        [Kernel::Queue, Kernel::Canvas, Kernel::Stamp]
+    );
+    assert_eq!(
+        kernels(&lowered("plot(pad, 1, 1, 1)")),
+        [Kernel::Queue, Kernel::Canvas]
+    );
+}
+
 #[test]
 fn two_byte_arithmetic_places_no_math32_words() {
     let p = scene("  every frame { c = c * (n as u16) / 3 }");
@@ -156,7 +193,7 @@ fn two_byte_arithmetic_places_no_math32_words() {
 fn no_kernels_words_cross_a_page_whatever_the_state_before_them() {
     for pad in 1..=40 {
         let p = program(&format!(
-            "var pad: u8[{pad}] = [for i in 0..{pad}: 0]\nsong tune\ncanvas cv 8x8\nscene S {{\n  plot(cv, 0, 0, 1)\n  text \"{{f:.1}}{{c}}{{NAMES[n % 2]}}\" at (0, 0)\n  \
+            "var pad: u8[{pad}] = [for i in 0..{pad}: 0]\nsong tune\ncanvas cv 8x8\nsprite brush 8x8 (a)\ntiles ts (a, b)\nanimtiles swirl (a, b) every 2\nmap m cell 8 tiles ts legend {{ \'.\': a }} \"\"\"\n.\n\"\"\"\nscene S {{\n  map m\n  plot(cv, 0, 0, 1)\n  stamp(cv, brush, 0, 0, 0)\n  text \"{{f:.1}}{{c}}{{NAMES[n % 2]}}\" at (0, 0)\n  \
              every frame {{ w = w * (n as u32) }}\n  cut {{ n = 2 }}\n  goto T\n}}\n\
              scene T {{\n  messages rows 4 at row 14\n  music tune\n  await say \"HI\"\n  loop {{ yield }}\n}}\nstart S\n"
         ));
@@ -198,7 +235,8 @@ fn kernels_words_past_wram_are_refused_by_name() {
         let high = most(&|n| with(low, n, field, NARROW).is_ok());
         match with(low, high, field, WIDE) {
             Ok(p) => assert!(placed(&p, Kernel::Math32), "field {field}"),
-            Err(LowerError::Unsupported { what, .. }) => {
+            Err(LowerError::Overrun(o)) => {
+                let what = &o.what;
                 assert!(
                     what.contains("kernels' words overrun WRAM"),
                     "field {field}: {what}"

@@ -108,7 +108,8 @@ start S
 "#;
 
 #[test]
-fn rv154_break_and_continue_restore_the_owner_base() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv154_break_and_continue_restore_the_owner_base() {
     must_agree("rv154-brk-owner", OWNER, &ticks(14));
 }
 
@@ -171,7 +172,8 @@ start S
 "#;
 
 #[test]
-fn rv154_fixed_products_by_powers_of_two_agree() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv154_fixed_products_by_powers_of_two_agree() {
     must_agree("rv154-fxmul", FX, &ticks(12));
 }
 
@@ -223,7 +225,8 @@ fn fx_program(line: &str) -> String {
 /// `raw > 0` test dropped (0 or a negative read as a power of two), and
 /// the `raw <= 1 << frac` bound dropped.
 #[test]
-fn rv154_non_constant_or_non_power_multipliers_agree() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv154_non_constant_or_non_power_multipliers_agree() {
     let lines = [
         "a = f * g",
         "b = g * f",
@@ -255,7 +258,8 @@ fn rv154_a_px_product_agrees() {
 /// The constants the shift accepts lower: 1.0, 2^-8, a `let`, an
 /// expression of `let`s folding to a power of two.
 #[test]
-fn rv154_power_of_two_constants_lower() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv154_power_of_two_constants_lower() {
     for line in [
         "f = f * 1.0",
         "f = f * 0.00390625",

@@ -36,7 +36,7 @@ pub fn ir_verb(a: &IrArgs) -> Result<Output, CliError> {
     Ok(Output::stdout(text, ExitCode::Success))
 }
 
-pub(crate) fn lower_error(path: &str, e: LowerError) -> CliError {
+pub fn lower_error(path: &str, e: LowerError) -> CliError {
     match e {
         LowerError::Unsupported { .. } => CliError::new(
             ErrorCode::Unsupported,
@@ -57,6 +57,21 @@ pub(crate) fn lower_error(path: &str, e: LowerError) -> CliError {
             format!("{path} does not check"),
             format!("ldh check {path} lists every error"),
         ),
+        // Too big for the machine as written: no interpreter run is the
+        // way on, but the way out is the figures'.
+        LowerError::Overrun(o) => CliError::new(
+            ErrorCode::Unsupported,
+            o.message(),
+            format!(
+                "make room in WRAM: shrink the largest users named above; `ldh budget {path} --wram` reports them, and `ldh run {path}` runs the game on the interpreter meanwhile"
+            ),
+        )
+        .with_overrun(*o),
+        // A hardware limit the program as written reaches: the lowering's
+        // remedy is the way on, and the build failed, not a missing feature.
+        LowerError::Limit { ref remedy, .. } => {
+            CliError::new(ErrorCode::BuildFailed, e.to_string(), remedy.clone())
+        }
         LowerError::Internal(_) => CliError::new(
             ErrorCode::Unsupported,
             e.to_string(),

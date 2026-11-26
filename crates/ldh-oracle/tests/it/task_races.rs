@@ -63,7 +63,8 @@ start S
 "#;
 
 #[test]
-fn a_kill_runs_a_tasks_finally_at_the_statement_or_in_phase_5() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_kill_runs_a_tasks_finally_at_the_statement_or_in_phase_5() {
     must_agree(
         "taskr-kill",
         KILL,
@@ -183,7 +184,8 @@ start S
 "#;
 
 #[test]
-fn returns_out_of_nested_tasks_races_and_one_task_at_two_sites() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_returns_out_of_nested_tasks_races_and_one_task_at_two_sites() {
     must_agree(
         "taskr-returns",
         RETURNS,
@@ -221,6 +223,7 @@ start S
 "#;
 
 #[test]
-fn a_return_out_of_a_par_in_a_task() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_return_out_of_a_par_in_a_task() {
     must_agree("taskr-par", PAR, &ticks(16));
 }

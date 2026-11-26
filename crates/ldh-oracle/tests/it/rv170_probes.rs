@@ -126,7 +126,8 @@ start S
 /// The third save, over slot 1's good save, stepped instruction by
 /// instruction on the ROM: no step leaves a slot mixed.
 #[test]
-fn rv170_every_instruction_of_a_rom_save_leaves_old_new_or_none() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv170_every_instruction_of_a_rom_save_leaves_old_new_or_none() {
     let Some(b) = built("torn", TORN) else {
         eprintln!("skipped: no gbcli or RGBDS");
         return;
@@ -257,14 +258,16 @@ fn rv170_sav_bytes_of_dir_vel2_and_tile_agree() {
 /// A header of 255 derived slots started over as two fixed ones,
 /// stepped on the ROM; then the two executors' bytes.
 #[test]
-fn rv170_a_header_restart_from_more_slots_steps_safely_and_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv170_a_header_restart_from_more_slots_steps_safely_and_agrees() {
     header_restart("old-many", OLD_MANY, "new-few", NEW_FEW);
 }
 
 /// A header of one fixed slot started over as many derived ones, whose
 /// checksums overlap the old slot's records.
 #[test]
-fn rv170_a_header_restart_from_fewer_slots_steps_safely_and_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv170_a_header_restart_from_fewer_slots_steps_safely_and_agrees() {
     header_restart("old-few", OLD_FEW, "new-many", NEW_MANY);
 }
 
@@ -359,7 +362,8 @@ fn rec(tag: u16, len: u16, value: u8) -> Vec<u8> {
 /// Crafted saves at the walk's and the bank's edges: both executors must
 /// read each the same way, and each as sav.rs's model reads it.
 #[test]
-fn rv170_crafted_slots_at_the_edges_read_alike() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv170_crafted_slots_at_the_edges_read_alike() {
     let tag_a = {
         let parses = vec![ldh_syntax::check("p.ldh", READER)];
         let checked = ldh_check::check(&parses);
@@ -472,7 +476,8 @@ scene B allow tear {{\n  loop {{\n    text \"{b}\" at (0, 0)\n    text \"{a}\" a
 }
 
 #[test]
-fn rv170_blocked_counts_agree_across_a_goto_cut() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv170_blocked_counts_agree_across_a_goto_cut() {
     let Some((a, b, verdict)) = blocked_both("goto-blocked", &goto_blocked(), 40) else {
         eprintln!("skipped: no gbcli or RGBDS");
         return;

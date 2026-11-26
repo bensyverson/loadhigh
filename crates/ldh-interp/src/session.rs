@@ -16,6 +16,7 @@ use crate::Interp;
 use crate::change::Placement;
 use crate::error::RunError;
 use crate::exec::STEPS_PER_TICK;
+use crate::wlog::TraceShape;
 
 /// How a run starts and the bound each tick runs under.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -39,6 +40,9 @@ pub struct RunOptions {
     /// same-build save can make differ, but draws a restored scalar past
     /// the BMP as its Private Use stand-in.
     pub save_glyphs: Option<Vec<ldh_ir::ast::Glyph>>,
+    /// The records carry every array's elements, `name[i]` (TraceShape's
+    /// `arrays`): `ldh run --state` shows them.
+    pub arrays: bool,
 }
 
 impl Default for RunOptions {
@@ -49,6 +53,7 @@ impl Default for RunOptions {
             step_budget: STEPS_PER_TICK,
             battery: None,
             save_glyphs: None,
+            arrays: false,
         }
     }
 }
@@ -213,6 +218,12 @@ pub fn play_placed<'a>(
         },
         Ok(mut interp) => {
             interp.set_placement(placement);
+            if options.arrays {
+                interp.set_shape(TraceShape {
+                    arrays: true,
+                    ..TraceShape::default()
+                });
+            }
             // Each boundary's state is copied as it is crossed, since a
             // tick that stops part way has already overwritten the world;
             // its record, with names and lines, is built once, at the end.

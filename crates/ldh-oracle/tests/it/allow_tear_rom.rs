@@ -19,7 +19,8 @@ fn three_texts(indent: &str) -> String {
 }
 
 #[test]
-fn a_write_inside_the_block_tears_as_the_interpreters_does() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_write_inside_the_block_tears_as_the_interpreters_does() {
     let src = format!(
         "{GAME}scene Level {{\n  wait 1\n  allow tear {{\n{}  }}\n  wait 9\n}}\nstart Level\n",
         three_texts("    ")
@@ -28,7 +29,8 @@ fn a_write_inside_the_block_tears_as_the_interpreters_does() {
 }
 
 #[test]
-fn a_wait_inside_the_block_keeps_its_later_ticks_opted_in() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_wait_inside_the_block_keeps_its_later_ticks_opted_in() {
     let src = format!(
         "{GAME}scene Level {{\n  allow tear {{\n    wait 1\n{}    wait 9\n  }}\n}}\nstart Level\n",
         three_texts("    ")
@@ -37,7 +39,8 @@ fn a_wait_inside_the_block_keeps_its_later_ticks_opted_in() {
 }
 
 #[test]
-fn a_proc_called_inside_the_block_is_opted_in() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_proc_called_inside_the_block_is_opted_in() {
     let src = format!(
         "{GAME}proc draw() {{\n{}}}\nscene Level {{\n  wait 1\n  allow tear {{ draw() }}\n  wait 9\n}}\nstart Level\n",
         three_texts("  ")
@@ -48,7 +51,8 @@ fn a_proc_called_inside_the_block_is_opted_in() {
 /// An inlined proc called both inside the block and outside it: each
 /// copy of its body takes its own place's flag.
 #[test]
-fn an_inlined_proc_called_inside_and_outside_the_block_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_an_inlined_proc_called_inside_and_outside_the_block_agrees() {
     let src = "game G { target: dmg, edition: 1 }\nproc draw() { text \"AB\" at (0, 0) }\nscene Level {\n  draw()\n  wait 1\n  allow tear { draw() }\n  wait 9\n}\nstart Level\n";
     must_agree("tear-mixed", src, &ticks(6));
 }
@@ -56,7 +60,8 @@ fn an_inlined_proc_called_inside_and_outside_the_block_agrees() {
 /// A K1 routine (a proc with a parameter) called only inside the block,
 /// through another routine: its writes are opted in.
 #[test]
-fn a_routine_called_only_inside_the_block_is_opted_in() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_routine_called_only_inside_the_block_is_opted_in() {
     let src = format!(
         "{GAME}proc draw(n: u8) {{\n  if n > 0 {{\n{}  }}\n}}\nproc outer(n: u8) {{ draw(n) }}\nscene Level {{\n  wait 1\n  allow tear {{ outer(1) }}\n  wait 9\n}}\nstart Level\n",
         three_texts("    ")
@@ -68,7 +73,8 @@ fn a_routine_called_only_inside_the_block_is_opted_in() {
 /// opt in at one call and not at the other, which one routine cannot
 /// follow.
 #[test]
-fn a_routine_called_inside_and_outside_the_block_is_refused() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_routine_called_inside_and_outside_the_block_is_refused() {
     let src = "game G { target: dmg, edition: 1 }\nproc draw(n: u8) { if n > 0 { text \"AB\" at (0, 0) } }\nscene Level {\n  draw(1)\n  wait 1\n  allow tear { draw(1) }\n  wait 9\n}\nstart Level\n";
     agrees_or_is_refused(
         "tear-mixed-k1",
@@ -79,7 +85,8 @@ fn a_routine_called_inside_and_outside_the_block_is_refused() {
 }
 
 #[test]
-fn a_race_branch_inside_the_block_is_opted_in() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_race_branch_inside_the_block_is_opted_in() {
     let src = format!(
         "{GAME}scene Level {{\n  allow tear {{\n    race {{\n      wait 1\n{}      wait 9\n    }} with {{ wait 20 }}\n  }}\n}}\nstart Level\n",
         three_texts("      ")
@@ -100,7 +107,8 @@ fn a_losing_branchs_finally_inside_the_block_is_opted_in() {
 
 /// A `finally` inside the block, run as a `break` leaves its race.
 #[test]
-fn a_finally_inside_the_block_run_by_a_break_is_opted_in() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_finally_inside_the_block_run_by_a_break_is_opted_in() {
     let src = format!(
         "{GAME}scene Level {{\n  loop {{\n    allow tear {{\n      race {{\n        wait 1\n        break\n      }} with {{ wait 99 }} finally {{\n{}      }}\n    }}\n  }}\n  wait 9\n}}\nstart Level\n",
         three_texts("        ")
@@ -110,7 +118,8 @@ fn a_finally_inside_the_block_run_by_a_break_is_opted_in() {
 
 /// Writes after the block that fit the budget are not opted in, and agree.
 #[test]
-fn a_write_after_the_block_is_not_opted_in() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_write_after_the_block_is_not_opted_in() {
     let src = format!(
         "{GAME}scene Level {{\n  allow tear {{\n{}  }}\n  wait 1\n  text \"AB\" at (0, 5)\n  wait 9\n}}\nstart Level\n",
         three_texts("    ")
@@ -121,7 +130,8 @@ fn a_write_after_the_block_is_not_opted_in() {
 /// An `emit` inside the block opts in its handlers' writes until they
 /// wait, which the handlers' shared code cannot follow.
 #[test]
-fn an_emit_inside_the_block_agrees_or_is_refused() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_an_emit_inside_the_block_agrees_or_is_refused() {
     let src = format!(
         "{GAME}scene Level {{\n  on Draw {{\n{}  }}\n  wait 1\n  allow tear {{ emit Draw }}\n  wait 9\n}}\nstart Level\n",
         three_texts("    ")

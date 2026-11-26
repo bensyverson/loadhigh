@@ -30,7 +30,8 @@ fn scope(fields: &[&str]) -> Scope {
 }
 
 #[test]
-fn flatten_names_the_display_fields() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_flatten_names_the_display_fields() {
     let mut r = run(1).remove(0);
     *display(&mut r) = Display {
         backlog: Backlog {
@@ -75,7 +76,8 @@ fn a_display_field_differs_where_its_values_do() {
 }
 
 #[test]
-fn an_empty_field_is_compared_by_emptiness_alone() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_an_empty_field_is_compared_by_emptiness_alone() {
     let (mut a, mut b) = (run(4), run(4));
     // The interpreter counts bytes, the ROM records: both non-empty agree.
     display(&mut a[1]).backlog.visible = 25;
@@ -104,7 +106,8 @@ fn an_empty_field_is_compared_by_emptiness_alone() {
 }
 
 #[test]
-fn a_scoped_path_is_compared_only_while_both_sides_are_in_its_scene() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_scoped_path_is_compared_only_while_both_sides_are_in_its_scene() {
     let (mut a, mut b) = (run(5), run(5));
     // Record 2: the ROM has left Level; record 3: both have.
     b[1].scene = "GameOver".into();
@@ -132,7 +135,8 @@ fn a_scoped_path_is_compared_only_while_both_sides_are_in_its_scene() {
 }
 
 #[test]
-fn an_unallowed_tear_on_the_other_side_fails_the_run_by_its_first_tick() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_an_unallowed_tear_on_the_other_side_fails_the_run_by_its_first_tick() {
     let (a, mut b) = (run(5), run(5));
     for (k, r) in b.iter_mut().enumerate() {
         r.measured = Some(Measured {

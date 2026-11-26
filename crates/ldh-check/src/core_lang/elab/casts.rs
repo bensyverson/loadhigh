@@ -163,8 +163,15 @@ impl<'a> Elab<'a, '_> {
             (Type::Scalar(Scalar::Bool), t) if int(t) => Cast::BoolInt,
             // 0 or 1 in fixed point (Ben's ruling of 2026-11-13).
             (Type::Scalar(Scalar::Bool), Type::Scalar(s)) if s.fixed() => Cast::BoolFixed,
-            (Type::Enum(_) | Type::Dir | Type::Index(..) | Type::Row(..), t) if int(t) => {
+            (Type::Enum(_) | Type::Dir | Type::Index(..) | Type::Row(..) | Type::Frame(_), t)
+                if int(t) =>
+            {
                 Cast::TagInt
+            }
+            // `k as hero`: frame `k` of sprite `hero`, the interpreter's
+            // check where `k` is no constant (03 ▸ Tile kinds and frames).
+            (f, Type::Frame(sprite)) if int(f) => {
+                return self.int_to_frame(origin, e, *sprite, target, check);
             }
             // Another array's index or table's row is the integer it is
             // (question 332's remedy, `i as big.Index`).
@@ -194,6 +201,67 @@ impl<'a> Elab<'a, '_> {
             origin,
             kind: TKind::Convert {
                 conversion: Conversion::Cast { cast, check },
+                value: Box::new(e),
+            },
+        })
+    }
+
+    /// `e as hero`, `e` an integer: a constant `e` the sprite's frames do
+    /// not reach is D-LITERAL-RANGE, one inside them is the frame itself
+    /// (`hero.b`), and any other `e` is a conversion the interpreter checks
+    /// against the frame count. `as!` judges no constant.
+    fn int_to_frame(
+        &mut self,
+        origin: Origin,
+        e: Typed,
+        sprite: ldh_ir::ast::AssetId,
+        target: &Type,
+        check: Check,
+    ) -> Val {
+        let name = self.decls.assets.name(sprite.0);
+        let count = self.decls.members.get(name).map_or(0, Vec::len);
+        if check == Check::Checked
+            && let TKind::Const(v) = &e.kind
+        {
+            let k = v.raw();
+            match u16::try_from(k).ok().filter(|&k| usize::from(k) < count) {
+                Some(frame) => {
+                    return Val::Typed(Typed {
+                        ty: target.clone(),
+                        origin,
+                        kind: TKind::Frame { sprite, frame },
+                    });
+                }
+                None => {
+                    let at = self.parenthesized_origin(e.origin);
+                    let text = self.text(at);
+                    let ty = format!("a frame of {name}");
+                    // A sprite's declaration lists at least one frame.
+                    let max = count.saturating_sub(1).to_string();
+                    let d = self
+                        .catalog(
+                            Code::LiteralRange,
+                            at,
+                            &[
+                                ("value", text),
+                                ("ty", ty.as_str()),
+                                ("max", max.as_str()),
+                                ("place", "a cast"),
+                            ],
+                        )
+                        .with_remedy(format!("use a frame from 0 to {max}, or name more frames"));
+                    return Val::unknown(origin, self.report(d));
+                }
+            }
+        }
+        Val::Typed(Typed {
+            ty: target.clone(),
+            origin,
+            kind: TKind::Convert {
+                conversion: Conversion::Cast {
+                    cast: Cast::IntFrame,
+                    check,
+                },
                 value: Box::new(e),
             },
         })

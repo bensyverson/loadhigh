@@ -27,9 +27,11 @@
 
 mod report;
 mod run;
+mod sources;
 
 pub use report::{Report, SceneChange, SceneReport, TickFigure, report};
-pub use run::measure_ticks;
+pub use run::{measure_ticks, profile_ticks};
+pub use sources::{Sections, Source};
 
 use gbcli_protocol::{KeyEvent, WriteArg};
 use ldh_ir::{Address, FieldType, Layout, LayoutItem, SCENE_STARTS};
@@ -132,6 +134,27 @@ pub struct TickCost {
     /// tick, in its run: [`CUT_BETWEEN`] (the body and the camera
     /// streamer's catch-up, with the LCD off), 0 for none.
     pub cut_wait: u64,
+}
+
+/// One routine's cost in one tick, in M-cycles: what gbcli's profile found
+/// for the call target at `addr` of `bank`, `name` its `.sym` label.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct RoutineCost {
+    pub name: Option<String>,
+    pub bank: u16,
+    pub addr: u16,
+    pub calls: u64,
+    /// Its own cycles, those of the routines it called left out.
+    pub exclusive_m: u64,
+    /// Its own and its callees', the interrupts in them included.
+    pub inclusive_m: u64,
+}
+
+/// The routines that cost the most in tick `tick`, most first.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct TickProfile {
+    pub tick: u32,
+    pub routines: Vec<RoutineCost>,
 }
 
 /// Why a measurement stopped short.

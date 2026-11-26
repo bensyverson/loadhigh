@@ -19,6 +19,14 @@ pub(crate) const CANVAS: [&str; 4] = [
     include_str!("canvas_trickle.asm"),
 ];
 
+/// `stamp`'s assembly, canvas_stamp.asm, linked in a program that stamps.
+pub(crate) const STAMP: &str = include_str!("canvas_stamp.asm");
+
+/// Whether the program has a `stamp`.
+pub(crate) fn stamps(p: &Program) -> bool {
+    !p.stamps.is_empty()
+}
+
 /// Whether the program has a canvas.
 pub(crate) fn any(p: &Program) -> bool {
     !p.canvases.is_empty()
@@ -46,6 +54,7 @@ pub(crate) fn draw(a: &mut Asm, draw: CanvasDraw, canvas: &Operand, args: &[Oper
         CanvasDraw::Hline => "CanvasHline",
         CanvasDraw::Vline => "CanvasVline",
         CanvasDraw::Fill => "CanvasFill",
+        CanvasDraw::Stamp => "CanvasStamp",
     };
     call(a, routine, canvas, args);
 }
@@ -143,6 +152,44 @@ pub(crate) fn data(a: &mut Asm, p: &Program, file: &str) {
         a.op(format!("db {}", named.len()));
         if !named.is_empty() {
             a.op(format!("db {}", named.join(", ")));
+        }
+    }
+    stamp_data(a, p);
+}
+
+/// canvas_stamp.asm's table: each sprite's sheet by its number, a word (0
+/// for a sprite no `stamp` names), then each sheet's frames and each
+/// frame's objects as that file describes them.
+fn stamp_data(a: &mut Asm, p: &Program) {
+    if !stamps(p) {
+        return;
+    }
+    a.label("StampSheets");
+    for (i, s) in p.stamps.iter().enumerate() {
+        match s {
+            Some(_) => a.op(format!("dw StampSheet_{i}")),
+            None => a.op("dw 0"),
+        }
+    }
+    for (i, s) in p.stamps.iter().enumerate() {
+        let Some(s) = s else {
+            continue;
+        };
+        a.label(format!("StampSheet_{i}"));
+        a.op(format!("db {}", s.frames.len()));
+        for f in 0..s.frames.len() {
+            a.op(format!("dw StampFrame_{i}_{f}"));
+        }
+        for (f, objects) in s.frames.iter().enumerate() {
+            a.label(format!("StampFrame_{i}_{f}"));
+            a.op(format!("db {}", objects.len()));
+            for o in objects {
+                a.op(format!("db {}, {}, {}", o.dx, o.dy, o.rows.len() / 2));
+                for row in o.rows.chunks(16) {
+                    let bytes: Vec<String> = row.iter().map(|b| format!("${b:02X}")).collect();
+                    a.op(format!("db {}", bytes.join(", ")));
+                }
+            }
         }
     }
 }

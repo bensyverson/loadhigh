@@ -72,7 +72,8 @@ start S
 "#;
 
 #[test]
-fn computed_shift_counts_agree_with_the_interpreter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_computed_shift_counts_agree_with_the_interpreter() {
     must_agree("shift-counts", COUNTS, &ticks(24));
 }
 

@@ -43,7 +43,8 @@ pub enum ErrorCode {
     /// gbcli's code.
     IoFailed,
     /// gbcli refused to convert the game's art (`run --shot`): an image or
-    /// font it could not read or that breaks a hardware limit. gbcli's
+    /// font it could not read or that breaks a hardware limit; or the
+    /// lowering's own limit (a canvas past the background's tiles). gbcli's
     /// code, its message kept.
     BuildFailed,
     /// gbcli, the `dmg` target's converter and harness, is missing, speaks
@@ -124,9 +125,9 @@ impl ErrorCode {
                 "the game uses a construct the interpreter does not run, or the backend does not lower, yet",
             ),
             ErrorCode::IoFailed => Some("a file ldh writes could not be written"),
-            ErrorCode::BuildFailed => {
-                Some("gbcli refused to build the ROM or convert the game's art")
-            }
+            ErrorCode::BuildFailed => Some(
+                "gbcli refused to build the ROM or convert the game's art, or the game passes a hardware limit",
+            ),
             ErrorCode::ToolchainMissing => {
                 Some("gbcli is missing, speaks another protocol, or failed; LDH_GBCLI names it")
             }

@@ -147,7 +147,11 @@ impl<'a> Model<'a> {
         name: String,
     ) -> Result<TrailSrc<'a>, LowerError> {
         let waits = record_waits(self.p, block).ok_or_else(|| LowerError::Unsupported {
-            what: "a `race` branch that awaits or cuts".into(),
+            what: match race.kind {
+                StmtKind::Par { .. } => "a `par` branch that awaits or cuts",
+                _ => "a `race` branch that awaits or cuts",
+            }
+            .into(),
             at: self.at(&race.origin),
         })?;
         Ok(TrailSrc {

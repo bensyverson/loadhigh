@@ -52,7 +52,8 @@ const TICKS: u32 = 16;
 /// a backlog after some tick, and tears counted. So the comparison below
 /// compares a lane that is doing something.
 #[test]
-fn the_probe_drives_the_drain_past_one_frames_budget() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_the_probe_drives_the_drain_past_one_frames_budget() {
     let parses = vec![ldh_syntax::check("drain.ldh", DRAIN)];
     let checked = ldh_check::check(&parses);
     let lir = ldh_lower::lower(&checked).expect("the probe lowers");

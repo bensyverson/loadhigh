@@ -25,3 +25,30 @@ fn a_missing_row_points_at_the_interpreter() {
     assert_eq!(e.code, ErrorCode::Unsupported);
     assert!(e.remedy.contains("ldh run g.ldh"), "{}", e.remedy);
 }
+
+/// Lower109: a real limit of the machine (a canvas past the background's
+/// 256 tiles) is a failed build with the lowering's own remedy, not a
+/// construct the backend lacks, so it never says the backend is catching
+/// up.
+#[test]
+fn a_limit_is_a_failed_build_with_its_own_remedy() {
+    let e = ldh::ir::lower_error(
+        "g.ldh",
+        ldh_lower::LowerError::Limit {
+            what: "canvas `b`'s 128 tiles, from tile 129, past the 256".into(),
+            remedy: "make a canvas smaller".into(),
+        },
+    );
+    assert_eq!(e.code, ErrorCode::BuildFailed);
+    assert_eq!(
+        e.message,
+        "canvas `b`'s 128 tiles, from tile 129, past the 256"
+    );
+    assert!(
+        e.remedy.starts_with("make a canvas smaller"),
+        "{}",
+        e.remedy
+    );
+    assert!(!e.remedy.contains("catching up"), "{}", e.remedy);
+    assert!(!e.message.contains("does not lower"), "{}", e.message);
+}

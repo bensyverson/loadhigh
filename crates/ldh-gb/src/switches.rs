@@ -51,12 +51,16 @@ pub const MAP_INLINE_M: u32 = 28;
 /// The routines that switch a map's bank in around their read of its
 /// cells (maps.asm ▸ MAP_IN_BANK, stream.asm ▸ StreamGather), counted at
 /// each call; MapCell's calls inside maps.asm are counted at their
-/// callers'.
-const MAP_READERS: [&str; 6] = [
+/// callers'. A `settile` of a handle (MapSetTileAny) jumps to MapSetTile
+/// or MapSetTile16 for a `ram` map, and is counted as the switch they
+/// make, which it overstates for an `edits` map's, which reads no cell.
+const MAP_READERS: [&str; 8] = [
     "MapPropsAt",
     "MapTileAt",
     "MapSetTile",
     "MapSetTile16",
+    "MapSetTileAny",
+    "MapSetTileRing",
     "MapClearEdits",
     "StreamGather",
 ];

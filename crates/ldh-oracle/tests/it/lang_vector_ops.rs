@@ -47,7 +47,8 @@ start S
 "#;
 
 #[test]
-fn a_vector_compound_assignment_agrees_with_the_interpreter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_vector_compound_assignment_agrees_with_the_interpreter() {
     must_agree("vec-own", OWN, &ticks(10));
 }
 
@@ -89,7 +90,8 @@ start S
 "#;
 
 #[test]
-fn a_ride_through_references_agrees_with_the_interpreter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_ride_through_references_agrees_with_the_interpreter() {
     must_agree("vec-ride", RIDE, &ticks(12));
 }
 

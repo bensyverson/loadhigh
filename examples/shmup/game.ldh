@@ -1,0 +1,128 @@
+// Nova Lance: a vertical shoot-'em-up. Fly with the pad, hold A to fire,
+// hold B to raise the shield (it drains, then recovers). P pickups level the
+// weapon from 1 to 4, S refills the shield, 1 is an extra life. Fourteen
+// waves of darts, pods and tanks, then the boss; each loop after is faster.
+//
+// The game is every .ldh file in this folder: art.ldh (sprites, font, song,
+// sound effects), shots.ldh (bullets and aiming), player.ldh, enemies.ldh
+// (and the waves), boss.ldh, tables.ldh (sin and cos tables, folded at
+// build), and tests.ldh. play.keys drives `ldh run` and `ldh measure`
+// through a game.
+
+game Shmup { target: dmg, edition: 1, font: arcade }
+
+use std.shmup
+use std.sound
+
+// ---------------------------------------------------------------- state
+
+enum Kind { pow, shld, life }
+
+let MAX_LEVEL: u8 = 4
+let SHIELD: shmup.ShieldSpec = shmup.ShieldSpec(full: 120, drain: 2, cost: 30, regen: 1, rest: 60)
+
+var score: u16 = 0        // shown with a trailing 0, so 100 reads 1000
+var best: u16 = 0
+var lives: u8 = 3
+var level: u8 = 1         // the weapon, 1 to MAX_LEVEL
+var stage: u8 = 1
+var invuln: u8 = 0        // ticks of blinking after a hit
+var shield: shmup.Shield = shmup.Shield()
+var hud_dirty: bool = true
+var boss_down: bool = false
+
+// ---------------------------------------------------------------- HUD
+
+let BARS: text[6] = ["S-----", "S=----", "S==---", "S===--", "S====-", "S====="]
+
+proc draw_hud() {
+  text "{score:06}0 P{level} x{lives} " at (0, 0)
+  bar_shown = bar(shield.energy)
+  text BARS[bar_shown] at (14, 0)
+  hud_dirty = false
+}
+
+// ---------------------------------------------------------------- scenes
+
+// The title's pictures: the boss looming over the ship, both still.
+actor Emblem 32x32 sprite boss {}
+actor Glider 16x16 sprite ship { anim fly }
+
+scene Title {
+  lit: bool = false
+  every 24 {
+    lit = !lit
+    if lit { center("PRESS START", 16) } else { center("           ", 16) }
+  }
+  clear(bg)
+  center("N O V A  L A N C E", 2)
+  music theme
+  spawn Emblem(pos: (64, 28))
+  center("HI {best:06}0", 9)
+  spawn Glider(pos: (72, 84))
+  text "A  FIRE" at (5, 13)
+  text "B  SHIELD" at (5, 14)
+  wait press start
+  score = 0
+  lives = 3
+  level = 1
+  stage = 1
+  shield = shmup.Shield()
+  goto Play
+}
+
+scene Play {
+  hud top 1 overlay 8
+  voices pulse1, pulse2, noise
+  when lives == 0 {
+    wait 90
+    goto Over
+  }
+  on press start {
+    suspend others {
+      text "PAUSE" at (7, 8)
+      wait press start
+      text "     " at (7, 8)
+    }
+  }
+  every frame {
+    even = !even
+    fly_all()
+    spend_queues()
+    if hud_dirty { draw_hud() }
+  }
+  clear(bg)
+  invuln = 0
+  hud_dirty = true
+  spawn Ship(pos: (72, 120))
+  text "STAGE {stage}" at (6, 8)
+  wait 90
+  text "        " at (6, 8)
+  for w in WAVES { await run_wave(w) }
+  await boss_fight()
+  goto Clear
+}
+
+scene Clear {
+  clear(bg)
+  center("STAGE {stage} CLEAR", 7)
+  center("BONUS 1000", 9)
+  score +|= 100
+  best = max(best, score)
+  wait 150
+  stage +|= 1
+  goto Play
+}
+
+scene Over {
+  clear(bg)
+  best = max(best, score)
+  center("GAME OVER", 7)
+  center("SCORE {score:06}0", 9)
+  center("HI    {best:06}0", 10)
+  wait 60
+  wait press start
+  goto Title
+}
+
+start Title

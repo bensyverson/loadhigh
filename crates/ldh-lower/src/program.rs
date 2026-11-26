@@ -99,6 +99,7 @@ fn lower_once(
         pictures: picture_art,
         fonts: font_art,
         palettes: palette_art,
+        tilesets: tileset_art,
     } = *host;
     let rewritten = checked.runnable().and_then(crate::for_arrays::rewrite);
     let m = match &rewritten {
@@ -230,7 +231,7 @@ fn lower_once(
     code.extend(default_code);
     // Each scene's raster fill, likewise (raster.rs).
     let fill_scenes: Vec<Option<usize>> = {
-        let fills = crate::raster::fills(
+        let fills = crate::raster_fill::fills(
             &m,
             &statics,
             &mut site_count,
@@ -461,14 +462,30 @@ fn lower_once(
     let kinds: Vec<Kind> = (0..m.kinds.len())
         .map(|k| {
             let r = &kind_records[k];
-            let trails = (0..m.kind_trails[k].len())
+            let trails: Vec<Trail> = (0..m.kind_trails[k].len())
                 .map(|j| {
                     let o = OwnerKey::Kind(k);
                     let (shape, link) = (facts.kind_shapes[k][j], facts.kind_links[k][j]);
                     make_trail(o, j, shape, r.offsets[j], link, facts.kind_kills[k][j])
                 })
                 .collect();
+            // The animation freezes as the interpreter's `anim_step` does:
+            // by every site that freezes the kind except those of its
+            // `main`, whose issuer keeps animating (a pool's other slots
+            // do not: the owner test).
+            let main = trails.iter().find(|t| t.name == "main");
+            let anim_frozen_by = match main {
+                Some(t) => t.frozen_by.clone(),
+                None => all_sites
+                    .iter()
+                    .copied()
+                    .filter(|s| crate::named_sites::freezes_owner(&named, *s, Some(k)))
+                    .collect(),
+            };
+            let anim_owner_test = main.map(|t| t.owner_test.clone()).unwrap_or_default();
             Kind {
+                anim_frozen_by,
+                anim_owner_test,
                 name: kind_names[k].clone(),
                 id: k as u8 + 1,
                 record_size: r.end,
@@ -558,7 +575,9 @@ fn lower_once(
     let glyphs = font.len() + owned.map_or(0, |o| usize::from(o.len));
     let shadows = crate::scene_maps::shadows(&shown, &union.shadows);
     let logs = crate::edit_logs::placed_logs(&m, &statics)?;
-    let (maps, map_tiles) = crate::maps::maps(m.p, &shadows, &logs, glyphs)?;
+    let (maps, map_tiles, tile_runs) =
+        crate::maps::maps(m.p, &shadows, &logs, glyphs, tileset_art)?;
+    let anim_tiles = crate::animtiles::lir(&m, &maps, &tile_runs)?;
     let sprites = crate::sprites::place(&m, &statics, art, parts, glyphs + map_tiles, profile)?;
     // The pictures a `blit` draws, past the sprites' tiles (blits.rs).
     let tile_bytes = usize::from(profile.vram.tile_bytes);
@@ -573,6 +592,7 @@ fn lower_once(
         .map(|p| usize::from(p.first_tile) + p.tiles.len() / tile_bytes)
         .fold(pictures_from, usize::max);
     let canvases = crate::canvases::lir(&statics.canvases, &union.canvases, canvases_from)?;
+    let stamps = crate::stamps::place(m.p, art)?;
     let saves = crate::saves::saves(&m, &statics, &canvases)?;
     let mut pictures = pictures;
     pictures.extend(crate::canvases::pictures(&canvases));
@@ -786,8 +806,11 @@ fn lower_once(
         queue,
         sprites,
         maps,
+        tile_runs,
+        anim_tiles,
         pictures,
         canvases,
+        stamps,
         palettes: crate::bg_pal::palettes(&m, palette_art),
         tables,
         sound,

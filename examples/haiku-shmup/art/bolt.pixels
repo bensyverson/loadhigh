@@ -1,0 +1,15 @@
+format gbcli-pixels 1
+size 8 8
+color . clear
+color 1 #aaaaaa
+color 3 #000000
+rows 0 0
+........
+........
+..3333..
+.311113.
+.311113.
+..3333..
+........
+........
+

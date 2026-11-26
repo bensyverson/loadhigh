@@ -73,6 +73,7 @@ impl Builtin {
             Builtin::PropsAt => "props_at",
             Builtin::Settile => "settile",
             Builtin::ClearEdits => "clear_edits",
+            Builtin::Repaint => "repaint",
             Builtin::Blit => "blit",
             Builtin::Clear(_) => "clear",
             Builtin::Save => "save",
@@ -82,6 +83,7 @@ impl Builtin {
             Builtin::AngleOf => "angle_of",
             Builtin::ScrollXAt => "scroll_x_at",
             Builtin::ScrollYAt => "scroll_y_at",
+            Builtin::ShowAt => "show_at",
             Builtin::Canvas(op) => op.word(),
         }
     }
@@ -155,6 +157,7 @@ pub(super) fn conversion_word(c: Conversion) -> String {
                 Cast::IntIndex => "int_index",
                 Cast::IntRow => "int_row",
                 Cast::IntEnum => "int_enum",
+                Cast::IntFrame => "int_frame",
             };
             format!("{head}.{kind}")
         }

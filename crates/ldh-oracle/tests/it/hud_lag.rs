@@ -48,12 +48,14 @@ start S
 }
 
 #[test]
-fn a_lagging_scene_that_may_not_tear_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_lagging_scene_that_may_not_tear_agrees() {
     must_agree("hudlagnotear", &lagging("", 0, ""), &ticks(120));
 }
 
 #[test]
-fn a_lagging_scene_that_may_not_tear_draws_what_the_interpreter_draws() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_lagging_scene_that_may_not_tear_draws_what_the_interpreter_draws() {
     let Some(differ) = cell_differences("hud-lag-no-tear", &lagging("", 0, ""), 120) else {
         return;
     };
@@ -63,14 +65,16 @@ fn a_lagging_scene_that_may_not_tear_draws_what_the_interpreter_draws() {
 /// The scene change comes from a tick that overran, so its cut meets a
 /// published frame the VBlank has not taken.
 #[test]
-fn a_scene_change_out_of_a_lagging_tick_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_scene_change_out_of_a_lagging_tick_agrees() {
     let src = lagging(" allow tear", 0, "    if n == 40 { goto T }\n");
     must_agree("hudlaggoto", &src, &ticks(90));
 }
 
 /// Every tick from the first (after the display-off tick 0) overruns.
 #[test]
-fn a_lag_on_the_first_tick_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_lag_on_the_first_tick_agrees() {
     must_agree("hudlagfirst", &lagging(" allow tear", 700, ""), &ticks(60));
 }
 

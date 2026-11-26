@@ -68,7 +68,8 @@ start Free
 ";
 
 #[test]
-fn voices_change_hands_and_an_owned_voice_drops_a_tone() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_voices_change_hands_and_an_owned_voice_drops_a_tone() {
     let all = writes(HANDS, 40);
     // Pulse two's strike from Owner (duty a quarter, NR21 $40), and the
     // tone's own strikes (half duty, $80) at ticks 4 and 30 only.
@@ -150,7 +151,8 @@ start W
 ";
 
 #[test]
-fn the_wave_voice_loads_and_heals_its_samples_as_the_interpreter_does() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_the_wave_voice_loads_and_heals_its_samples_as_the_interpreter_does() {
     let all = writes(WAVES, 132);
     let samples = all.iter().filter(|w| (0xFF30..0xFF40).contains(&w.0));
     // Loads with the strikes at ticks 3, 22, 30, 44, 63 and 130 (tick

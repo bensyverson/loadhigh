@@ -553,6 +553,10 @@ catalog! {
         "{kind} {name} is {size}; a {kind}'s sides are whole tiles, multiples of 8",
         "declare {name} {fix}, and draw its art to that size",
         [("kind", "picture"), ("name", "odd"), ("size", "12x8"), ("fix", "16x8")];
+    TilesStripSize = "D-TILES-STRIP-SIZE", Never,
+        "tiles {name}: {file} is {size}; its maps are cell {cell}, so its kinds are {cell}x{cell} and both sides are whole kinds, multiples of {cell}",
+        "draw {file} as {fix}, in whole {cell}x{cell} kinds side by side",
+        [("name", "world"), ("file", "assets/tiles/world.png"), ("size", "56x8"), ("cell", "16"), ("fix", "64x16")];
     ToneNote = "D-TONE-NOTE", Never,
         "sfx {name}: {note} is no note from C2 to C8 (a letter A to G, s for a sharp, then the octave)",
         "write a note from C2 to C8, such as E6 or Fs5",
@@ -734,6 +738,14 @@ catalog! {
         [("name", "pad"), ("need", "192"), ("scene", "Easel"), ("left", "64")],
         also "saved canvas {name} takes {bytes} bytes; a save slot holds {slot}",
         [("name", "pad"), ("bytes", "3,072"), ("slot", "2,044")];
+    BlitCanvasHandle = "D-BLIT-CANVAS-HANDLE", Never,
+        "{handle} holds a canvas in a variable or place; blit shows only a canvas named at the call",
+        "name the canvas in the blit, as blit(pad, 2, 1), in the scene that shows it",
+        [("handle", "c")];
+    StampSpriteHandle = "D-STAMP-SPRITE-HANDLE", Never,
+        "{handle} holds a sprite in a variable or place; stamp draws only a sprite named at the call",
+        "name the sprite at the call, as stamp(pad, brush, 0, 8, 8); to choose between sprites, stamp in each branch of an if",
+        [("handle", "s")];
     FixedRowUndeclared = "D-FIXED-ROW-UNDECLARED", Sometimes,
         "{what} at row {row} is on the fixed layer, outside the rows scene {scene} declares ({rows}), so it never shows",
         "declare row {row} in the HUD's overlay, hud top {hud} overlay {row}, or draw the text on bg",
@@ -956,7 +968,11 @@ catalog! {
         "write save_slots as 1 to {most}, or save fewer or smaller vars",
         [("slots", "255"), ("stride", "30"), ("need", "46"), ("most", "170")],
         also "save_slots: {value} is no slot count from 1 to 255",
-        [("value", "0"), ("most", "255")];
+        [("value", "0"), ("most", "255")],
+        also "save_slots: {slots} leaves each slot {stride} bytes, fewer than the {need} the saved vars and canvases take",
+        [("slots", "4"), ("stride", "2044"), ("need", "2194"), ("most", "3")],
+        also "the saved vars and canvases take {need} bytes; with no save_slots, one slot of the first bank holds {stride}",
+        [("need", "8306"), ("stride", "8182"), ("most", "0")];
     CheckerGap = "D-CHECKER-GAP", Never,
         "the checker cannot type this yet: {what}",
         "write it another way for now: this is a gap in ldh check, not a rule of the language",
@@ -1040,7 +1056,7 @@ catalog! {
         [("task", "spiral"), ("param", "path"), ("ty", "Path"), ("bytes", "24")];
     TickOverran = "W-TICK-OVERRAN", Never,
         "ldh measure: scene {scene}, tick {tick} took {cost} M-cycles, over the frame (17,556); the previous frame showed twice",
-        "see the tick's top statements in the report",
+        "see the tick's top routines in the report",
         [("scene", "Level"), ("tick", "412"), ("cost", "18,940")];
     CameraClamped = "W-CAMERA-CLAMPED", Never,
         "camera.{axis} = {value} is outside 0 to {max} in scene {scene}, so the camera holds at {held}",
@@ -1104,8 +1120,14 @@ catalog! {
         [("a", "Lift"), ("b", "Hero"), ("phase", "every frame")];
     DivideInLoop = "L-DIVIDE-IN-LOOP", Never,
         "{expr} in every frame at :{line} divides by a non-constant, a software loop on the SM83, every tick",
-        "divide by a constant or a power of two, or compute it only when {divisor} changes",
-        [("expr", "score / rate"), ("line", "88"), ("divisor", "rate")];
+        "divide by a constant power of two, which an unsigned value does by shifting, or compute it only when {divisor} changes",
+        [("expr", "score / rate"), ("line", "88"), ("divisor", "rate")],
+        also "{expr} in a loop at :{line} divides by a non-constant, a software loop on the SM83, every round",
+        [("expr", "n % d"), ("line", "40"), ("divisor", "d")];
+    WaitUntilSpin = "L-WAIT-UNTIL-SPIN", Never,
+        "wait until {cond} at :{line} reads only buttons, which hold all tick, so once it holds the loop around it never leaves the tick",
+        "end the loop's body with yield, so it comes round once a tick",
+        [("cond", "pressed.a"), ("line", "5")];
     SharedCursor = "L-SHARED-CURSOR", Never,
         "menu results at :{a} and :{b} are both assigned to field {field}",
         "give each menu its own field (pick_action, pick_target)",

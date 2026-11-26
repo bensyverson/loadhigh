@@ -10,8 +10,8 @@
 //! its protocol) and walks the one it names, the body lowered once for
 //! each as a protocol's walk lowers it (Errata 39). Its `count`,
 //! `first`, subscript, `any` and `all` choose their group the same way
-//! ([`Lower::per_group`]; Errata 250, 252); a spawn into a parameter is
-//! still refused by name.
+//! ([`Lower::per_group`]; Errata 250, 252), and so does a spawn into one
+//! (spawn_params.rs).
 
 use ldh_ir::ast::{self, ExprKind, Name, Origin};
 use ldh_ir::lir::{Compare, Cond, Operand, Term};
@@ -93,36 +93,50 @@ impl Lower<'_> {
             }
             ExprKind::Name(Name::Param(_)) if is_pool(&pool.ty) => {
                 let byte = self.expr(pool)?;
-                let join = self.new_block(o);
-                for group in self.admitted(&pool.ty) {
-                    let (arm, next) = (self.new_block(o), self.new_block(o));
-                    self.finish(
-                        o,
-                        Term::If {
-                            cond: Cond::Compare {
-                                op: Compare::Eq,
-                                a: byte.clone(),
-                                b: Operand::Imm {
-                                    value: group as i64,
-                                    ty: Scalar::U8,
-                                },
-                            },
-                            then: arm,
-                            otherwise: next,
-                        },
-                    );
-                    self.enter(arm);
-                    f(self, Some(group))?;
-                    self.finish(o, Term::Goto(join));
-                    self.enter(next);
-                }
-                f(self, None)?;
-                self.finish(o, Term::Goto(join));
-                self.enter(join);
-                Ok(())
+                self.per_admitted(byte, &pool.ty, o, f)
             }
             _ => Err(self.unsupported("a pool given this way", o)),
         }
+    }
+
+    /// [`Self::per_group`] for the pool whose group index is `byte`, of
+    /// pool type `ty`: `f` lowered once for each group `ty` admits, behind
+    /// a test of `byte` against it, and once for None, behind none (the
+    /// byte is [`NO_GROUP`], or no group the walk visits).
+    pub(crate) fn per_admitted(
+        &mut self,
+        byte: Operand,
+        ty: &ast::Type,
+        o: &Origin,
+        f: &mut PerGroup<'_, Self>,
+    ) -> Result<(), LowerError> {
+        let join = self.new_block(o);
+        for group in self.admitted(ty) {
+            let (arm, next) = (self.new_block(o), self.new_block(o));
+            self.finish(
+                o,
+                Term::If {
+                    cond: Cond::Compare {
+                        op: Compare::Eq,
+                        a: byte.clone(),
+                        b: Operand::Imm {
+                            value: group as i64,
+                            ty: Scalar::U8,
+                        },
+                    },
+                    then: arm,
+                    otherwise: next,
+                },
+            );
+            self.enter(arm);
+            f(self, Some(group))?;
+            self.finish(o, Term::Goto(join));
+            self.enter(next);
+        }
+        f(self, None)?;
+        self.finish(o, Term::Goto(join));
+        self.enter(join);
+        Ok(())
     }
 
     /// `for item in pool`, `pool` a pool parameter (or any value of a

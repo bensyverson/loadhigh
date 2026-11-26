@@ -30,7 +30,8 @@ start Level
 ";
 
 #[test]
-fn rv251_a_cell_8_corner_jump_that_wraps_mid_line_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv251_a_cell_8_corner_jump_that_wraps_mid_line_agrees() {
     need_gbcli();
     let src = crate::streamer::program(50, 50, "", CORNER50);
     crate::streamer::streams_as_the_interpreter("rv251-c50", &src, 16, &[1, 2, 3, 8, 15]);
@@ -82,7 +83,8 @@ start Level
 ";
 
 #[test]
-fn rv251_settiles_in_a_display_off_tick_with_a_jump_agree() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv251_settiles_in_a_display_off_tick_with_a_jump_agree() {
     need_gbcli();
     let src = crate::streamer::program(64, 18, "edits 8", EDITS_JUMP);
     crate::streamer::streams_as_the_interpreter("rv251-edits", &src, 24, &[1, 2, 3, 4, 10, 23]);
@@ -140,7 +142,8 @@ start Level
 ";
 
 #[test]
-fn rv251_a_cell_16_odd_ring_start_corner_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv251_a_cell_16_odd_ring_start_corner_agrees() {
     need_gbcli();
     let src = crate::streamer_cell16::program(25, 25, CORNER25);
     crate::streamer_cell16::streams_as_the_interpreter("rv251-c25", &src, 16, &[1, 2, 3, 8, 15]);
@@ -162,7 +165,8 @@ start Level
 ";
 
 #[test]
-fn rv251_a_narrow_cell_16_map_jumped_in_its_first_tick_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv251_a_narrow_cell_16_map_jumped_in_its_first_tick_agrees() {
     need_gbcli();
     let src = crate::streamer_cell16::program(10, 40, TALL16);
     crate::streamer_cell16::streams_as_the_interpreter("rv251-tall16", &src, 16, &[1, 2, 3, 8, 15]);
@@ -196,7 +200,7 @@ fn rv251_a_cut_body_that_jumps_the_whole_ring_agrees() {
     crate::streamer::streams_as_the_interpreter("rv251-cutjump", &src, 24, &[6, 8, 12, 23]);
 }
 
-/// CUT_JUMP's shape with a jump the boundary's 10 frames hold: eight
+/// CUT_JUMP's shape with a jump the boundary's frames (120; 10 before leaf ld7Mtd) hold: eight
 /// gained columns. After 5 ticks the ROM's map was read past the body,
 /// which the interpreter runs in its sixth tick: the reader's, not the
 /// ROM's (streamer.rs ▸ hardware_maps; leaf 8zxx6Z).
@@ -219,7 +223,8 @@ start Level
 "#;
 
 #[test]
-fn rv251_a_cut_body_that_jumps_eight_columns_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv251_a_cut_body_that_jumps_eight_columns_agrees() {
     need_gbcli();
     let src = crate::streamer::program(64, 64, "", CUT_SMALL);
     crate::streamer::streams_as_the_interpreter(

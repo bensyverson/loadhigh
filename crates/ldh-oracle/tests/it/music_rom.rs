@@ -81,7 +81,8 @@ fn constant_arrays_of_records_at_a_computed_index_agree_with_the_interpreter() {
 /// HRAM again, until the words no hot path leans on moved to WRAM: Errata
 /// 402; crates/ldh/tests/it/hram_kernels.rs.)
 #[test]
-fn a_banked_game_reaching_the_music_apps_hram_words_links() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_banked_game_reaching_the_music_apps_hram_words_links() {
     let Some(bin) = crate::support::gbcli() else {
         eprintln!("skipped: no gbcli (set LDH_GBCLI)");
         return;

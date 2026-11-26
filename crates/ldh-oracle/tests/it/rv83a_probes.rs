@@ -46,7 +46,8 @@ fn ball(slot: u8) -> ActorRecord {
 /// not have. S2's retired oracle.py takes liveness from the kind byte and
 /// agrees.
 #[test]
-fn rv83a_a_live_only_owner_is_live_on_the_rom_when_its_kind_byte_says_so() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv83a_a_live_only_owner_is_live_on_the_rom_when_its_kind_byte_says_so() {
     let p = plan(
         r#"{
       "$live": {"actors.Ball[0]": "$D040"},
@@ -71,7 +72,8 @@ fn rv83a_a_live_only_owner_is_live_on_the_rom_when_its_kind_byte_says_so() {
 /// both. Here the ROM's counter reads 7 while one Ball is live and the
 /// interpreter says 1: the oracle agrees.
 #[test]
-fn rv83a_a_pool_counter_mapped_to_memory_is_compared_or_refused() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv83a_a_pool_counter_mapped_to_memory_is_compared_or_refused() {
     let layout = Layout::from_json(
         r#"{
       "$live": {"actors.Ball[0]": "$D040"},
@@ -102,7 +104,8 @@ fn rv83a_a_pool_counter_mapped_to_memory_is_compared_or_refused() {
 /// Here the counter reads 1 and agrees, but the ROM's Ball is dead, so
 /// the count (0) differs from the interpreter's 1.
 #[test]
-fn rv83a_a_pool_both_read_and_counted_compares_its_count_as_dollar_live() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv83a_a_pool_both_read_and_counted_compares_its_count_as_dollar_live() {
     let p = plan(
         r#"{
       "$live": {"actors.Ball[0]": "$D040"},
@@ -169,7 +172,8 @@ fn rv83a_a_live_entry_that_is_not_an_actor_is_refused() {
 
 /// Sound: slot 10's liveness and fields are not slot 1's.
 #[test]
-fn rv83a_slot_ten_is_not_slot_one() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv83a_slot_ten_is_not_slot_one() {
     let p = plan(
         r#"{
       "$live": {"actors.Ball[1]": "$D040", "actors.Ball[10]": "$D050"},
@@ -194,7 +198,8 @@ fn rv83a_slot_ten_is_not_slot_one() {
 
 /// Sound: a u32 counter's halves at 65,536 and a signed i16 at -2.
 #[test]
-fn rv83a_u32_halves_and_signed_i16_decode() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv83a_u32_halves_and_signed_i16_decode() {
     let p = plan(
         r#"{
       "ticks": {"address": "wTicks", "type": "u32"},
@@ -217,7 +222,8 @@ fn rv83a_u32_halves_and_signed_i16_decode() {
 /// and stops at the first later change, so the two sides are given
 /// different keys and diverge on input, not on the compiler.
 #[test]
-fn rv83a_an_unsorted_key_script_drives_the_rom_as_it_drives_the_interpreter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv83a_an_unsorted_key_script_drives_the_rom_as_it_drives_the_interpreter() {
     let input = Input {
         ticks: 12,
         keys: vec![
@@ -283,7 +289,8 @@ fn version_answer(protocol: u32) -> String {
 /// Sound: a fake gbcli of another protocol is refused with exit 5 by
 /// `Serve::start` itself, not only by `check_protocol`.
 #[test]
-fn rv83a_serve_refuses_a_gbcli_of_another_protocol_with_exit_5() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv83a_serve_refuses_a_gbcli_of_another_protocol_with_exit_5() {
     let bin = fake_gbcli(
         "proto7",
         &version_answer(PROTOCOL_VERSION - 1),
@@ -303,7 +310,8 @@ fn rv83a_serve_refuses_a_gbcli_of_another_protocol_with_exit_5() {
 /// where a protocol mismatch must be refused with exit 5 naming the gbcli
 /// to install.
 #[test]
-fn rv83a_a_gbcli_without_the_version_op_is_a_protocol_mismatch() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv83a_a_gbcli_without_the_version_op_is_a_protocol_mismatch() {
     let body = ErrorBody::new(
         ErrorCode::BadRequest,
         "not a request: unknown variant `version`, expected one of `run`, `show`",

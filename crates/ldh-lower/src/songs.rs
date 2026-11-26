@@ -53,10 +53,18 @@ pub(crate) fn place_driver(
     let start = crate::statics::off_half(u32::from(p.memory.end), u32::from(bytes), half);
     let limit = u32::from(profile.wram.end()) + 1 - u32::from(profile.stack_bytes);
     if start + u32::from(bytes) > limit {
-        return Err(LowerError::Unsupported {
-            what: "a program whose state and music driver overrun WRAM".into(),
-            at,
-        });
+        return Err(crate::overrun::error(
+            crate::overrun::Failed {
+                what: "a program whose state and music driver overrun WRAM",
+                region: "music driver",
+                need: u32::from(bytes),
+                start,
+                end: u32::from(p.memory.end),
+                symbols: &p.memory.symbols,
+                at,
+            },
+            profile,
+        ));
     }
     p.memory.symbols.push(lir::Symbol {
         name: lir::Song::DRIVER_WRAM.into(),

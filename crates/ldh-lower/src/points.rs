@@ -51,7 +51,7 @@ pub(crate) fn refused(profile: &Profile, d: &MapData) -> Option<String> {
     if d.storage.cells == MapCells::Ram {
         // The interpreter stops here too (stream.rs ▸ POINTS_RAM).
         return Some(
-            "spawn points in a `ram` map larger than the screen (the camera streamer does not run `ram` maps, question 80 (4))"
+            "spawn points in a `ram` map larger than the screen (which the streamer of a shadow does not make, question 80 (4))"
                 .into(),
         );
     }

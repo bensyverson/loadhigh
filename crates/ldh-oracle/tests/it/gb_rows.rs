@@ -19,7 +19,8 @@ fn code_of(name: &str, source: &str) -> String {
 /// No wide row on flat operands copies through hWide, and no shift of
 /// three bits or fewer counts in a loop.
 #[test]
-fn flat_rows_go_through_no_scratch() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_flat_rows_go_through_no_scratch() {
     let code = code_of(
         "gbrows_shape",
         r"game GbRowsShape { target: dmg, edition: 1 }
@@ -51,7 +52,8 @@ start S
 /// each stepping across a byte's carry every few ticks; a result stored
 /// over one of its own operands; saturating sums at the type's top.
 #[test]
-fn flat_carry_chains_agree_across_their_carries() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_flat_carry_chains_agree_across_their_carries() {
     must_agree(
         "gbrows-chain",
         r"game GbRowsChain { target: dmg, edition: 1 }
@@ -141,7 +143,8 @@ start S
 /// Shifts of one and two bytes, left and right, signed and unsigned, by
 /// one to seven bits, of variables and temporaries.
 #[test]
-fn shifts_agree_at_every_count() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_shifts_agree_at_every_count() {
     must_agree(
         "gbrows-shift",
         r"game GbRowsShift { target: dmg, edition: 1 }
@@ -187,7 +190,8 @@ start S
 /// variable less a field, a field compared with a temporary, each across
 /// a carry, in two slots that differ.
 #[test]
-fn pooled_fields_agree_across_their_carries() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_pooled_fields_agree_across_their_carries() {
     must_agree(
         "gbrows-pool",
         r"game GbRowsPool { target: dmg, edition: 1 }

@@ -5,18 +5,26 @@ background over the map cells it stands on. It conforms to `Big` (a
 `cell`, a size in cells, an `art` picture and a `shown` flag). `show`,
 `hide`, `pose` and `move` draw and mend; the tasks `stride` (a move over
 two ticks) and `vanish` (a row a tick) suit a picture too big for one
-tick's writes; `covers`, `part` and `fits` ask where it stands. The module
-declares its own `Cell`, so import it from here, not from `std.grid`.
+tick's writes; `covers`, `part` and `fits` ask where it stands. Its `Cell`
+is `std.grid`'s, so import it from there.
 
-For now, two limits. `ldh check` reports two D-CHECKER-GAP at the module's
-`mend` (it cannot type `tile_at` and `settile` through a `map` parameter
-of a used module), so a program that uses it does not check, and `ldh run`
-refuses it; the module's source runs on the interpreter when pasted into
-the program. And `ldh build` is unsupported for it (a use of `self`).
+Mending a cell is `repaint(level, x, y)`, which needs no tile type, so the
+module works with any number of tilesets. Its map is `cell 16`, `ram` or
+`edits`, and one the camera does not stream: the streamer would redraw a
+column from the map and cut the picture.
+
+A picture's tiles take 16 bytes each, in bank 1 or a switchable bank, never
+ROM0. The module's procs cost WRAM only where something calls them, so an
+import for `Big` alone costs none. `stride` and `vanish` take the map as
+`level`: with two `ram` maps in a game, pass the one the calling scene shows
+(its name, or `map`), since a `ram` map's shadow, a byte a cell (2,688 for
+56 by 48), is memory only its own scene has. `ldh budget --wram` says how
+far over WRAM a game is.
 
 ```ldh
 game Lair { target: dmg, edition: 1 }
-use std.bigsprite { Big, Cell }
+use std.grid { Cell }
+use std.bigsprite { Big }
 tiles crypt (rock, floor)
 map lair cell 16 tiles crypt ram legend { '#': rock, '.': floor } """
 ##########

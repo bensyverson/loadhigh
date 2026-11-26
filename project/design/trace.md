@@ -46,10 +46,10 @@ Added for the platformer (`layout/plat.json`, `plat_oracle.py`, 2026-11-07):
 ## Boundary protocol (one `gbcli batch`, one request per tick)
 
 1. `run {until: $ready}` on a fresh session.
-2. For each k = 0…N−1: `run {keys: [changes for tick k at "@0"], until: "u16[wTicks] == lo && u16[wTicks+2] == hi" for k + 1, frames: 10, read: [every layout byte]}`.
+2. For each k = 0…N−1: `run {keys: [changes for tick k at "@0"], until: "u16[wTicks] == lo && u16[wTicks+2] == hi" for k + 1, frames: 120, read: [every layout byte]}`.
    - Keys are sent as changes, `BTN@0` to press and `-BTN@0` to release, relative to tick *k*−1's held set. They are applied at the stop, before the main loop's next phase-1 read of rP1, so tick *k* sees them.
    - A script's pokes for tick *k* (`programs.POKES`) go in the same request as `writes: [{kind: "poke", …}]`, little-endian at the layout's width; the interpreter applies them before tick *k*'s phase 1. Both sides therefore see them at the same boundary.
-   - `frames: 10` bounds a lag run. A tick that needs more frames is a failure the batch reports.
+   - `frames: 120` bounds a hung run (it was 10 until 2026-11-24, leaf `ld7Mtd`: a healthy boundary, a cut's wait with the new scene's first tick behind it, needed 13 to 15 on the rogue game; the first wording called it a bound on a "lag run"). A tick that needs more frames is a failure the batch reports as `HarnessError::TickTooLong`: `tick N took more than 120 frames on the ROM`.
 3. Decode the bytes little-endian per type, then compare record *k* + 1 field by field. Report the first divergence as tick, path, both values and the interpreter's `at`, and give the total count.
 
 gbcli's expression grammar has `[ ]` and `u16[ ]` but **no `u32[ ]`** (`gbcli help expressions`, 0.1.0), so the 32-bit counter is tested as two u16 halves.

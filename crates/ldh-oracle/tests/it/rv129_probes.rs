@@ -35,7 +35,8 @@ start Level
 "#;
 
 #[test]
-fn rv129_an_actor_spawned_from_an_inlined_proc_in_another_scene_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv129_an_actor_spawned_from_an_inlined_proc_in_another_scene_agrees() {
     must_agree("rv129-inlined-spawn", INLINED_SPAWN, &ticks(12));
 }
 
@@ -75,7 +76,8 @@ start Level
 "#;
 
 #[test]
-fn rv129_a_ram_map_read_by_an_actor_spawned_from_an_inlined_proc_agrees_or_is_refused() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv129_a_ram_map_read_by_an_actor_spawned_from_an_inlined_proc_agrees_or_is_refused() {
     agrees_or_is_refused(
         "rv129-inlined-peek",
         INLINED_PEEK,
@@ -109,13 +111,15 @@ start S
 /// refuses the LIR as malformed ("a race branch with no record"), though
 /// the checker and the lowering accept the program.
 #[test]
-fn rv129_a_later_branch_that_wins_in_the_forks_tick_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv129_a_later_branch_that_wins_in_the_forks_tick_agrees() {
     must_agree("rv129-same-tick", SAME_TICK, &ticks(16));
 }
 
 /// The same with a wait the branch never reaches, so it has a record.
 #[test]
-fn rv129_a_later_branch_with_a_record_that_wins_in_the_forks_tick_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv129_a_later_branch_with_a_record_that_wins_in_the_forks_tick_agrees() {
     let src = SAME_TICK.replace(
         "      b += 1\n",
         "      if c > 200 { yield }\n      b += 1\n",
@@ -165,7 +169,8 @@ start S
 "#;
 
 #[test]
-fn rv129_a_suspend_body_ended_by_a_later_winner_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv129_a_suspend_body_ended_by_a_later_winner_agrees() {
     must_agree("rv129-lift", LIFT, &ticks(24));
 }
 
@@ -235,7 +240,8 @@ start S
 "#;
 
 #[test]
-fn rv129_a_race_in_an_actors_second_trail_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv129_a_race_in_an_actors_second_trail_agrees() {
     let input =
         r#"{"ticks": 24, "keys": [[2, ["a"]], [3, []], [12, ["a"]], [13, []]], "pokes": []}"#;
     must_agree("rv129-second-trail", SECOND_TRAIL, input);
@@ -270,7 +276,8 @@ start S
 "#;
 
 #[test]
-fn rv129_a_handler_raced_and_pressed_again_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv129_a_handler_raced_and_pressed_again_agrees() {
     let input = r#"{"ticks": 30, "keys": [[2, ["a"]], [3, []], [5, ["a"]], [6, []], [20, ["a"]], [21, []]], "pokes": []}"#;
     must_agree("rv129-repress", REPRESS, input);
 }
@@ -295,7 +302,8 @@ start S
 "#;
 
 #[test]
-fn rv129_a_scene_handler_raced_and_pressed_again_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv129_a_scene_handler_raced_and_pressed_again_agrees() {
     let input = r#"{"ticks": 30, "keys": [[2, ["a"]], [3, []], [4, ["a"]], [5, []], [7, ["a"]], [8, []]], "pokes": []}"#;
     must_agree("rv129-scene-repress", SCENE_REPRESS, input);
 }

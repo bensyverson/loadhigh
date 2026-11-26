@@ -23,8 +23,9 @@ pub const BANK1: &str = "ROMX, BANK[1]";
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Rom0Overflow {
     /// rgblink could place section `section` nowhere in ROM0, or nowhere in
-    /// bank 1: the sections together pass it.
-    Placement { section: String },
+    /// bank 1: the sections together pass it. `in_rom0` tells the two apart,
+    /// since a plan-packed bank 1 is an ordinary bank once the game is banked.
+    Placement { section: String, in_rom0: bool },
     /// rgbasm stopped section `section` at `bytes`, past what any section
     /// may hold.
     Section { section: String, bytes: u32 },
@@ -37,13 +38,14 @@ pub enum Rom0Overflow {
 /// reports, if it reports one.
 pub fn rom0_overflow(message: &str) -> Option<Rom0Overflow> {
     let quoted = |m: &str| m.split('"').nth(1).map(str::to_owned);
-    if let Some(at) = message.find("Unable to place \"")
-        && (message[at..].contains("(ROM0 section) anywhere")
-            || message[at..].contains("(ROMX section) in bank $01"))
-    {
-        return Some(Rom0Overflow::Placement {
-            section: quoted(&message[at..])?,
-        });
+    if let Some(at) = message.find("Unable to place \"") {
+        let in_rom0 = message[at..].contains("(ROM0 section) anywhere");
+        if in_rom0 || message[at..].contains("(ROMX section) in bank $01") {
+            return Some(Rom0Overflow::Placement {
+                section: quoted(&message[at..])?,
+                in_rom0,
+            });
+        }
     }
     let at = message.find("Section \"")?;
     let rest = &message[at..];

@@ -95,7 +95,7 @@ impl Lower<'_> {
         path.push(*o);
         // A shared pair's site (shares.rs) is keyed by its first site.
         let shared = self.m.canon.sites.get(&path).cloned();
-        let frame = match self
+        let mut frame = match self
             .statics
             .task_frames
             .get(shared.as_ref().unwrap_or(&path))
@@ -109,6 +109,10 @@ impl Lower<'_> {
             }
         };
         let decl = &self.m.p.callables[id.index()];
+        // What each map parameter names here, for the reach checks of the
+        // body's map reads and repaints (run_scenes.rs); the arguments are
+        // read before the frame is entered, in the caller's own frame.
+        frame.maps = self.task_map_names(id.index(), &call.args);
         // A reference held in the frame across a wait keeps its slot's
         // generation where an actor can end (refs.rs; patterns.md Errata
         // 61). A record or vector passed by value is copied into the
@@ -127,9 +131,13 @@ impl Lower<'_> {
         self.tasks.push(frame);
         let races = self.in_race.len();
         let left = self.task_rejoins;
+        // The body numbers its locals from 0 again: a name of the awaiting
+        // code (a `let o = spawn K else`) is not one of the body's.
+        let names = self.mask_names();
         self.enter_inline(exit, false, Some(races));
         let done = self.block(&decl.body.block);
         self.leave_inline();
+        self.restore_names(names);
         self.tasks.pop();
         self.task_path.pop();
         done?;
@@ -235,6 +243,7 @@ impl Lower<'_> {
             next_temp: self.next_temp,
             stage: self.literals.stage,
             tear: self.tear.depth > 0,
+            maps: frame.maps.clone(),
         });
         self.op(
             o,
@@ -302,16 +311,23 @@ impl Lower<'_> {
         self.literals.stage = sites.iter().map(|s| s.stage).max().unwrap_or(0);
         let tear = std::mem::replace(&mut self.tear.depth, u32::from(first.tear));
         self.cur_trail = self.own_trail;
-        let frames = self.frames_of(&body.path)?;
+        let mut frames = self.frames_of(&body.path)?;
+        // The body is one copy for every site, so its map parameters name
+        // what any site passes.
+        if let Some(last) = frames.last_mut() {
+            last.maps = crate::map_args::join(sites.iter().map(|s| s.maps.as_slice()));
+        }
         let tasks = (
             std::mem::replace(&mut self.tasks, frames),
             std::mem::replace(&mut self.task_path, body.path.clone()),
         );
         self.enter(body.entry);
         let exit = self.new_block(o);
+        let names = self.mask_names();
         self.enter_inline(exit, false, Some(0));
         let done = self.block(&decl.body.block);
         self.leave_inline();
+        self.restore_names(names);
         (self.tasks, self.task_path) = tasks;
         self.tear.depth = tear;
         done?;
@@ -357,6 +373,8 @@ pub(crate) struct SharedSite {
     next_temp: u8,
     stage: u16,
     tear: bool,
+    /// What its arguments name for the body's map parameters.
+    maps: Vec<(usize, Vec<crate::map_args::MapArg>)>,
 }
 
 /// A shared pair's body on this trail, and its sites so far.

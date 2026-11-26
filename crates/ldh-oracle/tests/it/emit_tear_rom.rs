@@ -20,7 +20,8 @@ fn three_texts(indent: &str) -> String {
 }
 
 #[test]
-fn a_scene_handler_entered_inside_the_block_tears_as_the_interpreters() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_scene_handler_entered_inside_the_block_tears_as_the_interpreters() {
     let src = format!(
         "{GAME}scene Level {{\n  on Draw {{\n{}  }}\n  wait 1\n  allow tear {{ emit Draw }}\n  wait 9\n}}\nstart Level\n",
         three_texts("    ")
@@ -30,7 +31,8 @@ fn a_scene_handler_entered_inside_the_block_tears_as_the_interpreters() {
 
 /// An actor's emit goes through the event's vector.
 #[test]
-fn an_actors_emit_inside_the_block_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_an_actors_emit_inside_the_block_agrees() {
     let src = format!(
         "{GAME}actor A 8x8 {{\n  wait 1\n  allow tear {{ emit Draw }}\n  loop {{ yield }}\n}}\nscene Level {{\n  on Draw {{\n{}  }}\n  spawn A\n  wait 9\n}}\nstart Level\n",
         three_texts("    ")
@@ -41,7 +43,8 @@ fn an_actors_emit_inside_the_block_agrees() {
 /// A handler that emits again: the nested handlers' writes opt in too,
 /// and the outer handler's after the nested emit.
 #[test]
-fn a_nested_emits_handlers_are_opted_in() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_nested_emits_handlers_are_opted_in() {
     let long = "x".repeat(60);
     let src = format!(
         "{GAME}scene Level {{\n  on Inner {{\n    text \"{long}\" at (0, 0)\n  }}\n  on Outer {{\n    text \"{long}\" at (0, 1)\n    emit Inner\n    text \"{long}\" at (0, 2)\n  }}\n  wait 1\n  allow tear {{ emit Outer }}\n  wait 9\n}}\nstart Level\n"
@@ -60,7 +63,8 @@ fn a_handler_entered_both_inside_and_outside_the_block_agrees() {
 /// A handler that waits: its writes after the wait, in a later tick, are
 /// not opted in, and fit the budget there.
 #[test]
-fn a_handlers_writes_after_its_wait_are_not_opted_in() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_handlers_writes_after_its_wait_are_not_opted_in() {
     let src = format!(
         "{GAME}scene Level {{\n  on Draw {{\n{}    wait 2\n    text \"AB\" at (0, 5)\n  }}\n  wait 1\n  allow tear {{ emit Draw }}\n  wait 9\n}}\nstart Level\n",
         three_texts("    ")

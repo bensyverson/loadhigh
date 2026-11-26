@@ -142,3 +142,41 @@ pub fn aim(table: &SinTable, dx: i16, dy: i16, speed: Value, dirs: u16) -> Resul
         vy: times(table.at(angle)),
     })
 }
+
+/// `a × b` of two `fx`, floored, wrapping to `fx`: the product the ROM's
+/// four-byte multiply leaves (04 ▸ 6).
+fn fx_times(a: Value, b: Value) -> Value {
+    Value::new((a.raw() * b.raw()) >> Scalar::Fx.frac(), Scalar::Fx)
+}
+
+/// `rotated((x, y), by)` (04 ▸ 6 ▸ Byte angles): x′ = x·COS(by) − y·SIN(by)
+/// and y′ = x·SIN(by) + y·COS(by), each product an `fx` product floored,
+/// the sums wrapping as the ROM's do.
+pub fn rotated(table: &SinTable, x: Value, y: Value, by: u8) -> (Value, Value) {
+    let (sin, cos) = (table.at(by), table.at(by.wrapping_add(64)));
+    let (xc, ys, xs, yc) = (
+        fx_times(x, cos),
+        fx_times(y, sin),
+        fx_times(x, sin),
+        fx_times(y, cos),
+    );
+    (
+        Value::new(xc.raw() - ys.raw(), Scalar::Fx),
+        Value::new(xs.raw() + yc.raw(), Scalar::Fx),
+    )
+}
+
+/// `angle_of((x, y))`: the byte angle of the vector whose two `fx` raw
+/// values are the offsets `atan2_byte` takes.
+pub fn angle_of(x: Value, y: Value) -> u8 {
+    atan2_byte(x.raw() as i16, y.raw() as i16)
+}
+
+/// `to − from` of two `px` in whole pixels, as `aim` takes its offset: the
+/// 24-bit wrapping difference `as i16` (a floor), so the ROM's byte reads
+/// give the same.
+pub fn whole_offset(to: Value, from: Value) -> i16 {
+    Value::new(to.raw() - from.raw(), Scalar::Px)
+        .raw()
+        .wrapping_shr(Scalar::Px.frac()) as i16
+}

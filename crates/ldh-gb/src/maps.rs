@@ -6,11 +6,12 @@
 //! `.off`, after the old scene's queued writes land, as the interpreter's
 //! `cut_draw` lands it, unqueued).
 
-use ldh_ir::lir::{Op, Operand, Program, SceneMap};
+use ldh_ir::lir::{Operand, Program, SceneMap};
 
 use crate::EmitError;
 use crate::asm::{Asm, hex};
 use crate::code::{load_byte, store_byte};
+use crate::map_settile::{any_ring_ram, has_settile16, ring_ram, settiles};
 
 /// The map routines' assembly, embedded in a program with maps.
 pub(crate) const MAPS: &str = include_str!("maps.asm");
@@ -39,6 +40,19 @@ pub(crate) fn constants(a: &mut Asm, p: &Program) -> Result<(), EmitError> {
     if any_edits(p) {
         a.op("DEF EDITS EQU 1");
     }
+    if p.maps.iter().any(|m| m.edits.is_some() && m.tiles == 2) {
+        a.op("DEF EDITS16 EQU 1");
+    }
+    if any_ring_ram(p) && settiles(p).next().is_some() {
+        a.op("DEF RINGRAM EQU 1");
+        if p.maps
+            .iter()
+            .enumerate()
+            .any(|(h, m)| ring_ram(p, h) && m.tiles == 2)
+        {
+            a.op("DEF RINGRAM16 EQU 1");
+        }
+    }
     if a.bank.banked() {
         // Each map read switches the map's bank in (maps.asm ▸ MapBankIn).
         a.op("DEF MAP_BANKS EQU 1");
@@ -52,7 +66,7 @@ pub(crate) fn any_edits(p: &Program) -> bool {
 }
 
 /// Whether map handle `map` is a constant naming a map with a log.
-fn logs(p: &Program, map: &Operand) -> bool {
+pub(crate) fn logs(p: &Program, map: &Operand) -> bool {
     match *map {
         Operand::Imm { value, .. } => usize::try_from(value)
             .ok()
@@ -73,19 +87,8 @@ fn cell16_maps(p: &Program) -> impl Iterator<Item = u8> + '_ {
 }
 
 /// Whether map `h` is shown as a `cell 16` map.
-fn cell16(p: &Program, h: i64) -> bool {
+pub(crate) fn cell16(p: &Program, h: i64) -> bool {
     cell16_maps(p).any(|m| i64::from(m) == h)
-}
-
-/// Whether a `settile` writes a `cell 16` map (maps.asm ▸ MapSetTile16,
-/// queue.asm ▸ QAppendPair).
-fn has_settile16(p: &Program) -> bool {
-    p.scripts
-        .iter()
-        .flat_map(|s| &s.blocks)
-        .chain(p.routines.iter().flat_map(|r| &r.blocks))
-        .flat_map(|b| &b.ops)
-        .any(|op| matches!(op, Op::SetTile { map: Operand::Imm { value, .. }, .. } if cell16(p, *value)))
 }
 
 /// `props_at` (`flags`) or `tile_at` into `dst`: the column and row into
@@ -184,61 +187,6 @@ fn props_known(
     a.op("xor a");
     a.label(&done);
     store_byte(a, dst, 0)
-}
-
-/// `settile`: the column, row and kind into hMapX, hMapY and hMapT, the
-/// handle into A, then `MapSetTile`, or `MapSetTile16` for a `cell 16`
-/// map; first, with `allow_tear`, the tick's group opted in to tearing, as
-/// a text's is (text.rs ▸ text). The lowering names the map (ldh-lower
-/// maps.rs ▸ settile), so its handle is a constant.
-pub(crate) fn settile(
-    a: &mut Asm,
-    p: &Program,
-    map: &Operand,
-    cx: &Operand,
-    cy: &Operand,
-    tile: &Operand,
-    allow_tear: bool,
-) -> Result<(), EmitError> {
-    if allow_tear {
-        a.op("call TearOptIn");
-    }
-    for (o, word) in [(cx, "hMapX"), (cy, "hMapY")] {
-        if o.ty().bytes() != 2 {
-            return Err(EmitError::Lir(
-                "a map cell's column or row not an i16".into(),
-            ));
-        }
-        for i in 0..2 {
-            load_byte(a, o, i);
-            a.op(format!("ldh [{word} + {i}], a"));
-        }
-    }
-    load_byte(a, tile, 0);
-    a.op("ldh [hMapT], a");
-    if logs(p, map) || (any_edits(p) && !matches!(map, Operand::Imm { .. })) {
-        // A handle not named reaches here only in a program with no
-        // `ram` map (ldh-lower maps.rs ▸ any_handle_logs).
-        load_byte(a, map, 0);
-        a.op("call MapSetTileEdits");
-        return Ok(());
-    }
-    let wide = match *map {
-        Operand::Imm { value, .. } => cell16(p, value),
-        _ if cell16_maps(p).next().is_some() => {
-            return Err(EmitError::Lir(
-                "a `settile` of a map not constant beside a `cell 16` map".into(),
-            ));
-        }
-        _ => false,
-    };
-    load_byte(a, map, 0);
-    a.op(if wide {
-        "call MapSetTile16"
-    } else {
-        "call MapSetTile"
-    });
-    Ok(())
 }
 
 /// Scene `si`'s map at its start, after its record: the option its
@@ -414,7 +362,11 @@ pub(crate) fn picture(a: &mut Asm, p: &Program, file: &str) {
             crate::map_data::bank_out(a);
             if m.edits.is_some() {
                 a.op(format!("ld a, {h}"));
-                a.op("call MapPictureEdits");
+                a.op(if t == 1 {
+                    "call MapPictureEdits"
+                } else {
+                    "call MapPictureEdits16"
+                });
             }
             a.op("ret");
         }

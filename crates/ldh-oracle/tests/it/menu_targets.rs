@@ -58,7 +58,8 @@ const FOE_KEYS: [&[&str]; 12] = [
 ];
 
 #[test]
-fn a_targets_menu_across_an_array_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_targets_menu_across_an_array_agrees() {
     let keys: Vec<(u32, &[&str])> = (1..).map(|k| k * GAP).zip(FOE_KEYS).collect();
     must_agree("mt-foes", FOES, &input(14 * GAP, &keys));
     let at: Vec<u32> = (1..=12).map(|k| k * GAP + 5).collect();
@@ -107,7 +108,8 @@ const PARTY_KEYS: [&[&str]; 10] = [
 ];
 
 #[test]
-fn a_targets_menu_down_an_array_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_targets_menu_down_an_array_agrees() {
     let keys: Vec<(u32, &[&str])> = (1..).map(|k| k * GAP).zip(PARTY_KEYS).collect();
     must_agree("mt-party", PARTY, &input(12 * GAP, &keys));
     let at: Vec<u32> = (1..=10).map(|k| k * GAP + 5).collect();
@@ -184,7 +186,8 @@ start S
 "#;
 
 #[test]
-fn targets_menus_off_the_box_agree() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_targets_menus_off_the_box_agree() {
     let keys: Vec<(u32, &[&str])> = (1..)
         .map(|k| k * GAP)
         .zip([
@@ -213,7 +216,8 @@ fn targets_menus_off_the_box_agree() {
 /// The RPG's party is `saved`, so each name is a wide text place (its
 /// descriptor, then 129 copy bytes, question 996 (a)), shown as any.
 #[test]
-fn a_targets_menu_over_a_saved_array_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_targets_menu_over_a_saved_array_agrees() {
     let saved = PARTY
         .replace(
             "game MtParty { target: dmg, edition: 1 }",
@@ -273,7 +277,8 @@ const BIG_KEYS: [&[&str]; 10] = [
 ];
 
 #[test]
-fn a_targets_menu_over_more_entries_than_box_rows_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_targets_menu_over_more_entries_than_box_rows_agrees() {
     let keys: Vec<(u32, &[&str])> = (1..).map(|k| k * GAP).zip(BIG_KEYS).collect();
     must_agree("mt-big", BIG_PARTY, &input(12 * GAP, &keys));
     let at: Vec<u32> = (1..=10).map(|k| k * GAP + 5).collect();

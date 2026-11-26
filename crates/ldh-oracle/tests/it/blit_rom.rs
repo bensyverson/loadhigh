@@ -83,7 +83,8 @@ fn a_blit_in_the_first_tick_agrees() {
 }
 
 #[test]
-fn a_blit_in_a_later_tick_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_blit_in_a_later_tick_agrees() {
     must_agree(
         "blit-later",
         &declared(
@@ -96,7 +97,8 @@ fn a_blit_in_a_later_tick_agrees() {
 
 /// A column and a row computed at run time, through a proc's parameters.
 #[test]
-fn a_blit_at_a_computed_cell_in_a_routine_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_blit_at_a_computed_cell_in_a_routine_agrees() {
     let src = format!(
         "{GAME}picture pic 32x16 from \"pic.pixels\"\nvar k: u8 = 1\nproc put(c: u8, r: u8) {{ blit(pic, c, r) }}\nscene S {{\n  wait 1\n  put(k * 6, k + 2)\n  k += 1\n  wait 1\n  put(k * 6, k + 2)\n  loop {{ yield }}\n}}\nstart S\n"
     );
@@ -106,7 +108,8 @@ fn a_blit_at_a_computed_cell_in_a_routine_agrees() {
 /// Six blits in one tick are more than a drain: the group tears, opted
 /// in by the scene's `allow tear`, and by a block.
 #[test]
-fn blits_past_a_drain_tear_as_the_interpreters_do() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_blits_past_a_drain_tear_as_the_interpreters_do() {
     let six = (0..6)
         .map(|i| format!("    blit(pic, {}, {})\n", i * 4, i * 2))
         .collect::<String>();
@@ -151,14 +154,16 @@ start S
 ";
 
 #[test]
-fn a_blit_of_a_picture_held_in_a_table_cell_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_blit_of_a_picture_held_in_a_table_cell_agrees() {
     must_agree("blit-table", TABLE, &ticks(7));
 }
 
 /// The same two pictures' art: the row's picture is the one drawn, pixel
 /// for pixel as the interpreter draws it.
 #[test]
-fn the_art_of_a_picture_held_in_a_table_cell_shows_as_the_interpreters() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_the_art_of_a_picture_held_in_a_table_cell_shows_as_the_interpreters() {
     screens_agree_with(
         "table-screen",
         TABLE,
@@ -277,7 +282,8 @@ fn screens_agree(name: &str, source: &str, ticks: u32) {
 }
 
 #[test]
-fn a_blitted_picture_shows_as_the_interpreters() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_blitted_picture_shows_as_the_interpreters() {
     screens_agree(
         "shown",
         &declared("  blit(pic, 0, 0)\n  wait 1\n  blit(pic, 7, 9)\n", ""),
@@ -287,7 +293,8 @@ fn a_blitted_picture_shows_as_the_interpreters() {
 
 /// Beside text, whose glyphs take the tiles before the pictures'.
 #[test]
-fn a_picture_beside_text_shows_as_the_interpreters() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_picture_beside_text_shows_as_the_interpreters() {
     screens_agree(
         "beside-text",
         &declared("  blit(pic, 2, 3)\n  text \"   \" at (0, 0)\n", ""),

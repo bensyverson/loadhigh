@@ -128,6 +128,38 @@ fn a_gained_cell_column_draws_its_two_tile_columns_on_both_rows() {
     assert_eq!(p.ring_cells(Axis::X, CellTiles::TWO), 16);
 }
 
+/// A `cell 16` `ram` map past the hardware map is drawn from its shadow
+/// as a ROM one is (question 80 (4); leaf MbIu2X), a cell the program
+/// wrote in the scene's start included, in the ring and past it.
+#[test]
+fn a_cell_16_ram_map_streams_from_its_shadow() {
+    let g = pattern(40, 20);
+    let mut want = g.clone();
+    want[3][30] = !want[3][30];
+    want[2][4] = !want[2][4];
+    let kind = |wall: bool| if wall { "ts.wall" } else { "ts.empty" };
+    let src = format!(
+        "{HEAD}{}var t: u16 = 0
+scene Level {{
+  map m
+  settile(m, 30, 3, {})
+  settile(m, 4, 2, {})
+  every frame {{
+    t += 1
+    if t <= 40 {{ camera.x += 8 }} else {{ camera.x -= 8 }}
+  }}
+  wait 9999
+}}
+start Level
+",
+        map16("m", "ram", &g),
+        kind(want[3][30]),
+        kind(want[2][4]),
+    );
+    let cams = frames_match16(&src, 82, &want);
+    assert!(cams.contains(&(320, 0)));
+}
+
 #[test]
 fn a_cell_16_map_scrolls_down_a_row_a_cell_at_a_time() {
     let g = pattern(20, 40);
@@ -185,7 +217,9 @@ fn refusal(src: &str) -> String {
     }
 }
 
-/// A `cell 16` `edits` map past the hardware map keeps its named refusal.
+/// A `cell 16` `edits` map past the hardware map keeps a named refusal,
+/// at its declaration, the lowering's (05 ▸ Camera and streaming): the
+/// camera streamer's ring does not draw a logged `cell 16` cell.
 #[test]
 fn a_cell_16_edits_map_past_the_hardware_map_is_refused() {
     let src = format!(
@@ -193,21 +227,48 @@ fn a_cell_16_edits_map_past_the_hardware_map_is_refused() {
         map16("m", "edits 4", &pattern(40, 20))
     );
     let text = refusal(&src);
-    assert!(text.contains("a `cell 16` `edits` map"), "{text}");
+    assert!(
+        text.contains("a `cell 16` `edits` map past the hardware map"),
+        "{text}"
+    );
 }
 
-/// A `cell 16` `edits` map is refused at its declaration, by the name the
-/// lowering gives it (05 ▸ Camera and streaming, Revision 1372; leaf
-/// x8HiA1), whether or not a scene shows it: the backend writes a log
-/// entry as a `cell 8` cell, so neither executor draws one.
+/// A `cell 16` `edits` map within the hardware map runs, whether or not a
+/// scene shows it, and a `settile` of its log draws the cell as its two
+/// by two tiles (Revision 1369's reading, back; leaf DDhKVq): the cell's
+/// 16 pixels turn wall, its neighbors do not.
 #[test]
-fn a_cell_16_edits_map_within_the_hardware_map_is_refused_by_name() {
+fn a_cell_16_edits_map_within_the_hardware_map_draws_its_settile() {
+    let grid = vec![vec![false; 4]; 2];
     let src = format!(
-        "{HEAD}{}scene Level {{\n  loop {{ yield }}\n}}\nstart Level\n",
-        map16("m", "edits 4", &pattern(4, 2))
+        "{HEAD}{}scene Level {{\n  map m\n  settile(m, 1, 0, ts.wall)\n  loop {{ yield }}\n}}\nstart Level\n",
+        map16("m", "edits 4", &grid)
     );
-    let text = refusal(&src);
-    assert!(text.contains("a `cell 16` `edits` map"), "{text}");
+    let files = crate::support::parse_clean("p.ldh", &src);
+    let checked = crate::support::check(&files);
+    let mut interp = ldh_interp::Interp::new(&checked).expect("starts");
+    let art = art16();
+    for _ in 0..4 {
+        interp.tick(&[]).expect("ticks");
+    }
+    let f = interp.frame(&art);
+    for (x, y, want) in [
+        (16, 0, 3),
+        (24, 8, 3),
+        (31, 15, 3),
+        (8, 0, 0),
+        (32, 0, 0),
+        (16, 16, 0),
+    ] {
+        assert_eq!(f.shade(x, y), want, "pixel ({x}, {y})");
+    }
+    let unshown = format!(
+        "{HEAD}{}scene Level {{\n  loop {{ yield }}\n}}\nstart Level\n",
+        map16("m", "edits 4", &grid)
+    );
+    let files = crate::support::parse_clean("p.ldh", &unshown);
+    let checked = crate::support::check(&files);
+    ldh_interp::Interp::new(&checked).expect("a map no scene shows starts too");
 }
 
 /// The near misses still run: a `cell 8` `edits` map, and a `cell 16` map

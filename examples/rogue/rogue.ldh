@@ -1,0 +1,222 @@
+// Ogre Wilds: a roguelike for the DMG. A seed grows a 56 by 48 cell world
+// (forests, lakes, a river, ruins with torches, roads and bridges) that the
+// camera streams as the hero walks it, one cell a turn. Monsters move when
+// the hero does. In a far corner, stairs lead down to a hand-made lair,
+// reached through a screen wipe, where an ogre three cells square waits.
+// The folder is one program: this file holds the art, maps and state;
+// world.ldh grows the world, turn.ldh runs the overworld, lair.ldh the
+// ogre, screens.ldh the title and endings, tests.ldh the tests.
+// Controls: the pad walks (into a foe, or the ogre, strikes it), A waits a
+// turn on the overworld (the lair has no wait), B drinks a potion, START saves. Art: art/*.pixels, rebuilt into
+// assets/ by tools/art.sh.
+
+game Rogue { target: dmg, edition: 1, sram: 8192 }
+
+use std.bigsprite { Big }
+use std.grid { Cell }
+
+// ---- art --------------------------------------------------------------------
+
+sprite hero 16x16 (down1, down2, up1, up2, side1, side2) {
+  walk_down: [down1, down2] every 16
+  walk_up: [up1, up2] every 16
+  walk_side: [side1, side2] every 16
+}
+sprite foes 16x16 (slime1, slime2, bat1, bat2, skel1, skel2) {
+  slime: [slime1, slime2] every 20
+  bat: [bat1, bat2] every 8
+  skel: [skel1, skel2] every 24
+}
+
+tiles land (grass, flowers, tree, rock, water1, water2, road, bridge, wall, floor, torch1, torch2, stairs, void, potion, sword, shield, gold, heart, bones, exit)
+tileprops land {
+  solid: [tree, rock, water1, wall, torch1, void],
+}
+animtiles waves (water1, water2) every 24
+animtiles flames (torch1, torch2) every 10
+
+// ---- maps -------------------------------------------------------------------
+
+// The world starts as grass inside a rock border; build_world grows the rest
+// from the seed. 56 by 48 cells is about the most a RAM map holds today:
+// the backend keeps the shadow in the 4 KiB below $D000 beside the state.
+map world cell 16 tiles land ram legend { '.': grass, '^': rock } """
+{^*56}
+^{.*54}^
+^{.*54}^
+^{.*54}^
+^{.*54}^
+^{.*54}^
+^{.*54}^
+^{.*54}^
+^{.*54}^
+^{.*54}^
+^{.*54}^
+^{.*54}^
+^{.*54}^
+^{.*54}^
+^{.*54}^
+^{.*54}^
+^{.*54}^
+^{.*54}^
+^{.*54}^
+^{.*54}^
+^{.*54}^
+^{.*54}^
+^{.*54}^
+^{.*54}^
+^{.*54}^
+^{.*54}^
+^{.*54}^
+^{.*54}^
+^{.*54}^
+^{.*54}^
+^{.*54}^
+^{.*54}^
+^{.*54}^
+^{.*54}^
+^{.*54}^
+^{.*54}^
+^{.*54}^
+^{.*54}^
+^{.*54}^
+^{.*54}^
+^{.*54}^
+^{.*54}^
+^{.*54}^
+^{.*54}^
+^{.*54}^
+^{.*54}^
+^{.*54}^
+{^*56}
+"""
+
+// The lair, by hand. The wipe draws it into `lair` a row a tick.
+map lair_plan cell 16 tiles land legend {
+  '#': wall, '.': floor, 't': torch1, ',': bones, 'x': exit,
+} """
+##t####t##
+#........#
+t........t
+#..,.....#
+#........#
+t.....,..t
+#........#
+x........#
+##########
+"""
+map lair cell 16 tiles land ram legend { 'v': void } """
+{v*10}
+{v*10}
+{v*10}
+{v*10}
+{v*10}
+{v*10}
+{v*10}
+{v*10}
+{v*10}
+"""
+
+// ---- data -------------------------------------------------------------------
+
+let W: u8 = 56
+let H: u8 = 48
+let WORLD_PX: v2 = (896, 768)
+let START_X: u8 = 28
+let START_Y: u8 = 24
+let MAX_ITEMS: u8 = 32
+let LOG_ROW: u8 = 17
+let OGRE_HP: u8 = 30
+
+record FoeKind { name: text, hp: u8, atk: u8, xp: u8 }
+table foe_kinds: FoeKind (name, hp, atk, xp) {
+  SLIME:    "SLIME"    3 1 1
+  BAT:      "BAT"      2 2 2
+  SKELETON: "SKELETON" 7 3 4
+}
+
+// The ogre is a std.bigsprite: two 48x48 poses drawn on the background over
+// the 3x3 map cells it stands on.
+picture ogre_idle 48x48 from "art/ogre_idle.pixels"
+picture ogre_swing 48x48 from "art/ogre_swing.pixels"
+actor Ogre: Big 48x48 {
+  cell: Cell = Cell(x: 3, y: 2)
+  wide: u8 = 3
+  tall: u8 = 3
+  art: picture = ogre_idle
+  shown: bool = false
+}
+
+palette normal (white, lightgray, darkgray, black)
+palette inverted (black, darkgray, lightgray, white)
+
+// ---- state ------------------------------------------------------------------
+
+var seed: u16 = 1 saved
+var playing: bool = false saved
+var hx: u8 = 28 saved
+var hy: u8 = 24 saved
+var hp: u8 = 12 saved
+var maxhp: u8 = 12 saved
+var atk: u8 = 2 saved
+var def: u8 = 0 saved
+var potions: u8 = 1 saved
+var gold: u16 = 0 saved
+var xp: u8 = 0 saved
+var lvl: u8 = 1 saved
+var turns: u16 = 0 saved
+var taken: u8[4] = [0, 0, 0, 0] saved
+
+var lair_x: u8 = 0
+var lair_y: u8 = 0
+var item_x: u8[32]
+var item_y: u8[32]
+var item_n: u8 = 0
+var hero_hidden: bool = false
+var world_ready: bool = false
+var back_x: u8 = 0
+var back_y: u8 = 0
+var ox: u8 = 3
+var oy: u8 = 2
+var ohp: u8 = 30
+var veil: u8 = 0
+
+rng gen seeded 1
+
+// ---- small helpers ----------------------------------------------------------
+
+fn cell_px(c: u8) -> px { return ((c as u16) * 16) as px }
+
+fn step_x(x: u8, d: Dir) -> u8 {
+  if d == Dir.left { return x - 1 }
+  if d == Dir.right { return x + 1 }
+  return x
+}
+
+fn step_y(y: u8, d: Dir) -> u8 {
+  if d == Dir.up { return y - 1 }
+  if d == Dir.down { return y + 1 }
+  return y
+}
+
+fn dist(ax: u8, ay: u8, bx: u8, by: u8) -> u8 {
+  return (abs(ax as i16 - bx as i16) + abs(ay as i16 - by as i16)) as u8
+}
+
+// A step's glide: two pixels a tick for the 8 ticks of a turn.
+fn glide_vel(dx: i16, dy: i16) -> vel2 { return ((dx as fx) * 2.0, (dy as fx) * 2.0) }
+
+fn inner(x: i16, y: i16) -> bool { return x >= 1 && x <= 54 && y >= 1 && y <= 46 }
+
+fn open_ground(x: u8, y: u8) -> bool {
+  let t = tile_at(world, x, y)
+  return t == land.grass || t == land.flowers || t == land.road
+}
+
+fn walkable(x: u8, y: u8) -> bool { return !props_at(world, x, y).solid }
+
+fn is_taken(i: u8) -> bool { return (taken[i >> 3] & ((1 as u8) << (i & 7))) != 0 }
+
+proc clear_log() { text "                    " at (0, LOG_ROW) }
+
+proc draw_hud() { text "HP{hp:3} A{atk:3} D{def:3} P{potions:3}" at (0, 0) }

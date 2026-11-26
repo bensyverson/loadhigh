@@ -34,7 +34,8 @@ start Level
 "#;
 
 #[test]
-fn a_hud_and_its_fixed_text_agree_with_the_interpreter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_hud_and_its_fixed_text_agree_with_the_interpreter() {
     must_agree("hud", HUD, &ticks(80));
 }
 

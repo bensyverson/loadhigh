@@ -64,6 +64,10 @@ pub struct Screen {
     /// owned tiles hold no characters, so the frame reports these as it
     /// does a fixed font's missing glyphs (vartype.rs).
     lacking: std::collections::BTreeSet<char>,
+    /// The frame each animated base kind's tile data holds, as the
+    /// drains have landed them (animtiles.rs): a base never written holds
+    /// its own pixels, which is frame 0.
+    frames: HashMap<(AssetId, u16), u16>,
     /// The palette shifts an `await fade` has left, 0 to 3; at 3 the
     /// screen is blank.
     pub shift: u8,
@@ -83,6 +87,40 @@ impl Screen {
                     self.cells.remove(&a);
                 }
             }
+        }
+    }
+
+    /// A tile animation's step landing: base `f.base`'s tile data now
+    /// holds frame `f.frame`'s pixels.
+    pub fn land_frame(&mut self, f: ldh_ir::animtiles::FrameWrite) {
+        self.frames.insert((f.tileset, f.base), f.frame);
+    }
+
+    /// The kind whose pixels the tile data of kind `kind` of `tileset`
+    /// holds: the frame a step landed in it, else the kind itself.
+    pub fn shown_kind(&self, tileset: AssetId, kind: u16) -> u16 {
+        self.frames.get(&(tileset, kind)).copied().unwrap_or(kind)
+    }
+
+    /// `cell` as it is drawn: a tile of an animated base takes the pixels
+    /// of the frame its tile data holds. What a cell names (the map's
+    /// byte) is unchanged, so only a drawing reads this.
+    pub fn drawn(&self, cell: Cell) -> Cell {
+        match cell {
+            Cell::Tile {
+                tiles,
+                kind,
+                cell16,
+                col,
+                row,
+            } => Cell::Tile {
+                tiles,
+                kind: self.shown_kind(tiles, kind),
+                cell16,
+                col,
+                row,
+            },
+            other => other,
         }
     }
 

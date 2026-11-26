@@ -71,17 +71,17 @@ pub const NOT_YET_BUILT: &[&str] = &[
     // hardware map's edge is a debug check (question 573 (a)).
     "a blit on a `double` map (the `double` lane)",
     // Leaf 2fr9u5 built the camera streamer and the `edits` log; these
-    // are its stops (question 80 (4)). Leaf bYN2dj built rows, taller
+    // are its stops (question 80 (4); a `ram` map's ring is built, leaf
+    // MbIu2X, its spawn points not). Leaf bYN2dj built rows, taller
     // maps and the split (questions 728 and 729), and `clear_edits`, whose
     // stops beside `settile`'s are D-MAP-NEEDS-STORAGE's and the `double`
     // lane's.
-    "the camera streamer's ring for a `ram` map larger than the hardware's, drawn from its shadow (question 80 (4))",
-    "the camera streamer's spawn points in a `ram` map larger than the screen, which it does not stream (question 80 (4))",
+    "the camera streamer's spawn points in a `ram` map larger than the screen, which the streamer of a shadow does not make (question 80 (4))",
     "the camera streamer's ring for a `double` map",
-    // Leaf x8HiA1: a `cell 16` `edits` map is refused at its declaration,
-    // by the lowering's name (ldh-interp model.rs), whatever its size; the
-    // streamer's ring for a larger one stops there first.
-    "a `cell 16` `edits` map",
+    // Leaf x8HiA1: a `cell 16` `edits` map past the hardware map is refused
+    // at its declaration, by the lowering's name (ldh-interp model.rs); one
+    // the hardware map holds runs (leaf DDhKVq).
+    "a `cell 16` `edits` map past the hardware map (the camera streamer's ring)",
     "a `clear_edits` on a map that declares no `edits N` log",
     "a `clear_edits` on a `double` map (the `double` lane)",
     "a text hole of this type",

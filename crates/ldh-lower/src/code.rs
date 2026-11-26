@@ -70,6 +70,10 @@ pub(crate) struct EmitSite {
     pub own: bool,
 }
 
+/// A K1 call's first site: `(caller, callee, origin)`, the caller None in
+/// a trail.
+pub(crate) type CallSite = (Option<usize>, usize, Origin);
+
 /// A lowered script and what the analysis needs to know of it.
 pub(crate) struct ScriptCode {
     pub blocks: Vec<Block>,
@@ -88,6 +92,8 @@ pub(crate) struct ScriptCode {
     pub wait_ns: Vec<u32>,
     /// The callables it calls through K1.
     pub called: Vec<usize>,
+    /// Where each was first called from (routines.rs).
+    pub call_sites: Vec<CallSite>,
     /// Its K1 calls, each with whether it is inside an `allow tear`
     /// block (tear.rs).
     pub tear_calls: Vec<(usize, bool)>,
@@ -145,7 +151,7 @@ pub(crate) struct Lower<'a> {
     pub in_race: Vec<crate::finals::RaceScope>,
     /// The locals each `race` or `par` with a `finally` in this trail
     /// sees, by the statement's origin (finals.rs ▸ scopes).
-    pub final_scopes: HashMap<Origin, Vec<(u32, Origin)>>,
+    pub final_scopes: HashMap<Origin, Vec<crate::finals::Bound>>,
     /// The block after each `finally` body being lowered, innermost last:
     /// where a `return` in it goes (finally_stmts.rs).
     pub final_exits: Vec<BlockId>,
@@ -211,6 +217,8 @@ pub(crate) struct Lower<'a> {
     pub routine: Option<usize>,
     /// The callables this code calls through K1, first call first.
     pub called: Vec<usize>,
+    /// The first call of each, where from.
+    pub call_sites: Vec<CallSite>,
     /// Its K1 calls' map arguments, and in a routine what each map
     /// parameter can name by scene (map_args.rs); None while unknown.
     pub map_calls: Vec<crate::map_args::MapCall>,
@@ -319,6 +327,7 @@ impl<'a> Lower<'a> {
             walk_park: None,
             routine: None,
             called: Vec::new(),
+            call_sites: Vec::new(),
             map_calls: Vec::new(),
             param_maps: None,
             tasks: Vec::new(),
@@ -359,6 +368,7 @@ impl<'a> Lower<'a> {
             until_blocks: self.until_blocks,
             wait_ns: self.wait_ns,
             called: self.called,
+            call_sites: self.call_sites,
             tear_calls: self.tear.calls,
             stage_calls: self.stage_calls,
             run_scenes: self.run_scenes,

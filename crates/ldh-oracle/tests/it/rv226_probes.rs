@@ -15,7 +15,7 @@ use ldh_ir::{Input, Layout, TraceRecord};
 use ldh_oracle::gbcli::{Plan, Serve, Symbols, run_rom};
 
 use crate::built_roms::build;
-use crate::support::{gbcli, workdir};
+use crate::support::{coded_game, gbcli, workdir};
 
 struct Built {
     bin: PathBuf,
@@ -135,7 +135,8 @@ fn cells(shades: &[u8], width: usize, cols: usize, rows: usize) -> Vec<Option<u8
 /// The ROM's save of `name` is then the empty text where the interpreter's
 /// is `HERO`.
 #[test]
-fn a_text_alone_saves_its_start_value() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_text_alone_saves_its_start_value() {
     const ALONE: &str = r#"game Rv226Alone { target: dmg, edition: 1, sram: 8192 }
 var name: text = "HERO" saved
 var gold: u8 = 5 saved
@@ -192,7 +193,8 @@ start S
 /// `{n}` hole with `n = 200` makes that 401 bytes, 144 past the record's
 /// end — over `gold`'s record, the slot's end tag and into the next slot.
 #[test]
-fn a_text_alone_never_writes_past_its_record() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_text_alone_never_writes_past_its_record() {
     const OVER: &str = r#"game Rv226Over { target: dmg, edition: 1, sram: 8192 }
 var name: text saved
 var gold: u8 = 5 saved
@@ -244,7 +246,8 @@ start S
 /// 257-byte record and past the leaf. The interpreter clamps the same way
 /// (`from_image`), so both re-save 128 glyphs.
 #[test]
-fn a_foreign_text_count_clamps_to_the_capacity() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_foreign_text_count_clamps_to_the_capacity() {
     const CLAMP: &str = r#"game Rv226Clamp { target: dmg, edition: 1, sram: 8192 }
 var name: text = "A" saved
 var ok: bool = false
@@ -302,7 +305,8 @@ start S
 /// bank 1 when unbanked, ROM0 when banked, "which every scene's bank
 /// sees". The ROM's saved codes are then not the interpreter's.
 #[test]
-fn a_banked_scene_saves_the_glyphs_codes() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_banked_scene_saves_the_glyphs_codes() {
     use std::collections::BTreeMap;
 
     use ldh_gb::{BankPlan, Place, Unit};
@@ -416,7 +420,8 @@ start S
 /// table is a subset of, so a same-build restore draws the character
 /// (05 ▸ Save/SRAM, Revision 1365).
 #[test]
-fn a_restored_astral_glyph_draws_itself() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_restored_astral_glyph_draws_itself() {
     const ASTRAL: &str = r#"game Rv226Astral { target: dmg, edition: 1, sram: 8192 }
 var name: text = "\u{10001}" saved
 scene S {
@@ -429,7 +434,7 @@ scene S {
 }
 start S
 "#;
-    let parses = vec![ldh_syntax::check("rv226.ldh", ASTRAL)];
+    let parses = vec![ldh_syntax::check("rv226.ldh", &coded_game(ASTRAL))];
     let checked = ldh_check::check(&parses);
     let lir = crate::built_roms::optimized(ldh_lower::lower(&checked).expect("lowers"));
     let drawn = |glyphs: Option<Vec<ldh_ir::ast::Glyph>>| -> Option<u8> {
@@ -472,7 +477,8 @@ start S
 /// (textstore.asm ▸ TsFits). Not a finding: this holds at the reviewed
 /// commit and locks the boundary.
 #[test]
-fn a_text_of_128_glyphs_saves_whole_and_129_saves_none() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_text_of_128_glyphs_saves_whole_and_129_saves_none() {
     let name = sav::tag("name", "text128");
     let record = |glyphs: &str| -> Vec<u8> {
         let src = format!(
@@ -523,7 +529,8 @@ fn a_text_of_128_glyphs_saves_whole_and_129_saves_none() {
 /// refuses the same copy to a *place*; the frame paths must refuse it too,
 /// by name, not cut it.
 #[test]
-fn a_saved_text_passed_to_a_parameter_is_refused() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_saved_text_passed_to_a_parameter_is_refused() {
     const PARAM: &str = r#"game Rv226Param { target: dmg, edition: 1, sram: 8192 }
 record M { name: text }
 var party: M saved

@@ -12,6 +12,7 @@ use ldh_ir::lir::ScriptOwner;
 
 use crate::LowerError;
 use crate::code::Lower;
+use crate::map_args::MapArg;
 use crate::model::Model;
 use crate::statics::Statics;
 
@@ -36,6 +37,18 @@ pub(crate) fn of_owner(statics: &Statics, owner: ScriptOwner) -> Vec<usize> {
 /// The map asset scene `si` shows, if its `map` setting names one.
 fn shown_by_scene(m: &Model<'_>, si: usize) -> Option<AssetId> {
     crate::scene_maps::named(m, si).map(|(a, _)| a)
+}
+
+/// What a map value in a read or write can name, by where it comes from
+/// (at most one is set; none: a handle held in a place).
+#[derive(Default)]
+struct Handle {
+    /// A named map.
+    named: Option<AssetId>,
+    /// A routine's parameter, by index.
+    param: Option<usize>,
+    /// A task's parameter: what its call sites pass.
+    task: Option<Vec<MapArg>>,
 }
 
 impl Lower<'_> {
@@ -106,6 +119,96 @@ impl Lower<'_> {
         Ok(allow)
     }
 
+    /// Whether map value `map` is a named map, which parameter of the
+    /// routine being lowered it is, if one, and what the call site's
+    /// arguments name for a task's parameter, if it is one (map_args.rs).
+    fn handle_origin(&self, map: &ast::Expr) -> Handle {
+        let mut h = Handle::default();
+        match map.kind {
+            ExprKind::Name(Name::Asset(a)) => h.named = Some(a),
+            ExprKind::Name(Name::Param(i)) if self.routine.is_some() && self.tasks.is_empty() => {
+                h.param = Some(i.index());
+            }
+            ExprKind::Name(Name::Param(i)) if !self.tasks.is_empty() => {
+                h.task = Some(self.task_param_names(i.index()));
+            }
+            _ => {}
+        }
+        h
+    }
+
+    /// The maps a handle can name in scene `s` (None: any of its type),
+    /// given [`Self::handle_origin`]'s answer.
+    fn names_in(&self, h: &Handle, s: usize) -> Vec<Option<AssetId>> {
+        match h {
+            Handle { named: Some(n), .. } => vec![Some(*n)],
+            Handle { param: Some(i), .. } => self
+                .param_names(*i, s)
+                .map_or_else(|| vec![None], |n| n.iter().copied().collect()),
+            Handle {
+                task: Some(names), ..
+            } => {
+                let mut out: Vec<Option<AssetId>> = Vec::new();
+                for n in names {
+                    let one = match n {
+                        MapArg::Named(a) => Some(*a),
+                        MapArg::Shown => shown_by_scene(self.m, s),
+                        MapArg::Any | MapArg::Param(_) => None,
+                    };
+                    if !out.contains(&one) {
+                        out.push(one);
+                    }
+                }
+                out
+            }
+            _ => vec![None],
+        }
+    }
+
+    /// Refuses a `what` (`settile`, `repaint`) of a map handle that can
+    /// name a `ram` map no scene shows: such a map has no shadow in the
+    /// ROM (maps.rs ▸ `maps`), and the routine for a handle would write
+    /// its ROM cells, where the interpreter writes its grid. A named map
+    /// is refused as it always was (maps.rs ▸ `set_tile`).
+    pub(crate) fn no_shadow_reach(
+        &self,
+        map: &ast::Expr,
+        what: &str,
+        o: &Origin,
+    ) -> Result<(), LowerError> {
+        let Some(scenes) = self.run_scenes.as_ref() else {
+            return Ok(());
+        };
+        let handle = self.handle_origin(map);
+        let tileset = |a: AssetId| match self.m.p.assets.get(a.index()).map(|d| &d.data) {
+            Some(AssetData::Map(d)) if d.storage.cells == ast::MapCells::Ram => Some(d.tileset),
+            _ => None,
+        };
+        for &s in scenes {
+            for name in self.names_in(&handle, s) {
+                let reach = (0..self.m.p.assets.len() as u32).map(AssetId).find(|&a| {
+                    let Some(ts) = tileset(a) else { return false };
+                    !crate::scene_maps::ram_shown(self.m, a)
+                        && match (name, &map.ty) {
+                            (Some(n), _) => a == n,
+                            (None, ast::Type::Map(t)) => ts == *t,
+                            (None, _) => true,
+                        }
+                });
+                if let Some(a) = reach {
+                    return Err(self.unsupported(
+                        &format!(
+                            "a `{what}` of a map handle that can name `ram` map `{}`, which no scene shows (it has no shadow)",
+                            self.m.p.assets[a.index()].name
+                        ),
+                        o,
+                    ));
+                }
+            }
+        }
+        Ok(())
+    }
+
     /// Refuses a `what` (`props_at`, `tile_at`, `settile`) of map `map`
     /// from code that can run in a scene that does not show a `ram` map
     /// the handle can name there: the ROM's rows of a `ram` map are its
@@ -128,16 +231,7 @@ impl Lower<'_> {
             Some(AssetData::Map(d)) => Some(d.tileset),
             _ => None,
         };
-        let named = match map.kind {
-            ExprKind::Name(Name::Asset(a)) => Some(a),
-            _ => None,
-        };
-        let param = match map.kind {
-            ExprKind::Name(Name::Param(i)) if self.routine.is_some() && self.tasks.is_empty() => {
-                Some(i.index())
-            }
-            _ => None,
-        };
+        let handle = self.handle_origin(map);
         // The shown `ram` maps a handle that can name `n` (None: any) may
         // be, in one scene.
         let candidates = |n: Option<AssetId>| {
@@ -151,20 +245,14 @@ impl Lower<'_> {
                 })
         };
         for &s in scenes {
-            let names: Vec<Option<AssetId>> = match (named, param) {
-                (Some(n), _) => vec![Some(n)],
-                (None, Some(i)) => self
-                    .param_names(i, s)
-                    .map_or_else(|| vec![None], |n| n.iter().copied().collect()),
-                (None, None) => vec![None],
-            };
+            let names = self.names_in(&handle, s);
             let away = names
                 .into_iter()
                 .flat_map(candidates)
                 .find(|&a| shown_by_scene(self.m, s) != Some(a));
             let Some(a) = away else { continue };
             let name = &self.m.p.assets[a.index()].name;
-            let through = if named.is_some() {
+            let through = if handle.named.is_some() {
                 String::new()
             } else {
                 " (through a map value that can name it)".to_owned()

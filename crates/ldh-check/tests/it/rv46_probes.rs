@@ -224,27 +224,19 @@ fn rv46_a_checked_cast_of_an_if_of_literals_is_refused_value_by_value() {
 
 // ---- built-ins (04:92)
 
-/// builtin_calls.rs ▸ rand: only a `Type::Scalar` integer target reaches
-/// the bounds, so an `Index` or `fx` place settles them to `u8` and `fit`
-/// gives D-TYPE-MISMATCH. 04:92 refuses only where "no literal can stand
-/// in (`bool`, an enum)"; a literal stands in for both. Today: `ix =
-/// rand(0, 3)` and `f = rand(1, 2)` are clean.
+/// builtin_calls.rs ▸ rand: an `Index` place takes the draw as a literal
+/// does (04:92), so it is no type mismatch. An `fx` place was held clean
+/// here too; neither executor ran a fixed-point `rand`, so 04 §6 (Revision
+/// 1760) refuses it, `px` and `fx` alike (tests/it/rand_fixed.rs).
 #[test]
-fn rv46_rand_into_an_index_or_fx_place_is_no_type_mismatch() {
-    for line in [
-        "proc probe() { ix = rand(0, 3) }",
-        "proc probe() { f = rand(1, 2) }",
-    ] {
-        clean_today(line);
-    }
-    for (ty, v) in [("foes.Index", "rand(0, 3)"), ("fx", "rand(1, 2)")] {
-        let p = into(ty, v);
-        assert!(
-            !codes(&p).contains(&"D-TYPE-MISMATCH".to_owned()),
-            "{ty} = {v}: {:?}",
-            p.diags
-        );
-    }
+fn rv46_rand_into_an_index_place_is_no_type_mismatch() {
+    clean_today("proc probe() { ix = rand(0, 3) }");
+    let p = into("foes.Index", "rand(0, 3)");
+    assert!(
+        !codes(&p).contains(&"D-TYPE-MISMATCH".to_owned()),
+        "{:?}",
+        p.diags
+    );
 }
 
 /// builtin_calls.rs ▸ min_max: the literal beside `b` is "an operand of

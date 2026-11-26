@@ -49,13 +49,26 @@ pub fn art(path: &str, checked: &ldh_check::Checked<'_>) -> Result<Art, CliError
 /// errors name (`--shot`, `ldh build`). Every literal drawn in a declared
 /// font is then checked against the glyphs converted: one the font lacks
 /// is `check_failed` with D-FONT-MISSING-GLYPH (08 Revision 1141), so
-/// every verb that converts the art reports it.
+/// every verb that converts the art reports it. A tileset strip that does
+/// not fit its maps' cell size is refused first, as D-TILES-STRIP-SIZE.
 pub fn art_for(
     binary: &Path,
     path: &str,
     checked: &ldh_check::Checked<'_>,
     purpose: &str,
 ) -> Result<Art, CliError> {
+    if let Some(typed) = checked.runnable() {
+        // A strip that does not fit its maps' cell size is refused before
+        // gbcli converts it (D-TILES-STRIP-SIZE; the header is the read).
+        let root = root(path);
+        let root = std::path::absolute(&root).unwrap_or(root);
+        let strips = ldh_assets::strip_sizes(typed, &root);
+        let misfit = ldh_check::strip_size_faults(checked, &strips);
+        if let Some(first) = misfit.first() {
+            let remedy = first.remedy.clone().unwrap_or_default();
+            return Err(crate::game::check_failed(path, &misfit, remedy));
+        }
+    }
     let art = converted(binary, path, checked.runnable(), purpose)?;
     if let Some(typed) = checked.runnable() {
         let mut fonts = ldh_assets::fonts(typed, &art);
@@ -163,8 +176,10 @@ pub fn placement(
 /// from `art` when the caller converted it (`--shot`), else from the art
 /// converted here when the program has a parted sprite, since a part
 /// change streams by its slots' tiles whatever the flags (question 803
-/// (a)), or a variable font, whose glyphs' widths lay its text out (leaf
-/// Wd6vYo); none for a program without either, which needs no gbcli.
+/// (a)), a variable font, whose glyphs' widths lay its text out (leaf
+/// Wd6vYo), or a `stamp`, which draws the sprite's frame from its sheet
+/// (04 §7 ▸ Canvases, Revision 1860); none for a program without any of
+/// them, which needs no gbcli.
 pub fn placement_for(
     path: &str,
     checked: &ldh_check::Checked<'_>,
@@ -175,6 +190,7 @@ pub fn placement_for(
     };
     let converted;
     let shot = art.is_some();
+    let stamps = ldh_ir::canvas::stamps::any(typed);
     let (art, purpose) = match art {
         Some(art) => (art, "--shot"),
         None if typed.assets.iter().any(|a| !a.parts.is_empty()) => {
@@ -185,6 +201,10 @@ pub fn placement_for(
             converted = art_for(&crate::build::gbcli(), path, checked, VARIABLE)?;
             (&converted, VARIABLE)
         }
+        None if ldh_ir::canvas::stamps::any(typed) => {
+            converted = art_for(&crate::build::gbcli(), path, checked, STAMPS)?;
+            (&converted, STAMPS)
+        }
         None => return Ok(ldh_interp::Placement::default()),
     };
     let parts = parts_for(Some(typed), art, purpose)?;
@@ -194,8 +214,9 @@ pub fn placement_for(
         .map(|f| (f.name.clone(), f))
         .collect();
     // A `sprites cycle` scene's order counts the objects of the sheets the
-    // shot draws (ldh-interp cycle.rs).
-    if shot {
+    // shot draws (ldh-interp cycle.rs), and a `stamp` draws from its
+    // sprite's sheet (ldh-interp canvas.rs).
+    if shot || stamps {
         p.sheets = art
             .images
             .iter()
@@ -215,6 +236,15 @@ const PARTED: &str = "the run, which composes the game's parted sprites";
 /// What a run converts the game's art for when it draws in a variable
 /// font, as its errors name it.
 const VARIABLE: &str = "the run, which lays out text in the game's variable fonts";
+
+/// What a run converts the game's art for when it stamps a sprite onto a
+/// canvas, as its errors name it.
+const STAMPS: &str = "the run, which stamps a sprite onto a canvas";
+
+/// What a missing gbcli costs a game that stamps: the interpreter draws a
+/// stamp from the sprite's converted art, which only gbcli makes.
+const STAMPS_NEED_GBCLI: &str = "; a game that stamps a sprite onto a canvas needs gbcli to run, \
+     trace and test (ldh check needs none)";
 
 /// Whether `typed` declares a variable font.
 fn has_variable_font(typed: &Program) -> bool {
@@ -244,8 +274,13 @@ pub(crate) fn error(e: AssetError, purpose: &str) -> CliError {
             ErrorCode::ToolchainMissing,
             format!("cannot convert the game's art with gbcli for {purpose}: {h}"),
             format!(
-                "{}; LDH_GBCLI names the binary, else gbcli on PATH",
-                h.remedy()
+                "{}; LDH_GBCLI names the binary, else gbcli on PATH{}",
+                h.remedy(),
+                if purpose == STAMPS {
+                    STAMPS_NEED_GBCLI
+                } else {
+                    ""
+                }
             ),
         ),
         AssetError::Unreadable { path, why } => CliError::new(

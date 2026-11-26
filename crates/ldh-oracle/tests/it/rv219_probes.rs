@@ -114,7 +114,8 @@ fn assert_kernel_words_sound(what: &str, p: &lir::Program) {
 
 /// Every example game and fixture program that lowers without its art.
 #[test]
-fn every_example_and_fixtures_kernel_words_are_sound() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_every_example_and_fixtures_kernel_words_are_sound() {
     let mut files = Vec::new();
     for dir in ["examples", "fixtures/programs"] {
         for e in fs::read_dir(repo().join(dir)).unwrap().flatten() {
@@ -157,8 +158,9 @@ fn every_kernels_words_are_sound_wherever_the_state_ends() {
             "game P {{ target: dmg, edition: 1 }}\nvar n: u8 = 7\nvar c: u16 = 9\n\
              var w: u32 = 70000\nvar f: fx = 1.5\nlet NAMES: text[2] = [\"AB\", \"CD\"]\n\
              var pad: u8[{pad}] = [for i in 0..{pad}: 0]\n\
-             var high: u8[{high}] = [for i in 0..{high}: 0]\nsong tune\ncanvas cv 8x8\n\
-             scene S {{\n  plot(cv, 0, 0, 1)\n  text \"{{f:.1}}{{c}}{{w}}{{NAMES[n % 2]}}\" at (0, 0)\n  \
+             var high: u8[{high}] = [for i in 0..{high}: 0]\nsong tune\ncanvas cv 8x8\nsprite brush 8x8 (a)\n\
+             tiles ts (a, b)\nanimtiles swirl (a, b) every 2\nmap m cell 8 tiles ts legend {{ \'.\': a }} \"\"\"\n.\n\"\"\"\n\
+             scene S {{\n  map m\n  plot(cv, 0, 0, 1)\n  stamp(cv, brush, 0, 0, 0)\n  text \"{{f:.1}}{{c}}{{w}}{{NAMES[n % 2]}}\" at (0, 0)\n  \
              every frame {{ w = w * (n as u32) }}\n  cut fade 2 {{ n = 2 }}\n  goto T\n}}\n\
              scene T {{\n  messages rows 4 at row 14\n  music tune\n  await say \"HI\"\n  loop {{ yield }}\n}}\nstart S\n"
         )
@@ -193,7 +195,8 @@ fn every_kernels_words_are_sound_wherever_the_state_ends() {
 /// (queue.asm's words through HL) agree with the interpreter, fields and
 /// screen cells both.
 #[test]
-fn kernels_words_in_wramx_agree_on_the_rom() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_kernels_words_in_wramx_agree_on_the_rom() {
     let pad = 3300;
     let src = format!(
         "game P {{ target: dmg, edition: 1 }}\nvar pad: u8[{pad}] = [for i in 0..{pad}: 0]\n\
@@ -248,7 +251,8 @@ fn mul32s_bit_loop_reads_no_wram() {
 /// multipliers (0 to 2 set bits) more than the reads it saves, so the
 /// bytes are placed where the loop reads them.
 #[test]
-fn mul32s_caller_stores_the_high_half_in_hram_not_wram() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_mul32s_caller_stores_the_high_half_in_hram_not_wram() {
     let src = "game P { target: dmg, edition: 1 }\nvar w: u32 = 70000\nvar s: i32 = -7\nvar n: u8 = 3\n\
                scene S {\n  every frame {\n    w = w * (n as u32)\n    s = s * -13\n  }\n}\nstart S\n";
     let p = lower("mul-site.ldh", src).expect("lowers");

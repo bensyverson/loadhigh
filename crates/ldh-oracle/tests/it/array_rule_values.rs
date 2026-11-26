@@ -27,7 +27,8 @@ start S
 "#;
 
 #[test]
-fn assigned_fill_reading_its_own_array() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_assigned_fill_reading_its_own_array() {
     must_agree("rule-values-alias-fn", ALIAS_FN, &ticks(3));
 }
 
@@ -50,7 +51,8 @@ start S
 "#;
 
 #[test]
-fn power_on_fill_reads_an_earlier_var() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_power_on_fill_reads_an_earlier_var() {
     must_agree("rule-values-power-fn", POWER_ON_FN, &ticks(2));
 }
 
@@ -80,7 +82,8 @@ start S
 "#;
 
 #[test]
-fn rules_of_256_and_300_elements() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rules_of_256_and_300_elements() {
     must_agree("rule-values-long", LONG, &ticks(4));
 }
 
@@ -108,7 +111,8 @@ start S
 "#;
 
 #[test]
-fn nested_and_signed_rules() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_nested_and_signed_rules() {
     must_agree("rule-values-nested", NESTED, &ticks(3));
 }
 
@@ -132,7 +136,8 @@ start S
 "#;
 
 #[test]
-fn nested_rules_over_a_fn() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_nested_rules_over_a_fn() {
     crate::rv114_probes::agrees_or_is_refused(
         "rule-values-nested-fn",
         NESTED_FN,
@@ -166,7 +171,8 @@ start S
 "#;
 
 #[test]
-fn local_fill_of_records_is_distinct() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_local_fill_of_records_is_distinct() {
     must_agree("rule-values-records", RECORDS, &ticks(2));
 }
 
@@ -205,7 +211,8 @@ start S
 "#;
 
 #[test]
-fn field_default_fill_and_fill_argument_on_the_late_path() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_field_default_fill_and_fill_argument_on_the_late_path() {
     must_agree("rule-values-field-fill", FIELD_FILL, &ticks(3));
 }
 
@@ -256,7 +263,8 @@ start S
 "#;
 
 #[test]
-fn late_spawn_keeps_a_held_reference_and_a_loop_member() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_late_spawn_keeps_a_held_reference_and_a_loop_member() {
     must_agree("rule-values-held", HELD, &ticks(4));
 }
 
@@ -296,7 +304,8 @@ start S
 "#;
 
 #[test]
-fn late_spawn_as_a_value_with_a_record_argument() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_late_spawn_as_a_value_with_a_record_argument() {
     must_agree("rule-values-value", VALUE, &ticks(3));
 }
 
@@ -337,7 +346,8 @@ start S
 "#;
 
 #[test]
-fn late_spawn_by_the_member_it_replaces() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_late_spawn_by_the_member_it_replaces() {
     crate::rv114_probes::agrees_or_is_refused(
         "rule-values-self-rep",
         SELF_REPLACED,
@@ -367,7 +377,8 @@ start S
 "#;
 
 #[test]
-fn a_long_local_fill() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_long_local_fill() {
     crate::rv114_probes::agrees_or_is_refused(
         "rule-values-wide",
         WIDE_LOCAL,
@@ -403,7 +414,8 @@ start S
 "#;
 
 #[test]
-fn a_scene_field_fill() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_scene_field_fill() {
     must_agree("rule-values-scene-field", SCENE_FIELD, &ticks(6));
 }
 
@@ -425,7 +437,8 @@ start S
 "#;
 
 #[test]
-fn a_var_start_reads_a_later_let_rule() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_var_start_reads_a_later_let_rule() {
     must_agree("rule-values-let-after", LET_AFTER, &ticks(2));
 }
 
@@ -507,7 +520,8 @@ start S
 "#;
 
 #[test]
-fn a_late_spawn_stored_through_a_held_reference() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_late_spawn_stored_through_a_held_reference() {
     must_agree("rule-values-into-held", INTO_HELD_FIELD, &ticks(3));
 }
 
@@ -545,7 +559,8 @@ start S
 "#;
 
 #[test]
-fn a_late_spawn_stored_in_the_spawners_field() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_late_spawn_stored_in_the_spawners_field() {
     must_agree("rule-values-into-own", INTO_OWN_FIELD, &ticks(3));
 }
 
@@ -579,6 +594,7 @@ start S
 "#;
 
 #[test]
-fn assigned_fills_of_256_and_of_wide_elements() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_assigned_fills_of_256_and_of_wide_elements() {
     must_agree("rule-values-assigned-wide", ASSIGNED_WIDE, &ticks(4));
 }

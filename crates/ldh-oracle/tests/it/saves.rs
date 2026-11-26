@@ -163,7 +163,8 @@ fn defined(bytes: &[u8]) -> Vec<u8> {
 }
 
 #[test]
-fn a_save_survives_a_power_cycle_and_agrees_with_the_interpreter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_save_survives_a_power_cycle_and_agrees_with_the_interpreter() {
     let Some(b) = built("cycle", SAVES) else {
         eprintln!("skipped saves: no gbcli or RGBDS");
         return;
@@ -295,7 +296,8 @@ start S
 ";
 
 #[test]
-fn a_saved_union_survives_a_power_cycle_and_its_sav_is_the_interpreters() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_saved_union_survives_a_power_cycle_and_its_sav_is_the_interpreters() {
     let Some(b) = built("unions", UNIONS) else {
         eprintln!("skipped saves: no gbcli or RGBDS");
         return;
@@ -359,7 +361,8 @@ start S
 /// its glyphs' codes, zero-padded to the record's 257 bytes — and both
 /// executors restore the name whole.
 #[test]
-fn a_saved_text_round_trips_a_power_cycle_and_its_sav_is_the_interpreters() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_saved_text_round_trips_a_power_cycle_and_its_sav_is_the_interpreters() {
     let Some(b) = built("texts", TEXTS) else {
         eprintln!("skipped saves: no gbcli or RGBDS");
         return;

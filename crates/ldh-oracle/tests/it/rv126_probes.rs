@@ -14,7 +14,8 @@ use crate::rv117_probes::refused_by_name;
 /// left there. Leaf b4Y4JK: refused by name (the integrator's ruling;
 /// patterns.md Errata 23), so the probe expects the refusal.
 #[test]
-fn rv126_props_at_of_a_ram_map_from_another_scene() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv126_props_at_of_a_ram_map_from_another_scene() {
     refused_by_name(
         "rv126-other-read",
         r#"game OtherRead { target: dmg, edition: 1 }
@@ -50,7 +51,8 @@ start Level
 /// the running scene's memory, and reads back the stale shadow. Leaf
 /// b4Y4JK: refused by name, as the read above is.
 #[test]
-fn rv126_settile_of_a_ram_map_from_another_scene() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv126_settile_of_a_ram_map_from_another_scene() {
     refused_by_name(
         "rv126-other-set",
         r#"game OtherSet { target: dmg, edition: 1 }
@@ -85,7 +87,8 @@ start Level
 /// Legend spawn arguments of several field types: a `px`, an `i16`, a
 /// negative `i8`, a `bool` and a vector.
 #[test]
-fn rv126_legend_spawn_argument_types() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv126_legend_spawn_argument_types() {
     must_agree(
         "rv126-legend-args",
         r#"game LegendArgs { target: dmg, edition: 1 }
@@ -124,7 +127,8 @@ start Level
 /// Many `settile`s in one tick back the visible lane up: the backlog the
 /// interpreter charges and the ROM's are compared (`display`).
 #[test]
-fn rv126_settile_backs_the_lane_up() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv126_settile_backs_the_lane_up() {
     must_agree(
         "rv126-set-backlog",
         r#"game SetMany { target: dmg, edition: 1 }
@@ -167,7 +171,8 @@ start Level
 /// Map cells read with `u8` and negative `i8` coordinates (the lowering's
 /// widening `Cast`), and a map held in a `var` and swapped.
 #[test]
-fn rv126_map_reads_of_narrow_coordinates_and_a_map_var() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv126_map_reads_of_narrow_coordinates_and_a_map_var() {
     must_agree(
         "rv126-map-narrow",
         r#"game MapNarrow { target: dmg, edition: 1 }
@@ -211,7 +216,8 @@ start S
 /// of type `map` (whose trace path alone diverges there): the narrow
 /// coordinates and a property order other than the record's agree.
 #[test]
-fn rv126_map_reads_of_narrow_coordinates() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv126_map_reads_of_narrow_coordinates() {
     must_agree(
         "rv126-map-narrow2",
         r#"game MapNarrow2 { target: dmg, edition: 1 }
@@ -251,12 +257,14 @@ start S
     );
 }
 
-/// `settile` past the hardware map's 32 columns: the interpreter stops it
-/// as Unsupported (the camera streamer's ring; ldh-interp assets.rs ▸
-/// queue_cell), but ldh-lower and ldh-gb build it, and MapSetTile's
-/// origin + 32 cy + cx lands the write on the next row.
+/// `settile` past the hardware map's 32 columns on a `ram` map: the
+/// camera streamer's ring holds it (leaf MbIu2X, question 80 (4)), so the
+/// write is the shadow's alone and `props_at` reads it back on both
+/// executors; before the streamer drew a shadow, the interpreter stopped it
+/// and the ROM's origin + 32 cy + cx landed it on the next row.
 #[test]
-fn rv126_settile_past_the_hardware_map_is_refused() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv126_settile_past_the_hardware_map_agrees() {
     let wide = "#".repeat(48);
     let src = format!(
         r#"game Wide {{ target: dmg, edition: 1 }}
@@ -278,28 +286,7 @@ scene Level {{
 start Level
 "#
     );
-    let parses = vec![ldh_syntax::check("wide.ldh", &src)];
-    assert!(parses[0].errors().is_empty(), "{:?}", parses[0].errors());
-    let checked = ldh_check::check(&parses);
-    assert!(
-        !checked
-            .diagnostics
-            .iter()
-            .any(|d| d.severity == ldh_diag::Severity::Error),
-        "the checker accepts it"
-    );
-    let input = ldh_ir::Input::from_json(&ticks(3)).unwrap();
-    let interp = ldh_interp::trace(&checked, &input);
-    let stop = format!("{:?}", interp.expect_err("the interpreter stops it"));
-    assert!(stop.contains("hardware"), "{stop}");
-    let built = ldh_lower::lower(&checked)
-        .map(crate::built_roms::optimized)
-        .map_err(|e| e.to_string())
-        .and_then(|l| ldh_gb::emit(&l).map_err(|e| e.to_string()));
-    assert!(
-        built.is_err(),
-        "the backend builds what the interpreter stops"
-    );
+    must_agree("rv126-settile-past", &src, &ticks(6));
 }
 
 /// A `text` with no layer in an actor kind that two scenes hold, one with
@@ -312,7 +299,8 @@ start Level
 /// a build that is right either refuses or writes the background's cell
 /// ($9821, column 1 row 1) somewhere.
 #[test]
-fn rv126_text_default_layer_of_a_kind_in_two_scenes() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv126_text_default_layer_of_a_kind_in_two_scenes() {
     let src = r#"game TwoLayers { target: dmg, edition: 1 }
 var n: u8 = 0
 actor Sign 8x8 {
@@ -362,7 +350,8 @@ start Level
 /// start fresh, so its `anim walk` restarts the cycle rather than being a
 /// no-op over the dead actor's.
 #[test]
-fn rv126_anim_of_a_reused_slot() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv126_anim_of_a_reused_slot() {
     must_agree(
         "rv126-anim-reuse",
         r#"game AnimReuse { target: dmg, edition: 1 }
@@ -431,7 +420,8 @@ start S
 /// The same argument types as rv126_legend_spawn_argument_types, few
 /// enough that the spawn's `jr z` past the argument stores reaches.
 #[test]
-fn rv126_legend_spawn_few_arguments() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv126_legend_spawn_few_arguments() {
     must_agree(
         "rv126-legend-few",
         r#"game LegendFew { target: dmg, edition: 1 }
@@ -470,7 +460,8 @@ start Level
 /// A spawn statement with as many argument bytes as the legend's above:
 /// whether the `jr` out of range is the legend's or every spawn's.
 #[test]
-fn rv126_spawn_statement_many_arguments() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv126_spawn_statement_many_arguments() {
     must_agree(
         "rv126-spawn-many",
         r#"game SpawnMany { target: dmg, edition: 1 }
@@ -501,7 +492,8 @@ start Level
 /// Level and the background's in Away by a test of the scene byte, and
 /// the lane's backlog agrees in both.
 #[test]
-fn rv126_text_default_layer_of_a_kind_in_two_scenes_runs() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv126_text_default_layer_of_a_kind_in_two_scenes_runs() {
     must_agree(
         "rv126-two-layers",
         r#"game TwoLayersRun { target: dmg, edition: 1 }
@@ -556,7 +548,8 @@ start Level
 /// last hardware column (31), with a run-time column, builds and agrees:
 /// MapSetTile's stop past the hardware map leaves the cells inside alone.
 #[test]
-fn rv126_settile_at_the_last_hardware_column() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv126_settile_at_the_last_hardware_column() {
     let wide = "#".repeat(40);
     must_agree(
         "rv126-set-col31",

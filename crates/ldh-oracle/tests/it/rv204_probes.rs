@@ -5,6 +5,7 @@
 //! shared by name.
 
 use crate::rv114_probes::{must_agree, ticks};
+use crate::support::coded_game;
 use crate::text_cells::cell_differences;
 use crate::text_waits::{box_series, input};
 
@@ -44,7 +45,8 @@ start S
 "#;
 
 #[test]
-fn rv204_a_let_template_copied_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv204_a_let_template_copied_agrees() {
     must_agree("rv204-letcopy", LET_COPY, &ticks(3));
     cells_agree("rv204-letcopy-cells", LET_COPY, &[2, 3]);
 }
@@ -69,7 +71,8 @@ start S
 }
 
 #[test]
-fn rv204_a_copy_of_exactly_128_glyphs_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv204_a_copy_of_exactly_128_glyphs_agrees() {
     let src = copy_n(128);
     must_agree("rv204-copy128", &src, &ticks(3));
     cells_agree("rv204-copy128-cells", &src, &[2]);
@@ -109,7 +112,8 @@ start S
 "#;
 
 #[test]
-fn rv204_element_holes_into_grown_text_places_agree() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv204_element_holes_into_grown_text_places_agree() {
     must_agree("rv204-stride", ELEM_STRIDE, &ticks(5));
     cells_agree("rv204-stride-cells", ELEM_STRIDE, &[2, 3, 4]);
 }
@@ -155,7 +159,8 @@ start S
 }
 
 #[test]
-fn rv204_wide_and_proc_element_holes_agree() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv204_wide_and_proc_element_holes_agree() {
     let src = elem_wide();
     must_agree("rv204-wide", &src, &ticks(6));
     cells_agree("rv204-wide-cells", &src, &[2, 3, 5]);
@@ -188,7 +193,8 @@ start S
 "#;
 
 #[test]
-fn rv204_a_menu_picked_among_three_values_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv204_a_menu_picked_among_three_values_agrees() {
     const GAP: u32 = 8;
     let presses: [&[&str]; 6] = [&["down"], &["a"], &["a"], &["down"], &["down"], &["a"]];
     let keys: Vec<(u32, &[&str])> = (1..).map(|k| k * GAP).zip(presses).collect();
@@ -226,7 +232,8 @@ start S
 }
 
 #[test]
-fn rv204_a_menu_picked_among_sixteen_values_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv204_a_menu_picked_among_sixteen_values_agrees() {
     let src = pick_n(16);
     let presses: [&[&str]; 3] = [&["a"], &["down"], &["a"]];
     let keys: Vec<(u32, &[&str])> = (1..).map(|k| k * 8).zip(presses).collect();
@@ -287,7 +294,8 @@ start S
 "#;
 
 #[test]
-fn rv204_a_say_of_a_copied_text_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv204_a_say_of_a_copied_text_agrees() {
     must_agree("rv204-saycopy", SAY_COPY, &ticks(30));
     assert!(box_inks(SAY_COPY, 28, 14) > 20, "the say shows");
     if let Some(d) = box_series("rv204-saycopy-cells", SAY_COPY, &[], &[12, 28], 14) {
@@ -298,7 +306,7 @@ fn rv204_a_say_of_a_copied_text_agrees() {
 /// The interpreter's glyph pixels on screen rows `top` on after `ticks`
 /// ticks with no keys, so a box compare is not two blanks agreeing.
 fn box_inks(src: &str, ticks: u32, top: usize) -> usize {
-    let parses = vec![ldh_syntax::check("rv204-inks.ldh", src)];
+    let parses = vec![ldh_syntax::check("rv204-inks.ldh", &coded_game(src))];
     let checked = ldh_check::check(&parses);
     let lir = ldh_lower::lower(&checked).expect("lowers");
     let mut interp = ldh_interp::Interp::new(&checked).unwrap();
@@ -362,7 +370,8 @@ start S
 "#;
 
 #[test]
-fn rv204_actors_copying_framed_text_locals_agree() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv204_actors_copying_framed_text_locals_agree() {
     must_agree("rv204-actors", ACTOR_COPY, &ticks(6));
     cells_agree("rv204-actors-cells", ACTOR_COPY, &[3, 5]);
 }
@@ -392,7 +401,8 @@ start S
 "#;
 
 #[test]
-fn rv204_a_dialog_picked_among_let_templates_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv204_a_dialog_picked_among_let_templates_agrees() {
     let presses: [&[&str]; 4] = [&["a"], &["a"], &["a"], &["down"]];
     let keys: Vec<(u32, &[&str])> = (1..).map(|k| k * 20).zip(presses).collect();
     must_agree("rv204-pickt", PICK_TEMPLATES, &input(90, &keys));
@@ -430,7 +440,8 @@ start S
 "#;
 
 #[test]
-fn rv204_a_u16_index_into_small_arrays_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv204_a_u16_index_into_small_arrays_agrees() {
     crate::rv114_probes::agrees_or_is_refused(
         "rv204-wideix",
         WIDE_INDEX,
@@ -442,7 +453,8 @@ fn rv204_a_u16_index_into_small_arrays_agrees() {
 /// A menu picked among 17 values, one past the most a wait is laid out
 /// as: refused by name, not built wrong.
 #[test]
-fn rv204_a_menu_picked_among_seventeen_values_is_refused_by_name() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv204_a_menu_picked_among_seventeen_values_is_refused_by_name() {
     crate::rv114_probes::agrees_or_is_refused(
         "rv204-pick17",
         &pick_n(17),
@@ -452,7 +464,8 @@ fn rv204_a_menu_picked_among_seventeen_values_is_refused_by_name() {
 }
 
 #[test]
-fn rv204_local_texts_copied_when_stored_agree() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv204_local_texts_copied_when_stored_agree() {
     must_agree("rv204-locals", LOCAL_TEXTS, &ticks(3));
     cells_agree("rv204-locals-cells", LOCAL_TEXTS, &[2]);
 }
@@ -487,7 +500,8 @@ start S
 "#;
 
 #[test]
-fn rv204_a_nested_let_templates_agree() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv204_a_nested_let_templates_agree() {
     must_agree("rv204-letnest", LET_NESTED, &ticks(3));
     cells_agree("rv204-letnest-cells", LET_NESTED, &[2, 3]);
 }

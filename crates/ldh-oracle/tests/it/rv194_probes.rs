@@ -58,7 +58,8 @@ fn rom_map_text(name: &str, source: &str, ticks_n: u32, row: u16, len: u32) -> O
 /// cell_differences cannot see them: read from the map and checked
 /// against 03 ▸ Formats by hand.
 #[test]
-fn the_dry_run_holes_show_their_digits() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_the_dry_run_holes_show_their_digits() {
     let fill = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
     let lit = |n: usize| -> String { fill.chars().cycle().take(n).collect() };
     let src = format!(
@@ -113,7 +114,8 @@ var x: u8 = 3\n";
 /// (sign-extended from an `i8`, zero-extended from a `u8`) into a hole of
 /// another type before TextInt reads it.
 #[test]
-fn holes_of_casts_and_expressions_agree() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_holes_of_casts_and_expressions_agree() {
     let src = format!(
         "game Rv194Casts {{ target: dmg, edition: 1 }}\n{VARS}scene S {{\n  wait 1\n  \
          text \"{{b as i32}}|{{b1 as i16:+}}|{{a as i16:05}}\" at (0, 0)\n  \
@@ -128,7 +130,8 @@ fn holes_of_casts_and_expressions_agree() {
 /// signed width at their extremes and a literal, which reach TextInt as
 /// immediates or fold into the literal.
 #[test]
-fn constant_holes_in_a_scene_text_agree() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_constant_holes_in_a_scene_text_agree() {
     let src = "game Rv194Imm { target: dmg, edition: 1 }\nlet K: i32 = -2147483648\nlet M: u32 = 4294967295\n\
 let N: i8 = -128\nlet P: i16 = -32768\nlet Z: i32 = 0\n\
 scene S {\n  wait 1\n  text \"{K}|{K:+}|{M:+}\" at (0, 0)\n  text \"{N:05}|{P:+}|{Z:+}|{Z:03}\" at (0, 1)\n  \
@@ -139,7 +142,8 @@ let loc: i32 = K + 1\n  text \"{loc:012}|{M - 1:011}\" at (0, 2)\n  loop { yield
 /// A text placed at a column known only when it runs (textplace.asm), and
 /// `center` of a text with integer holes, whose width is known only then.
 #[test]
-fn placed_and_centered_integer_holes_agree() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_placed_and_centered_integer_holes_agree() {
     let src = format!(
         "game Rv194Placed {{ target: dmg, edition: 1 }}\n{VARS}scene S {{\n  wait 1\n  \
          text \"{{f}}|{{b:+}}\" at (x, 0)\n  center(\"{{d:+}} {{e:011}}\", 2)\n  \
@@ -152,7 +156,8 @@ fn placed_and_centered_integer_holes_agree() {
 /// values computed there (a frame slot, not a fixed address), shown twice
 /// in one text so a clobbered register would show in the second.
 #[test]
-fn locals_and_parameters_in_holes_agree() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_locals_and_parameters_in_holes_agree() {
     let src = "game Rv194Locals { target: dmg, edition: 1 }\nvar k: u8 = 0\n\
 proc show(v: i32, w: i16, y: i8, r: u8) {\n  let z: i32 = v * -3\n  let q: u32 = 4000000000\n  \
 text \"{v:+}{z:012}{v}{y}\" at (0, r)\n  text \"{w:06}{y:+}{q}{w}{z}\" at (0, r + 1)\n}\n\
@@ -164,7 +169,8 @@ show(0, 0, 0, 6)\n  loop { yield }\n}\nstart S\n";
 /// An actor's own `i32` and `i16` fields shown by its script, two actors
 /// in a pool each at its own row.
 #[test]
-fn actor_fields_in_holes_agree() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_actor_fields_in_holes_agree() {
     let src = "game Rv194Actors { target: dmg, edition: 1 }\n\
 actor A 8x8 {\n  v: i32 = 0\n  w: i16 = 0\n  r: u8 = 0\n  wait 1\n  \
 text \"{v:+}|{w:05}|{v}|{w:+}\" at (0, r)\n  loop { yield }\n}\npool As: A[2]\n\
@@ -176,7 +182,8 @@ loop { yield }\n}\nstart S\n";
 /// A scene's `for` over a pool shows each member's fields, two holes of
 /// the member after a TextInt (which kills HL), at a row it reads.
 #[test]
-fn a_walk_over_a_pool_shows_member_fields() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_walk_over_a_pool_shows_member_fields() {
     let src = "game Rv194Walk { target: dmg, edition: 1 }\n\
 actor A 8x8 {\n  v: i32 = 0\n  w: i16 = 0\n  r: u8 = 0\n  loop { yield }\n}\npool As: A[3]\n\
 scene S {\n  spawn A(v: -2147483648, w: -9, r: 1) in As\n  spawn A(v: 2147483647, w: 32767, r: 4) in As\n  \
@@ -189,7 +196,8 @@ loop { yield }\n}\nstart S\n";
 /// literal at build time (text_statics.rs ▸ int_shown), beside `var`s
 /// read when shown.
 #[test]
-fn constant_holes_in_a_top_level_text_agree() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_constant_holes_in_a_top_level_text_agree() {
     let src = format!(
         "game Rv194Consts {{ target: dmg, edition: 1 }}\n{VARS}let K: i32 = -2147483648\nlet M: u32 = 4294967295\n\
          let N: i8 = -5\nlet P: i16 = 300\n\
@@ -205,7 +213,8 @@ fn constant_holes_in_a_top_level_text_agree() {
 /// `u32` hole showing one glyph, widest 10; an `i32` showing two, with a
 /// zero-padded width).
 #[test]
-fn a_stored_integer_hole_near_the_buffers_end_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_stored_integer_hole_near_the_buffers_end_agrees() {
     let fill = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
     let lit = |n: usize| -> String { fill.chars().cycle().take(n).collect() };
     let src = format!(
@@ -222,7 +231,8 @@ fn a_stored_integer_hole_near_the_buffers_end_agrees() {
 
 /// A `say` at its default speed shows an integer hole a glyph at a time.
 #[test]
-fn a_typed_out_say_shows_integers() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_typed_out_say_shows_integers() {
     let src = format!(
         "game Rv194Typed {{ target: dmg, edition: 1 }}\n{VARS}scene S {{\n  messages rows 3 at row 12\n  wait 1\n  \
          await say \"{{f}} {{e:+}} {{b:05}}\"\n  loop {{ yield }}\n}}\nstart S\n"

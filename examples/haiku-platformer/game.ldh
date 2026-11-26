@@ -1,0 +1,209 @@
+game Platformer { target: dmg, edition: 1 }
+
+use std.platformer
+use std.framing
+
+sprite hero 16x16 from "art/hero.pixels" (stand, run1, run2)
+sprite walker 16x16 from "art/walker.pixels" (w1, w2)
+tiles world from "art/world.pixels" (sky, ground, brick, coin, spike, flag)
+tileprops world { solid: [ground, brick], pickup: [coin], hazard: [spike], exit: [flag] }
+
+let HERO: platformer.Body = platformer.Body(accel: 0.25, decel: 0.25, max_x: 1.5, gravity: 0.25,
+  max_fall: 4, jump: -4, release: -1, coyote: 4, buffer: 4)
+let LEVEL_PX: v2 = (512, 144)
+
+enum Outcome { Playing, Dead, Won }
+
+var lives: u8 = 3
+var coins: u8 = 0
+var outcome: Outcome = Outcome.Playing
+
+proc hurt() {
+  lives -|= 1
+  outcome = Outcome.Dead
+}
+
+scene Title {
+  clear(bg)
+  center("PLATFORMER", 6)
+  center("PRESS START", 10)
+  lives = 3
+  coins = 0
+  wait press start
+  cut fade 16 {
+    clear(bg)
+    goto Stage
+  }
+}
+
+scene Stage {
+  map level
+  hud top 1
+  outcome = Outcome.Playing
+  spawn Walker(pos: (112, 112)) in walkers
+  spawn Walker(pos: (320, 112)) in walkers
+  spawn Walker(pos: (416, 112)) in walkers
+  if lives == 3 { clear_edits(level) }
+  every 8 { text "COIN {coins:2}  LIFE {lives}" at (0, 0) }
+  wait until outcome != Outcome.Playing
+  if outcome == Outcome.Won {
+    cut fade 16 { goto Clear }
+  } else if lives == 0 {
+    cut fade 16 { goto Over }
+  } else {
+    cut fade 16 { goto Stage }
+  }
+}
+
+scene Clear {
+  clear(bg)
+  center("LEVEL CLEAR", 7)
+  center("COINS {coins}", 9)
+  wait press start
+  cut fade 16 { goto Title }
+}
+
+scene Over {
+  clear(bg)
+  center("GAME OVER", 7)
+  center("PRESS START", 9)
+  wait press start
+  cut fade 16 { goto Title }
+}
+
+map level cell 8 edits 64 legend { '.': sky, '#': ground, 'B': brick, 'c': coin, '^': spike, 'F': flag, '@': sky spawn Hero } """
+................................................................
+................................................................
+................................................................
+................................................................
+................................................................
+................................................................
+................................................................
+................................................................
+...................cc..........................ccc..............
+..................BBBB........................BBBBB.............
+................................................................
+.........cc.....................................................
+........BBBB......................BBBBB.........................
+........................................................BBBB....
+..@.............................................................
+.....ccc..............^^............cc.......................F..
+############################...#################################
+############################...#################################
+"""
+
+pool walkers: Walker[4]
+
+actor Walker 16x16 hitbox 12x14 sprite walker {
+  dir: i8 = -1
+  stride: u8 = 0
+  every frame {
+    stride +%= 1
+    frame = if (stride / 10) % 2 == 0 { w1 } else { w2 }
+    let ahead: px = if dir > 0 { pos.x + 16 } else { pos.x - 1 }
+    if platformer.solid_at(level, ahead, pos.y + 8) || !platformer.solid_at(level, ahead, pos.y + 16) {
+      dir = -dir
+    }
+    pos.x += dir as px
+    flip = dir < 0
+  }
+}
+
+actor Hero 16x16 hitbox 12x15 sprite hero {
+  vel: vel2 = (0, 0)
+  body: platformer.State = platformer.State()
+  stride: u8 = 0
+  on hit Walker as w when outcome == Outcome.Playing {
+    if vel.y > 0 && pos.y < w.pos.y - 4 {
+      kill w
+      vel.y = -3
+    } else {
+      hurt()
+    }
+  }
+  every frame {
+    if outcome == Outcome.Playing {
+      platformer.control(&vel, &body, HERO)
+      let hit = platformer.step(&self.pos, &vel, &body, HERO, level)
+      if hit.picked {
+        coins += 1
+        settile(level, hit.pickup.x, hit.pickup.y, world.sky)
+      }
+      if hit.hazard { hurt() }
+      if hit.exit { outcome = Outcome.Won }
+      if held.left || held.right {
+        stride +%= 1
+        frame = if (stride / 8) % 2 == 0 { run1 } else { run2 }
+        if held.left { flip = true }
+        if held.right { flip = false }
+      } else {
+        frame = stand
+      }
+    }
+    camera = framing.centered(self.pos, LEVEL_PX)
+  }
+}
+
+start Title
+
+test T1 "the title starts the stage" {
+  tick 1
+  press start
+  expect within 90: shown("COIN  0  LIFE 3")
+}
+
+test R1 "the hero runs right" in Stage {
+  tick 1
+  hold right for 30
+  expect Hero.pos.x > 40
+}
+
+test J1 "a tap jumps and lands" in Stage {
+  tick 1
+  press a
+  tick 10
+  expect Hero.pos.y < 112
+  tick 40
+  expect Hero.pos.y == 112
+}
+
+test W1 "three walkers start on the level" in Stage {
+  tick 1
+  expect walkers.count == 3
+}
+
+test C1 "walking into a coin collects it" in Stage {
+  tick 1
+  hold right until coins == 1 within 200
+  release right
+  expect coins == 1
+}
+
+test S1 "a sideways touch costs a life" in Stage {
+  tick 1
+  set Hero.pos = (104, 112)
+  tick 3
+  expect lives == 2
+}
+
+test G1 "the flag clears the level" in Stage {
+  tick 1
+  set outcome = Outcome.Won
+  tick 2
+  expect outcome == Outcome.Won
+}
+
+test O1 "the last life ends the game" in Stage {
+  tick 1
+  set lives = 1
+  set Hero.pos = (168, 112)
+  hold right for 30
+  expect within 60: shown("GAME OVER")
+}
+
+test K1 "a stomp from above kills a walker" in Stage {
+  tick 1
+  set Hero.pos = (112, 88)
+  tick 30
+  expect walkers.count == 2
+}

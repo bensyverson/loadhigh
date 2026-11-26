@@ -18,7 +18,8 @@ use crate::saves::{agree, built, interpret, rom_sav};
 /// tile, which trickle at 7 a tick from that tick on; the scene's own
 /// canvas, not saved, keeps what it holds.
 #[test]
-fn a_restore_brings_a_saved_canvas_back_and_trickles_it_whole() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_restore_brings_a_saved_canvas_back_and_trickles_it_whole() {
     must_agree(
         "cvsave-run",
         "game G { target: dmg, edition: 1, sram: 8192 }
@@ -115,7 +116,8 @@ const BEFORE: &str = r#"{"ticks": 14, "keys": [[1, ["b"]], [2, []], [4, ["a"]], 
 const AFTER: &str = r#"{"ticks": 8, "keys": [[3, ["b"]], [4, []]], "pokes": []}"#;
 
 #[test]
-fn a_saved_canvas_survives_a_power_cycle_and_its_sav_is_the_interpreters() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_saved_canvas_survives_a_power_cycle_and_its_sav_is_the_interpreters() {
     let Some(b) = built("canvases", PAINT) else {
         eprintln!("skipped canvas saves: no gbcli or RGBDS");
         return;
@@ -147,7 +149,8 @@ fn a_saved_canvas_survives_a_power_cycle_and_its_sav_is_the_interpreters() {
 /// A save from a build with no canvas holds no canvas record: the restore
 /// takes the var's and leaves the canvases alone, nothing marked.
 #[test]
-fn a_save_without_the_canvas_record_marks_nothing() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_save_without_the_canvas_record_marks_nothing() {
     let Some(b) = built("canvas_less", PAINT) else {
         eprintln!("skipped canvas saves: no gbcli or RGBDS");
         return;

@@ -58,3 +58,43 @@ fn an_unsupported_stop_quotes_one_line() {
         "the interpreter does not run this statement yet, at `while x { …`"
     );
 }
+
+/// An outer `loop` whose `wait until` holds at once spins in one tick
+/// (04 ▸ 4), with a short inner loop in every round (paint DX: the stop
+/// named the inner loop's `i += 1`, whichever statement the budget's last
+/// step happened to be in).
+const SPIN: &str = "\
+game Demo { target: dmg, edition: 1 }
+var n: u8 = 0
+var out: u8 = 0
+scene Play {
+  loop {
+    wait until n == 0
+    var i: u8 = 0
+    while i < 5 max 5 {
+      out += 1
+      i += 1
+    }
+  }
+}
+start Play
+";
+
+#[test]
+fn a_budget_stop_names_the_loop_that_has_not_waited_whichever_step_ends_it() {
+    let files = parse_clean("l.ldh", SPIN);
+    let checked = check(&files);
+    for budget in 1000..1012 {
+        let options = RunOptions {
+            step_budget: budget,
+            ..RunOptions::default()
+        };
+        let s = play(&checked, &options, &input(3, &[]), &mut |_| Control::Go).expect("began");
+        let err = s.end.expect_err("the step budget stops tick 0");
+        let text = err.to_string();
+        assert!(
+            text.ends_with(", at `loop { …`"),
+            "budget {budget}: {text:?}"
+        );
+    }
+}

@@ -36,19 +36,22 @@ start Play
 ";
 
 /// Tick 0 sets `x` to 1; tick 1 sets it to 9, then meets a construct the
-/// interpreter does not run (`rotated`, a built-in; a pair binder over a
-/// pool, optional chaining, a ring's method and an index into a ring stood
-/// here, which run since leaves 7IKhyR, 8vsKcW, 434o0e and qLq2C9): exit 5. When it runs, swap in another
-/// construct it refuses mid-run.
+/// interpreter does not run, mid-tick: a `say` in a scene with no message
+/// box, which the checker accepts (question 495). `rand` into a `px` stood
+/// here until ldh check refused it (04 §6, Revision 1760); `rotated`, a
+/// pair binder over a pool, optional chaining, a ring's method and an index
+/// into a ring ran before that. A `cut` in a `race` branch will not do: it
+/// stops at its tick's end, after the tick ran, so `x` would read 9. When
+/// this runs or the checker refuses it, swap in another construct it
+/// refuses mid-tick: exit 5.
 const UNSUPPORTED: &str = "\
 game T { target: dmg, edition: 1 }
 var x: u8 = 0
-var v: vel2 = (1, 0)
 scene S {
   x = 1
   yield
   x = 9
-  v = rotated(v, 64)
+  await say \"hi\"
   loop { yield }
 }
 start S

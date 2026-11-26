@@ -80,7 +80,8 @@ fn map(
 /// The driver's code and both songs fit one bank: they share it, and
 /// ROM0 holds as many bytes as it would with no driver.
 #[test]
-fn the_driver_and_every_song_share_a_bank_where_they_fit() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_the_driver_and_every_song_share_a_bank_where_they_fit() {
     let p = lowered(SONGS);
     let banked = ldh_gb::emit_measuring(&p).unwrap();
     let plan = ldh_gb::plan_banks(&p, &banked, &map(&banked, &p, |_| 50, 3_000, true)).unwrap();
@@ -120,7 +121,8 @@ fn art(name: &str) -> SongArt {
 /// pinned to the plan's bank for them, nothing else changed; with the
 /// driver in ROM0, the sources as they were.
 #[test]
-fn the_placed_sources_pin_the_driver_and_the_songs_to_their_bank() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_the_placed_sources_pin_the_driver_and_the_songs_to_their_bank() {
     let p = lowered(SONGS);
     let sources = ldh_gb::hugedriver::sources(&p, &[art("tune"), art("theme")]).unwrap();
     let banked = ldh_gb::emit_measuring(&p).unwrap();

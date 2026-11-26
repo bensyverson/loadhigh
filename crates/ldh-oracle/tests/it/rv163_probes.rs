@@ -7,6 +7,7 @@ use gbcli_protocol::{FontAsset, FontGlyph, GlyphOrigin};
 
 use crate::cuts::{RBGP, lowered, register_trace};
 use crate::rv114_probes::must_agree;
+use crate::support::coded_game;
 
 fn coded_font(chars: &[char]) -> FontAsset {
     FontAsset {
@@ -28,7 +29,7 @@ fn coded_font(chars: &[char]) -> FontAsset {
 /// The BGP each tick's frame shows on the interpreter, from the shift
 /// read off cell (1, 1)'s full second row.
 pub(crate) fn interp_bgp(source: &str, ticks: u32) -> Vec<i64> {
-    let parses = vec![ldh_syntax::check("rv163.ldh", source)];
+    let parses = vec![ldh_syntax::check("rv163.ldh", &coded_game(source))];
     let checked = ldh_check::check(&parses);
     let lir = ldh_lower::lower(&checked).expect("lowers");
     let mut art = ldh_interp::Art::default();
@@ -106,7 +107,8 @@ start S
 "#;
 
 #[test]
-fn rv163_a_menu_past_the_box_is_refused_before_both_sides() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv163_a_menu_past_the_box_is_refused_before_both_sides() {
     refused_before_both_sides("rv163-menupastbox", MENU_PAST_BOX);
 }
 
@@ -164,7 +166,8 @@ start S
 "#;
 
 #[test]
-fn rv163_a_frozen_fade_and_say_agree() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv163_a_frozen_fade_and_say_agree() {
     let ticks = 60;
     let want = interp_bgp(FROZEN, ticks);
     let lir = lowered("rv163-frozen", FROZEN);
@@ -202,7 +205,8 @@ start S
 "#;
 
 #[test]
-fn rv163_held_buttons_press_once_on_both_sides() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv163_held_buttons_press_once_on_both_sides() {
     must_agree(
         "rv163-held",
         HELD,

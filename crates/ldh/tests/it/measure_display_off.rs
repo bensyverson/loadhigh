@@ -461,8 +461,10 @@ fn measure_of_the_platformer_reports_its_gameplay_worst() {
     // QTickBegin; Errata 402): 19,176 before them. Then leaf PvAxmT's
     // kernel audit (+184): the hero's intent built by `platformer.pad()`
     // and passed to `try_jump`, which returns whether it jumped, and the
-    // game's own hazard flag read from `Hit.hazard`.
-    assert_eq!(level["display_off"][0]["m"], 17_686, "{out}");
+    // game's own hazard flag read from `Hit.hazard`. Then leaf BMbKFl's
+    // in-place wide add (-87, ldh-gb chain.rs ▸ in_place): the hero's
+    // `pos += vel` adds through HL without the round trip through hWide.
+    assert_eq!(level["display_off"][0]["m"], 17_599, "{out}");
     assert_eq!(level["ticks"], 19, "{out}");
     assert_ne!(level["worst"]["tick"], 0, "{out}");
     assert!(
@@ -481,7 +483,9 @@ fn measure_of_the_platformer_reports_its_gameplay_worst() {
 /// in its line, and R7's profiles show STAT_vector at 89 or 97 M by that
 /// phase, 89 in this tick after.) Leaf PvAxmT's kernel audit moved tick 1
 /// to 13,247 and tick 0 to 17,686: `platformer.pad()`'s `Controls`, passed
-/// to `try_jump`, its result, and the game's flag from `Hit.hazard`.
+/// to `try_jump`, its result, and the game's flag from `Hit.hazard`. Leaf
+/// BMbKFl's in-place wide add (`pos += vel` through HL, with no round trip
+/// through hWide) moved tick 1 to 13,160 and tick 0 to 17,599.
 #[test]
 fn measure_prints_a_display_off_tick_under_its_scene() {
     let Some(bin) = gbcli() else {
@@ -509,8 +513,8 @@ fn measure_prints_a_display_off_tick_under_its_scene() {
     assert_eq!(
         out,
         "measured fixtures/programs/plat.ldh on dmg: 4 logic ticks, frame 17,556 M-cycles
-scene Level: worst tick 1, 13,247 M-cycles (75.5%), of 3 ticks
-  display-off tick 0: 17,686 M-cycles (100.7%), exempt
+scene Level: worst tick 1, 13,160 M-cycles (75.0%), of 3 ticks
+  display-off tick 0: 17,599 M-cycles (100.2%), exempt
 scene GameOver: not reached
 "
     );

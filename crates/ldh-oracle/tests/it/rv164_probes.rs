@@ -57,7 +57,8 @@ start S
 "#;
 
 #[test]
-fn rv164_match_rows_negatives_and_binders_across_waits() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv164_match_rows_negatives_and_binders_across_waits() {
     must_agree("rv164-match-mix", MATCH_MIX, &ticks(40));
 }
 
@@ -98,7 +99,8 @@ start S
 "#;
 
 #[test]
-fn rv164_match_guard_calls_a_matching_fn() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv164_match_guard_calls_a_matching_fn() {
     must_agree("rv164-match-guard", MATCH_GUARD_CALL, &ticks(40));
 }
 
@@ -129,7 +131,8 @@ start S
 "#;
 
 #[test]
-fn rv164_match_on_an_optional_chain() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv164_match_on_an_optional_chain() {
     agrees_or_is_refused("rv164-match-opt", MATCH_OPTIONAL, &ticks(10), "");
 }
 
@@ -185,7 +188,8 @@ start S
 "#;
 
 #[test]
-fn rv164_match_binder_read_after_a_wait() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv164_match_binder_read_after_a_wait() {
     agrees_or_is_refused(
         "rv164-match-bwait",
         MATCH_BINDER_WAIT,
@@ -295,7 +299,8 @@ start A
     /// SoundPublish calls the effect player; at that point the new scene's
     /// bank is mapped (lifecycle.rs ▸ scene_start), not the routine's.
     #[test]
-    fn rv164_banked_scene_start_stops_reach_their_bank() {
+    #[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+    fn prerelease_rv164_banked_scene_start_stops_reach_their_bank() {
         let p = lowered("vbank", QUIET);
         let voices = p
             .sound
@@ -326,7 +331,8 @@ start A
     /// The control: the same game with the routines in the scenes' own
     /// bank, so the direct call happens to land, agrees.
     #[test]
-    fn rv164_banked_scene_start_stops_in_the_scenes_bank_agree() {
+    #[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+    fn prerelease_rv164_banked_scene_start_stops_in_the_scenes_bank_agree() {
         let p = lowered("vbank2", QUIET);
         let plan = plan_all(&p, 2, 2);
         let asm = ldh_gb::emit_banked(&p, &plan).expect("banked assembly");

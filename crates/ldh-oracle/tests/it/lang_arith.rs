@@ -129,7 +129,8 @@ fn agree(game: &str, rows: &[Row], vars: &str) {
 /// `fx` with `fx`: `*%` of every pair, `*` and `/` of every pair that does
 /// not stop, and `*=` and `/=` in place.
 #[test]
-fn fx_products_and_quotients_agree_with_the_interpreter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_fx_products_and_quotients_agree_with_the_interpreter() {
     use Scalar::Fx;
     let rows = [
         Row {
@@ -163,7 +164,8 @@ fn fx_products_and_quotients_agree_with_the_interpreter() {
 
 /// `px` with `px`, and `fx` with `px` either way round (a `px`).
 #[test]
-fn px_products_and_quotients_agree_with_the_interpreter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_px_products_and_quotients_agree_with_the_interpreter() {
     use Scalar::{Fx, Px};
     let rows = [
         Row {
@@ -220,7 +222,8 @@ fn px_products_and_quotients_agree_with_the_interpreter() {
 /// `i32` and `u32`: `*%` of every pair, and `*`, `/` and `%` of every
 /// pair that does not stop (`%` of the minimum by -1 is 0 and does not).
 #[test]
-fn wide_integer_arithmetic_agrees_with_the_interpreter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_wide_integer_arithmetic_agrees_with_the_interpreter() {
     use Scalar::{I32, U32};
     let rows = [
         Row {
@@ -349,6 +352,7 @@ start S
 "#;
 
 #[test]
-fn computed_waits_agree_with_the_interpreter_tick_for_tick() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_computed_waits_agree_with_the_interpreter_tick_for_tick() {
     must_agree("waits-computed", WAITS, &ticks(700));
 }

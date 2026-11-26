@@ -45,7 +45,8 @@ fn room_at_the_end() -> String {
 }
 
 #[test]
-fn rv141_a_tick_room_two_bytes_short_of_the_end_wraps() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv141_a_tick_room_two_bytes_short_of_the_end_wraps() {
     let Some(differ) = cell_differences("r141-room", &room_at_the_end(), 12) else {
         return;
     };
@@ -60,7 +61,8 @@ fn rv141_a_tick_room_two_bytes_short_of_the_end_agrees() {
 /// TextU8's fixed steps (hundreds 0 to 2; tens by 50, 20, 20, 10) at each
 /// edge the brief names, drawn: rv119's holes case compares charges only.
 #[test]
-fn rv141_u8_holes_show_their_digits() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv141_u8_holes_show_their_digits() {
     let src = r#"game R141Digits { target: dmg, edition: 1 }
 var v0: u8 = 0
 var v9: u8 = 9
@@ -139,7 +141,8 @@ start Level
 "#;
 
 #[test]
-fn rv141_settile_on_a_cell16_map_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv141_settile_on_a_cell16_map_agrees() {
     must_agree("r141cell16", CELL16_SETTILE, &ticks(8));
 }
 
@@ -195,7 +198,8 @@ fn prerelease_rv141_a_lagging_tick_without_a_hud_agrees() {
 }
 
 #[test]
-fn rv141_a_lagging_tick_with_a_hud_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv141_a_lagging_tick_with_a_hud_agrees() {
     must_agree("r141lag", &lagging_hud(), &ticks(120));
 }
 

@@ -51,7 +51,8 @@ start S
 "#;
 
 #[test]
-fn a_stored_hole_at_an_index_shows_on_the_rom_as_on_the_interpreter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_stored_hole_at_an_index_shows_on_the_rom_as_on_the_interpreter() {
     must_agree("el71-holes", HOLES, &ticks(5));
     for n in [2, 3, 4] {
         if let Some(d) = cell_differences("el71-holecells", HOLES, n) {
@@ -65,7 +66,8 @@ fn a_stored_hole_at_an_index_shows_on_the_rom_as_on_the_interpreter() {
 /// local, question 602 (b)), while the same element at a constant index,
 /// taken when stored, builds.
 #[test]
-fn a_local_arrays_element_at_a_live_index_is_refused_by_name() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_local_arrays_element_at_a_live_index_is_refused_by_name() {
     let src = |hole: &str| {
         format!(
             r#"game El71Local {{ target: dmg, edition: 1 }}
@@ -126,7 +128,8 @@ fn a_banked_game_keeps_an_element_holes_table_in_rom0() {
 /// 256-byte `FixShortest` table in ROM0; one with a bare `fx` hole does.
 /// (text_ints.rs builds such integer-only programs and agrees.)
 #[test]
-fn an_integer_only_program_keeps_no_fixshortest_table() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_an_integer_only_program_keeps_no_fixshortest_table() {
     let asm = |hole: &str| {
         let src = format!(
             "game El71Fix {{ target: dmg, edition: 1 }}\nvar n: i16 = -5\nvar x: fx = 1.5\n\

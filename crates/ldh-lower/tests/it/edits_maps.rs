@@ -60,34 +60,70 @@ fn clear_edits_of_a_map_with_no_log_is_refused() {
     refused(&src, "no `edits N` log");
 }
 
-/// MapSetTileEdits writes no shadow, so a handle that could name a `ram`
-/// map is refused.
+/// A handle beside a `ram` map the scene shows goes through the ROM's
+/// routine that looks a map's storage up (ldh-gb map_settile.rs ▸
+/// settile_table), `settile` and `clear_edits` both (leaf DDhKVq).
 #[test]
-fn a_settile_through_a_handle_beside_a_ram_map_is_refused() {
+fn a_handle_beside_a_ram_map_the_scene_shows_lowers() {
+    for call in [
+        "settile(pick(), 0, 0, t.empty)",
+        "repaint(pick(), 0, 0)",
+        "clear_edits(pick())",
+    ] {
+        let src = format!(
+            "{HEAD}{}{}let MS: map[2] = [a, b]\nvar k: u8 = 0\nfn pick() -> map {{ return MS[k] }}\nscene S {{\n  map a\n  {call}\n  loop {{ yield }}\n}}\nstart S\n",
+            map("a", "ram"),
+            map("b", "edits 2")
+        );
+        lower_text("p", &src).unwrap_or_else(|e| panic!("{call}: {e:?}"));
+    }
+}
+
+/// The ROM has no shadow for a `ram` map no scene shows, so a handle that
+/// can name one is refused where it is written through.
+#[test]
+fn a_settile_through_a_handle_that_can_name_an_unshown_ram_map_is_refused() {
+    for call in ["settile(pick(), 0, 0, t.empty)", "repaint(pick(), 0, 0)"] {
+        let src = format!(
+            "{HEAD}{}{}{}let MS: map[2] = [a, c]\nvar k: u8 = 0\nfn pick() -> map {{ return MS[k] }}\nscene S {{\n  map a\n  {call}\n  loop {{ yield }}\n}}\nstart S\n",
+            map("a", "ram"),
+            map("b", "edits 2"),
+            map("c", "ram")
+        );
+        refused(&src, "can name `ram` map `c`, which no scene shows");
+    }
+}
+
+/// A handle in a program with neither an `edits` map nor a shown `ram`
+/// one has no storage to write.
+#[test]
+fn a_settile_through_a_handle_with_no_map_storage_is_refused() {
     let src = format!(
         "{HEAD}{}{}let MS: map[2] = [a, b]\nvar k: u8 = 0\nfn pick() -> map {{ return MS[k] }}\nscene S {{\n  map a\n  settile(pick(), 0, 0, t.empty)\n  loop {{ yield }}\n}}\nstart S\n",
-        map("a", "ram"),
-        map("b", "edits 2")
+        map("a", ""),
+        map("b", "")
     );
-    refused(&src, "beside a `ram` map");
+    refused(&src, "a `settile` on a map not named");
 }
 
 #[test]
-fn clear_edits_through_a_handle_beside_a_ram_map_is_refused() {
+fn a_cell_16_edits_map_past_the_hardware_map_is_refused() {
+    let wide = ".".repeat(20);
     let src = format!(
-        "{HEAD}{}{}let MS: map[2] = [a, b]\nvar k: u8 = 0\nfn pick() -> map {{ return MS[k] }}\nscene S {{\n  map a\n  clear_edits(pick())\n  loop {{ yield }}\n}}\nstart S\n",
-        map("a", "ram"),
-        map("b", "edits 2")
+        "{HEAD}map lv cell 16 edits 2 legend {{ '.': empty }} \"\"\"\n{wide}\n\"\"\"\nscene S {{\n  map lv\n  loop {{ yield }}\n}}\nstart S\n"
     );
-    refused(&src, "beside a `ram` map");
+    refused(&src, "a `cell 16` `edits` map past the hardware map");
 }
 
 #[test]
-fn a_cell_16_edits_map_is_refused() {
+fn a_cell_16_edits_map_within_the_hardware_map_lowers() {
     let src = format!(
         "{HEAD}map lv cell 16 edits 2 legend {{ '.': empty }} \"\"\"\n..\n\"\"\"\nscene S {{\n  map lv\n  loop {{ yield }}\n}}\nstart S\n"
     );
-    refused(&src, "a `cell 16` `edits` map");
+    let parses = vec![ldh_syntax::check("p.ldh", &src)];
+    let checked = ldh_check::check(&parses);
+    let lir = ldh_lower::lower(&checked).expect("lowers");
+    assert_eq!(lir.maps[0].tiles, 2);
 }
 
 #[test]

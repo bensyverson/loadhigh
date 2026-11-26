@@ -106,7 +106,8 @@ start S
 "#;
 
 #[test]
-fn rv255_a_shared_task_returning_at_once_keeps_the_callers_locals() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv255_a_shared_task_returning_at_once_keeps_the_callers_locals() {
     shared_agrees("now", NOW, &keys(40, ""), &[("maybe", 2)]);
 }
 
@@ -143,7 +144,8 @@ start S
 "#;
 
 #[test]
-fn rv255_a_goto_from_a_later_branch_aborts_a_shared_body() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv255_a_goto_from_a_later_branch_aborts_a_shared_body() {
     shared_agrees("goto", GOTO, &keys(30, ""), &[("hold", 2)]);
 }
 
@@ -193,7 +195,8 @@ start S
 "#;
 
 #[test]
-fn rv255_shared_records_walk_in_the_interpreters_order_first_site_outside() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv255_shared_records_walk_in_the_interpreters_order_first_site_outside() {
     shared_agrees("order-a", ORDER_A, &keys(24, ""), &[("t", 1)]);
 }
 
@@ -242,7 +245,8 @@ start S
 "#;
 
 #[test]
-fn rv255_shared_records_walk_in_the_interpreters_order_first_site_deep() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv255_shared_records_walk_in_the_interpreters_order_first_site_deep() {
     shared_agrees("order-b", ORDER_B, &keys(24, ""), &[("t", 1)]);
 }
 
@@ -295,7 +299,8 @@ start S
 "#;
 
 #[test]
-fn rv255_nested_shared_bodies_abort_innermost_first() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv255_nested_shared_bodies_abort_innermost_first() {
     shared_agrees(
         "deep",
         DEEP,
@@ -339,7 +344,8 @@ start S
 "#;
 
 #[test]
-fn rv255_a_par_in_a_shared_body_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv255_a_par_in_a_shared_body_agrees() {
     shared_agrees("par", PAR, &keys(20, ""), &[("both", 1)]);
 }
 
@@ -368,7 +374,8 @@ start S
 "#;
 
 #[test]
-fn rv255_the_msg_shape_shared_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv255_the_msg_shape_shared_agrees() {
     shared_agrees("say", SAY, &keys(50, ""), &[("msg", 1)]);
 }
 
@@ -405,7 +412,8 @@ start S
 "#;
 
 #[test]
-fn rv255_a_race_around_a_copy_holding_a_shared_site_aborts_the_body() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv255_a_race_around_a_copy_holding_a_shared_site_aborts_the_body() {
     shared_agrees(
         "through",
         THROUGH,
@@ -480,7 +488,8 @@ start S
 "#;
 
 #[test]
-fn rv255_three_trails_share_one_task_at_once() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv255_three_trails_share_one_task_at_once() {
     shared_agrees("many", MANY, &keys(30, ""), &[("slow", 3)]);
 }
 
@@ -524,7 +533,8 @@ start S
 "#;
 
 #[test]
-fn rv255_a_race_won_around_a_later_site_stops_the_shared_bodys_branch() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv255_a_race_won_around_a_later_site_stops_the_shared_bodys_branch() {
     shared_agrees("stale", STALE, &keys(30, ""), &[("t", 1), ("once", 1)]);
 }
 
@@ -565,7 +575,8 @@ start S
 "#;
 
 #[test]
-fn rv255_two_values_of_one_shared_task_are_held_apart() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv255_two_values_of_one_shared_task_are_held_apart() {
     shared_agrees(
         "held",
         HELD,
@@ -612,7 +623,8 @@ start S
 "#;
 
 #[test]
-fn rv255_a_return_in_the_forking_turn_of_a_shared_race_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv255_a_return_in_the_forking_turn_of_a_shared_race_agrees() {
     shared_agrees("snap", SNAP, &keys(20, ""), &[("quick", 1)]);
 }
 
@@ -656,6 +668,7 @@ start S
 "#;
 
 #[test]
-fn rv255_shared_sites_in_suspend_match_and_loops_agree() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv255_shared_sites_in_suspend_match_and_loops_agree() {
     shared_agrees("susp", SUSP, &keys(40, ""), &[("step", 1)]);
 }

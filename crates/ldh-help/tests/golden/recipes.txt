@@ -21,3 +21,4 @@ ldh help recipes <word> shows the matching recipes in full:
   test       Write a test that presses buttons and checks state
   member     Set and check one actor of a pool in a test
   bands      Test a raster effect line by line
+  floor      Generate a level again from a saved seed

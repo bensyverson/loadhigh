@@ -22,14 +22,17 @@
     clippy::disallowed_types
 )]
 
+mod animtiles;
 mod arith;
 mod array_rule;
 mod art;
 mod assets;
 mod blit;
+mod builtin_font;
 mod builtins;
 mod call;
 mod canvas;
+mod cell_art;
 mod chain;
 mod change;
 mod check_game;
@@ -100,9 +103,10 @@ mod warn;
 mod wlog;
 
 pub use art::{Art, ConvertedImage, FrameObject};
+pub use cell_art::cell_tile;
 pub use change::Placement;
 pub use check_game::check_game;
-pub use companion::{Cmp, Companion, Measure, Observation, RomOutcome};
+pub use companion::{Cmp, Companion, LineRead, Measure, Observation, RomOutcome};
 pub use const_check::{constant_faults, constant_faults_within};
 pub use cycle::Cycle;
 pub use error::{
@@ -449,6 +453,7 @@ pub(crate) fn blank_world<'a>(
         flush_through: None,
         cut: None,
         fade_in: None,
+        shade_in: None,
         seamless_draw: None,
         camera: view::origin(),
         bg_pal: None,
@@ -476,5 +481,6 @@ pub(crate) fn blank_world<'a>(
         cycling: crate::cycle::Cycling::default(),
         canvases: crate::canvas::power_on(model),
         canvas_held: false,
+        anim: Default::default(),
     }
 }

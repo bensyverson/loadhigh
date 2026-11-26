@@ -9,6 +9,7 @@
 //! the target's profile, and the code that realizes them (patterns.md) is
 //! the backend's.
 
+mod animtiles;
 mod camera;
 mod canvases;
 mod cartridge;
@@ -27,15 +28,20 @@ mod sound;
 mod sprite_cycle;
 mod sprite_parts;
 mod sprites;
+mod stamps;
 mod term;
 mod text_store;
 mod text_waits;
+mod tilesets;
 mod visit;
 
 use serde::{Deserialize, Serialize};
 
 use crate::input::Button;
 
+pub use animtiles::{
+    AnimBase, AnimDecl, AnimSet, AnimSource, AnimTiles, MAX_DECLS as MAX_ANIM_DECLS,
+};
 pub use camera::{Camera, Stream, StreamMap};
 pub use canvases::{Canvas, CanvasDraw, CanvasRead};
 pub use cartridge::{Cartridge, RomLayout};
@@ -49,13 +55,14 @@ pub use kernel_words::{Kernel, is_wide};
 pub use maps::{EditLog, LegendSpawn, Map, Point, Points, SceneMap, ShownMap};
 pub use palettes::{Palette, PaletteArt};
 pub use pictures::{Picture, PictureArt};
-pub use raster::{Axis, Raster, Source, Stretch};
+pub use raster::{Axis, Raster, SHOW_ALL_SHOWN_AT, Source, Stretch};
 pub use saves::{SAV_TEXT, SAV_TEXT_BYTES, SAVE_WORDS, SAVE_WORDS_BYTES, SavedVar, Saves, VarSeg};
 pub use songs::{AsmSource, MusicOp, Song, SongArt};
 pub use sound::Sound;
 pub use sprite_cycle::{SpriteCycle, cycle_step};
 pub use sprite_parts::{Look, LookPart, PartSlot, PartsArt, SlotObject, SpriteParts, UNIT_BYTES};
 pub use sprites::{Anim, ArtObject, Object, Sheet, SheetArt, Sprites};
+pub use stamps::{StampObject, StampSheet, bake_frame};
 pub use term::{EndAction, Seamless, Term};
 pub use text_store::{DescPiece, ElemAt, ElemBase, ElemIndex, GLYPH_COPY, HOLE_GLYPHS, TextDesc};
 pub use text_waits::{
@@ -63,6 +70,7 @@ pub use text_waits::{
     TEXT_WAIT_STATE, Targets, TextWait, TextWaitRun, VAR_STEP_LETTERS, VAR_TYPE_BYTES, VarSayWait,
     var_type_address,
 };
+pub use tilesets::{StripSize, TileRun, TilesetArt};
 
 /// The tile a background map cell never written shows: kept blank (all
 /// shade 0) as the interpreter draws such a cell, so nothing else is
@@ -147,6 +155,15 @@ pub struct Program {
     /// The program's maps, a map value (a handle, a `u8`) indexing them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub maps: Vec<Map>,
+    /// Each tileset a map draws, its tiles loaded at power-on with the
+    /// display off at the tile its maps' `first_tile` names; empty when
+    /// the host gave no art.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tile_runs: Vec<TileRun>,
+    /// The scenes' background tile animation, when some scene whose map's
+    /// tileset has an `animtiles` runs one (04 §7).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub anim_tiles: Option<AnimTiles>,
     /// The pictures a `blit` draws, [`Op::Blit`]'s index.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pictures: Vec<Picture>,
@@ -154,6 +171,11 @@ pub struct Program {
     /// Canvases).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub canvases: Vec<Canvas>,
+    /// The sprites a `stamp` draws, one entry for each sprite in the typed AST's
+    /// order, by name (the sprite operand of [`CanvasDraw::Stamp`]), None for one no
+    /// `stamp` names; empty when no `stamp` is in the program.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub stamps: Vec<Option<StampSheet>>,
     /// Every declared palette, in the typed AST's order, when code sets
     /// `bg.pal`; [`Op::BgPal`]'s index. Empty otherwise.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -454,6 +476,16 @@ pub struct Kind {
     /// Its sprite's animations, which phase 6's step runs.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub anims: Vec<Anim>,
+    /// The bits whose suspension stops the kind's animation (04 ▸ 7 ▸
+    /// Animation): every site that freezes the kind, but those of its
+    /// `main` script, whose issuer keeps animating. A kind with no `main`
+    /// is frozen by every site that names it, its handlers' own included.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub anim_frozen_by: Vec<SiteIx>,
+    /// A pooled kind's `main` sites: while one is set, only the slot that
+    /// issued it animates (the trail's `owner_test`, for the animation).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub anim_owner_test: Vec<SiteIx>,
 }
 
 /// A kind's collision box, in whole pixels from the floor of its

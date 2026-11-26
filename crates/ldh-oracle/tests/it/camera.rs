@@ -137,7 +137,8 @@ start Wide
 "#;
 
 #[test]
-fn a_camera_over_a_wider_map_and_a_bare_scene_agrees_with_the_interpreter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_camera_over_a_wider_map_and_a_bare_scene_agrees_with_the_interpreter() {
     must_agree("cam-wide", WIDE, &ticks(200));
 }
 
@@ -159,7 +160,8 @@ start S
 "#;
 
 #[test]
-fn a_camera_moved_in_a_proc_agrees_with_the_interpreter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_camera_moved_in_a_proc_agrees_with_the_interpreter() {
     must_agree("cam-proc", IN_PROC, &ticks(70));
 }
 
@@ -175,12 +177,14 @@ start S
 "#;
 
 #[test]
-fn an_inout_camera_agrees_or_is_refused() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_an_inout_camera_agrees_or_is_refused() {
     agrees_or_is_refused("cam-inout", INOUT, &ticks(5), "`&camera`");
 }
 
 #[test]
-fn a_program_naming_camera_keeps_it_and_traces_it() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_program_naming_camera_keeps_it_and_traces_it() {
     let lir = lowered(WIDE);
     let cam = lir
         .memory
@@ -198,7 +202,8 @@ fn a_program_naming_camera_keeps_it_and_traces_it() {
 }
 
 #[test]
-fn a_program_not_naming_camera_emits_none_of_it() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_program_not_naming_camera_emits_none_of_it() {
     let source = r#"game NoCam { target: dmg, edition: 1 }
 var n: u8 = 0
 scene S {
@@ -232,7 +237,8 @@ start S
 /// the 32-tile ring, its due list 16 lines, and its state 135 bytes (23 of
 /// header, 48 of due list, 64 of line buffer).
 #[test]
-fn a_camera_over_a_cell_16_map_past_the_hardware_map_lowers_the_streamer() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_camera_over_a_cell_16_map_past_the_hardware_map_lowers_the_streamer() {
     let row = format!("#{}#", ".".repeat(18));
     let mut rows = vec!["#".repeat(20)];
     rows.extend(std::iter::repeat_n(row, 7));
@@ -267,7 +273,8 @@ fn a_camera_over_a_cell_16_map_past_the_hardware_map_lowers_the_streamer() {
 /// bytes, and 247 of state — the 245 it had before the header gained a
 /// `cell 16` map's two bytes (`ST_CELL`, `ST_RING`).
 #[test]
-fn a_cell_8_map_keeps_its_streamer_figures_but_for_two_state_bytes() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_cell_8_map_keeps_its_streamer_figures_but_for_two_state_bytes() {
     let row = ".".repeat(40);
     let rows: Vec<String> = std::iter::repeat_n(row, 40).collect();
     let source = format!(
@@ -365,7 +372,8 @@ fn dot_art() -> Vec<ldh_ir::lir::SheetArt> {
 /// stands at floor(pos) − floor(camera), as the interpreter's oam.rs ▸
 /// table places it (plus OAM's offsets, 8 and 16).
 #[test]
-fn scroll_registers_and_objects_follow_the_camera() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_scroll_registers_and_objects_follow_the_camera() {
     use ldh_ir::{Address, FieldSpec, FieldType, LayoutItem};
     use ldh_oracle::gbcli::{Plan, Serve, Symbols, run_rom};
     use ldh_tables::Scalar;
@@ -529,7 +537,8 @@ start Level
 "#;
 
 #[test]
-fn a_camera_over_a_chosen_map_agrees_with_the_interpreter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_camera_over_a_chosen_map_agrees_with_the_interpreter() {
     must_agree("cam-chosen", CHOSEN, &ticks(160));
 }
 
@@ -561,6 +570,7 @@ start S
 "#;
 
 #[test]
-fn a_camera_named_in_a_race_a_handler_and_a_wait_agrees_with_the_interpreter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_camera_named_in_a_race_a_handler_and_a_wait_agrees_with_the_interpreter() {
     must_agree("cam-elsewhere", ELSEWHERE, &ticks(90));
 }

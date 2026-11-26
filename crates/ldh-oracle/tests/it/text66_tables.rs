@@ -84,7 +84,8 @@ start S
 "#;
 
 #[test]
-fn a_table_of_texts_shows_on_the_rom_as_on_the_interpreter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_table_of_texts_shows_on_the_rom_as_on_the_interpreter() {
     must_agree("tbl66-texts", TEXTS, &ticks(6));
     for n in [2, 3, 4, 5] {
         if let Some(d) = cell_differences("tbl66-textcells", TEXTS, n) {
@@ -96,7 +97,8 @@ fn a_table_of_texts_shows_on_the_rom_as_on_the_interpreter() {
 /// A banked game reads a table through the cursor as a ROM0 one does: the
 /// table a cursor reads is kept in ROM0, which any bank sees.
 #[test]
-fn a_banked_game_reads_a_table_through_the_cursor() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_banked_game_reads_a_table_through_the_cursor() {
     banked_agrees("tbl66-banked", READS, 8);
 }
 

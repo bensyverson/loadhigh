@@ -52,8 +52,8 @@ pub(crate) fn run_page() -> VerbPage {
         verb: "run",
         summary: "run a game on the interpreter and say where it got to",
         usage: "ldh run [PATH] [--logic-ticks N] [--keys TOKENS] [--keys-file FILE] [--scene S] \
-                [--rand-seed N] [--trace FILE] [--shot FILE] [--state] [--allow-debug] \
-                [--step-budget N] [--wall-guard SECONDS] [--target T] [--json] [--]",
+                [--rand-seed N] [--trace FILE] [--shot FILE] [--on interp|rom] [--state] \
+                [--allow-debug] [--step-budget N] [--wall-guard SECONDS] [--target T] [--json] [--]",
         body: "\
 PATH is a game directory (default .) or a .ldh file. The game is checked
 first, and one with an error does not run. It starts at power-on in its
@@ -70,11 +70,21 @@ prints the compared state at the end, one row per field, as raw values
 key event at or past the last tick is never read; a warning on stderr
 names it. --shot writes the screen after the last tick as a PNG of the
 four shades, its sprites, tiles and font converted by gbcli (LDH_GBCLI,
-else gbcli on PATH); a game with no art needs no gbcli. A canvas is
-drawn blank in the PNG for now, though the run keeps its pixels (read
-them with ink_at).",
+else gbcli on PATH); a game with no art needs no gbcli. The interpreter
+draws a canvas blank in that PNG, though the run keeps its pixels (read
+them with ink_at). A game that stamps a sprite onto a canvas needs gbcli
+for any run, since the stamp draws from the converted art. To see a
+canvas, or what the cartridge itself shows, write --on rom --shot FILE:
+the game is built as ldh measure builds it and played in gbcli for the
+ticks and keys given (the @N of a key is a logic tick, as above), and the
+screen is written as a PNG, with a fingerprint of its pixels that two
+runs of one picture share. A picture drawn in the last ticks may still be
+on its way to the screen (a canvas's trickle sends about 7 tiles a tick),
+so run a few ticks past the last key. --on rom takes --shot and no
+interpreter flag (--trace, --state, --scene, --rand-seed, --allow-debug,
+--step-budget).",
         class: Class::Act,
-        needs: "runs the game in memory; changes no file but --trace's",
+        needs: "runs the game in memory; --on rom builds and runs a ROM in a temporary folder; changes no file but --trace's and --shot's",
         flags: vec![
             Flag {
                 name: "--logic-ticks N",
@@ -91,6 +101,11 @@ them with ink_at).",
             Flag {
                 name: "--shot FILE",
                 help: "also write the screen after the last tick there as a PNG",
+            },
+            Flag {
+                name: "--on interp|rom",
+                help: "the machine to play on (default interp); rom builds the ROM, plays it \
+                       in gbcli and writes the --shot screen, a canvas included",
             },
             Flag {
                 name: "--state",
@@ -116,7 +131,8 @@ them with ink_at).",
             exit(
                 ExitCode::Usage,
                 "an unknown flag; a bad value (--rand-seed 0, a key token, a scene the \
-                 game does not declare); or --sav, which is not built yet",
+                 game does not declare); --on rom with no --shot, or with an interpreter \
+                 flag; or --sav, which is not built yet",
             ),
             exit(ExitCode::Conflict, BUDGETS),
             exit(
@@ -128,8 +144,9 @@ them with ink_at).",
             exit(
                 ExitCode::Environment,
                 "the game uses a construct the interpreter does not run yet (unsupported); \
-                 --trace or --shot could not be written (io_failed); or --shot needs \
-                 gbcli and found none, or gbcli failed (toolchain_missing)",
+                 --trace or --shot could not be written (io_failed); the game stamps a \
+                 sprite onto a canvas, or --shot or --on rom was given, and gbcli is \
+                 missing or failed (toolchain_missing)",
             ),
         ],
         example: Worked {

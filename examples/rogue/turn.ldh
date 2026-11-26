@@ -1,0 +1,377 @@
+// The overworld: the hero, the foes, and the world's turn.
+
+use std.framing
+use std.wipes
+
+actor Hero 16x16 sprite hero {
+  face: Dir = Dir.down
+  hurt: u8 = 0
+  glide: u8 = 0
+  vel: vel2 = (0.0, 0.0)
+  // Handlers' code sits in ROM bank 0, which is nearly full: each handler
+  // here is one call to a proc, whose code the backend banks.
+  every frame { hero_tick(self) }
+}
+
+proc hero_tick(h: Hero) {
+  if h.glide > 0 {
+    h.glide -= 1
+    h.pos += h.vel
+  }
+  if h.face == Dir.up {
+    h.anim = hero.walk_up
+  } else if h.face == Dir.down {
+    h.anim = hero.walk_down
+  } else {
+    h.anim = hero.walk_side
+    h.flip = h.face == Dir.left
+  }
+  if h.hurt > 0 { h.hurt -= 1 }
+  h.visible = !hero_hidden && (h.hurt & 2) == 0
+}
+
+// Foes are never killed: a slain one goes down (up = false) and its slot is
+// raised again elsewhere later. The cartridge cannot yet keep a reference to
+// a kind that a kill can end.
+actor Foe 16x16 sprite foes {
+  cx: u8 = 0
+  cy: u8 = 0
+  hp: u8 = 1
+  kind: foe_kinds.Row = foe_kinds.SLIME
+  hurt: u8 = 0
+  hidden: bool = false
+  up: bool = false
+  fresh: bool = false
+  glide: u8 = 0
+  vel: vel2 = (0.0, 0.0)
+  every frame { foe_tick(self) }
+}
+
+// Ten of these run every tick, so it does as little as it can.
+proc foe_tick(f: Foe) {
+  if f.glide > 0 {
+    f.glide -= 1
+    f.pos += f.vel
+  }
+  if f.hurt > 0 {
+    f.hurt -= 1
+    f.visible = f.up && !f.hidden && (f.hurt & 2) == 0
+  }
+  if f.fresh {
+    f.fresh = false
+    f.visible = f.up
+    match f.kind {
+      .SLIME => { f.anim = foes.slime }
+      .BAT => { f.anim = foes.bat }
+      .SKELETON => { f.anim = foes.skel }
+    }
+  }
+}
+pool foes_here: Foe[10]
+
+// ---- the world's turn -------------------------------------------------------
+
+fn foe_at(x: u8, y: u8) -> Foe? {
+  for f in foes_here { if f.up && f.cx == x && f.cy == y { return f } }
+  return none
+}
+
+// Raise a slain foe's slot on open ground out of the hero's sight; farther
+// from the start, tougher kinds.
+proc spawn_foe() {
+  for i in 0..30 {
+    let x: u8 = rand(1, 54)
+    let y: u8 = rand(1, 46)
+    if open_ground(x, y) && dist(x, y, hx, hy) >= 9 && foe_at(x, y) == none {
+      let far = dist(x, y, START_X, START_Y)
+      let roll: u8 = rand(0, 9)
+      var k: foe_kinds.Row = foe_kinds.SLIME
+      if far > 28 && roll < 5 {
+        k = foe_kinds.SKELETON
+      } else if far > 12 && roll < 6 {
+        k = foe_kinds.BAT
+      } else if roll < 2 {
+        k = foe_kinds.BAT
+      }
+      for f in foes_here {
+        if !f.up {
+          f.cx = x
+          f.cy = y
+          f.pos = (cell_px(x), cell_px(y))
+          f.hp = k.hp
+          f.kind = k
+          f.hurt = 0
+          f.glide = 0
+          f.hidden = false
+          f.up = true
+          f.fresh = true
+          return
+        }
+      }
+      return
+    }
+  }
+}
+
+proc gain_xp(n: u8) {
+  xp +|= n
+  if xp >= lvl * 6 {
+    xp = 0
+    lvl += 1
+    maxhp +|= 3
+    hp = maxhp
+    if (lvl & 1) == 1 { atk += 1 }
+    clear_log()
+    text "LEVEL UP! NOW L{lvl}" at (0, LOG_ROW)
+  }
+}
+
+proc hero_hits(f: Foe) {
+  let roll: u8 = rand(0, 1)
+  let d = atk + roll
+  f.hurt = 12
+  clear_log()
+  if f.hp <= d {
+    let k = f.kind
+    f.up = false
+    text "{k.name} DIES" at (0, LOG_ROW)
+    gain_xp(k.xp)
+  } else {
+    f.hp -= d
+    text "YOU HIT {f.kind.name} {d}" at (0, LOG_ROW)
+  }
+}
+
+proc foe_hits(f: Foe) {
+  let roll: u8 = rand(0, 3)
+  clear_log()
+  if roll == 0 {
+    text "{f.kind.name} MISSES" at (0, LOG_ROW)
+    return
+  }
+  let a = f.kind.atk
+  let d = if a > def { a - def } else { 1 }
+  hp = hp -| d
+  if Hero.alive { Hero.hurt = 12 }
+  text "{f.kind.name} HITS {d}" at (0, LOG_ROW)
+}
+
+record Spot { x: u8, y: u8 }
+
+fn free_for_foe(x: u8, y: u8) -> bool {
+  return walkable(x, y) && !(x == hx && y == hy) && foe_at(x, y) == none
+}
+
+// Where a foe at (cx, cy) steps when it wanders: roll 0 to 3 picks a side,
+// anything else stays put.
+fn wander_step(cx: u8, cy: u8, roll: u8) -> Spot {
+  var x = cx
+  var y = cy
+  if roll == 0 {
+    x -= 1
+  } else if roll == 1 {
+    x += 1
+  } else if roll == 2 {
+    y -= 1
+  } else if roll == 3 {
+    y += 1
+  }
+  if free_for_foe(x, y) { return Spot(x: x, y: y) }
+  return Spot(x: cx, y: cy)
+}
+
+// Where a foe at (cx, cy) steps to close in on the hero: along the longer
+// axis first, else the other.
+fn chase_step(cx: u8, cy: u8) -> Spot {
+  let dx = hx as i16 - cx as i16
+  let dy = hy as i16 - cy as i16
+  let tx = ((cx as i16) + (sign(dx) as i16)) as u8
+  let ty = ((cy as i16) + (sign(dy) as i16)) as u8
+  if abs(dx) >= abs(dy) {
+    if free_for_foe(tx, cy) { return Spot(x: tx, y: cy) }
+    if dy != 0 && free_for_foe(cx, ty) { return Spot(x: cx, y: ty) }
+  } else {
+    if free_for_foe(cx, ty) { return Spot(x: cx, y: ty) }
+    if dx != 0 && free_for_foe(tx, cy) { return Spot(x: tx, y: cy) }
+  }
+  return Spot(x: cx, y: cy)
+}
+
+// Each foe beside the hero strikes; a near one closes in (a bat flutters
+// half the time); a farther one wanders; the rest wait off screen.
+proc foes_turn() {
+  for f in foes_here {
+    if !f.up { continue }
+    let d = dist(f.cx, f.cy, hx, hy)
+    let roll: u8 = rand(0, 5)
+    var to = Spot(x: f.cx, y: f.cy)
+    if d == 1 {
+      foe_hits(f)
+    } else if d <= 7 {
+      if f.kind == foe_kinds.BAT && roll < 3 {
+        to = wander_step(f.cx, f.cy, roll)
+      } else {
+        to = chase_step(f.cx, f.cy)
+      }
+    } else if d < 16 {
+      to = wander_step(f.cx, f.cy, roll)
+    }
+    if to.x < f.cx { f.flip = true }
+    if to.x > f.cx { f.flip = false }
+    if to.x != f.cx || to.y != f.cy {
+      f.vel = glide_vel(to.x as i16 - f.cx as i16, to.y as i16 - f.cy as i16)
+      f.glide = 8
+    }
+    f.cx = to.x
+    f.cy = to.y
+  }
+}
+
+proc take_item(x: u8, y: u8) {
+  let t = tile_at(world, x, y)
+  if t != land.potion && t != land.gold && t != land.sword && t != land.shield && t != land.heart { return }
+  clear_log()
+  if t == land.potion {
+    potions +|= 1
+    text "A POTION! B DRINKS" at (0, LOG_ROW)
+  } else if t == land.gold {
+    let g: u8 = rand(3, 12)
+    gold +|= g as u16
+    text "{g} GOLD" at (0, LOG_ROW)
+  } else if t == land.sword {
+    atk +|= 1
+    text "A SWORD! ATTACK UP" at (0, LOG_ROW)
+  } else if t == land.shield {
+    def +|= 1
+    text "A SHIELD! DEFENSE UP" at (0, LOG_ROW)
+  } else {
+    maxhp +|= 2
+    hp +|= 2
+    text "A HEART! MAX HP UP" at (0, LOG_ROW)
+  }
+  settile(world, x, y, land.grass)
+  for i in 0..32 {
+    if i < item_n && item_x[i] == x && item_y[i] == y {
+      taken[i >> 3] = taken[i >> 3] | ((1 as u8) << (i & 7))
+    }
+  }
+}
+
+proc drink() {
+  clear_log()
+  if potions == 0 {
+    text "NO POTIONS LEFT" at (0, LOG_ROW)
+    return
+  }
+  potions -= 1
+  hp = min(hp + 6, maxhp)
+  text "GLUG. HP {hp}" at (0, LOG_ROW)
+}
+
+// Move the hero one cell, gliding there over a turn.
+proc hero_glide(nx: u8, ny: u8) {
+  if Hero.alive {
+    Hero.vel = glide_vel(nx as i16 - hx as i16, ny as i16 - hy as i16)
+    Hero.glide = 8
+  }
+  hx = nx
+  hy = ny
+}
+
+task world_turn(d: Dir) {
+  if Hero.alive { Hero.face = d }
+  let nx = step_x(hx, d)
+  let ny = step_y(hy, d)
+  if let f = foe_at(nx, ny) {
+    hero_hits(f)
+  } else if walkable(nx, ny) {
+    hero_glide(nx, ny)
+    take_item(hx, hy)
+  } else {
+    return
+  }
+  await end_turn()
+}
+
+task end_turn() {
+  turns += 1
+  foes_turn()
+  if turns % 15 == 0 { spawn_foe() }
+  draw_hud()
+  wait 8
+}
+
+// The wipe: a `show` band over the map's lines that blanks each tile row once
+// the veil passes its roll value, top first. The HUD rows stay.
+raster curtain show {
+  lines 8..136: wipes.ROLL[line >> 3] >= veil
+}
+
+// Close the screen from the top over 20 ticks.
+task wipe_shut() {
+  veil = wipes.OPEN
+  while veil < wipes.SHUT {
+    veil +|= wipes.pace(20)
+    yield
+  }
+}
+
+// Growing the world tears (its writes spill over frames) behind a faded-out
+// screen, so the scene allows it.
+scene World allow tear {
+  map world
+  hud top 1
+  hud bottom 1
+  raster curtain
+  every frame {
+    if Hero.alive { camera = framing.centered(Hero.pos + (8, 8), WORLD_PX) }
+  }
+  world_ready = false
+  hero_hidden = false
+  veil = wipes.OPEN
+  camera = framing.centered((cell_px(hx) + 8, cell_px(hy) + 8), WORLD_PX)
+  await fade out 1
+  await build_world()
+  spawn Hero(pos: (cell_px(hx), cell_px(hy)))
+  repeat 10 { spawn Foe in foes_here }
+  repeat 10 {
+    spawn_foe()
+    yield
+  }
+  draw_hud()
+  text "GO FIND THE OGRE!" at (0, LOG_ROW)
+  wait 4
+  await fade in 8
+  world_ready = true
+  loop {
+    yield
+    if held.up {
+      await world_turn(Dir.up)
+    } else if held.down {
+      await world_turn(Dir.down)
+    } else if held.left {
+      await world_turn(Dir.left)
+    } else if held.right {
+      await world_turn(Dir.right)
+    } else if pressed.a {
+      clear_log()
+      text "YOU WAIT" at (0, LOG_ROW)
+      await end_turn()
+    } else if pressed.b {
+      drink()
+      await end_turn()
+    } else if pressed.start {
+      save(0)
+      clear_log()
+      text "SAVED L{lvl} MAX{maxhp}" at (0, LOG_ROW)
+    }
+    if hp == 0 { goto GameOver }
+    if tile_at(world, hx, hy) == land.stairs {
+      save(0)
+      clear_log()
+      text "DOWN INTO THE DARK" at (0, LOG_ROW)
+      await wipe_shut()
+      goto Lair
+    }
+  }
+}

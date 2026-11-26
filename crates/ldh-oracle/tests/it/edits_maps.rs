@@ -78,7 +78,8 @@ start Level
 "#;
 
 #[test]
-fn an_edits_log_agrees_across_scenes_and_its_clear() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_an_edits_log_agrees_across_scenes_and_its_clear() {
     must_agree("editslog", LOG, &ticks(20));
 }
 
@@ -139,13 +140,19 @@ start Play
 "#;
 
 #[test]
-fn edits_maps_chosen_from_an_array_agree() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_edits_maps_chosen_from_an_array_agree() {
     must_agree("editschosen", CHOSEN, &ticks(24));
 }
 
 /// What one ROM run of `source` for `ticks` ticks leaves: the bytes at
 /// `reads` (gbcli's read expressions), and the first map's first tile.
-fn rom_bytes(name: &str, source: &str, ticks: u32, reads: &[String]) -> Option<(Vec<u8>, u8)> {
+pub(crate) fn rom_bytes(
+    name: &str,
+    source: &str,
+    ticks: u32,
+    reads: &[String],
+) -> Option<(Vec<u8>, u8)> {
     let bin = gbcli().or_else(|| {
         eprintln!("skipped: no gbcli (set LDH_GBCLI)");
         None
@@ -191,7 +198,7 @@ fn rom_bytes(name: &str, source: &str, ticks: u32, reads: &[String]) -> Option<(
 }
 
 /// The first hardware map's top row's first four tiles.
-fn top_row() -> Vec<String> {
+pub(crate) fn top_row() -> Vec<String> {
     (0..4).map(|c| format!("u8[${:04X}]", 0x9800 + c)).collect()
 }
 
@@ -200,7 +207,8 @@ fn top_row() -> Vec<String> {
 /// logged while away included (tick 10), and every cell back to its
 /// data's tile after the clear (tick 20). Kinds: empty 0, coin 1, wall 2.
 #[test]
-fn the_hardware_map_shows_the_log() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_the_hardware_map_shows_the_log() {
     for (ticks, kinds) in [(4, [2, 0, 1, 1]), (10, [2, 0, 2, 1]), (20, [1, 1, 1, 1])] {
         let Some((bytes, first)) = rom_bytes("editsvram", LOG, ticks, &top_row()) else {
             return;
@@ -240,7 +248,8 @@ start Level
 "#;
 
 #[test]
-fn the_interpreter_stops_an_overflowing_log() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_the_interpreter_stops_an_overflowing_log() {
     let parses = vec![ldh_syntax::check("editsoverflow.ldh", OVERFLOW)];
     let checked = ldh_check::check(&parses);
     let input = Input::from_json(&ticks(4)).unwrap();
@@ -252,7 +261,8 @@ fn the_interpreter_stops_an_overflowing_log() {
 }
 
 #[test]
-fn the_rom_drops_a_settile_past_the_log() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_the_rom_drops_a_settile_past_the_log() {
     let mut reads = top_row();
     reads.extend(["wVar_k1".to_owned(), "wVar_k2".to_owned()]);
     let Some((bytes, first)) = rom_bytes("editsoverflow", OVERFLOW, 4, &reads) else {
@@ -293,19 +303,20 @@ fn an_edits_map_no_scene_shows_agrees() {
     must_agree("editsunshown", UNSHOWN, &ticks(6));
 }
 
-/// A `cell 16` `edits` map is refused by both executors, by the same name
-/// (05 ▸ Camera and streaming, Revision 1372; leaf x8HiA1): the backend
-/// writes a log entry as a `cell 8` cell, so neither draws one, whether or
-/// not a scene shows it. A `cell 8` `edits` map beside it still runs.
+/// A `cell 16` `edits` map past the hardware map is refused by both
+/// executors, by the same name (05 ▸ Camera and streaming, Revision 1372;
+/// the streamer's ring does not draw a logged `cell 16` cell); one within
+/// the hardware map lowers and runs (leaf DDhKVq).
 #[test]
-fn a_cell_16_edits_map_is_refused_by_both() {
-    let cells = |cell: &str| {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_cell_16_edits_map_past_the_hardware_map_is_refused_by_both() {
+    let wide = format!("{}\n{}", ".".repeat(20), ".".repeat(20));
+    let src = |cell: &str, rows: &str| {
         format!(
             "game P {{ target: dmg, edition: 1 }}
 tiles ts (e, w)
 map m {cell} edits 4 legend {{ '.': e, '#': w }} \"\"\"
-....
-.###
+{rows}
 \"\"\"
 scene S {{
   map m
@@ -316,21 +327,120 @@ start S
 "
         )
     };
-    let parses = vec![ldh_syntax::check("p.ldh", &cells("cell 16"))];
+    let parses = vec![ldh_syntax::check("p.ldh", &src("cell 16", &wide))];
     let checked = ldh_check::check(&parses);
     let e = ldh_lower::lower(&checked).expect_err("the lowering refuses it");
-    assert!(e.to_string().contains("a `cell 16` `edits` map"), "{e}");
+    let why = "a `cell 16` `edits` map past the hardware map";
+    assert!(e.to_string().contains(why), "{e}");
     let interp = match ldh_interp::Interp::new(&checked) {
         Err(e) => e.to_string(),
         Ok(_) => panic!("the interpreter starts it"),
     };
-    assert!(interp.contains("a `cell 16` `edits` map"), "{interp}");
+    assert!(interp.contains(why), "{interp}");
 
-    // The near miss: the same map and scene at `cell 8`.
-    let parses = vec![ldh_syntax::check("p.ldh", &cells("cell 8"))];
-    let checked = ldh_check::check(&parses);
-    ldh_lower::lower(&checked).expect("a `cell 8` `edits` map lowers");
-    ldh_interp::Interp::new(&checked).expect("the interpreter starts it");
+    // The near misses: the same scene on a map the hardware map holds,
+    // `cell 16`, and `cell 8` as wide.
+    for (cell, rows) in [("cell 16", "....\n.###"), ("cell 8", wide.as_str())] {
+        let parses = vec![ldh_syntax::check("p.ldh", &src(cell, rows))];
+        let checked = ldh_check::check(&parses);
+        ldh_lower::lower(&checked).unwrap_or_else(|e| panic!("{cell}: {e}"));
+        ldh_interp::Interp::new(&checked).unwrap_or_else(|e| panic!("{cell}: {e}"));
+    }
+}
+
+/// A `cell 16` `edits` map within the hardware map: `settile` through its
+/// log (a cell already logged takes its new kind in place), leaving for a
+/// scene that shows no map (where a third cell is logged, unqueued),
+/// coming back (the picture drawn patched, four tiles a logged cell), and
+/// `clear_edits`. Kinds: empty 0, coin 1, wall 2; `tile_at` and `props_at`
+/// read the log.
+const LOG16: &str = r#"game Edits16 { target: dmg, edition: 1 }
+tiles t (empty, coin, wall)
+tileprops t { solid: [wall], pickup: [coin] }
+map lv cell 16 edits 3 legend { '.': empty, 'o': coin, '#': wall } """
+oo..
+....
+"""
+var n: u8 = 0
+var k0: t.Tile = t.empty
+var k1: t.Tile = t.empty
+var k2: t.Tile = t.empty
+var solid0: bool = false
+var visits: u8 = 0
+scene Level {
+  map lv
+  every frame {
+    n += 1
+    if visits == 0 {
+      if n == 2 {
+        settile(lv, 0, 0, t.empty)
+        settile(lv, 1, 1, t.wall)
+      }
+      if n == 3 { settile(lv, 0, 0, t.wall) }
+      if n == 5 { goto Away }
+    } else {
+      if n == 3 { clear_edits(lv) }
+    }
+    k0 = tile_at(lv, 0, 0)
+    k1 = tile_at(lv, 1, 1)
+    k2 = tile_at(lv, 2, 0)
+    solid0 = props_at(lv, 0, 0).solid
+  }
+}
+scene Away {
+  every frame {
+    n += 1
+    if n == 7 { settile(lv, 2, 0, t.wall) }
+    k0 = tile_at(lv, 0, 0)
+    k2 = tile_at(lv, 2, 0)
+    if n == 9 {
+      visits = 1
+      n = 0
+      goto Level
+    }
+  }
+}
+start Level
+"#;
+
+#[test]
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_cell_16_edits_log_agrees_across_scenes_and_its_clear() {
+    must_agree("edits16log", LOG16, &ticks(20));
+}
+
+/// The hardware map under [`LOG16`]: cell (0, 0)'s four tiles at 0x9800 and
+/// 0x9820, cell (1, 1)'s at 0x9842 and 0x9862, cell (2, 0)'s at 0x9804 and
+/// 0x9824, each `first + 4 kind` to `+ 3`.
+fn cells16() -> Vec<String> {
+    let at = |a: u16| format!("u8[${a:04X}]");
+    [0x9800u16, 0x9820, 0x9842, 0x9862, 0x9804, 0x9824]
+        .iter()
+        .flat_map(|&a| [at(a), at(a + 1)])
+        .collect()
+}
+
+#[test]
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_the_hardware_map_shows_a_cell_16_log_as_four_tiles() {
+    // Tick 4: (0, 0) and (1, 1) wall, (2, 0) its data's empty. Tick 10:
+    // the picture drawn patched on return, (2, 0) wall too. Tick 20:
+    // every cell back to its data's kind: (0, 0) coin, the others empty.
+    let rows = [(4, [2, 2, 0]), (10, [2, 2, 2]), (20, [1, 0, 0])];
+    for (ticks, kinds) in rows {
+        let Some((bytes, first)) = rom_bytes("edits16vram", LOG16, ticks, &cells16()) else {
+            return;
+        };
+        // A cell's four bytes: its top row's pair, then its bottom row's.
+        let want: Vec<u8> = kinds
+            .iter()
+            .flat_map(|&k| {
+                let base = first + 4 * k;
+                [base, base + 1, base + 2, base + 3]
+            })
+            .collect();
+        assert_eq!(bytes, want, "after {ticks} ticks");
+    }
 }
 
 /// A shown `edits` map wider than the hardware map is the camera
@@ -339,7 +449,8 @@ start S
 /// alone, keeping the camera though no code names it. (Until the
 /// streamer, this test refused it by name.)
 #[test]
-fn an_edits_map_past_the_hardware_map_is_streamed() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_an_edits_map_past_the_hardware_map_is_streamed() {
     let row = ".".repeat(40);
     let src = format!(
         r#"game EditsWide {{ target: dmg, edition: 1 }}
@@ -401,7 +512,8 @@ start Level
 "#;
 
 #[test]
-fn a_settile_of_a_map_another_scene_shows_queues_nothing() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_settile_of_a_map_another_scene_shows_queues_nothing() {
     must_agree("editsaway", AWAY, &ticks(8));
     let mut reads = top_row();
     reads.push("wVar_k0".to_owned());

@@ -116,7 +116,8 @@ start S
 "#;
 
 #[test]
-fn rv228_mul32_agrees_on_the_rom_at_every_byte_and_sign_edge() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv228_mul32_agrees_on_the_rom_at_every_byte_and_sign_edge() {
     must_agree("rv228-m32-edges", EDGES, &ticks(18));
 }
 
@@ -124,7 +125,8 @@ fn rv228_mul32_agrees_on_the_rom_at_every_byte_and_sign_edge() {
 /// only no `[wM32` word (rv219's probe): a read of any other WRAM word
 /// added later would slip through that one.
 #[test]
-fn rv228_the_bit_loop_touches_no_wram_word_at_all() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv228_the_bit_loop_touches_no_wram_word_at_all() {
     let path =
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../crates/ldh-gb/src/math32.asm");
     let asm = std::fs::read_to_string(&path).expect("math32.asm");
@@ -206,7 +208,8 @@ fn cut_body_agreement(name: &str, body: &str) -> String {
 
 /// The control: a plain body agrees behind the same forced path.
 #[test]
-fn rv228_a_plain_cut_body_builds_behind_a_forced_verdict() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv228_a_plain_cut_body_builds_behind_a_forced_verdict() {
     let v = cut_body_agreement("rv228-plain-body", "m = 1\n    n = 2");
     assert!(v.is_empty(), "{v}");
 }

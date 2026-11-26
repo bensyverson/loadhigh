@@ -72,7 +72,8 @@ start S
 "#;
 
 #[test]
-fn fields_through_script_held_references_agree() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_fields_through_script_held_references_agree() {
     must_agree("ref-fields", ADDRESS, &ticks(24));
 }
 

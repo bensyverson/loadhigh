@@ -5,20 +5,36 @@
 
 use serde::{Deserialize, Serialize};
 
-/// The two scroll registers a band can move (edition 1's `scroll.x` and
-/// `scroll.y`; `show` is not built on the cartridge).
+/// What a band can move (edition 1's targets: `scroll.x`, `scroll.y` and
+/// `show`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Axis {
     X,
     Y,
+    /// A `show` band's `bool` for a line of scene `scene`, stored as the
+    /// LCDC byte that line is drawn with (ldh-gb raster_show.rs): the
+    /// scene's shown LCDC for 1, with the background and object bits
+    /// cleared for 0.
+    Show {
+        scene: u16,
+    },
+    /// The byte a `show` fill leaves at [`SHOW_ALL_SHOWN_AT`] of its page:
+    /// 1 when every line it filled came out shown, which the scene's head
+    /// reads to pick its idle schedule. Stored as given.
+    ShowAllShown,
 }
+
+/// The line of a `show` page that holds [`Axis::ShowAllShown`]'s byte
+/// (ldh-gb raster.asm ▸ RasterStage), past the screen's lines.
+pub const SHOW_ALL_SHOWN_AT: u8 = 255;
 
 /// Where one axis's value comes from over a stretch.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Source {
-    /// No band names these lines: the camera's scroll (0 without one).
+    /// No band names these lines: the camera's scroll (0 without one); for
+    /// `show`, every line shown.
     Camera,
     /// One value for the whole stretch: the page's byte at its first line.
     Fixed,
@@ -34,12 +50,14 @@ pub struct Stretch {
     pub end: u8,
     pub x: Source,
     pub y: Source,
+    /// The `show` band's source (Camera: every line shown).
+    pub show: Source,
 }
 
 impl Stretch {
     /// Whether a line of the stretch needs the HBlank interrupt.
     pub fn by_line(&self) -> bool {
-        self.x == Source::Lines || self.y == Source::Lines
+        self.x == Source::Lines || self.y == Source::Lines || self.show == Source::Lines
     }
 }
 
@@ -52,7 +70,7 @@ pub struct Raster {
     /// Each scene's fill routine ([`super::Program::routines`]), which
     /// phase 6 calls; None for a scene that names no band.
     pub fills: Vec<Option<usize>>,
-    /// Whether some band moves each axis, [x, y]: an axis that is moved
-    /// keeps two 256-byte pages, one shown and one filled.
-    pub axes: [bool; 2],
+    /// Whether some band moves each axis, [x, y, show]: an axis that is
+    /// moved keeps two 256-byte pages, one shown and one filled.
+    pub axes: [bool; 3],
 }

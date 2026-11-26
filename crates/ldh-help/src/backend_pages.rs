@@ -75,7 +75,9 @@ Checks the game as ldh check does, lowers it to LIR, runs the optimization
 passes over it, emits RGBDS assembly and has gbcli build it. Writes the
 ROM (default build/<game>.gb in the game's folder), its .sym beside it as
 gbcli's --out FILE does, and FILE.layout.json, the map of every traced
-field's address that the oracle reads. A link error names an assembly
+field's address that the oracle reads. The default build/ folder gets a
+build/.gitignore of * (one already there stays), so the ROM never shows as
+untracked; a folder named with --out is left as it is. A link error names an assembly
 section; each is named for its .ldh line, so the error is reported there.
 LDH_GBCLI names the gbcli binary, else gbcli on PATH. A construct the
 backend does not lower yet is exit 5, named.",
@@ -139,8 +141,17 @@ runs between two ticks with the display off: that wait is listed apart,
 before the tick it delays, and left out of that tick's cost. A goto X
 seamless keeps the display on, so its ticks count like any other. A
 tick over the frame is the warning
-W-TICK-OVERRAN, never an error. Choose keys that drive the costly paths:
-the figure covers only the ticks that ran. This is the authoritative
+W-TICK-OVERRAN, never an error, and the report then lists that tick's
+costliest routines under the scene (own and with callees, by the
+declaration each came from): the ROM runs again with gbcli's profile on
+for it: that list, where the cycles went after the inliner has folded
+the calls together, is what to read before rewriting anything. Choose keys
+that drive the costly paths: the figure covers only the ticks that ran,
+and a scene the keys never reach is \"not reached\". A script that visits
+every action is long, so keep it beside the game as keys.txt, one event
+or several a line, # starting a comment, and write ldh measure . --keys-file
+keys.txt (ldh run and ldh trace read the same file, and a quoted string of
+forty events is harder on a shell than a file). This is the authoritative
 cycle figure; gbcli measure FROM..TO times one address span.",
         class: Class::Act,
         needs: "reads the game; builds and runs a ROM in a temporary folder",
@@ -172,7 +183,7 @@ cycle figure; gbcli measure FROM..TO times one address span.",
             },
             Flag {
                 name: "--json",
-                help: "print {ok, result: {target, logic_ticks, frame_m, scenes, \
+                help: "print {ok, result: {target, logic_ticks, frame_m, scenes, top, \
                        unapplied_keys}, warnings} as one line",
             },
         ],
@@ -188,7 +199,7 @@ cycle figure; gbcli measure FROM..TO times one address span.",
             ),
             exit(
                 ExitCode::Conflict,
-                "a tick ran past 10 frames on the ROM (budget_exhausted), or gbcli's \
+                "a tick ran past 120 frames on the ROM (budget_exhausted), or gbcli's \
                  wall guard fired (wall_guard)",
             ),
             exit(

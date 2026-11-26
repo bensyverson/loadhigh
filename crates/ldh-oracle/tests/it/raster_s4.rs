@@ -24,7 +24,8 @@ fn input() -> String {
 }
 
 #[test]
-fn raster_agrees_with_the_interpreter_on_the_rom() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_raster_agrees_with_the_interpreter_on_the_rom() {
     must_agree("raster-s4", &source(), &input());
 }
 

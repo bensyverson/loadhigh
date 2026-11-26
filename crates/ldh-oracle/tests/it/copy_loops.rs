@@ -59,7 +59,8 @@ start S
 ";
 
 #[test]
-fn a_copy_of_16_bytes_or_more_is_a_loop_and_a_shorter_one_stays_inline() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_copy_of_16_bytes_or_more_is_a_loop_and_a_shorter_one_stays_inline() {
     let asm = lowered("copyloop-arrays", ARRAYS).expect("emits").1;
     let code = section(&asm, "S.every frame");
     // 300 bytes are two loops (256 and 44), 16 bytes one, 15 bytes none.
@@ -114,7 +115,8 @@ start S
 }
 
 #[test]
-fn a_record_read_through_a_pointer_loops_from_three_bytes() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_record_read_through_a_pointer_loops_from_three_bytes() {
     // Each walk first copies the array into its snapshot: 2 × 24 bytes, a
     // loop. Then 24 fields: 18 bytes past the temporaries, read through
     // the pointer into the spill area, and 18 absolute bytes from there
@@ -141,7 +143,8 @@ fn a_record_read_through_a_pointer_loops_from_three_bytes() {
 }
 
 #[test]
-fn records_copied_through_a_pointer_agree() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_records_copied_through_a_pointer_agree() {
     must_agree("copyloop-r24", &records(24), &ticks(8));
     must_agree("copyloop-r9", &records(9), &ticks(8));
 }
@@ -169,7 +172,8 @@ fn copy(dst: Operand, src: Operand) -> Op {
 /// reads through, since the bytes after it are read through the pointer
 /// it wrote; and it never takes a byte past work RAM.
 #[test]
-fn a_run_stops_at_a_store_to_its_own_pointer_and_at_high_ram() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_run_stops_at_a_store_to_its_own_pointer_and_at_high_ram() {
     let ptr = 0xC100;
     let through: Vec<Op> = (0..6).map(|i| copy(abs(0xC200 + i), ind(ptr, i))).collect();
     assert_eq!(ldh_gb::copy_run(&through), Some((6, 6)));

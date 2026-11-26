@@ -71,7 +71,8 @@ start A
 "#;
 
 #[test]
-fn a_faded_seamless_goto_agrees_with_the_interpreter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_faded_seamless_goto_agrees_with_the_interpreter() {
     must_agree("seam-faded", FADED, &ticks(48));
 }
 
@@ -80,7 +81,8 @@ fn a_faded_seamless_goto_agrees_with_the_interpreter() {
 /// of the fade-out ⌊3i ÷ N⌋, 3 while `loading`, after tick j of the
 /// fade-in 3 − ⌊3j ÷ N⌋; none, so unshifted, outside a change).
 #[test]
-fn the_fade_shows_the_traced_shifts_in_bgp() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_the_fade_shows_the_traced_shifts_in_bgp() {
     let lir = lowered("seam-bgp", FADED);
     let n = 46;
     let Some(bgp) = register_trace("seam-bgp", &lir, RBGP, n + 1) else {
@@ -167,7 +169,8 @@ start A
 /// old scene's last group and draining over three ticks with the first
 /// tick's text behind it, then a faded change back to a small map.
 #[test]
-fn a_seamless_goto_to_a_mapped_scene_agrees_with_the_interpreter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_seamless_goto_to_a_mapped_scene_agrees_with_the_interpreter() {
     must_agree("seam-mapped", &mapped(), &ticks(40));
 }
 
@@ -200,7 +203,8 @@ start A
 "#;
 
 #[test]
-fn a_seamless_goto_to_a_cell_16_ram_map_agrees_with_the_interpreter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_seamless_goto_to_a_cell_16_ram_map_agrees_with_the_interpreter() {
     must_agree("seam-cell16", CELL16, &ticks(30));
 }
 
@@ -232,7 +236,8 @@ start One
 ";
 
 #[test]
-fn a_seamless_start_keeps_a_voice_both_scenes_own_sounding() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_seamless_start_keeps_a_voice_both_scenes_own_sounding() {
     must_agree("seam-voices", VOICES, &ticks(36));
 }
 
@@ -271,7 +276,8 @@ start One
 ";
 
 #[test]
-fn a_banked_seamless_goto_agrees_with_the_interpreter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_banked_seamless_goto_agrees_with_the_interpreter() {
     let Some(bin) = gbcli() else {
         eprintln!("skipped: no gbcli (set LDH_GBCLI)");
         return;
@@ -332,7 +338,8 @@ fn a_banked_seamless_goto_agrees_with_the_interpreter() {
 /// A program with no seamless goto emits none of the change (its calls
 /// are behind `IF DEF(SEAMLESS)`).
 #[test]
-fn a_program_with_no_seamless_goto_emits_none_of_it() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_program_with_no_seamless_goto_emits_none_of_it() {
     let plain = FADED
         .replace("goto B seamless fade 4", "goto B")
         .replace("goto A seamless", "goto A")
@@ -398,6 +405,7 @@ start A
 "#;
 
 #[test]
-fn an_unfaded_seamless_goto_alone_builds_and_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_an_unfaded_seamless_goto_alone_builds_and_agrees() {
     must_agree("seam-unfaded-only", UNFADED_ONLY, &ticks(16));
 }

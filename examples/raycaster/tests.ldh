@@ -1,0 +1,124 @@
+// Tests: the walls the rays find, the turn and the walk. The view is cast one
+// ray a tick, so a test waits 33 ticks for a whole view before it reads the
+// columns the renderer remembers (ptop, pbot, pink).
+
+// Facing east from cell (1, 1) the maze's first wall is the cell (3, 1): 384
+// units ahead, so a wall column about 25 lines tall, centered.
+test W1 "the wall ahead is drawn at its distance" in Play {
+  // The first tick casts nothing; then one ray a tick, so ray 0 is the last
+  // cast after tick 2 and ray 16, the one dead ahead, after tick 18. Ray 31
+  // (tick 33) meets a wall 530 units away, so reading hit_d here and not at
+  // the end tells the rays apart.
+  tick 2
+  expect hit_side == 1
+  tick 16
+  expect hit_side == 0
+  expect hit_d == 384
+  tick 15
+  expect pbot[16] - ptop[16] == 25
+  expect ptop[16] == 11
+  expect pbot[16] == 36
+}
+
+// A ray at the left edge of the view meets the north wall of the row, a wall
+// the other way round from the one dead ahead, so it takes the other shade.
+test W2 "north and south walls take the other shade" in Play {
+  tick 33
+  expect pink[0] != pink[16]
+}
+
+test W3 "a nearer wall is taller" in Play {
+  tick 33
+  hold up for 20
+  tick 40
+  expect pbot[16] - ptop[16] > 25
+}
+
+test T1 "right turns clockwise by 3 a tick" in Play {
+  tick 1
+  hold right for 10
+  tick 1
+  expect ang == 30
+  expect shown("SE")
+}
+
+test T2 "left turns the other way and wraps" in Play {
+  tick 1
+  hold left for 10
+  tick 1
+  expect ang == 226
+  expect shown("NE")
+}
+
+test T3 "a turn redraws the walls" in Play {
+  tick 33
+  hold right for 20
+  tick 70
+  expect ang == 60
+  expect pbot[16] - ptop[16] != 25
+}
+
+test K1 "up walks along the facing" in Play {
+  tick 1
+  hold up for 20
+  tick 1
+  expect pos_x == 624
+  expect pos_y == 384
+}
+
+test K2 "down walks back, and stops a hand from the west wall" in Play {
+  tick 1
+  hold down for 5
+  tick 1
+  expect pos_x == 324
+  hold down for 10
+  tick 1
+  expect pos_x == 312
+}
+
+test K3 "the pad turns, then walks the new way" in Play {
+  tick 1
+  hold right for 30
+  hold up for 10
+  tick 1
+  expect ang == 90
+  expect pos_y > 384
+}
+
+test K4 "a wall stops the walk about a hand short" in Play {
+  tick 1
+  hold up for 100
+  tick 1
+  expect pos_x == 708
+}
+
+// Turned 21 units (about 30 degrees south of east), the walk meets the east
+// wall of the cell (3, 1) at 714 and goes on south along it: 50 ticks cover 300
+// units of y. Stuck to the wall it would stop near y 570, as soon as x did.
+test K5 "a wall is slid along, not stuck to" in Play {
+  tick 1
+  hold right for 7
+  hold up for 50
+  tick 1
+  expect pos_x == 714
+  expect pos_y == 684
+}
+
+test K6 "A strafes left, B right" in Play {
+  tick 1
+  hold b for 10
+  tick 1
+  expect pos_y == 504
+  expect pos_x == 384
+  hold a for 20
+  tick 1
+  expect pos_y == 312
+}
+
+test M1 "the minimap dot follows the player's cell" in Play {
+  tick 1
+  hold up for 40
+  tick 1
+  expect dot_x == 2
+  expect dot_y == 1
+}

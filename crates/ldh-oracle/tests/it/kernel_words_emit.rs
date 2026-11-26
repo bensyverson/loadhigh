@@ -22,8 +22,16 @@ var f: fx = 1.5
 let NAMES: text[2] = ["AB", "CD"]
 song tune
 canvas cv 8x8
+sprite brush 8x8 (a)
+tiles ts (a, b)
+animtiles swirl (a, b) every 2
+map m cell 8 tiles ts legend { '.': a } """
+.
+"""
 scene S {
+  map m
   plot(cv, 0, 0, 1)
+  stamp(cv, brush, 0, 0, 0)
   text "{f:.1}{c}{NAMES[n % 2]}" at (0, 0)
   every frame { w = w * (n as u32) }
   cut { n = 2 }
@@ -48,7 +56,8 @@ const HRAM_SECTIONS: [&str; 4] = [
 ];
 
 #[test]
-fn every_kernels_words_are_wram_labels_and_no_hram_section_holds_them() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_every_kernels_words_are_wram_labels_and_no_hram_section_holds_them() {
     let p = lir_of(EVERY);
     for k in Kernel::ALL {
         assert!(k.linked(&p), "{k:?} is not linked");

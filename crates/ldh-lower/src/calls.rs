@@ -158,6 +158,7 @@ impl Lower<'_> {
         );
         if !self.called.contains(&id) {
             self.called.push(id);
+            self.call_sites.push((self.routine, id, *o));
         }
         // Its arguments' staging values stay live across the call.
         self.stage_calls.push((id, self.literals.stage));
@@ -192,7 +193,44 @@ impl Lower<'_> {
         let mut stores = Vec::new();
         let last = c.len().saturating_sub(1);
         for (n, (param, arg)) in frame.params.iter().zip(c).enumerate() {
+            let single = match arg {
+                Arg::Value(e) => self.single_ref_kind(e),
+                Arg::Inout(_) => None,
+            };
             let store = match (param, arg) {
+                // `self` into a task's frame: its slot's address, two
+                // bytes, where the frame keeps a reference as its address
+                // (the checked form's two leaves come through `parts`).
+                (Param::Value(slot), Arg::Value(e))
+                    if self.self_ref(e) && !self.checked_ref(&e.ty) =>
+                {
+                    match abs_leaves(slot).as_slice() {
+                        [Operand::Abs { address, .. }] => Store::Addr(*address, self.own_slot(e).0),
+                        _ => return Err(self.unsupported("`self` into this parameter", &e.origin)),
+                    }
+                }
+                // A scene-local `let o = spawn K(..) else { .. }` of a
+                // single kind names that kind's one slot (stmts.rs ▸
+                // guard), which no `kill` can end, so its reference is the
+                // slot's address alone.
+                (Param::Value(slot), Arg::Value(e)) if single.is_some() => {
+                    let kind = single.unwrap_or_default();
+                    match abs_leaves(slot).as_slice() {
+                        [Operand::Abs { address, .. }] => Store::Addr(
+                            *address,
+                            Operand::Single {
+                                group: self.single(kind, &e.origin)?,
+                                offset: 0,
+                                ty: Scalar::U8,
+                            },
+                        ),
+                        _ => {
+                            return Err(
+                                self.unsupported("a spawned local into this parameter", &e.origin)
+                            );
+                        }
+                    }
+                }
                 (Param::Value(slot), Arg::Value(e)) => {
                     let dst = abs_leaves(slot);
                     let src = self.parts(e)?;
@@ -301,6 +339,20 @@ impl Lower<'_> {
             }
         }
         Ok(())
+    }
+
+    /// The kind (walk index) whose one slot `e` names, when `e` is a local
+    /// bound by `let o = spawn K(..) else { .. }` of a single kind, or one
+    /// of those made an optional or protocol reference.
+    fn single_ref_kind(&self, e: &ast::Expr) -> Option<usize> {
+        let mut e = e;
+        while let ast::ExprKind::Convert { value, .. } = &e.kind {
+            e = value;
+        }
+        match &e.kind {
+            ast::ExprKind::Name(Name::Local(slot)) => self.single_refs.get(&slot.0).copied(),
+            _ => None,
+        }
     }
 
     /// The address of the actor `e` names, as an operand at its slot's

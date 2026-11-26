@@ -1,0 +1,16 @@
+// The shmup's velocity and sway tables: sin and cos of fixed angles, folded
+// when the game is built, so a bullet costs a table read and no multiply.
+
+// Enemy bullet velocities: 32 directions (0 right, 8 down, 24 up) at each
+// of 5 speeds, 0.75 to 1.75 px a tick. Entry tier * 32 + direction.
+let TIERS: u8 = 5
+let DIRS: vel2[160] = [for i in 0..160: (cos(((i % 32) * 8) as u8) *
+  (0.75 + ((i / 32) as fx) * 0.25),
+  sin(((i % 32) * 8) as u8) * (0.75 + ((i / 32) as fx) * 0.25))]
+
+// The player's lances at 6 px a tick: angles 184, 192 and 200 of 256, the
+// middle one straight up.
+let LANCE: vel2[3] = [for i in 0..3: (cos((184 + i * 8) as u8) * 6, sin((184 + i * 8) as u8) * 6)]
+
+// A pod's offset from its home column, one sine turn in 64 ticks.
+let SWAY: i8[64] = [for i in 0..64: round(sin((i * 4) as u8) * 32) as i8]

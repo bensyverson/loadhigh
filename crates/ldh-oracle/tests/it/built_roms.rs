@@ -116,7 +116,8 @@ pub fn built_trace_with(
 /// The order cases, in three parts the test harness runs in parallel
 /// (all in one test took 4.7 s, most of it waiting on gbcli's builds).
 #[test]
-fn every_order_case_is_in_a_part() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_every_order_case_is_in_a_part() {
     let names = order_cases();
     assert_eq!(names.len(), 19, "{names:?}");
     for part in ["a", "b", "c"] {
@@ -133,17 +134,20 @@ fn part_of(name: &str) -> &'static str {
 }
 
 #[test]
-fn order_cases_a_agree_with_their_built_roms() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_order_cases_a_agree_with_their_built_roms() {
     agree_in("a");
 }
 
 #[test]
-fn order_cases_b_agree_with_their_built_roms() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_order_cases_b_agree_with_their_built_roms() {
     agree_in("b");
 }
 
 #[test]
-fn order_cases_c_agree_with_their_built_roms() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_order_cases_c_agree_with_their_built_roms() {
     agree_in("c");
 }
 

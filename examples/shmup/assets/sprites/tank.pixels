@@ -1,0 +1,44 @@
+format gbcli-pixels 1
+# Gunship: an armored turret ship that stops to fire rings. Frame b flashes
+# its core when it is hit.
+size 32 16
+color . clear
+color k #000000
+color d #555555
+color l #aaaaaa
+
+rows 0 0   # a
+.kkk........kkk.
+.kdk........kdk.
+.kdkkkkkkkkkkdk.
+kkdddddddddddkkk
+kdddkkkkkkkkdddk
+kddkllllllllkddk
+kdkllkkkkkkllkdk
+kdklkkllllkklkdk
+kdklkllddllklkdk
+kdkllkkllkkllkdk
+kddkllllllllkddk
+.kddkkkllkkkddk.
+..kkkdkllkdkkk..
+....kkkllkkk....
+......kddk......
+.......kk.......
+
+rows 16 0  # flash
+.kkk........kkk.
+.klk........klk.
+.klkkkkkkkkkklk.
+kklllllllllllkkk
+kllllkkkkkkllllk
+kllkddddddddkllk
+klkddkkkkkkddklk
+klkdkkddddkkdklk
+klkdkddllddkdklk
+klkddkkddkkddklk
+kllkddddddddkllk
+.kllkkkddkkkllk.
+..kkklkddklkkk..
+....kkkddkkk....
+......kllk......
+.......kk.......

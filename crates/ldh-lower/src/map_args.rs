@@ -51,12 +51,12 @@ impl Lower<'_> {
             .zip(args)
             .enumerate()
             .filter(|(_, (p, _))| is_map(&p.ty))
-            .map(|(i, (_, a))| {
+            .flat_map(|(i, (_, a))| {
                 let names = match a {
                     Arg::Value(e) => self.map_arg(e),
-                    Arg::Inout(_) => MapArg::Any,
+                    Arg::Inout(_) => vec![MapArg::Any],
                 };
-                (i, names)
+                names.into_iter().map(move |n| (i, n))
             })
             .collect();
         if !args.is_empty() {
@@ -64,21 +64,51 @@ impl Lower<'_> {
         }
     }
 
-    fn map_arg(&self, e: &ast::Expr) -> MapArg {
-        match &e.kind {
+    /// What each map parameter of task `callee` names at a call with `args`
+    /// (the call site's frame carries it; a task is inlined in a trail's
+    /// code, so what its body does with the parameter is checked against
+    /// these, as a routine's is against its callers').
+    pub(crate) fn task_map_names(&self, callee: usize, args: &[Arg]) -> Vec<(usize, Vec<MapArg>)> {
+        let params = &self.m.p.callables[callee].params;
+        params
+            .iter()
+            .zip(args)
+            .enumerate()
+            .filter(|(_, (p, _))| is_map(&p.ty))
+            .map(|(i, (_, a))| match a {
+                Arg::Value(e) => (i, self.map_arg(e)),
+                Arg::Inout(_) => (i, vec![MapArg::Any]),
+            })
+            .collect()
+    }
+
+    /// What the argument `e` can name: one answer, or, for a task's own
+    /// parameter, each of the maps its call sites pass.
+    fn map_arg(&self, e: &ast::Expr) -> Vec<MapArg> {
+        vec![match &e.kind {
             ExprKind::Name(Name::Asset(a)) => MapArg::Named(*a),
             ExprKind::Name(Name::Builtin(BuiltinValue::Map)) => MapArg::Shown,
             ExprKind::SceneMap(s) => match crate::scene_maps::named(self.m, self.m.scene_ix(*s)) {
                 Some((a, _)) => MapArg::Named(a),
                 None => MapArg::Any,
             },
-            // A routine's own parameter; a task's (inlined in a trail's
-            // code) is not followed.
+            // A routine's own parameter.
             ExprKind::Name(Name::Param(i)) if self.routine.is_some() && self.tasks.is_empty() => {
                 MapArg::Param(i.index())
             }
+            // A task's own parameter: the maps its call sites passed.
+            ExprKind::Name(Name::Param(i)) => return self.task_param_names(i.index()),
             _ => MapArg::Any,
-        }
+        }]
+    }
+
+    /// The maps parameter `i` of the innermost task (or placed proc) being
+    /// lowered can name; any of its tileset where no call site said.
+    pub(crate) fn task_param_names(&self, i: usize) -> Vec<MapArg> {
+        self.tasks
+            .last()
+            .and_then(|f| f.maps.iter().find(|(p, _)| *p == i))
+            .map_or_else(|| vec![MapArg::Any], |(_, names)| names.clone())
     }
 
     /// What map parameter `i` of the routine being lowered can name in
@@ -86,6 +116,31 @@ impl Lower<'_> {
     pub(crate) fn param_names(&self, i: usize, s: usize) -> Option<&BTreeSet<Option<AssetId>>> {
         self.param_maps.as_ref()?.get(&i)?.get(&s)
     }
+}
+
+/// What a task body shared by several call sites can name for each map
+/// parameter: every site's names, each once.
+pub(crate) fn join<'a>(
+    sites: impl Iterator<Item = &'a [(usize, Vec<MapArg>)]>,
+) -> Vec<(usize, Vec<MapArg>)> {
+    let mut out: Vec<(usize, Vec<MapArg>)> = Vec::new();
+    for site in sites {
+        for (i, names) in site {
+            let at = match out.iter().position(|(p, _)| p == i) {
+                Some(at) => at,
+                None => {
+                    out.push((*i, Vec::new()));
+                    out.len() - 1
+                }
+            };
+            for n in names {
+                if !out[at].1.contains(n) {
+                    out[at].1.push(*n);
+                }
+            }
+        }
+    }
+    out
 }
 
 /// Each routine's map parameters' names, by (callable, parameter index):

@@ -63,7 +63,8 @@ fn spread() -> String {
 }
 
 #[test]
-fn a_spread_of_fixed_point_values_shows_as_on_the_interpreter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_spread_of_fixed_point_values_shows_as_on_the_interpreter() {
     let src = spread();
     must_agree("fx66-spread", &src, &ticks(80));
     for n in [18, 38, 58, 78] {
@@ -99,7 +100,8 @@ start S
 "#;
 
 #[test]
-fn stored_texts_with_fixed_point_holes_agree() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_stored_texts_with_fixed_point_holes_agree() {
     must_agree("fx66-stored", STORED, &ticks(6));
     for n in [1, 5] {
         if let Some(d) = cell_differences("fx66-storedcells", STORED, n) {

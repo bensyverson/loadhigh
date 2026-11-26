@@ -149,7 +149,8 @@ pub fn ticks(n: u32) -> String {
 /// Leaf 37VvNc: the lowering now compares a `u8` with an `i8` in one byte
 /// (a branch on the `i8`'s sign, then two `u8`s), with no `Cast`.
 #[test]
-fn rv114_mixed_compare_u8_i8() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv114_mixed_compare_u8_i8() {
     must_agree(
         "mixu8i8",
         r"game MixU8I8 { target: dmg, edition: 1 }
@@ -198,7 +199,8 @@ start S
 }
 
 #[test]
-fn rv114_start_values() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv114_start_values() {
     must_agree(
         "starts",
         r"game Starts { target: dmg, edition: 1 }
@@ -293,7 +295,8 @@ start S
 }
 
 #[test]
-fn rv114_emit_in_an_entrys_loop() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv114_emit_in_an_entrys_loop() {
     must_agree(
         "emitloop",
         r"game EmitLoop { target: dmg, edition: 1 }
@@ -320,7 +323,8 @@ start S
 }
 
 #[test]
-fn rv114_emit_after_a_branch_that_waits() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv114_emit_after_a_branch_that_waits() {
     must_agree(
         "emitbranch",
         r"game EmitBranch { target: dmg, edition: 1 }
@@ -346,7 +350,8 @@ start S
 }
 
 #[test]
-fn rv114_break_out_of_suspend_in_while() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv114_break_out_of_suspend_in_while() {
     must_agree(
         "suspbreak",
         r"game SuspBreak { target: dmg, edition: 1 }
@@ -385,7 +390,8 @@ start S
 /// keeps the phase in a counter of the owner's (question 809 (a)): the
 /// probe must agree.
 #[test]
-fn rv114_every_3_with_a_waiting_body() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv114_every_3_with_a_waiting_body() {
     must_agree(
         "every3w",
         r"game Every3W { target: dmg, edition: 1 }
@@ -434,7 +440,8 @@ start S
 }
 
 #[test]
-fn rv114_owner_test_on_a_second_site() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv114_owner_test_on_a_second_site() {
     must_agree(
         "owner2",
         r"game Owner2 { target: dmg, edition: 1 }

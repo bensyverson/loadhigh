@@ -12,11 +12,13 @@ pub mod args;
 pub mod args_interp;
 pub mod budget;
 mod budget_canvas;
+mod budget_overrun;
 pub mod build;
-mod build_banks;
+pub mod build_banks;
 mod build_rom0;
 pub mod check;
 mod check_fonts;
+mod check_strips;
 pub mod envelope;
 pub mod error;
 pub mod fix;
@@ -27,10 +29,13 @@ pub mod lint;
 pub mod measure;
 pub mod play;
 pub mod rev;
+mod rom_shot;
 mod shade_listing;
 pub mod shot;
 pub mod sources;
 pub mod test_rom;
+pub mod test_rom_lines;
+pub mod test_rom_look;
 mod test_rom_reads;
 pub mod test_verb;
 
@@ -58,6 +63,7 @@ pub fn run(args: &[OsString]) -> Output {
         Ok(Command::Primer) => Ok(Output::stdout(ldh_help::primer(), ExitCode::Success)),
         Ok(Command::Help { words, json }) => help(&words, json),
         Ok(Command::Check(a)) => check_verb(&a),
+        Ok(Command::Run(a)) if a.on == args_interp::On::Rom => rom_shot::run_on_rom(&a),
         Ok(Command::Run(a)) => play::run_verb(&a),
         Ok(Command::Trace(a)) => play::trace_verb(&a),
         Ok(Command::Test(a)) => test_verb::test_verb(&a),
@@ -94,6 +100,7 @@ fn check_verb(a: &CheckArgs) -> Result<Output, CliError> {
         deny_warnings: a.deny_warnings,
     };
     let mut report = ldh_interp::check_game(&sources, &options)?;
+    check_strips::add_strip_sizes(path, &sources, a.target, &mut report)?;
     check_fonts::add_missing_glyphs(path, &sources, a.target, &mut report)?;
     let files = check::revs(&sources);
     let color = if a.color { Color::Always } else { Color::Never };

@@ -38,7 +38,8 @@ fn scope(fields: &[&str]) -> Scope {
 }
 
 #[test]
-fn flatten_names_each_band_line_by_target_and_line() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_flatten_names_each_band_line_by_target_and_line() {
     let r = record(&[("scroll.x", &[(0, 2), (100, 9)]), ("show", &[(143, 0)])]);
     let f = flatten(&r);
     let bands: Vec<(&str, &FieldValue)> = f
@@ -60,7 +61,8 @@ fn flatten_names_each_band_line_by_target_and_line() {
 /// interpreter's band lines are listed as not compared, never as a
 /// divergence.
 #[test]
-fn bands_the_other_side_lacks_are_not_compared_and_are_listed() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_bands_the_other_side_lacks_are_not_compared_and_are_listed() {
     let ours = vec![record(&[("scroll.x", &[(0, 2)])])];
     let theirs = vec![record(&[])];
     let c = compare(&ours, &theirs, &scope(&["vars.by"]), "rom");

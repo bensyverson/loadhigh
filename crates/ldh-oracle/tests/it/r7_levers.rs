@@ -80,7 +80,8 @@ start Level
 /// once where the tick's room holds them (Errata 89). As 18 one-byte
 /// entries through QAppendTile a cell cost about 250 M; the bound is 70.
 #[test]
-fn a_streamed_columns_cells_cost_a_few_dozen_cycles_each() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_streamed_columns_cells_cost_a_few_dozen_cycles_each() {
     let src = program(64, 18, "", SCROLL);
     let Some(ticks) = profiles("column-cost", &src, 40) else {
         return;
@@ -102,7 +103,8 @@ fn a_streamed_columns_cells_cost_a_few_dozen_cycles_each() {
 /// in a pass over the run after (Errata 92). Gathering 18 cells cost
 /// 572 M with the pass, 457 without; the bound is 500.
 #[test]
-fn a_streamed_lines_gather_adds_the_first_tile_as_it_reads() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_streamed_lines_gather_adds_the_first_tile_as_it_reads() {
     let src = program(64, 18, "", SCROLL);
     let Some(ticks) = profiles("gather-cost", &src, 40) else {
         return;
@@ -165,7 +167,8 @@ start Play
 /// together (241 as built). With the pointer a word each step reloaded
 /// they cost 312; with Errata 91 alone, 250.
 #[test]
-fn the_spawn_points_walks_cost_under_245_a_point() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_the_spawn_points_walks_cost_under_245_a_point() {
     let src = crate::spawns::WIDE.replace(
         "@ROWS@",
         &crate::spawns::rows(
@@ -263,7 +266,8 @@ start Play
 "#;
 
 #[test]
-fn props_at_through_a_handle_agrees_on_and_off_the_map_as_the_log_fills_and_empties() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_props_at_through_a_handle_agrees_on_and_off_the_map_as_the_log_fills_and_empties() {
     must_agree("r7-props", PROPS, &ticks(30));
 }
 

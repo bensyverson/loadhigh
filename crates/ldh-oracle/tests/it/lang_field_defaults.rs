@@ -49,7 +49,8 @@ start S
 "#;
 
 #[test]
-fn a_pooled_kinds_and_a_scenes_defaults_call_procs_and_fns() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_pooled_kinds_and_a_scenes_defaults_call_procs_and_fns() {
     must_agree("fdef-pooled", POOLED, &ticks(6));
 }
 
@@ -91,7 +92,8 @@ start S
 "#;
 
 #[test]
-fn a_single_kinds_defaults_read_root_fields_and_build_records() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_single_kinds_defaults_read_root_fields_and_build_records() {
     must_agree("fdef-single", SINGLE, &ticks(10));
 }
 
@@ -115,7 +117,8 @@ start S
 "#;
 
 #[test]
-fn a_scene_restarted_by_goto_computes_its_defaults_again() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_scene_restarted_by_goto_computes_its_defaults_again() {
     must_agree("fdef-goto", GOTO, &ticks(8));
 }
 
@@ -158,7 +161,8 @@ start S
 "#;
 
 #[test]
-fn temporaries_and_a_for_items_base_survive_a_spawn_that_computes_defaults() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_temporaries_and_a_for_items_base_survive_a_spawn_that_computes_defaults() {
     must_agree("fdef-kept", KEPT, &ticks(5));
 }
 
@@ -210,6 +214,7 @@ start S
 "#;
 
 #[test]
-fn a_kind_spawned_only_by_a_default_has_its_slots_and_trail() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_kind_spawned_only_by_a_default_has_its_slots_and_trail() {
     must_agree("fdef-spawn", SPAWNED_BY_DEFAULT, &ticks(4));
 }

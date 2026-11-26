@@ -20,6 +20,7 @@
 )]
 
 mod address;
+pub mod animtiles;
 pub mod ast;
 pub mod canvas;
 mod input;

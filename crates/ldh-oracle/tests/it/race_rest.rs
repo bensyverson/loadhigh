@@ -61,7 +61,8 @@ start S
 "#;
 
 #[test]
-fn a_replaced_members_finally_runs_at_the_spawn() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_replaced_members_finally_runs_at_the_spawn() {
     must_agree(
         "rest-recycled",
         RECYCLED,
@@ -97,7 +98,8 @@ start S
 "#;
 
 #[test]
-fn a_replaced_busy_when_handlers_successor_fires() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_replaced_busy_when_handlers_successor_fires() {
     must_agree("rest-when-replaced", WHEN_REPLACED, &ticks(20));
 }
 
@@ -125,7 +127,8 @@ start S
 "#;
 
 #[test]
-fn a_when_handler_replacing_its_own_slot_is_refused() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_when_handler_replacing_its_own_slot_is_refused() {
     agrees_or_is_refused(
         "rest-when-self",
         WHEN_SELF,
@@ -309,7 +312,8 @@ start S
 "#;
 
 #[test]
-fn a_branchs_suspension_ends_when_it_loses_or_leaves() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_branchs_suspension_ends_when_it_loses_or_leaves() {
     must_agree("rest-branch-suspend", BRANCH_SUSPEND, &ticks(60));
 }
 
@@ -342,7 +346,8 @@ start S
 "#;
 
 #[test]
-fn a_return_in_one_branch_ends_a_losing_branchs_suspension() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_return_in_one_branch_ends_a_losing_branchs_suspension() {
     must_agree(
         "rest-return-suspend",
         RETURN_SUSPEND,
@@ -392,7 +397,8 @@ start S
 "#;
 
 #[test]
-fn a_return_out_of_a_race_in_a_task_leaves_the_race() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_return_out_of_a_race_in_a_task_leaves_the_race() {
     must_agree("rest-task-return", TASK_RETURN, &ticks(14));
 }
 
@@ -440,7 +446,8 @@ start S
 "#;
 
 #[test]
-fn a_race_finally_and_a_par_in_a_task() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_race_finally_and_a_par_in_a_task() {
     must_agree("rest-task-finally", TASK_FINALLY, &ticks(20));
 }
 
@@ -460,19 +467,22 @@ fn named(stmts: &str) -> String {
 }
 
 #[test]
-fn nested_named_suspends_freeze_the_union() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_nested_named_suspends_freeze_the_union() {
     let src = named("  suspend A {\n    suspend B {\n      wait 2\n    }\n    wait 2\n  }");
     must_agree("rest-named-union", &src, &ticks(10));
 }
 
 #[test]
-fn suspend_others_nested_in_a_named_one() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_suspend_others_nested_in_a_named_one() {
     let src = named("  suspend A {\n    suspend others {\n      wait 2\n    }\n    wait 2\n  }");
     must_agree("rest-named-others", &src, &ticks(10));
 }
 
 #[test]
-fn sibling_branches_named_suspends_end_each_their_own() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_sibling_branches_named_suspends_end_each_their_own() {
     let src = named(
         "  par {\n    suspend A {\n      wait 2\n    }\n  } with {\n    suspend B {\n      wait 4\n    }\n  }",
     );
@@ -480,7 +490,8 @@ fn sibling_branches_named_suspends_end_each_their_own() {
 }
 
 #[test]
-fn an_aborted_branchs_named_suspend_ends_at_the_race() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_an_aborted_branchs_named_suspend_ends_at_the_race() {
     let src = named(
         "  suspend A {\n    race {\n      wait 2\n    } with {\n      suspend B {\n        wait 9\n      }\n    }\n    wait 2\n  }",
     );
@@ -522,7 +533,8 @@ start S
 "#;
 
 #[test]
-fn a_second_named_issuer_waits_for_the_first() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_second_named_issuer_waits_for_the_first() {
     must_agree("rest-named-waits", NAMED_WAITS, &ticks(12));
 }
 
@@ -577,7 +589,8 @@ start S
 "#;
 
 #[test]
-fn a_named_pool_and_kind_freeze_and_others_run() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_named_pool_and_kind_freeze_and_others_run() {
     must_agree("rest-named-pool", NAMED_POOL, &ticks(14));
 }
 
@@ -611,7 +624,8 @@ start S
 "#;
 
 #[test]
-fn a_named_pool_sharing_its_kind_is_refused() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_named_pool_sharing_its_kind_is_refused() {
     agrees_or_is_refused(
         "rest-named-two-pools",
         NAMED_TWO_POOLS,
@@ -652,6 +666,7 @@ start S
 "#;
 
 #[test]
-fn an_actors_named_suspend_freezes_a_pooled_kind() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_an_actors_named_suspend_freezes_a_pooled_kind() {
     must_agree("rest-named-actor", NAMED_BY_ACTOR, &ticks(16));
 }

@@ -56,7 +56,8 @@ start S
 
 /// The same `kill self` written in the branch itself (no proc).
 #[test]
-fn kill_self_by_reference_in_a_race_no_proc() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_kill_self_by_reference_in_a_race_no_proc() {
     agrees_or_is_refused(
         "racew-killref-race",
         r#"game T { target: dmg, edition: 1 }
@@ -98,7 +99,8 @@ start S
 /// An own `kill` in one branch of a `par` in a task while the other
 /// branch holds a suspension: it ends in phase 5.
 #[test]
-fn own_kill_in_a_task_par_with_a_suspension() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_own_kill_in_a_task_par_with_a_suspension() {
     agrees_or_is_refused(
         "racew-task-par-kill",
         r#"game T { target: dmg, edition: 1 }
@@ -140,7 +142,8 @@ start S
 /// A `return` out of a task's race while a loser holds a suspension: the
 /// suspension ends at the return (an exit the trail goes on from).
 #[test]
-fn return_from_a_task_race_ends_a_suspension_at_once() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_return_from_a_task_race_ends_a_suspension_at_once() {
     agrees_or_is_refused(
         "racew-task-race-return",
         r#"game T { target: dmg, edition: 1 }
@@ -186,7 +189,8 @@ start S
 /// A `goto` in a task's race, the task awaited inside an actor's race,
 /// while a loser of the outer race holds a suspension.
 #[test]
-fn goto_in_a_task_race_inside_a_race() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_goto_in_a_task_race_inside_a_race() {
     agrees_or_is_refused(
         "racew-task-race-goto",
         r#"game T { target: dmg, edition: 1 }
@@ -235,7 +239,8 @@ start S
 
 /// A walk whose body awaits a task that waits.
 #[test]
-fn walk_body_awaits_a_waiting_task() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_walk_body_awaits_a_waiting_task() {
     agrees_or_is_refused(
         "racew-walk-await",
         r#"game T { target: dmg, edition: 1 }
@@ -272,7 +277,8 @@ start S
 /// A walk whose body waits while members kill themselves at staggered
 /// ticks, some in the very tick the walk would visit them.
 #[test]
-fn walk_waits_while_members_die_on_their_visit_tick() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_walk_waits_while_members_die_on_their_visit_tick() {
     agrees_or_is_refused(
         "racew-walk-die",
         r#"game T { target: dmg, edition: 1 }
@@ -315,7 +321,8 @@ start S
 /// The same, the walk in the scene's own script, waiting on some members
 /// only and `continue` on the rest.
 #[test]
-fn scene_walk_waits_while_members_die() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_scene_walk_waits_while_members_die() {
     agrees_or_is_refused(
         "racew-scene-walk-die",
         r#"game T { target: dmg, edition: 1 }
@@ -358,7 +365,8 @@ start S
 /// `every N` whose body waits exactly N, N - 1 and N + 1 ticks, and an
 /// `every 1` whose body yields.
 #[test]
-fn every_body_wait_boundaries() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_every_body_wait_boundaries() {
     agrees_or_is_refused(
         "racew-every-bounds",
         r#"game T { target: dmg, edition: 1 }
@@ -401,7 +409,8 @@ start S
 /// `every N` whose body waits, in an actor frozen by another's `suspend`
 /// for a while (mid-body and idle).
 #[test]
-fn every_body_waits_across_a_freeze() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_every_body_waits_across_a_freeze() {
     agrees_or_is_refused(
         "racew-every-freeze",
         r#"game T { target: dmg, edition: 1 }
@@ -440,7 +449,8 @@ start S
 /// `every N` whose body awaits a task, and one whose body walks a pool
 /// with a wait.
 #[test]
-fn every_body_awaits_and_walks() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_every_body_awaits_and_walks() {
     agrees_or_is_refused(
         "racew-every-await-walk",
         r#"game T { target: dmg, edition: 1 }
@@ -483,7 +493,8 @@ start S
 /// so the later branch does not run that tick, and the `finally` reads
 /// its count.
 #[test]
-fn kill_self_by_reference_in_a_first_branch() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_kill_self_by_reference_in_a_first_branch() {
     agrees_or_is_refused(
         "racew-zap-first",
         r#"game T { target: dmg, edition: 1 }
@@ -533,7 +544,8 @@ start S
 /// The same `kill self` written in the branch (no proc): the `finally`
 /// runs at the statement, before L's turn, in the interpreter.
 #[test]
-fn kill_self_by_reference_in_a_first_branch_no_proc() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_kill_self_by_reference_in_a_first_branch_no_proc() {
     agrees_or_is_refused(
         "racew-killref-first",
         r#"game T { target: dmg, edition: 1 }

@@ -1,6 +1,6 @@
 // std.bigsprite. A big sprite is an actor with no sprite of its own: its picture is drawn on
 // the background, over the map cells it stands on. Maps are `cell 16`, as std.grid's are.
-record Cell { x: i8, y: i8 }                 // std.grid's; `use std.grid { Cell }` in the module
+use std.grid { Cell }                        // the one Cell: a game's grid and its big sprites share it
 
 let CELL_SHIFT: u8 = 4                       // 16 px cells
 let NOWHERE: i8 = -128                       // a cell no box reaches
@@ -80,7 +80,7 @@ proc mend(level: map, at: Cell, wide: u8, tall: u8, keep: Cell) {
     var x = at.x
     repeat wide {
       if !inside(Cell(x: x, y: y), keep, wide, tall) {
-        settile(level, x as i16, y as i16, tile_at(level, x as i16, y as i16))
+        repaint(level, x as i16, y as i16)
       }
       x += 1
     }

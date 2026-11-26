@@ -9,7 +9,8 @@ use crate::rv113_probes::{PRESS_A, TEN, must_agree};
 /// A `u16` temporary takes two bytes: the `let` after it starts past both,
 /// so `x`'s high byte survives `y`.
 #[test]
-fn a_two_byte_local_keeps_its_high_byte_beside_a_later_local() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_two_byte_local_keeps_its_high_byte_beside_a_later_local() {
     must_agree(
         "t16",
         r"game T16 { target: dmg, edition: 1 }
@@ -66,7 +67,8 @@ start S
 /// In a `for` body the saved base sits under the temporaries kept across
 /// an `emit`: the owner's field read after it still reads the owner.
 #[test]
-fn a_local_survives_an_emit_in_a_for_body() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_local_survives_an_emit_in_a_for_body() {
     must_agree(
         "letfor",
         r"game LetFor { target: dmg, edition: 1 }
@@ -106,7 +108,8 @@ start S
 /// are compared only in the scenes that hold it; back in one of those,
 /// the scene change has cleared them again.
 #[test]
-fn a_group_of_two_of_three_scenes_is_compared_only_in_them() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_group_of_two_of_three_scenes_is_compared_only_in_them() {
     must_agree(
         "threescenes",
         r"game Three { target: dmg, edition: 1 }

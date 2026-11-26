@@ -135,6 +135,16 @@ impl Lower<'_> {
             Name::Local(_) if self.is_item(n) => {
                 Err(self.unsupported("a `for` item as a value other than into a frame's place", o))
             }
+            Name::SelfActor => Err(self.unsupported(
+                "`self` as a value other than a call's argument or into a frame's place",
+                o,
+            )),
+            // `let o = spawn K else` names K's one slot and writes no
+            // frame slot, so a read of it would be of a slot nothing wrote.
+            Name::Local(slot) if self.single_refs.contains_key(&slot.0) => Err(self.unsupported(
+                "a `let o = spawn K else` local as a value other than a call's argument or an actor's field (it names its kind's one slot)",
+                o,
+            )),
             Name::Local(slot) if self.framed() => one(self.frame_local(*slot, o)?)
                 .ok_or_else(|| self.unsupported("a whole record or vector here", o)),
             Name::SceneField(s, f) => {
@@ -304,22 +314,21 @@ impl Lower<'_> {
         let o = &e.origin;
         match &e.kind {
             // A `for` item (or `it`) as a reference: its slot's address,
-            // the base (patterns.md Errata 39).
-            _ if self.item_ref(e) => {
+            // the base (patterns.md Errata 39); `self`'s, the base or
+            // inside a `for` the saved base.
+            _ if self.base_ref(e) => {
                 let Operand::Abs { address, .. } = dst else {
                     return Err(self.unsupported(
-                        "a `for` item as a value other than into a frame's place",
+                        "a `for` item or `self` as a value other than into a frame's place",
                         o,
                     ));
                 };
+                let (slot, _) = self.own_slot(e);
                 self.op(
                     o,
                     Op::Addr {
                         dst: address,
-                        of: Operand::Base {
-                            offset: 0,
-                            ty: Scalar::U8,
-                        },
+                        of: slot,
                     },
                 );
             }
@@ -372,6 +381,9 @@ impl Lower<'_> {
                     self.operands(lhs, rhs)?
                 };
                 let op = arith(*op).unwrap_or(Arith::Add);
+                if self.pow2_division(o, op, &dst, &a, &b) {
+                    return Ok(());
+                }
                 self.op(o, Op::Bin { op, dst, a, b });
             }
             // `&&` and `||` as a value, `==` or `!=` of records, and of
@@ -423,6 +435,72 @@ impl Lower<'_> {
             _ => self.value_into(e, dst)?,
         }
         Ok(())
+    }
+
+    /// An unsigned integer `/` or `%` by a constant power of two as the
+    /// shift or mask that gives the same result, instead of the backend's
+    /// software division; whether it did. Signed types truncate toward
+    /// zero, which a shift does not, and `fx` and `px` are signed, so
+    /// neither is touched.
+    fn pow2_division(
+        &mut self,
+        o: &Origin,
+        op: Arith,
+        dst: &Operand,
+        a: &Operand,
+        b: &Operand,
+    ) -> bool {
+        let ty = dst.ty();
+        let Operand::Imm { value, ty: bty } = b else {
+            return false;
+        };
+        let divisor_ok = *value > 0 && value & (value - 1) == 0;
+        if !matches!(op, Arith::Div | Arith::Rem)
+            || !ty.integer()
+            || ty.signed()
+            || a.ty() != ty
+            || *bty != ty
+            || !divisor_ok
+        {
+            return false;
+        }
+        if op == Arith::Rem {
+            let mask = Operand::Imm {
+                value: value - 1,
+                ty,
+            };
+            self.op(
+                o,
+                Op::Bin {
+                    op: Arith::And,
+                    dst: dst.clone(),
+                    a: a.clone(),
+                    b: mask,
+                },
+            );
+            return true;
+        }
+        if a != dst {
+            self.op(
+                o,
+                Op::Copy {
+                    dst: dst.clone(),
+                    src: a.clone(),
+                },
+            );
+        }
+        let n = value.trailing_zeros() as u8;
+        if n > 0 {
+            self.op(
+                o,
+                Op::Shift {
+                    dst: dst.clone(),
+                    left: false,
+                    n,
+                },
+            );
+        }
+        true
     }
 
     /// A condition the next terminator consumes. `and`, `or` and `not` go

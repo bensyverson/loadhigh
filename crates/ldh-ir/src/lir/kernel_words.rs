@@ -34,11 +34,18 @@ pub enum Kernel {
     /// canvas.asm: a canvas built-in's arguments and working state,
     /// linked in a program with a canvas.
     Canvas,
+    /// animtiles.asm: which scene's declarations the state is of, the
+    /// declaration counters and the step's working bytes, linked in a
+    /// program whose scenes run a tile animation.
+    AnimTiles,
+    /// canvas_stamp.asm: `stamp`'s walk of a frame's objects and rows,
+    /// linked in a program that stamps.
+    Stamp,
 }
 
 impl Kernel {
     /// Every kernel, in the order the lowering places their words.
-    pub const ALL: [Kernel; 9] = [
+    pub const ALL: [Kernel; 11] = [
         Kernel::Queue,
         Kernel::Cut,
         Kernel::TextFixed,
@@ -48,6 +55,8 @@ impl Kernel {
         Kernel::Math32,
         Kernel::Music,
         Kernel::Canvas,
+        Kernel::AnimTiles,
+        Kernel::Stamp,
     ];
 
     /// The kernel's words, in address order, and their bytes; each asm
@@ -97,6 +106,45 @@ impl Kernel {
                 ("wCvFresh", 1),
                 ("wCvLoaded", 1),
             ],
+            // animtiles.asm: the scene (plus one; 0 none) whose
+            // declarations tick, the scene a start made (plus one) to
+            // take over at the next tick, whether the tick's phase 5
+            // started a scene, whether the ticking scene's frame 0 is
+            // written; each declaration's ticks to its next step and its
+            // frame; then the step's working bytes (the declaration, the
+            // base and the frame it looks at, the bytes and bank of a
+            // write, the base's frames and the record's end).
+            Kernel::AnimTiles => &[
+                ("wAnimScene", 1),
+                ("wAnimPend", 1),
+                ("wAnimFresh", 1),
+                ("wAnimRun", 1),
+                ("wAnimLeft", super::MAX_ANIM_DECLS as u16),
+                ("wAnimShow", super::MAX_ANIM_DECLS as u16),
+                ("wAnimI", 1),
+                ("wAnimN", 1),
+                ("wAnimMode", 1),
+                ("wAnimEvery", 1),
+                ("wAnimFirst", 1),
+                ("wAnimNF", 1),
+                ("wAnimBn", 1),
+                ("wAnimNow", 1),
+                ("wAnimPrev", 1),
+                ("wAnimBytes", 1),
+                ("wAnimBank", 1),
+                ("wAnimFrames", 2),
+                ("wAnimEnd", 2),
+            ],
+            // canvas_stamp.asm: the data cursor, the objects left in the
+            // frame, the rows left in the object, and the object's x and
+            // the row's y on the canvas.
+            Kernel::Stamp => &[
+                ("wStCur", 2),
+                ("wStObjs", 1),
+                ("wStRows", 1),
+                ("wStX", 1),
+                ("wStY", 1),
+            ],
             Kernel::Music => &[
                 ("wMusicSong", 1),
                 ("wMusicState", 1),
@@ -128,6 +176,8 @@ impl Kernel {
             Kernel::TextWait => !p.text_waits.is_empty(),
             Kernel::Music => !p.songs.is_empty(),
             Kernel::Canvas => !p.canvases.is_empty(),
+            Kernel::AnimTiles => p.anim_tiles.is_some(),
+            Kernel::Stamp => !p.stamps.is_empty(),
             Kernel::Math32 => {
                 ops(p).any(|op| matches!(op, Op::Bin { op, dst, .. } if is_wide(*op, dst)))
             }

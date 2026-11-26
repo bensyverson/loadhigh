@@ -15,7 +15,7 @@ until the game calls restore.
 The record is laid out for you and carries a check value, so a blank or
 damaged slot reads as no save: has_save and restore give false.
 With save_slots: N each slot keeps its place when an update adds saved
-vars; without it the slot count follows the saved vars.
+vars; without it the slot count follows the saved vars and canvases.
 A slot is a u8. save and restore are procs: call them as statements
 or as the whole right side, let ok = restore(0).
 
@@ -28,7 +28,14 @@ To test a save, a test block can load a save file and cut the power:
   power_cycle               restart; only the cartridge memory survives
 The path is read from the folder of the .ldh file the test is in, and the
 file must be the game's sram: bytes long, as the ROM's .sav is.
-ldh run takes --sav f the same way.
+
+Cost: a record is copied byte for byte and checked, so it grows with what
+is saved. With one small var, save is about 2,900 M-cycles (a tick is
+17,556) and restore and has_save about 700. A saved canvas dominates: with
+a 128 by 96 one (3 KB), save and restore are each about 97,000, five
+frames, in one tick that no other work shares (do them in a cut), and
+has_save stays about 700. ldh measure --keys-file keys.txt, with keys that
+press the save and the load, shows yours.
 
 Traps: restore without has_save first is flagged; check its bool. A saved
 var changed but never passed to save is lost at power-off. Only a game with

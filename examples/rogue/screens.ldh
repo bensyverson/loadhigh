@@ -1,0 +1,102 @@
+// The title, death and victory screens.
+
+proc new_game() {
+  playing = true
+  hx = START_X
+  hy = START_Y
+  hp = 12
+  maxhp = 12
+  atk = 2
+  def = 0
+  potions = 1
+  gold = 0
+  xp = 0
+  lvl = 1
+  turns = 0
+  taken = [0, 0, 0, 0]
+}
+
+fn any_pressed() -> bool { return pressed.a || pressed.left || pressed.right || pressed.up || pressed.down }
+
+scene Title {
+  clear(bg)
+  center("OGRE WILDS", 3)
+  center("A ROGUELIKE", 5)
+  if has_save(0) {
+    let ok = restore(0)
+    if ok && playing {
+      center("SEED {seed}", 8)
+      // A two-line choice by hand: `menu` would bring the text-wait
+      // machinery, 1.3 KB of ROM bank 0, which this game cannot spare.
+      text "  CONTINUE" at (5, 11)
+      text "  NEW WORLD" at (5, 12)
+      var pick: u8 = 0
+      loop {
+        text ">" at (5, 11 + pick)
+        wait until pressed.a || pressed.up || pressed.down
+        if pressed.a { break }
+        text " " at (5, 11 + pick)
+        pick = 1 - pick
+        yield
+      }
+      if pick == 0 { cut fade 16 { goto World } }
+      cut {
+        clear(bg)
+        center("OGRE WILDS", 3)
+        center("A ROGUELIKE", 5)
+      }
+    }
+  }
+  center("PICK A SEED", 8)
+  center("LEFT RIGHT UP DOWN", 14)
+  center("A TO BEGIN", 15)
+  // The seed rolls with the clock until a button is touched, so each new
+  // game differs; then the pad picks one by hand.
+  while !any_pressed() {
+    seed = (ticks as! u16) | 1
+    text "  SEED {seed:5}  " at (3, 10)
+    yield
+  }
+  while !pressed.a {
+    if pressed.right { seed +%= 1 }
+    if pressed.left { seed -%= 1 }
+    if pressed.up { seed +%= 100 }
+    if pressed.down { seed -%= 100 }
+    if seed == 0 { seed = 1 }
+    text "  SEED {seed:5}  " at (3, 10)
+    yield
+    wait until any_pressed()
+  }
+  new_game()
+  save(0)
+  cut fade 16 { goto World }
+}
+
+scene GameOver {
+  clear(bg)
+  playing = false
+  save(0)
+  center("YOU HAVE DIED", 5)
+  center("TURN {turns}", 8)
+  center("LEVEL {lvl}  GOLD {gold}", 10)
+  center("SEED {seed}", 12)
+  wait 30
+  wait press start
+  goto Title
+}
+
+scene Victory {
+  clear(bg)
+  playing = false
+  save(0)
+  center("THE OGRE IS SLAIN!", 4)
+  center("THE WILDS ARE SAFE", 6)
+  center("TURN {turns}", 9)
+  center("LEVEL {lvl}  GOLD {gold}", 11)
+  center("SEED {seed}", 13)
+  wait 30
+  wait press start
+  goto Title
+}
+
+start Title

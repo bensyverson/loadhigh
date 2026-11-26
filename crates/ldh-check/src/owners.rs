@@ -96,6 +96,8 @@ pub(crate) fn elaborator_only(code: Code) -> bool {
             | Code::TextOutsideMap
             | Code::TextTooLong
             | Code::BlitOutsideMap
+            | Code::BlitCanvasHandle
+            | Code::StampSpriteHandle
             | Code::FixedRowUndeclared
             | Code::HudOverlay
             | Code::SfxVoiceOwned

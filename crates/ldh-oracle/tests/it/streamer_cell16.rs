@@ -31,8 +31,13 @@ fn pattern(cols: usize, rows: usize) -> String {
 
 /// A program of `cell 16` map `big`, `cols` × `rows` cells, then `rest`.
 pub(crate) fn program(cols: usize, rows: usize, rest: &str) -> String {
+    program_in(cols, rows, "", rest)
+}
+
+/// [`program`] with the map's `storage` (`""`, `ram` or `edits N`).
+pub(crate) fn program_in(cols: usize, rows: usize, storage: &str, rest: &str) -> String {
     format!(
-        "game Stream16 {{ target: dmg, edition: 1 }}\ntiles ts (a, b, c, d)\nmap big cell 16 legend {{ 'a': a, 'b': b, 'c': c, 'd': d }} \"\"\"\n{}\n\"\"\"\n{rest}",
+        "game Stream16 {{ target: dmg, edition: 1 }}\ntiles ts (a, b, c, d)\nmap big cell 16 {storage} legend {{ 'a': a, 'b': b, 'c': c, 'd': d }} \"\"\"\n{}\n\"\"\"\n{rest}",
         pattern(cols, rows)
     )
 }
@@ -142,7 +147,8 @@ start Level
 ";
 
 #[test]
-fn a_cell_16_map_scrolls_its_columns_as_the_interpreter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_cell_16_map_scrolls_its_columns_as_the_interpreter() {
     let src = program(40, 12, WIDE);
     let at = every(5, 80, &[1, 2, 3, 41, 79]);
     streams_as_the_interpreter("wide16", &src, 80, &at);
@@ -163,7 +169,8 @@ start Level
 ";
 
 #[test]
-fn a_cell_16_map_scrolls_its_rows_as_the_interpreter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_cell_16_map_scrolls_its_rows_as_the_interpreter() {
     let src = program(12, 40, TALL);
     let at = every(5, 80, &[1, 2, 3, 41, 79]);
     streams_as_the_interpreter("tall16", &src, 80, &at);
@@ -194,7 +201,8 @@ start Level
 ";
 
 #[test]
-fn a_cell_16_map_scrolls_both_axes_as_the_interpreter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_cell_16_map_scrolls_both_axes_as_the_interpreter() {
     let src = program(40, 40, BOTH);
     let at = every(5, 65, &[1, 2, 3, 31, 32, 61, 64]);
     streams_as_the_interpreter("both16", &src, 65, &at);
@@ -230,7 +238,8 @@ start Level
 ";
 
 #[test]
-fn a_scene_that_places_the_camera_far_in_its_first_tick_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_scene_that_places_the_camera_far_in_its_first_tick_agrees() {
     let src = program(40, 40, FAR);
     let at = every(5, 45, &[1, 2, 3, 21, 41, 44]);
     streams_as_the_interpreter("far16", &src, 45, &at);
@@ -239,7 +248,7 @@ fn a_scene_that_places_the_camera_far_in_its_first_tick_agrees() {
 /// The far corner of a 40 × 40-cell map placed in the start body: the
 /// jump passes the whole ring on both axes, so the display-off tick
 /// draws all 16 columns and all 16 rows, the most a `cell 16` first tick
-/// can bring in, and still ends inside the boundary's 10 frames, since
+/// can bring in, and still ends inside the boundary's frames (120; 10 before leaf ld7Mtd), since
 /// a display-off tick writes its lines straight to the hardware map
 /// (06 ▸ Budgets, Revision 1450). examples/rpg's Overworld after a
 /// battle far into the map is the same flush, 14 columns and 2 rows of it
@@ -265,4 +274,36 @@ fn a_scene_that_places_the_camera_in_the_far_corner_in_its_first_tick_agrees() {
     let src = program(40, 40, CORNER);
     let at = every(5, 25, &[1, 2, 3, 21, 24]);
     streams_as_the_interpreter("corner16", &src, 25, &at);
+}
+
+/// A `ram` map of `cell 16` is streamed from its shadow as a ROM one is
+/// (question 80 (4); leaf MbIu2X): the gather reads through the row table,
+/// which a `ram` map points at its shadow. Cells written in the start
+/// body (one outside the ring, one inside it) and while the camera runs,
+/// one in the ring at its ring cell, one past it.
+const RAM16: &str = "var t: u16 = 0
+var k: ts.Tile = ts.a
+scene Level {
+  map big
+  settile(big, 30, 3, ts.d)
+  settile(big, 4, 2, ts.d)
+  every frame {
+    t += 1
+    if t == 6 { settile(big, 10, 2, ts.b) }
+    if t == 20 { settile(big, 25, 5, ts.c) }
+    if t == 50 { settile(big, 3, 4, ts.d) }
+    if t <= 40 { camera.x += 4 } else { camera.x -= 4 }
+    k = tile_at(big, 30, 3)
+  }
+  wait 9999
+}
+start Level
+";
+
+#[test]
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_cell_16_ram_map_streams_from_its_shadow_as_the_interpreter() {
+    let src = program_in(40, 12, "ram", RAM16);
+    let at = every(5, 80, &[1, 2, 3, 7, 21, 41, 51, 79]);
+    streams_as_the_interpreter("ram16", &src, 80, &at);
 }

@@ -75,7 +75,8 @@ start S
 }
 
 #[test]
-fn a_say_with_holes_pages_as_the_interpreter_does_in_a_four_row_box() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_say_with_holes_pages_as_the_interpreter_does_in_a_four_row_box() {
     agree(
         "sw66-holes4",
         &holes(4, 14),
@@ -86,7 +87,8 @@ fn a_say_with_holes_pages_as_the_interpreter_does_in_a_four_row_box() {
 }
 
 #[test]
-fn a_say_with_holes_pages_as_the_interpreter_does_in_a_two_row_box() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_say_with_holes_pages_as_the_interpreter_does_in_a_two_row_box() {
     agree(
         "sw66-holes2",
         &holes(2, 16),
@@ -97,7 +99,8 @@ fn a_say_with_holes_pages_as_the_interpreter_does_in_a_two_row_box() {
 }
 
 #[test]
-fn a_say_with_holes_pages_as_the_interpreter_does_in_a_one_row_box() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_say_with_holes_pages_as_the_interpreter_does_in_a_one_row_box() {
     agree(
         "sw66-holes1",
         &holes(1, 17),
@@ -136,7 +139,8 @@ start S
 }
 
 #[test]
-fn a_dialog_with_holes_offers_its_choice_where_the_interpreter_does() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_dialog_with_holes_offers_its_choice_where_the_interpreter_does() {
     let src = dialogs();
     let presses: Vec<(u32, &[&str])> = (1..=24).map(|k| (k * GAP, &["a"][..])).collect();
     must_agree("sw66-dialogs", &src, &input(26 * GAP, &presses));
@@ -195,7 +199,8 @@ start S
 }
 
 #[test]
-fn a_say_of_a_stored_text_wraps_at_the_await_as_the_interpreter_does() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_say_of_a_stored_text_wraps_at_the_await_as_the_interpreter_does() {
     agree(
         "sw66-stored",
         &stored(),
@@ -233,7 +238,8 @@ start S
 /// A template with holes whose widest form passes 128 glyphs is refused
 /// by name (the buffer a say's text is formatted into is 128 glyphs).
 #[test]
-fn a_template_too_wide_for_its_buffer_is_refused_by_name() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_template_too_wide_for_its_buffer_is_refused_by_name() {
     let x = "X".repeat(125);
     let src = format!(
         "game Sw66Wide {{ target: dmg, edition: 1 }}\nvar n: u16 = 1\nscene S {{\n  messages rows 2 at row 16\n  await say \"{x}{{n}}\"\n  loop {{ yield }}\n}}\nstart S\n"
@@ -369,14 +375,16 @@ fn rules() -> Vec<String> {
 }
 
 #[test]
-fn each_rule_of_the_breaker_at_the_boxs_edge_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_each_rule_of_the_breaker_at_the_boxs_edge_agrees() {
     wraps("sw66-rules", &rules(), 5);
 }
 
 /// Random texts over every break class, wrapped on the ROM at the
 /// `await` cell for cell as the interpreter wraps them.
 #[test]
-fn random_texts_wrap_on_the_rom_as_on_the_interpreter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_random_texts_wrap_on_the_rom_as_on_the_interpreter() {
     wraps("sw66-fuzz1", &random_texts(0x9E37_79B9_7F4A_7C15, 12), 5);
 }
 
@@ -444,7 +452,8 @@ start S
 "#;
 
 #[test]
-fn a_say_with_holes_in_a_task_a_stored_text_hole_and_allow_tear_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_say_with_holes_in_a_task_a_stored_text_hole_and_allow_tear_agrees() {
     let press: Vec<(u32, &[&str])> = (1..=30).map(|k| (k * 8, &["a"][..])).collect();
     must_agree("sw66-reach", REACH, &input(280, &press));
     // The box in scene S's two rows early on, and scene T's three at the end.

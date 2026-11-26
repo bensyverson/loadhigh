@@ -33,13 +33,19 @@ floor, ceil and round are explicit. >> on a signed value floors, which is
 not division for negatives. A fixed-point literal that is not a whole
 number of 256ths is rounded to the nearest and warned about. Dividing by a
 constant 0 is refused, and so is a constant shift count at or past the
-width (hp << 8 on a u8): a shift never masks its count.
+width (hp << 8 on a u8): a shift never masks its count. fx stops at
+127.996, so 256 / cos(a) overflows: divide in px, 256 / (c as px).
 
   min max clamp            one type, as for +;  abs keeps its type
   sign(x)                  an i8: -1, 0 or 1
-  rand(1, 6)               1 to 6, both ends included; a proc-like call
+  rand(1, 6)               1 to 6, whole numbers, a proc-like call; for a
+                           px: let r: u8 = rand(40, 104), then r as px
   rng bag seeded 7         a named stream: bag.rand(0, 3); never seed 0
-  sin(angle), aim(from, to, speed, dirs)   read tables
+  bag.reseed(n)            restart a stream from n, 1 to 65535 (a constant
+                           0 is D-RNG-SEED-ZERO): the same n replays the
+                           same numbers; save n to bring a floor back
+                           (ldh help recipes floor)
+  sin(angle), cos(angle), aim(from, to, speed, dirs)   read tables
   angle_of(v), rotated(v, by)   an angle is a u8, 256 to a turn
 
 Traps: hp -= 2 can step over zero, which stops ldh run; test first or use

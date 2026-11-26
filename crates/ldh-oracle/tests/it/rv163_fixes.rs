@@ -28,7 +28,8 @@ fn task_fade(n: u32, w: u32) -> String {
 }
 
 #[test]
-fn a_fade_in_a_task_agrees_with_the_interpreter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_fade_in_a_task_agrees_with_the_interpreter() {
     // Runs of 19, 20, 20 and 1: one-byte counters.
     bgp_agrees("rv163-taskfade", &task_fade(60, 20), 70);
 }
@@ -62,7 +63,8 @@ start S
 "#;
 
 #[test]
-fn a_fade_a_race_drops_agrees_with_the_interpreter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_fade_a_race_drops_agrees_with_the_interpreter() {
     bgp_agrees("rv163-racefade", RACE_FADE, 40);
 }
 
@@ -74,7 +76,8 @@ fn fixed_text(settings: &str, text: &str) -> String {
 }
 
 #[test]
-fn a_fixed_text_above_the_box_from_an_actor_is_refused_before_both_sides() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_fixed_text_above_the_box_from_an_actor_is_refused_before_both_sides() {
     refused_before_both_sides(
         "rv163-textabove",
         &fixed_text(
@@ -85,7 +88,8 @@ fn a_fixed_text_above_the_box_from_an_actor_is_refused_before_both_sides() {
 }
 
 #[test]
-fn a_text_past_a_top_hud_from_an_actor_is_refused_before_both_sides() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_text_past_a_top_hud_from_an_actor_is_refused_before_both_sides() {
     refused_before_both_sides(
         "rv163-textpasthud",
         &fixed_text("hud top 2", "text \"HI\" at (1, 2)"),
@@ -93,7 +97,8 @@ fn a_text_past_a_top_hud_from_an_actor_is_refused_before_both_sides() {
 }
 
 #[test]
-fn a_text_running_on_past_a_top_hud_from_an_actor_is_refused_before_both_sides() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_text_running_on_past_a_top_hud_from_an_actor_is_refused_before_both_sides() {
     refused_before_both_sides(
         "rv163-textrunon",
         &fixed_text("hud top 2", "text \"ABCD\" at (30, 1)"),

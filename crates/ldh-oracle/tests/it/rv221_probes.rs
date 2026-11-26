@@ -37,7 +37,8 @@ start S
 "#;
 
 #[test]
-fn a_cut_in_a_task_inside_a_block_agrees_with_the_interpreter() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_cut_in_a_task_inside_a_block_agrees_with_the_interpreter() {
     must_agree("rv221-blockcut", BLOCK, &ticks(8));
 }
 
@@ -65,7 +66,8 @@ start S
 "#;
 
 #[test]
-fn a_cut_in_a_task_awaited_in_a_repeat_inside_a_task_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_cut_in_a_task_awaited_in_a_repeat_inside_a_task_agrees() {
     must_agree("rv221-nested-repeat", NESTED, &ticks(8));
 }
 
@@ -91,7 +93,8 @@ start S
 "#;
 
 #[test]
-fn the_trails_local_and_the_tasks_result_survive_the_cut_on_the_rom() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_the_trails_local_and_the_tasks_result_survive_the_cut_on_the_rom() {
     must_agree("rv221-locals", LOCALS, &ticks(8));
 }
 

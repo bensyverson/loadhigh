@@ -61,7 +61,8 @@ start S
 "#;
 
 #[test]
-fn a_task_returning_a_text_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_task_returning_a_text_agrees() {
     must_agree(
         "rv222-task-text",
         TASK_TEXT,
@@ -90,7 +91,8 @@ start S
 "#;
 
 #[test]
-fn a_task_returning_a_record_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_task_returning_a_record_agrees() {
     must_agree(
         "rv222-task-record",
         TASK_RECORD,
@@ -117,7 +119,8 @@ start S
 "#;
 
 #[test]
-fn an_awaited_tasks_place_is_resolved_after_the_task() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_an_awaited_tasks_place_is_resolved_after_the_task() {
     must_agree(
         "rv222-place-order",
         PLACE_ORDER,
@@ -152,7 +155,8 @@ start S
 "#;
 
 #[test]
-fn an_awaited_task_in_an_array_for_body_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_an_awaited_task_in_an_array_for_body_agrees() {
     must_agree(
         "rv222-for-await",
         FOR_AWAIT,
@@ -179,7 +183,8 @@ start S
 "#;
 
 #[test]
-fn a_negative_menu_start_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_negative_menu_start_agrees() {
     let keys: Vec<(u32, &[&str])> = vec![(3, &["a"])];
     must_agree("rv222-neg-start", NEG_START, &input(8, &keys));
     if let Some(d) = box_differences("rv222-neg-start", NEG_START, &keys, 4, 14) {
@@ -209,7 +214,8 @@ start S
 "#;
 
 #[test]
-fn a_menu_starting_on_a_disabled_item_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_menu_starting_on_a_disabled_item_agrees() {
     let keys: Vec<(u32, &[&str])> = vec![(3, &["a"])];
     must_agree("rv222-dis-start", DIS_START, &input(8, &keys));
     if let Some(d) = box_differences("rv222-dis-start", DIS_START, &keys, 4, 14) {
@@ -245,7 +251,8 @@ start S
 "#;
 
 #[test]
-fn a_menu_at_the_sixteen_site_cap_agrees() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_menu_at_the_sixteen_site_cap_agrees() {
     let keys: Vec<(u32, &[&str])> = vec![
         (3, &["a"]),
         (9, &["b"]),

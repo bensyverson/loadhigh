@@ -19,6 +19,14 @@ pub struct CliError {
     pub exit: u8,
     pub message: String,
     pub remedy: String,
+    /// The WRAM figures of a program too big for WRAM, which `ldh budget`
+    /// renders as its report; not on the wire (they are in `message`).
+    #[serde(skip)]
+    pub overrun: Option<Box<ldh_lower::WramOverrun>>,
+    /// The bank plan's figures of a game it cannot place, which `ldh
+    /// budget` renders as its report; not on the wire.
+    #[serde(skip)]
+    pub rom_overflow: Option<Box<ldh_gb::RomOverflow>>,
 }
 
 impl CliError {
@@ -28,7 +36,22 @@ impl CliError {
             exit: code.exit().code(),
             message: message.into(),
             remedy: remedy.into(),
+            overrun: None,
+            rom_overflow: None,
         }
+    }
+
+    /// This error, which is a program past WRAM, carrying its figures.
+    pub fn with_overrun(mut self, overrun: ldh_lower::WramOverrun) -> Self {
+        self.overrun = Some(Box::new(overrun));
+        self
+    }
+
+    /// This error, which is a game the bank plan cannot place, carrying
+    /// its figures.
+    pub fn with_rom_overflow(mut self, overflow: ldh_gb::RomOverflow) -> Self {
+        self.rom_overflow = Some(Box::new(overflow));
+        self
     }
 
     pub fn exit_code(&self) -> ExitCode {

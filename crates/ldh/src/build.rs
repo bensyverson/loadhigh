@@ -7,6 +7,7 @@
 //! ldh-gb names `file:line:owner`, so it is reported at that `.ldh` line.
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use ldh_check::Checked;
@@ -133,32 +134,21 @@ pub(crate) fn build_into(
     build_rom(path, g, checked, rom, passes, None)
 }
 
-/// [`build_into`], powering on in scene `start` where it names one
-/// (`ldh test --on rom`'s ROM for a test `in` another scene than the
-/// program's `start`), and the LIR built.
-pub(crate) fn build_lir_into(
-    path: &str,
-    g: &game::Game,
-    checked: &Checked<'_>,
-    rom: &Path,
-    passes: &ldh_opt::Passes,
-    start: Option<&str>,
-) -> Result<(Layout, ldh_ir::lir::Program), CliError> {
-    build_rom(path, g, checked, rom, passes, start).map(|b| (b.layout, b.lir))
-}
-
 /// What [`build_rom`] built: the layout map, the LIR, the assembly
-/// the ROM was built from (the placed one, for a banked game), and the
+/// the ROM was built from (the placed one, for a banked game), the
 /// colors the conversion's shading decided, which `ldh build`'s listing
-/// reads.
+/// reads, and the art it was made from.
 pub(crate) struct BuiltRom {
     pub layout: Layout,
     pub lir: ldh_ir::lir::Program,
     pub asm: String,
     pub shades: Vec<gbcli_protocol::ColorShade>,
+    pub art: ldh_interp::Art,
 }
 
-/// [`build_lir_into`], keeping the assembly too, which `ldh budget`
+/// [`build_into`], powering on in scene `start` where it names one
+/// (`ldh test --on rom`'s ROM for a test `in` another scene than the
+/// program's `start`), keeping the assembly too, which `ldh budget`
 /// reads beside the build's `.map`.
 pub(crate) fn build_rom(
     path: &str,
@@ -174,10 +164,7 @@ pub(crate) fn build_rom(
     if let Some(dir) = rom.parent() {
         std::fs::create_dir_all(dir).map_err(|e| io_error(dir, &e))?;
     }
-    let nanos = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_nanos());
-    let work = std::env::temp_dir().join(format!("ldh-build-{}-{nanos}", std::process::id()));
+    let work = scratch_dir("ldh-build");
     let mut made = ldh_gbcli::build_asm_with(&gbcli(), &work, &asm, &sources, rom);
     let mut refused = None;
     // A song bigger than a bank is its own problem on either layout, and
@@ -235,6 +222,7 @@ pub(crate) fn build_rom(
         lir,
         asm,
         shades: lowered.shades,
+        art: lowered.art,
     })
 }
 
@@ -268,6 +256,9 @@ pub struct Lowered {
     pub asm: String,
     pub sources: Vec<ldh_ir::lir::AsmSource>,
     pub shades: Vec<gbcli_protocol::ColorShade>,
+    /// The art the ROM was made from, which `ldh test --on both` holds the
+    /// ROM's tiles to (test_rom.rs).
+    pub art: ldh_interp::Art,
 }
 
 /// The game at `path`, checked as `checked`, lowered, rewritten by `passes` and
@@ -306,10 +297,13 @@ pub fn lower_and_emit_from(
     // path ▸ Decisions 1); a song with no file, of neither form or wanting
     // the timer stops the build here, naming it.
     let songs = crate::shot::songs_for(gbcli, path, checked.runnable(), "ldh build")?;
-    let (sheets, pictures, fonts) = match checked.runnable() {
+    let (sheets, pictures, tilesets, fonts) = match checked.runnable() {
         Some(typed) => (
             ldh_assets::sheets(typed, &art, &parts),
             ldh_assets::pictures(typed, &art),
+            // The tiles a map's cells show, which the ROM loads at
+            // power-on (ldh-gb tilesets.rs).
+            ldh_assets::tilesets(typed, &art),
             // A variable font's glyphs too, which a say in one types
             // (ldh-lower var_says.rs).
             ldh_assets::fonts(typed, &art)
@@ -317,7 +311,7 @@ pub fn lower_and_emit_from(
                 .chain(ldh_assets::variable_fonts(typed, &art))
                 .collect(),
         ),
-        None => (Vec::new(), Vec::new(), Vec::new()),
+        None => (Vec::new(), Vec::new(), Vec::new(), Vec::new()),
     };
     // Each palette's BGP byte, which a `bg.pal` write stores.
     let palettes = ldh_assets::palettes(&art);
@@ -327,14 +321,18 @@ pub fn lower_and_emit_from(
         pictures: &pictures,
         fonts: &fonts,
         palettes: &palettes,
+        tilesets: &tilesets,
     };
-    let mut lir =
-        if sheets.is_empty() && pictures.is_empty() && fonts.is_empty() && palettes.is_empty() {
-            lir
-        } else {
-            ldh_lower::lower_with_host(checked, &host)
-                .map_err(|e| crate::ir::lower_error(path, e))?
-        };
+    let mut lir = if sheets.is_empty()
+        && pictures.is_empty()
+        && tilesets.is_empty()
+        && fonts.is_empty()
+        && palettes.is_empty()
+    {
+        lir
+    } else {
+        ldh_lower::lower_with_host(checked, &host).map_err(|e| crate::ir::lower_error(path, e))?
+    };
     ldh_opt::optimize(&mut lir, passes);
     if let Some(name) = start {
         lir.start = lir
@@ -354,7 +352,8 @@ pub fn lower_and_emit_from(
         lir,
         asm,
         sources,
-        shades: art.shades,
+        shades: art.shades.clone(),
+        art,
     })
 }
 
@@ -395,6 +394,9 @@ pub fn build_verb(a: &BuildArgs) -> Result<Output, CliError> {
         .map_or_else(|| default_out(path), PathBuf::from);
     let rom = std::path::absolute(&named).unwrap_or_else(|_| named.clone());
     let made = build_into(path, &g, &checked, &rom, &a.passes)?;
+    if a.out.is_none() {
+        ignore_build_folder(&rom)?;
+    }
     // The colors a `shade` pin can move beside the art's: the hex entries
     // of each palette a `bg.pal` write names, whose bytes the LIR's
     // `Op::BgPal` sites embed (the shade table ▸ 4).
@@ -421,6 +423,25 @@ pub fn build_verb(a: &BuildArgs) -> Result<Output, CliError> {
         )
     };
     Ok(Output::stdout(text, ExitCode::Success))
+}
+
+/// The default `build/` folder holds a `.gitignore` of `*`, so the ROM
+/// and its companions never show as untracked in the game's repository
+/// (leaf OESdXA); a file already there is the author's and stays.
+fn ignore_build_folder(rom: &Path) -> Result<(), CliError> {
+    let Some(dir) = rom.parent() else {
+        return Ok(());
+    };
+    let file = dir.join(".gitignore");
+    match std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&file)
+    {
+        Ok(mut f) => std::io::Write::write_all(&mut f, b"*\n").map_err(|e| io_error(&file, &e)),
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Ok(()),
+        Err(e) => Err(io_error(&file, &e)),
+    }
 }
 
 /// ldh-gb's refusal of the game at `path`: exit 5, unsupported, either
@@ -477,4 +498,16 @@ fn build_error(e: BuildError) -> CliError {
             "LDH_GBCLI names the binary, else gbcli on PATH",
         ),
     }
+}
+
+/// A scratch folder's path that no other call makes: the process, the clock
+/// and a count, since two calls in one clock tick (parallel tests) got the
+/// same path by the clock alone.
+pub fn scratch_dir(prefix: &str) -> PathBuf {
+    static MADE: AtomicU64 = AtomicU64::new(0);
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos());
+    let n = MADE.fetch_add(1, Ordering::Relaxed);
+    std::env::temp_dir().join(format!("{prefix}-{}-{nanos}-{n}", std::process::id()))
 }

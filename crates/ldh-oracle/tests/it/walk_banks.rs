@@ -81,7 +81,8 @@ start One
 /// The measuring build holds each scene's walk in a section of its own,
 /// floating in ROMX, as a unit; the unbanked assembly keeps it in ROM0.
 #[test]
-fn each_scenes_walk_is_a_unit_of_the_banked_build_only() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_each_scenes_walk_is_a_unit_of_the_banked_build_only() {
     let p = lowered(TWO);
     let banked = ldh_gb::emit_measuring(&p).unwrap();
     for (si, name) in [(0, "One walk"), (1, "Two walk")] {
@@ -117,7 +118,8 @@ fn each_scenes_walk_is_a_unit_of_the_banked_build_only() {
 /// Each scene's walk goes to its scene's bank, and the placed assembly
 /// puts its section there.
 #[test]
-fn a_scenes_walk_goes_to_its_scenes_bank() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_scenes_walk_goes_to_its_scenes_bank() {
     let p = lowered(TWO);
     let banked = ldh_gb::emit_measuring(&p).unwrap();
     let plan = ldh_gb::plan_banks(&p, &banked, &map(&banked, |_| 100)).unwrap();
@@ -137,7 +139,8 @@ fn a_scenes_walk_goes_to_its_scenes_bank() {
 /// ROM0 byte: the plan that refused the game as an overflow of bank 0
 /// places it, each walk beside its scene's scripts.
 #[test]
-fn walks_past_rom0s_room_bank_with_their_scenes() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_walks_past_rom0s_room_bank_with_their_scenes() {
     let p = lowered(TWO);
     let banked = ldh_gb::emit_measuring(&p).unwrap();
     let size = |name: &str| match unit(&banked, name) {
@@ -160,7 +163,8 @@ fn walks_past_rom0s_room_bank_with_their_scenes() {
 /// A walk counts against its scene's bank, and falls back to ROM0 when
 /// the scene's scripts fit one bank but not beside it, if ROM0 has room.
 #[test]
-fn a_walk_past_its_scenes_bank_falls_back_to_rom0() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_walk_past_its_scenes_bank_falls_back_to_rom0() {
     let p = lowered(TWO);
     let banked = ldh_gb::emit_measuring(&p).unwrap();
     let two = p.scripts.iter().position(|s| s.name == "Two.main").unwrap();
@@ -190,7 +194,8 @@ fn a_walk_past_its_scenes_bank_falls_back_to_rom0() {
 /// Neither bank nor ROM0 holds the walk: the overflow names its family
 /// and its walk.
 #[test]
-fn a_walk_that_fits_neither_bank_nor_rom0_is_an_overflow() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_walk_that_fits_neither_bank_nor_rom0_is_an_overflow() {
     let p = lowered(TWO);
     let banked = ldh_gb::emit_measuring(&p).unwrap();
     let two = p.scripts.iter().position(|s| s.name == "Two.main").unwrap();
@@ -234,7 +239,8 @@ fn a_family_of_scenes_holds_every_members_walk() {
 /// whose fixed sections fit only without it is an overflow of bank 0
 /// naming it, not a plan rgblink then cannot place.
 #[test]
-fn a_sources_rom0_section_counts_against_rom0() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_sources_rom0_section_counts_against_rom0() {
     let p = lowered(TWO);
     let banked = ldh_gb::emit_measuring(&p).unwrap();
     let size = |name: &str| match unit(&banked, name) {

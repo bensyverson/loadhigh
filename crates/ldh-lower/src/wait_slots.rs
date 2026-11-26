@@ -133,10 +133,18 @@ pub(crate) fn place(
                 (part_end > limit).then_some(o)
             })
             .unwrap_or(keys[0].origin);
-        return Err(LowerError::Unsupported {
-            what: "a program whose state, write queue and text waits overrun WRAM".into(),
-            at: at_of(&origin),
-        });
+        return Err(crate::overrun::error(
+            crate::overrun::Failed {
+                what: "a program whose state, write queue and text waits overrun WRAM",
+                region: "text waits",
+                need: total,
+                start: at,
+                end: u32::from(end),
+                symbols,
+                at: at_of(&origin),
+            },
+            profile,
+        ));
     }
     // Within WRAM, so within a u16.
     let (at, bytes) = (at as u16, total as u16);

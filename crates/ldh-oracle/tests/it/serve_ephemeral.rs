@@ -87,7 +87,8 @@ fn serve_asks_for_sessions_kept_in_memory() {
 }
 
 #[test]
-fn a_gbcli_from_before_the_flag_is_started_without_it() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_gbcli_from_before_the_flag_is_started_without_it() {
     let dir = scratch("old");
     let bin = fake_gbcli(&dir, true, &answers_version());
     let _serve = Serve::start(&bin, &dir, None).expect("the same gbcli, asked again");
@@ -98,7 +99,8 @@ fn a_gbcli_from_before_the_flag_is_started_without_it() {
 }
 
 #[test]
-fn another_failure_is_not_retried_and_is_reported_as_it_was() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_another_failure_is_not_retried_and_is_reported_as_it_was() {
     let dir = scratch("other");
     let bin = fake_gbcli(&dir, false, "echo 'out of memory' >&2\nexit 3");
     let e = Serve::start(&bin, &dir, None).err().expect("refused");

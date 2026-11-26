@@ -142,3 +142,17 @@ fn prerelease_the_tear_and_blocked_counts_wrap_at_16_bits() {
 
 /// Enough ticks of `steady` for both counts to pass 65,535 once.
 const TICKS_PAST_A_WRAP: u32 = 70_000;
+
+/// Leaf zirPjv: the debug error says what to do: a tick's writes land
+/// only in a scene's first tick or a `cut`'s body, so a first scene whose
+/// drawing outgrows the ring needs a cut first.
+#[test]
+fn the_full_queue_message_says_a_first_scene_needs_a_cut() {
+    let check = DebugCheck::QueueFull { bytes: 136 };
+    let message = check.to_string();
+    assert!(message.contains("no room in the write queue"), "{message}");
+    assert!(
+        message.contains("a first scene needs a `cut` first"),
+        "{message}"
+    );
+}

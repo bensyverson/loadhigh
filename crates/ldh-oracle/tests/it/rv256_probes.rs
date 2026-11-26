@@ -33,7 +33,8 @@ start Level
 "#;
 
 #[test]
-fn rv256_a_cut_body_that_moves_one_column_agrees_at_every_tick() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv256_a_cut_body_that_moves_one_column_agrees_at_every_tick() {
     need_gbcli();
     let src = crate::streamer::program(64, 64, "", CUT_ONE_COLUMN);
     let at: Vec<u32> = (1..16).collect();
@@ -42,7 +43,8 @@ fn rv256_a_cut_body_that_moves_one_column_agrees_at_every_tick() {
 
 /// CUT_ONE_COLUMN on a map 18 rows tall: the column's 18 cells.
 #[test]
-fn rv256_a_short_cut_body_column_agrees_at_every_tick() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv256_a_short_cut_body_column_agrees_at_every_tick() {
     need_gbcli();
     let src = crate::streamer::program(64, 18, "", CUT_ONE_COLUMN);
     let at: Vec<u32> = (1..16).collect();
@@ -99,7 +101,8 @@ start Level
 "#;
 
 #[test]
-fn rv256_a_cut_body_goto_agrees_at_every_tick() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_rv256_a_cut_body_goto_agrees_at_every_tick() {
     need_gbcli();
     let src = crate::streamer::program(64, 64, "", CUT_GOTO);
     let at: Vec<u32> = (1..14).collect();

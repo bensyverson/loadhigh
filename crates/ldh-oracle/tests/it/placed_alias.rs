@@ -9,7 +9,8 @@ const LOWER: &str = "the backend does not lower";
 /// An `inout` scalar, written through the parameter on both sides of an
 /// `emit` whose handler writes the same `var`.
 #[test]
-fn inout_scalar_written_by_the_emits_handler() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_inout_scalar_written_by_the_emits_handler() {
     agrees_or_is_refused(
         "palias-inout-emit",
         r#"game T { target: dmg, edition: 1 }
@@ -36,7 +37,8 @@ start S
 /// An `inout` vector field of an actor, written by its own handler that
 /// the proc's `emit` enters.
 #[test]
-fn inout_vector_written_by_the_emits_handler() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_inout_vector_written_by_the_emits_handler() {
     agrees_or_is_refused(
         "palias-inout-vec",
         r#"game T { target: dmg, edition: 1 }

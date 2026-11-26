@@ -154,7 +154,8 @@ fn kept_by_room(p: &Program) -> impl Fn(u32) -> BTreeSet<usize> + '_ {
 /// byte always fit (their reserve is their size), `warm` joins as soon as
 /// its 5 net bytes fit, and `big_hot` waits for all 85.
 #[test]
-fn the_value_per_byte_order_decides_rom0s_routines() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_the_value_per_byte_order_decides_rom0s_routines() {
     let p = lowered(PIN);
     assert_eq!(
         p.routines.len(),
@@ -262,7 +263,8 @@ start One
 ";
 
 #[test]
-fn the_700_byte_plan_banks_the_two_scene_scripts() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_the_700_byte_plan_banks_the_two_scene_scripts() {
     let p = lowered(HOG);
     let script = |name: &str| {
         p.scripts

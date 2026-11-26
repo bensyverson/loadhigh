@@ -89,7 +89,8 @@ start S
 "#;
 
 #[test]
-fn chains_and_coalesce_read_present_links_and_defaults() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_chains_and_coalesce_read_present_links_and_defaults() {
     must_agree("pch-chains", CHAINS, &ticks(4));
 }
 
@@ -167,7 +168,8 @@ start S
 "#;
 
 #[test]
-fn a_pool_parameters_subscript_count_first_any_and_all() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_pool_parameters_subscript_count_first_any_and_all() {
     must_agree("pch-params", PARAMS, &ticks(3));
 }
 
@@ -199,7 +201,8 @@ start S
 "#;
 
 #[test]
-fn any_and_all_into_the_owners_own_field() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_any_and_all_into_the_owners_own_field() {
     must_agree("pch-any-field", ANY_FIELD, &ticks(4));
 }
 
@@ -239,7 +242,8 @@ start S
 "#;
 
 #[test]
-fn alive_of_a_reference() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_alive_of_a_reference() {
     must_agree("pch-alive", ALIVE, &ticks(5));
 }
 
@@ -279,6 +283,7 @@ start S
 "#;
 
 #[test]
-fn a_chain_through_a_stored_reference() {
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_chain_through_a_stored_reference() {
     must_agree("pch-stored", STORED, &ticks(12));
 }

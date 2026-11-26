@@ -10,3 +10,4 @@ mod rv205_probes;
 mod scenes;
 mod sharing;
 mod support;
+mod wait_spin;

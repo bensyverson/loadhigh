@@ -125,6 +125,11 @@ impl Scope<'_, '_> {
                         field: field.to_owned(),
                     })];
                 }
+                // A canvas's `pending`, read by its name (a side is a
+                // constant).
+                Some(Resolution::Item(Def::Asset(AssetKind::Canvas))) => {
+                    return canvas_pending(field);
+                }
                 // A constant's member, or a name whose own read already says
                 // what this reads (a module's: Unknown).
                 Some(Resolution::Item(d)) if !matches!(d, Def::Kind | Def::Var) => {
@@ -154,6 +159,8 @@ impl Scope<'_, '_> {
             Ty::Asset(AssetKind::Map) | Ty::Map(_) => {
                 vec![Storage::Target(Target::Device(Device::Background))]
             }
+            // A handle's `pending` reads whichever canvas it holds.
+            Ty::Asset(AssetKind::Canvas) => canvas_pending(field),
             _ => Vec::new(),
         }
     }
@@ -209,6 +216,16 @@ impl Scope<'_, '_> {
                 ))
             )
             || matches!(self.resolution(n), Some(Resolution::Local)) && self.rom_local(n.text())
+    }
+}
+
+/// What canvas field `field` reads: the dirty bits for `pending`, nothing
+/// for a side, which is a constant (03 ▸ A canvas).
+fn canvas_pending(field: &str) -> Vec<Storage> {
+    if field == "pending" {
+        vec![Storage::Target(Target::Device(Device::Canvas))]
+    } else {
+        Vec::new()
     }
 }
 
