@@ -31,7 +31,9 @@
 //!
 //! It reads the typed instructions and blocks of sm83, not their text.
 
-use crate::sm83::{Ind, Insn, Item, Mnemonic, Operand, Plain, R8, R16, parse_text, print_text};
+use crate::sm83::{
+    Ind, Insn, Item, Mnemonic, Operand, Plain, R8, R16, parse_text, print_text, without_dead_stores,
+};
 
 mod holds;
 mod ind;
@@ -81,6 +83,10 @@ pub struct Switches {
     pub cp_zero: bool,
     /// A load of a constant `A` already holds is dropped (track/holds.rs).
     pub a_holds: bool,
+    /// A store to an expression temporary (hT0..hT7, hWide) that no way
+    /// on reads before it is overwritten is deleted, after the tracker's
+    /// rewrites (sm83/temps.rs; leaf Ed4VPL).
+    pub dead_temps: bool,
 }
 
 impl Switches {
@@ -97,6 +103,7 @@ impl Switches {
         compare_in_c: true,
         cp_zero: true,
         a_holds: true,
+        dead_temps: true,
     };
     /// Every step off: the tracker as it was before the meet.
     pub const OFF: Switches = Switches {
@@ -111,6 +118,7 @@ impl Switches {
         compare_in_c: false,
         cp_zero: false,
         a_holds: false,
+        dead_temps: false,
     };
 }
 
@@ -165,7 +173,14 @@ pub fn run_in(code: &str, others: &[&str]) -> String {
         let section = &items[start..i];
         match &section[0] {
             Item::Section(header) if header.ends_with(crate::rom0::BANK1) => {
-                out.extend(walk::rewrite(section, &all, sw));
+                let items = walk::rewrite(section, &all, sw);
+                // On the tracker's output, so a load it dropped keeps no
+                // store.
+                out.extend(if sw.dead_temps {
+                    without_dead_stores(items, &all)
+                } else {
+                    items
+                });
             }
             _ => out.extend(section.iter().cloned()),
         }

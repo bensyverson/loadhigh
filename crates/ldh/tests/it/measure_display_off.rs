@@ -475,8 +475,10 @@ fn measure_of_the_platformer_reports_its_gameplay_worst() {
     // Then leaf mvgVEu's selection rules (-25, ldh-gb code.rs, cond.rs,
     // track/holds.rs): constants stored as `ld [hl], n`, compares
     // through C alone or swapped, `and a` for `cp 0`, and a constant A
-    // holds not loaded again.
-    assert_eq!(level["display_off"][0]["m"], 17_333, "{out}");
+    // holds not loaded again. Then leaf Ed4VPL's dead temporary stores
+    // (-237, ldh-gb sm83/temps.rs): a store to hT0..hWide no way on reads
+    // is deleted.
+    assert_eq!(level["display_off"][0]["m"], 17_096, "{out}");
     assert_eq!(level["ticks"], 19, "{out}");
     assert_ne!(level["worst"]["tick"], 0, "{out}");
     assert!(
@@ -506,7 +508,9 @@ fn measure_of_the_platformer_reports_its_gameplay_worst() {
 /// keeps equalities by relation) moved them to 12,927 and 17,358. Leaf
 /// mvgVEu's selection rules (`ld [hl], n`, compares through C alone or
 /// swapped, `and a` for `cp 0`, a constant A holds not loaded again)
-/// moved them to 12,910 and 17,333.
+/// moved them to 12,910 and 17,333. Leaf Ed4VPL's dead temporary stores
+/// (sm83/temps.rs: a store to hT0..hWide no way on reads is deleted) moved
+/// them to 12,681 and 17,096.
 #[test]
 fn measure_prints_a_display_off_tick_under_its_scene() {
     let Some(bin) = gbcli() else {
@@ -534,8 +538,8 @@ fn measure_prints_a_display_off_tick_under_its_scene() {
     assert_eq!(
         out,
         "measured fixtures/programs/plat.ldh on dmg: 4 logic ticks, frame 17,556 M-cycles
-scene Level: worst tick 1, 12,910 M-cycles (73.5%), of 3 ticks
-  display-off tick 0: 17,333 M-cycles (98.7%), exempt
+scene Level: worst tick 1, 12,681 M-cycles (72.2%), of 3 ticks
+  display-off tick 0: 17,096 M-cycles (97.4%), exempt
 scene GameOver: not reached
 "
     );

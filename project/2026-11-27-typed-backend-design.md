@@ -308,6 +308,54 @@ Run-jump, stand, ceiling and goto did not move. No example game's emitted asm ch
 
 **Not done.** `ld de, n` / `add hl, de` (5 M) in place of the carry form: no liveness of DE exists (DE is the owner's base, patterns.md §1), and `sm83/live.rs`'s extension past A and the flags is another leaf's (temp43). Liveness reads the flags as one unit, so a `dec b` / `jr nz` after a prologue keeps the prologue's carry live and blocks the step. It did not bite on the measured tick.
 
+## 2026-11-27 — Step 4.3: dead stores to the temporaries (leaf Ed4VPL)
+
+**What landed.** `crates/ldh-gb/src/sm83/temps.rs` is a second backward instance of the step-3 solver, over the twelve temporary bytes: hT0's eight and hWide's four, which follow them in runtime.asm's HRAM section, so `hWide + n` is `hT0 + 8 + n`. Each byte is its own place, so a 16-bit temporary is two. It runs on each bank-1 section after the tracker's rewrites (track.rs ▸ `run_in`, after `walk::rewrite`), so a load the tracker dropped no longer keeps a store, and deletes every store no way on reads before it is overwritten. The switch is `Switches::dead_temps`, on by default (`temps` in `track_probe` and `scripts/track_fuzz.py`). The tracker's own liveness of A and the flags is unchanged, and track/walk.rs and meet.rs are untouched.
+
+**What reads a temporary.** Only an `ld`/`ldh` of A named by a temporary's symbol (`hT0`, `hT0 + n`, `hWide`, `hWide + n`, as the emitter writes them) is a load or a store of one byte. Everything else that may reach one reads all twelve:
+
+- an access through HL, BC, DE or `[c]`, read or write;
+- an address in the high page written as a number;
+- a symbol with an offset, since it may step past its own storage;
+- any other spelling that names a temporary;
+- a call, a restart, a return, `jp hl`, a jump out of the section, and the section's end;
+- data, and any line the table does not know.
+
+A bare symbol other than the two is a label of its own. `track_temps::the_runtime_lays_out_the_temporaries_and_aliases_none` checks the two facts this rests on in the runtime's text: the layout, and that no `EQU` names a temporary or a high-page address. No store inside a relative jump's reach is deleted, and nothing is deleted in a section where some relative jump's landing is not placed.
+
+**The runtime's readers.** The brief listed hT6 for `on hit`, hWide for wide compares, and math32, div and mul as runtime readers. In the whole corpus (every example game, every fixture program, and the composed music song), the only code outside the bank-1 sections that touches a temporary is sprites.asm, and it stores to hT0..hT5 before it reads them. Wide compares and sums are emitted inline into bank-1 code (wide.rs). math32, div and mul use their own words (`hDivN`, `hMulA` and so on). So every reader outside a section is reached through a call or a jump out, and those read everything.
+
+**Measured**, on top of steps 4.1, 4.2 and 4.4 (main at 30b88785): one `ldh` build with `Switches::DEFAULT.dead_temps` false, then one with it true; nothing else changed. The song comes from `python3 -I scripts/music_song.py DIR 4 8 4 2`, `target/debug/ldh build DIR --out OUT/music.gb` and `python3 -I scripts/rom_ticks.py ticks OUT/music.gb --worst 5`. coin8 and the other scenarios come from `LDH_GBCLI=$(command -v gbcli) python3 -I -B scripts/r7_figures.py WORKDIR`. Store lines come from diffing `target/debug/examples/emit_asm DIR` with the switch off and on.
+
+| dead_temps | 4/8/4/2 worst (M) | mean | over a frame | coin8 worst (mean) | run-jump | stand | ceiling | goto | display-off tick 0 |
+|---|---|---|---|---|---|---|---|---|---|
+| off | 19,962 (frame 310) | 12,873 | 10 of 290 | 10,407 (6,419) | 9,011 | 7,482 | 9,093 | 8,409 | 11,957 |
+| on | 19,833 (frame 307) | 12,824 | 5 of 295 | 10,350 (6,389) | 8,962 | 7,446 | 9,028 | 8,347 | 11,921 |
+
+The worst tick fell 129 M and coin8 57 M. Five ticks fewer ran over the frame, so the song fitted five more ticks into the same 300 frames, which moved the worst tick from frame 310 to 307. The switch deletes 271 store lines from the song's code. In the examples it deletes rogue 60, haiku-rogue 39, shmup 23, racer 21, haiku-platformer 19, platformer, scroller and plat.ldh 17 each, raycaster 16, paint and rpg 11, pong 9, haiku-shmup 6, sokoban 3, and adventure none. Every changed line is a deleted `ld`/`ldh [temp], a`, and nothing is added. The platformer's `measure_display_off.rs` pins (`ldh measure fixtures/programs/plat.ldh --passes none`) moved: tick 1 from 12,910 to 12,681, and the display-off tick from 17,333 to 17,096. 16 of the 71 frozen emitted-asm hashes moved and were re-frozen: plat.ldh's three forms and every example but adventure.
+
+**Why not the 534 M step 4 estimated.** Step 4's trace counted a store as dead when the next touch of its byte anywhere in the tick was a store, the runtime and other routines included, and it could not see reads through a pointer. Two unsound builds, made for measurement only and not landed, bound what the conservative rules cost. They were measured before 4.1, 4.2 and 4.4, against an on build of 21,508 on the tick and 10,361 on coin8:
+
+- pointer accesses read nothing: 21,469 and 10,349. The pointer rule costs at most 39 M and 12 M.
+- calls read nothing: 21,490 and 10,361. The call rule costs at most 18 M and 0.
+
+The rest is stores whose overwrite comes after a return or a jump into another section. Deleting those needs a lowering promise that a routine's temporaries are dead at its return, like the one that A and the flags are dead where an LIR block begins, or a summary of each callee's own text. Either needs a ruling, so neither was built.
+
+**Soundness.** These pass with `LDH_GBCLI` set:
+
+- `cargo test --workspace`, the ldh-oracle warm suite included;
+- the `gb_track` pre-release tests, and those of `lang_arith`, `lang_const_mul`, `lang_pow2_div`, `lang_shifts`, `div_u8`, `probe_arith_review`, `lang_vector_ops`, `compare`, `wide_compares`, `wide_index`, and, for `on hit`, `lang_actors`, `recycle_refs`, `rv113_probes`, `rv117_probes` and `rv159_probes`.
+
+`scripts/track_fuzz.py`'s generator now also emits the temporaries:
+
+- stores and loads under every spelling the emitter writes, aliases (`hT0 + 8` is `hWide`) included;
+- a value stored twice with an add, a call, or a read through HL or `[c]` between;
+- HL or C set to a temporary's address, then an access through it;
+- `call Peek`, which the model runs as reading all twelve bytes into `$C0FE`;
+- high-page loads by number.
+
+The model places hWide at hT0 + 8, as runtime.asm does. On the combined tree it found no hard mismatch in 3,000 programs under each of default, all, off, temps, meet+temps, meet+loops+temps, meet+loops+relations+live+temps, hl+temps, live+temps, reoffset+temps and a-holds+temps (seeds 4311 to 4321). Two mutants, run before 4.2 and 4.4 landed, show it can see the bugs that matter. With a call reading nothing it found 70 hard mismatches in 3,000 programs (seed 4301), and with an access through HL reading nothing it found 3.
+
 ## Open questions
 
 > **Answered at step 3 (2026-11-27):** the solver lives in ldh-gb (`sm83/dataflow.rs`) for now; ldh-opt's `live.rs` has not moved onto it (the integrator's call: a crate of its own waits for a second user).

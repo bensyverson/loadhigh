@@ -6,7 +6,7 @@
 //! (ldh_gb::track_code) and printed, the outputs separated by `=====`
 //! lines. SWITCHES is `default` (what the compiler runs), `off` (every
 //! step off), `all`, or a comma list of the steps to turn on: `meet`,
-//! `loops`, `relations`, `hl`, `reoffset`, `live`, `a-holds`. The
+//! `loops`, `relations`, `hl`, `reoffset`, `live`, `a-holds`, `temps`. The
 //! selection rules the rows make (Switches::const_store and the compares)
 //! do not reach text tracked here.
 
@@ -27,6 +27,7 @@ fn switches(arg: Option<&str>) -> Result<TrackSwitches, String> {
             reoffset: true,
             live_flow: true,
             a_holds: true,
+            dead_temps: true,
             ..off
         }),
         Some(list) => list.split(',').try_fold(off, |mut sw, name| {
@@ -38,6 +39,7 @@ fn switches(arg: Option<&str>) -> Result<TrackSwitches, String> {
                 "reoffset" => sw.reoffset = true,
                 "live" => sw.live_flow = true,
                 "a-holds" => sw.a_holds = true,
+                "temps" => sw.dead_temps = true,
                 other => return Err(format!("no step {other:?}")),
             }
             Ok(sw)

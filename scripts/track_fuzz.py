@@ -3,7 +3,9 @@
 Generates random bank-1 sections (loads and stores of work RAM and HRAM,
 A1 and pointer prologues, `inc hl`/`dec hl`, forward branches, loops with
 back edges, nested loops, layout-only back jumps, `@+3` skips, labels a
-table names), runs each through the tracker (crates/ldh/examples/
+table names, and the expression temporaries: stores and loads of hT0 and
+hWide under every spelling the emitter writes, through HL and `[c]`, and
+calls of a routine that reads every one), runs each through the tracker (crates/ldh/examples/
 track_probe.rs) and runs the original and the tracked text on the model
 from the same random memory and registers. A HARD mismatch (memory, or B
 to L at the end) is a bug; a soft one (A or the flags at the end) is the
@@ -14,7 +16,7 @@ Ported from the tracker reviewer's scratch fuzzer (leaf g1BPEM).
 
 usage: python3 -I scripts/track_fuzz.py SEED COUNT [SWITCHES]
 SWITCHES as track_probe takes them: default, off, all, or a comma list of
-meet, loops, relations, hl, reoffset, live. Exits 1 on any hard mismatch.
+meet, loops, relations, hl, reoffset, live, a-holds, temps. Exits 1 on any hard mismatch.
 
 Pointer cells: $CC00 holds a pointee that may cross a page (the wide
 form, offsets up to 255); $CC02 one low in its page (flat, offsets up to
@@ -32,6 +34,10 @@ ROOT = Path(__file__).resolve().parent.parent
 BIN = ROOT / "target" / "debug" / "examples" / "track_probe"
 
 VARS = [0xC010, 0xC011, 0xC012]
+# runtime.asm's layout: hWide's four bytes follow hT0's eight.
+HT0, HWIDE = 0xFF90, 0xFF98
+# Where the model's `call Peek` leaves what it read of the temporaries.
+PEEK = 0xC0FE
 HEADER = '\nSECTION "t", ROMX, BANK[1]\nS0_B0:'
 STEPS = 100_000
 
@@ -124,7 +130,38 @@ def gen(rng):
         if r < 0.88:
             n = rng.randrange(4)
             return [rng.choice([f"\tldh [hT0 + {n}], a", f"\tldh a, [hT0 + {n}]", f"\tldh [hWide + {n}], a", f"\tldh a, [hWide + {n}]"])]
+        if r < 0.95:
+            return temps()
         return ["\tnop"]
+
+    def temp():
+        """A temporary's byte, in a spelling the emitter writes."""
+        n = rng.randrange(12)
+        if n >= 8 and rng.random() < 0.6:
+            return "hWide" if n == 8 and rng.random() < 0.5 else f"hWide + {n - 8}"
+        return "hT0" if n == 0 and rng.random() < 0.5 else f"hT0 + {n}"
+
+    def temps():
+        """Stores and loads of the temporaries, dense enough to overwrite."""
+        r = rng.random()
+        if r < 0.30:
+            return [f"\tldh [{temp()}], a"]
+        if r < 0.45:
+            return [f"\tldh a, [{temp()}]"]
+        if r < 0.55:  # a value through a temporary, overwritten unread or not
+            t = temp()
+            mid = rng.choice([[f"\tadd {rng.randrange(1, 3)}"], ["\tcall Peek"], ["\tld a, [hl]"], ["\tld [hl], b"],
+                              [f"\tld hl, {t}", "\tld b, [hl]"], [f"\tld c, ${0x90 + rng.randrange(12):02X}", "\tldh a, [c]", "\tld b, a"]])
+            return [f"\tldh [{t}], a", *mid, f"\tldh [{t}], a"]
+        if r < 0.62:
+            return [f"\tld [{temp()}], a"] if rng.random() < 0.5 else [f"\tld a, [{temp()}]"]
+        if r < 0.72:  # HL at a temporary
+            return [f"\tld hl, {temp()}", rng.choice(["\tld [hl], a", "\tld a, [hl]", "\tld [hl], b", "\tinc [hl]"])]
+        if r < 0.80:  # `[c]` at a temporary
+            return [f"\tld c, ${0x90 + rng.randrange(12):02X}", rng.choice(["\tldh [c], a", "\tldh a, [c]"])]
+        if r < 0.90:
+            return ["\tcall Peek"]
+        return [rng.choice(["\tldh a, [$FF91]", "\tld a, [$FF9A]"])]
 
     def loop():
         """A loop counted in a byte of its own, with branches in its body."""
@@ -218,17 +255,23 @@ class CPU:
     def val(self, s):
         if s in self.r:
             return self.r[s]
-        if s.startswith("$"):
-            return int(s[1:], 16)
+        if s.startswith("$") or s.startswith("h"):
+            return self.sym(s)
         return int(s)
 
     def addr(self, x):
         if x in ("[hl]", "[hl+]"):
             return self.hl()
-        m = re.match(r"\[(hT0|hWide) \+ (\d+)\]", x)
+        if x == "[c]":
+            return 0xFF00 + self.r["c"]
+        return self.sym(x[1:-1])
+
+    @staticmethod
+    def sym(s):
+        m = re.fullmatch(r"(hT0|hWide)(?: \+ (\d+))?", s)
         if m:
-            return (0xFF90 if m.group(1) == "hT0" else 0xFFA0) + int(m.group(2))
-        return int(x[2:-1], 16)
+            return (HT0 if m.group(1) == "hT0" else HWIDE) + int(m.group(2) or 0)
+        return int(s[1:], 16)
 
     def run(self):
         pc = 0
@@ -241,6 +284,13 @@ class CPU:
             if op == "ret":
                 return True
             if op == "nop":
+                continue
+            if op == "call" and args == ["Peek"]:
+                # A routine that reads every temporary.
+                h = 0
+                for a in range(HT0, HT0 + 12):
+                    h = (h * 31 + self.mem[a]) & 255
+                self.mem[PEEK] = h
                 continue
             if op in ("ld", "ldh"):
                 d, s = args

@@ -16,6 +16,10 @@
 //! Leaf mvgVEu re-froze it with step 4.2's selection
 //! rules on (35 of 71 changed: every example game and seven fixture
 //! programs); with those five switches off every hash was the one before.
+//! Leaf Ed4VPL re-froze 16 (plat.ldh's three forms and every example
+//! game but adventure; music is in neither corpus): a store to hT0..hWide
+//! no way on reads is deleted (ldh-gb sm83/temps.rs), and no other line
+//! changes.
 
 use crate::asm_corpus::{example_games, fixture_programs, root};
 

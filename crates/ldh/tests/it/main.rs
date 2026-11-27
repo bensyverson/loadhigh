@@ -109,6 +109,7 @@ mod sm83_table;
 mod song_seam;
 mod track_loops;
 mod track_reoffset;
+mod track_temps;
 
 mod rv164_probes;
 mod rv172_probes;

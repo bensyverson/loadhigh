@@ -67,6 +67,7 @@ fn loops_over_records_with_every_step_on_agree_with_the_interpreter() {
         hl_steps: true,
         reoffset: true,
         live_flow: true,
+        dead_temps: true,
         ..ldh_gb::TrackSwitches::OFF
     };
     ldh_gb::track_with(all, || must_agree("gbtrack-loops", PROGRAM, &ticks(60)));

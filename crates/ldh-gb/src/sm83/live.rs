@@ -100,7 +100,7 @@ struct Backward<'c> {
 
 /// Whether block `b` may leave the section or run off its end; when not,
 /// every way on from its last instruction is a block of the section.
-fn leaves(code: &Code, b: usize) -> bool {
+pub(super) fn leaves(code: &Code, b: usize) -> bool {
     let edges = &code.blocks[b].edges;
     edges.is_empty() || edges.contains(&Edge::Out)
 }
