@@ -1,0 +1,95 @@
+# A returned record's copies in std.platformer's tick (leaf U5nNAn)
+
+Base commit 283fedbd, 2026-11-27. The leaf's hypothesis (r7grow85's asm reading): std.platformer's
+`Hit` (6 bytes) is copied twice a tick, `touch` into `step` and `step` into `Hero`, for 40 to 90 M.
+Measured, it is copied three times, and ldh-opt now removes two of the copies: coin8's worst tick
+goes from 10,407 M to 10,319 M (−88 M).
+
+## Where the copies were
+
+Read in `cargo run -q -p ldh --example emit_asm -- fixtures/programs/plat.ldh` and
+`cargo run -q -p ldh -- ir fixtures/programs/plat.ldh --json` (with `--passes none` for the
+lowering's own). Each copy runs once a tick. `ld a, [nn]` and `ld [nn], a` are 4 M each, and
+`ldh [n], a` is 3 M.
+
+| copy | from | to | M a tick |
+|---|---|---|---|
+| (A) `touch`'s `return hit` | `touch`'s local `hit`, $C1F2–F6 | `touch`'s `ret`, $C1EC–F0 | 5 × 8 = 40 |
+| (B) `step`'s `var hit = touch(..)` … `return hit` | `touch`'s `ret` | `step`'s `ret`, $C1C0–C4 | 5 × 8 = 40 |
+| (B′) `step`'s `landed` | `step`'s local, $C1C5 | `hit.ground`, $C1BF | 8 |
+| (C) `Hero`'s `let hit = platformer.step(..)` | `step`'s `ret`, $C1BF–C4 | temporaries T0–T5 | 6 × 7 = 42 |
+
+`hit.ground` in `touch`'s `ret` was already dead (`step` overwrites it), so (A) and (B) move five
+bytes, not six. Forwarding had already joined `step`'s local `hit` with its `ret` within the block.
+
+## What was done
+
+ldh-opt's forward pass gained a step of its own, after each round's forwarding
+(crates/ldh-opt/src/results.rs; `Stage::Results`): a copy from one private frame place to another
+becomes one place when the two never hold different values anyone reads.
+
+- **Built where it is returned** (A, B′): a routine's local copied to the place it returns in, at
+  its one `return`, is that place throughout.
+- **Into the caller's destination** (B): `call f; d = f.ret`, with `f` called from that one site:
+  `f` writes `d` where it wrote its `ret`.
+
+What it holds to is in results.rs's head: only the renamed routine names the source; neither it nor
+anything it calls (nor any routine the hardware layer calls) names the destination; the source is
+written on every path before it is read or the routine returns; the routine runs no code but its
+calls and never waits; and nothing between the call and the copy, or after the copy at the
+`return`, names either place. Both places are private (ops.rs ▸ `Private`), so a destination whose
+address is taken (`v = f(&v)`) keeps its copy. A built-in-place rewrite goes first, so `step`'s
+`hit` becomes its `ret` before `touch`'s `ret` becomes `step`'s.
+
+It runs as a step of its own because the effect check (effects.rs) computes the private bytes from
+the program before each step: within one step with forwarding, an `Addr` that forwarding drops
+(haiku-platformer's `&hit` for the inlined `touch_row`) made `hit`'s bytes state in "before", and
+moving their stores read as a dropped effect.
+
+(C) is left. Its destination is temporaries, which a callee cannot write (a call saves the live
+ones and restores them), so removing it means reading `step`'s `ret` in place, across blocks: a
+read of an absolute address is 1 M dearer than a temporary's on the backend's rows, which is why
+forwarding (forward.rs ▸ `rank`) never makes that trade. It is worth at most 42 M a tick, less 1 M
+for each field read on the tick's path (about 37 M on coin8's tick 8).
+
+## Figures
+
+`LDH_GBCLI=$(command -v gbcli) python3 -I -B scripts/r7_figures.py WORKDIR`, gameplay worst (tick):
+
+| scenario | before (283fedbd) | after | change |
+|---|---|---|---|
+| run-jump | 9,011 (35) | 8,923 (35) | −88 |
+| stand | 7,482 (293) | 7,394 (293) | −88 |
+| ceiling | 9,093 (28) | 9,005 (28) | −88 |
+| coin8 | 10,407 (8) | 10,319 (8) | −88 |
+| goto | 8,409 (31) | 8,321 (31) | −88 |
+
+The display-off tick 0 also went from 11,957 to 11,869 M. The leaf's brief quoted coin8 at
+10,410 M on main; this run read 10,407.
+
+`python3 -I scripts/tick_shapes.py WORKDIR/plat.gb --tick 8 --input WORKDIR/coin8.input.json`
+agrees: 10,403 M by the steps before and 10,315 M after (−88). By routine (own M): `platformer.touch`
+1,653 → 1,613 (−40, copy A), `platformer.step` 99 → 51 (−48, copies B and B′), the rest unchanged.
+
+## Other programs
+
+Eight emitted-asm hashes moved (crates/ldh/tests/it/data/emitted-asm-hashes.txt), each program
+shorter: plat.ldh (plain, marked, measuring) and examples/platformer and haiku-platformer
+(`platformer.step`, `platformer.touch`), examples/scroller (`control`, `platformer.step`,
+`platformer.touch`), examples/rpg (`build_order`, `living_party_count`) and examples/shmup
+(std.sound's `pulse`, `period_at`). Sections named by diffing `emit_asm` output with the step and
+without it.
+
+## Tests
+
+- crates/ldh-lower/tests/it/opt_results.rs: both shapes and std.platformer's chain on hand-made
+  LIR, the step on the real fixtures/programs/plat.ldh, and ten refusals (a callee called twice,
+  a callee that reads the destination, a callee's callee that reads the result, a result copied
+  twice, a read between the call and the copy, a result some path leaves unwritten, a destination
+  whose address the callee reads, a local read before it is written, two `return`s, a callee that
+  runs other code). Each refusal's guard was proven by mutation: removing it fails exactly that
+  test (target-local script, not kept).
+- crates/ldh-oracle/tests/it/results_in_place.rs: the chain built and compared with the
+  interpreter (warm, with the LIR checked to have taken both rewrites), and a pre-release program
+  of aliases (`p = swap(p)` by address, `v = bump(v)` by value, a result used twice, a routine
+  called twice a tick).

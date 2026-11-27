@@ -4,9 +4,9 @@ df9591ca9738f9a0    24073 das.ldh (measuring)
 7d72d4d0a122623e    23108 event.ldh (plain)
 928f024348c0aac3    23300 event.ldh (marked)
 39e09aa33dd411ce    24102 event.ldh (measuring)
-f8207179ea53b09e   133070 plat.ldh (plain)
-af6b2ccd2c4435d0   140036 plat.ldh (marked)
-1f72ef876b9b57c4   133826 plat.ldh (measuring)
+b551d397679a49a6   132740 plat.ldh (plain)
+144bc4058ffa6569   139569 plat.ldh (marked)
+43010f1b24bf027a   133496 plat.ldh (measuring)
 05f9ed84be6d1dcb    71277 pong.ldh (plain)
 8e1a3d2908199d16    72972 pong.ldh (marked)
 55b7dd547f9493f0    72462 pong.ldh (measuring)
@@ -56,16 +56,16 @@ a707885d794ad344    32250 r19-start.ldh (measuring)
 467543223dc76f2a    30596 r19-vec.ldh (marked)
 3952eee4c4c81408    31205 r19-vec.ldh (measuring)
 9ba26137a8872e7d   206189 examples/adventure
-b12f0a512366d3dc   221636 examples/haiku-platformer
+77eebce77ff8a66c   221336 examples/haiku-platformer
 226a02808118e26f   296720 examples/haiku-rogue
 e57ab081bf66209d   179902 examples/haiku-shmup
 b6237f48b1b214b8   239786 examples/paint
-c4855a889ed1f6c5   149279 examples/platformer
+5223674d23ca857d   148949 examples/platformer
 fa20f75189aac9c5    99853 examples/pong
 6d001c650664399c   222611 examples/racer
 4080711634a5468a   146942 examples/raycaster
 ef96b2a4266a5f60   455386 examples/rogue
-4693a912589d0079   380706 examples/rpg
-9f1eece8aaa379af   266038 examples/scroller
-0fff0331b09bd698   330363 examples/shmup
+5cc6bf5874cbb0e1   380652 examples/rpg
+d15def86e458cdf3   265618 examples/scroller
+46b21835fd189346   330303 examples/shmup
 8eb2eb506c3b9a9f   191018 examples/sokoban

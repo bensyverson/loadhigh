@@ -48,6 +48,7 @@ mod kept;
 mod known;
 mod live;
 pub mod ops;
+mod results;
 mod specialize;
 
 use ldh_ir::lir::Program;
@@ -74,8 +75,10 @@ pub enum Pass {
     /// copies and return"): a value copied into a frame slot, or an
     /// address stored for `rarg`, carried to its reads; stores no read
     /// needs removed; a value computed into a slot only to be copied on
-    /// computed into the copy's destination; and each call's and emit's
-    /// saved temporaries cut to those live across it.
+    /// computed into the copy's destination; a routine's result written
+    /// where its one caller copies it, and a local it returns built where
+    /// it returns it (results.rs); and each call's and emit's saved
+    /// temporaries cut to those live across it.
     Forward,
 }
 
@@ -183,6 +186,11 @@ pub enum Stage {
     BeforeInline,
     /// Round `n` (from 1) of the passes after inlining.
     Round(usize),
+    /// Forwarding's results written in place (results.rs), after round
+    /// `n`'s forwarding: a step of its own, so the frame bytes it renames
+    /// are private before it as after (an `Addr` that forwarding drops
+    /// exposes them before forwarding, effects.rs).
+    Results(usize),
     /// The routines no call is left to dropped, after every pass.
     DropUncalled,
 }
@@ -194,6 +202,7 @@ impl std::fmt::Display for Step {
             Stage::Once => Ok(()),
             Stage::BeforeInline => write!(f, " (before inlining)"),
             Stage::Round(n) => write!(f, " (round {n})"),
+            Stage::Results(n) => write!(f, " (results in place, round {n})"),
             Stage::DropUncalled => write!(f, " (dropping uncalled routines)"),
         }
     }
@@ -244,6 +253,10 @@ fn drive<E>(
         if has(Pass::Forward) {
             around(step(Pass::Forward, Stage::Round(round)), p, &mut |p| {
                 forward::run(p);
+                false
+            })?;
+            around(step(Pass::Forward, Stage::Results(round)), p, &mut |p| {
+                results::run(p);
                 false
             })?;
         }

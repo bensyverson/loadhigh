@@ -278,6 +278,20 @@ fn step(op: &Op, live: &mut Live, private: &Private, calls: &Calls) {
     }
 }
 
+/// What is live at block `entry` of `blocks`, `exit` live at a `return`.
+pub(crate) fn live_at(
+    blocks: &[Block],
+    entry: usize,
+    exit: &Live,
+    private: &Private,
+    calls: &Calls,
+) -> Live {
+    live_ins(blocks, exit, private, calls)
+        .get(entry)
+        .cloned()
+        .unwrap_or_default()
+}
+
 fn live_ins(blocks: &[Block], exit: &Live, private: &Private, calls: &Calls) -> Vec<Live> {
     let mut live_in = vec![Live::new(); blocks.len()];
     loop {

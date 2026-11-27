@@ -475,3 +475,7 @@ A loop that picks the next row or column and then draws its cells counts both as
 ## 2026-11-27 — Re-freezing the emitted-asm hashes needs both LDH_GBCLI and LDH_FREEZE_ASM_HASHES
 
 `crates/ldh/tests/it/data/emitted-asm-hashes.txt` covers the example games only when gbcli is found; with `LDH_FREEZE_ASM_HASHES` set but no `LDH_GBCLI`, the re-freeze silently leaves the example games out of the file. Any change to a runtime `.asm` an example embeds (stream.asm, maps.asm) moves their hashes, not only `measure_display_off`'s pins.
+
+## 2026-11-27 — An ldh-opt step that moves frame stores is checked against the frame bytes private before it
+
+effects.rs computes `Private` from the program before each step, so a step that both drops an `Addr` (making a frame's bytes private) and moves stores to those bytes reads as a dropped effect (haiku-platformer, leaf U5nNAn): run such a rewrite as a step of its own after forwarding (lib.rs ▸ `Stage::Results`). Separately, a routine every call of which `inline` expanded still sits in `Program::routines`, naming its frame and its callers' locals, until `drop_uncalled` at the very end: a whole-program check of who names a byte must skip routines no running code calls (results.rs ▸ `Graph::runs`). And `emitted_asm_hashes` stops at the first moved hash: freeze to a scratch path and diff it to see them all.

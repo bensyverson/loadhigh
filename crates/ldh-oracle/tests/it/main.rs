@@ -114,6 +114,7 @@ mod proc_races_rom;
 mod rand_spans;
 mod repaint_rom;
 mod reseed_rom;
+mod results_in_place;
 
 mod pool_args;
 mod pool_spawns;
