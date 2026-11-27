@@ -90,7 +90,6 @@ fn a_saved_temporary_restored_after_a_call_and_read_is_kept() {
 }
 
 #[test]
-#[ignore = "rv94 red probe: a column-0 IF/ELSE reads as a label, so the ELSE branch's read is not on the first store's path"]
 fn conditional_assembly_hides_a_read() {
     let body = "\tldh [hT0 + 1], a\nIF DEF(X)\n\tld a, 1\n\tldh [hT0 + 1], a\nELSE\n\tldh a, [hT0 + 1]\n\tld [$C000], a\nENDC\n\tret\n";
     // Without X the first store is read in the ELSE branch, so it stays;
@@ -100,7 +99,6 @@ fn conditional_assembly_hides_a_read() {
 }
 
 #[test]
-#[ignore = "rv94 red probe: a MACRO body in a bank-1 section reads as code that falls into what follows ENDM"]
 fn macro_bodies_are_not_code_in_place() {
     let body =
         "\tret\nMACRO PUT\n\tldh [hT0 + 1], a\nENDM\nTwo:\n\tld a, 1\n\tldh [hT0 + 1], a\n\tret\n";
@@ -108,14 +106,52 @@ fn macro_bodies_are_not_code_in_place() {
 }
 
 #[test]
-#[ignore = "rv94 red probe: REPT's later turns read the body's store; the pass reads the text once"]
 fn rept_repeats_the_read() {
     let body = "REPT 2\n\tldh a, [hT0 + 1]\n\tinc a\n\tldh [hT0 + 1], a\nENDR\n\tld [$C000], a\n\tld a, 0\n\tldh [hT0 + 1], a\n\tret\n";
     assert_eq!(deleted(body), 0, "{}", tracked(body, ON));
 }
 
 #[test]
-#[ignore = "rv94 red probe: a pop reads the stack, which `ld sp, hl` may point at a temporary"]
 fn a_pop_with_sp_at_a_temporary_reads_it() {
     kept_across("\tld hl, hT0\n\tld sp, hl\n\tpop bc\n\tld sp, $E000");
+}
+
+/// Every consumer of the section's code reads a directive as opaque: the
+/// kind (liveness of `A` and the flags, the tracker's reset), and the
+/// section-level decline (temporaries, tracker, jump rewrites).
+#[test]
+fn a_directive_is_other_not_a_label() {
+    use ldh_gb::sm83::{Kind, kind, parse_line};
+    for line in [
+        "IF DEF(X)",
+        "ELIF 1",
+        "ELSE",
+        "ENDC",
+        "REPT 2",
+        "FOR i, 3",
+        "ENDR",
+        "MACRO PUT",
+        "ENDM",
+        "if DEF(X)",
+    ] {
+        assert_eq!(kind(&parse_line(line)), Kind::Other, "{line}");
+    }
+    // A label stays one, whatever its spelling.
+    for line in ["Ifx:", ".else", "ENDCx:", "Else:"] {
+        assert!(matches!(kind(&parse_line(line)), Kind::Label(_)), "{line}");
+    }
+}
+
+#[test]
+fn the_tracker_and_the_jump_rewrites_decline_a_section_with_a_directive() {
+    // The rewrites fire on the control and stay out of the section with a
+    // conditional in it.
+    let section = |extra: &str| {
+        format!("\nSECTION \"t\", ROMX, BANK[1]\nS0_B0:\n{extra}\tld a, 1\n\tld a, 1\n\tjp S0_B0\n")
+    };
+    let run = |text: &str| track_with(Switches::DEFAULT, || ldh_gb::jumps_code(&track_code(text)));
+    let plain = section("");
+    assert_ne!(run(&plain), plain, "the control must be rewritten");
+    let with = section("IF DEF(X)\n\tnop\nENDC\n");
+    assert_eq!(run(&with), with);
 }

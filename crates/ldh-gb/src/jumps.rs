@@ -58,7 +58,7 @@ pub fn run(code: &str) -> String {
 
 fn rewrite(mut items: Vec<Item>, sw: crate::track::Switches) -> Vec<Item> {
     let code = build(&items);
-    if code.opaque_relative || code.reaches().iter().any(Option::is_none) {
+    if code.declines() || code.reaches().iter().any(Option::is_none) {
         return items;
     }
     if sw.thread {

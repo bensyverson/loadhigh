@@ -326,7 +326,7 @@ impl Analysis for Section<'_> {
 /// all the code, where a label may be named.
 pub(super) fn rewrite(section: &[Item], all: &HashMap<&str, usize>, sw: Switches) -> Vec<Item> {
     let code = Code::build(section.to_vec(), all);
-    if code.opaque_relative {
+    if code.declines() {
         return code.items;
     }
     let mut sec = Section::new(&code, sw);

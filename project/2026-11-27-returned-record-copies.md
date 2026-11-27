@@ -93,3 +93,21 @@ without it.
   interpreter (warm, with the LIR checked to have taken both rewrites), and a pre-release program
   of aliases (`p = swap(p)` by address, `v = bump(v)` by value, a result used twice, a routine
   called twice a tick).
+
+> **Corrected 2026-11-27 (review rv94-results):** the paragraph above overstated what the oracle
+> tests proved. (1) The aliases program's `swap` and `bump` are each at most `INLINE_OPS` (16) ops,
+> so both were inlined at every call and the only routine left was `run`: the rewrite fired on
+> nothing, and the test agreed with the interpreter about a program results.rs never touched.
+> (2) The chain test's "scan copies its local" and "step copies its hit" counted copies from a
+> routine's frame to a place outside it, but a `ret` is inside the routine's own frame, so both
+> counts were 0 before and after the pass: they asserted nothing about the built-in-place rewrite
+> (the "step copies scan's Hit" count, a copy out of the callee's frame, was sound). Fixed in
+> results_in_place.rs: the aliases program is padded past inlining, built-in-place is read as a
+> copy from a local to the `ret` in a `return` block that is there in the lowering and gone after
+> the optimizer (every program builds the local across a loop or a branch, so forwarding within a
+> block cannot have done it), and the into-the-caller rewrite as a copy of the callee's frame out
+> of the caller that is there before and gone after. Each of the four warm LIR checks (chain,
+> aliases, and the reviewer's padded fields-back and self-step programs, the latter proving the
+> by-address `h = step(h)` keeps its copy) fails when results.rs's `run` is made to return at its
+> top (target-local mutation, not kept); the three ROM agreement tests are pre-release and repeat
+> the LIR check first. opt_results.rs is hand-made LIR asserted directly, so it has no such gap.

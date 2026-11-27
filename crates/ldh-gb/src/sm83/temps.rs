@@ -90,8 +90,9 @@ pub fn temp_store(insn: &Insn) -> Option<u8> {
 
 /// How `insn` meets the temporaries, where a jump whose every way on is a
 /// block of this section (`inside`) reads none; any other branch reads
-/// all.
-fn temp_use(insn: &Insn, inside: bool) -> TempUse {
+/// all. A stack access reads all where the section moves `SP`
+/// (`sp_moved`).
+fn temp_use(insn: &Insn, inside: bool, sp_moved: bool) -> TempUse {
     let Some(e) = Effects::of(insn) else {
         return TempUse::All;
     };
@@ -108,7 +109,10 @@ fn temp_use(insn: &Insn, inside: bool) -> TempUse {
         return TempUse::Load(n);
     }
     let reaches = |c: Option<MemClass>| match c {
-        None | Some(MemClass::Stack) => false,
+        None => false,
+        // The stack is where `SP` points, which a move may have made a
+        // temporary (`ld sp, hl` at hT0, then `pop`).
+        Some(MemClass::Stack) => sp_moved,
         Some(MemClass::Hl | MemClass::Bc | MemClass::De | MemClass::IoC) => true,
         Some(c @ (MemClass::Abs | MemClass::High)) => [&insn.x, &insn.y]
             .iter()
@@ -135,12 +139,14 @@ fn step(live: Temps, u: TempUse) -> Temps {
 /// the label, round loops to the fixpoint; every way out reads all.
 pub struct TempLiveness<'a> {
     code: &'a Code,
+    sp_moved: bool,
     /// Each block's live-out.
     out: Vec<Temps>,
 }
 
 struct Backward<'c> {
     code: &'c Code,
+    sp_moved: bool,
     preds: Vec<Vec<usize>>,
 }
 
@@ -154,7 +160,7 @@ impl Backward<'_> {
             .fold(out, |live, item| match kind(item) {
                 Kind::Quiet | Kind::Label(_) => live,
                 Kind::Other => ALL_TEMPS,
-                Kind::Insn(insn) => step(live, temp_use(insn, inside)),
+                Kind::Insn(insn) => step(live, temp_use(insn, inside, self.sp_moved)),
             })
     }
 }
@@ -195,7 +201,12 @@ impl<'a> TempLiveness<'a> {
         }
         let roots: Vec<usize> = (0..n).collect();
         let order = order(&succs, &roots, Direction::Backward);
-        let problem = Backward { code, preds };
+        let sp_moved = code.moves_sp();
+        let problem = Backward {
+            code,
+            sp_moved,
+            preds,
+        };
         // Liveness only grows, so it settles; were it not to, all live.
         let out = match solve(&problem, &order) {
             Ok(sol) => sol
@@ -205,7 +216,11 @@ impl<'a> TempLiveness<'a> {
                 .collect(),
             Err(_) => vec![ALL_TEMPS; n],
         };
-        TempLiveness { code, out }
+        TempLiveness {
+            code,
+            sp_moved,
+            out,
+        }
     }
 
     /// The items that store to a temporary no way on reads before it is
@@ -220,7 +235,7 @@ impl<'a> TempLiveness<'a> {
                     Kind::Quiet | Kind::Label(_) => live,
                     Kind::Other => ALL_TEMPS,
                     Kind::Insn(insn) => {
-                        let u = temp_use(insn, inside);
+                        let u = temp_use(insn, inside, self.sp_moved);
                         if let TempUse::Store(n) = u
                             && live & 1 << n == 0
                         {
@@ -240,7 +255,7 @@ impl<'a> TempLiveness<'a> {
 /// in a section where some relative jump's landing is not placed, and
 /// none a placed one reaches over (its landing would move).
 pub fn deletable_dead_stores(code: &Code) -> Vec<usize> {
-    if code.opaque_relative {
+    if code.declines() {
         return Vec::new();
     }
     let reaches = code.reaches();

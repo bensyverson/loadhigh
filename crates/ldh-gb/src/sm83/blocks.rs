@@ -32,11 +32,27 @@ pub fn kind(item: &Item) -> Kind<'_> {
         Item::Label { name, .. } => Kind::Label(name),
         Item::Insn(i) => Kind::Insn(i),
         Item::Comment(_) | Item::Blank | Item::Assert(_) => Kind::Quiet,
+        Item::Opaque(s) if directive(s) => Kind::Other,
         Item::Section(s) | Item::Define(s) | Item::Opaque(s) if !s.starts_with(['\t', ' ']) => {
             Kind::Label(s.trim().trim_end_matches(':'))
         }
         Item::Section(_) | Item::Define(_) | Item::Opaque(_) | Item::Data(..) => Kind::Other,
     }
+}
+
+/// Whether the line is an assembler directive that hides, repeats or
+/// conditions code: `IF`/`ELIF`/`ELSE`/`ENDC`, `REPT`/`FOR`/`WHILE`/
+/// `ENDR`/`BREAK` and `MACRO`/`ENDM`. A bare one (`ELSE`, `ENDC`) reads as
+/// a label at column 0, and a section's text is not the code that runs.
+fn directive(line: &str) -> bool {
+    let word = line.split_whitespace().next().unwrap_or("");
+    let word = word.split('(').next().unwrap_or(word);
+    [
+        "IF", "IFDEF", "IFNDEF", "ELIF", "ELSE", "ENDC", "REPT", "FOR", "WHILE", "ENDR", "BREAK",
+        "MACRO", "ENDM", "SHIFT",
+    ]
+    .iter()
+    .any(|d| word.eq_ignore_ascii_case(d))
 }
 
 /// How something outside the section's text may enter a label.
@@ -104,6 +120,10 @@ pub struct Code {
     /// jump whose landing nothing here can place: every label counts as
     /// within its reach.
     pub opaque_relative: bool,
+    /// Some line is an assembler directive (see [`directive`]): a
+    /// conditional, a repeat or a macro body changes the instructions a
+    /// relative jump crosses and the paths a store lies on.
+    pub has_directive: bool,
 }
 
 fn plain(name: &str) -> bool {
@@ -218,6 +238,9 @@ impl Code {
         let opaque_relative = items
             .iter()
             .any(|i| matches!(i, Item::Opaque(s) if s.starts_with(['\t', ' ']) && s.contains('@')));
+        let has_directive = items
+            .iter()
+            .any(|i| matches!(i, Item::Opaque(s) if directive(s)));
         for (name, e) in &mut entries {
             // Its own line, its jumps, and nothing else anywhere.
             let n = uses.get(name.as_str()).copied().unwrap_or(0);
@@ -240,6 +263,7 @@ impl Code {
             entries,
             targets,
             opaque_relative,
+            has_directive,
         }
     }
 
@@ -279,6 +303,28 @@ impl Code {
             );
         }
         out
+    }
+
+    /// Whether a pass that rewrites or deletes by reading the section's
+    /// text must leave it alone: a relative jump's landing cannot be
+    /// placed, or a directive hides what runs.
+    pub fn declines(&self) -> bool {
+        self.opaque_relative || self.has_directive
+    }
+
+    /// Whether the section may move `SP`: `ld sp, …`, `add sp, …`,
+    /// `inc sp`, `dec sp`, or a line the parser left opaque that names it.
+    pub fn moves_sp(&self) -> bool {
+        self.items.iter().any(|item| match item {
+            Item::Insn(i) => {
+                matches!(
+                    i.op,
+                    Mnemonic::Ld | Mnemonic::Add | Mnemonic::Inc | Mnemonic::Dec
+                ) && matches!(i.x, Some(Operand::R16(super::R16::Sp)))
+            }
+            Item::Opaque(s) => s.to_ascii_lowercase().contains("sp"),
+            _ => false,
+        })
     }
 
     /// The block that begins at item `i`.
