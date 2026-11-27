@@ -84,7 +84,10 @@ pub fn seamless_streams(
             }
             // A goto reached through several trails is one statement,
             // warned for the most any of them streams.
-            if let Some(o) = out.iter_mut().find(|o| o.origin.span == s.origin.span) {
+            if let Some(o) = out
+                .iter_mut()
+                .find(|o| o.origin.file == s.origin.file && o.origin.span == s.origin.span)
+            {
                 if tiles > o.tiles {
                     o.tiles = tiles;
                     o.ticks = tiles.div_ceil(per_tick);

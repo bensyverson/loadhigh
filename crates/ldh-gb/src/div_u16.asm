@@ -1,3 +1,8 @@
+; Unsigned `/` and `%` of one or two bytes (patterns.md Errata 43; 04 §6:
+; an integer quotient truncates): restoring division, a bit a step. A
+; divisor of 0, which the interpreter stops, leaves a quotient of $FFFF
+; and the dividend as the remainder.
+
 SECTION "div_u16.asm:@LINE@:division", ROM0
 
 ; hDivN, hDivR = hDivN ÷ hDivD, hDivN mod hDivD, unsigned. DE kept.

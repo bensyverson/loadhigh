@@ -56,16 +56,16 @@ a707885d794ad344    32250 r19-start.ldh (measuring)
 467543223dc76f2a    30596 r19-vec.ldh (marked)
 3952eee4c4c81408    31205 r19-vec.ldh (measuring)
 9ba26137a8872e7d   206189 examples/adventure
-4f8b8596788dbf5f   222092 examples/haiku-platformer
-e1f5affb2262f36f   297281 examples/haiku-rogue
+d0f37a19cd66be15   221978 examples/haiku-platformer
+bfe9c9c88d576ee9   297422 examples/haiku-rogue
 e6af2b58cfe4c860   180010 examples/haiku-shmup
-0a2148712401659b   240098 examples/paint
+3bc3d982c81db0bd   239984 examples/paint
 b0e3a9fb9d39f942   149585 examples/platformer
 9d5923fad26bb0f2   100015 examples/pong
-c33287cb7ea4c2d7   222848 examples/racer
+5880c2952f83d013   222989 examples/racer
 d90131b08f44b5ff   147230 examples/raycaster
-8fa7e7fa2250a85d   456325 examples/rogue
-29732f9c88dbdb9b   380763 examples/rpg
+b7f720d5adf4eae5   456466 examples/rogue
+ba4616fe4a9fb855   380904 examples/rpg
 55598d75075dcb02   266344 examples/scroller
 a722f9d8cfa7f210   330781 examples/shmup
-4390f6826a90db53   190931 examples/sokoban
+11c9cc4836116f6d   191072 examples/sokoban

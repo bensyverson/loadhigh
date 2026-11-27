@@ -1,9 +1,7 @@
-; Unsigned `/` and `%` of one or two bytes (patterns.md Errata 43; 04 §6:
-; an integer quotient truncates): restoring division, a bit a step. A
-; divisor of 0, which the interpreter stops, leaves a quotient of $FFFF
-; and the dividend as the remainder.
+; The division routines' HRAM words (div_u8.asm, div_u16.asm, div_s16.asm),
+; linked wherever any of them is (arith.rs ▸ Division).
 
-SECTION "div.asm:@LINE@:division words", HRAM
+SECTION "div_words.asm:@LINE@:division words", HRAM
 hDivN:: ds 2            ; the dividend, then the quotient
 hDivD:: ds 2            ; the divisor
 hDivR:: ds 2            ; the remainder

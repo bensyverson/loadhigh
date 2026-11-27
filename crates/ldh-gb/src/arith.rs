@@ -63,8 +63,8 @@ impl Division {
     }
 }
 
-/// Unsigned `x / b` or `x % b` of one or two bytes through div.asm's
-/// `DivU16` (patterns.md Errata 43): both into its words, the high byte 0
+/// Unsigned `x / b` or `x % b` of one or two bytes through div_u16.asm's
+/// `DivU16` (or div_u8.asm's `DivU8` for one byte) (patterns.md Errata 43): both into its words, the high byte 0
 /// for one byte, then the quotient or the remainder into `dst`.
 fn div(
     a: &mut Asm,
@@ -92,7 +92,7 @@ fn div(
 }
 
 /// Errata 55: a signed integer `Div` or `Rem` of one or two bytes, both
-/// operands sign-extended to two bytes, then `DivS16` (div.asm: the
+/// operands sign-extended to two bytes, then `DivS16` (div_s16.asm: the
 /// quotient truncated toward zero, the remainder of the dividend's sign,
 /// as ldh-tables arith.rs ▸ trunc_div).
 fn div_signed(
