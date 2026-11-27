@@ -78,3 +78,34 @@ fn a_goto_in_a_proc_two_scenes_run_warns_for_the_scene_whose_tiles_differ() {
     assert_eq!(s.len(), 1, "one goto, one warning");
     assert_eq!((s[0].scene.as_str(), s[0].tiles), ("C", 200));
 }
+
+/// C holds `t1` and `t2` (a map set), A holds `t1` and B `tb`: the proc's
+/// goto streams `t2` from A and both from B. A's trail is walked first,
+/// and the warning is still for the change that streams most.
+#[test]
+fn a_goto_reached_through_several_trails_warns_for_its_largest_stream() {
+    let program = |from_a: &str, from_b: &str| {
+        format!(
+            "{GAME}{}{}{}let M: map[2] = [m_t1, m_t2]\nvar pick: u8 = 0\n\
+             proc leave() {{\n  goto C seamless\n}}\n\
+             scene A {{\n  map m_t1\n  wait 3\n  {from_a}\n}}\n\
+             scene C {{\n  map M[pick]\n  wait 3\n  goto B\n}}\n\
+             scene B {{\n  map m_tb\n  wait 3\n  {from_b}\n}}\nstart A\n",
+            tileset("t1", 100),
+            tileset("t2", 60),
+            tileset("tb", 200),
+        )
+    };
+    let only = |text: String| {
+        let s = streams(&text);
+        assert_eq!(s.len(), 1, "{s:?}");
+        s[0].tiles
+    };
+    let from_a = only(program("leave()", "goto C"));
+    let from_b = only(program("goto C", "leave()"));
+    assert!(from_a < from_b, "A streams {from_a}, B {from_b}");
+    let s = streams(&program("leave()", "leave()"));
+    assert_eq!(s.len(), 1, "one goto, one warning");
+    assert_eq!(s[0].tiles, from_b);
+    assert_eq!(s[0].ticks, from_b.div_ceil(7));
+}

@@ -22,7 +22,8 @@
 ;   change is loading, the room the tick's other writes leave,
 ;   ⌊(B − w) ÷ (16 + E)⌋ (ldh-target's stream_share), goes to the set's
 ;   tiles in order, each a 16-byte entry of the visible lane through
-;   QAppendEntry. The change has landed only once none is left to queue
+;   QAppendEntry, a tile of an animated base holding the frame the base
+;   shows (TileShown). The change has landed only once none is left to queue
 ;   (seamless.asm ▸ SeamTick).
 
 DEF TD_SRC EQU 0
@@ -312,15 +313,18 @@ TilesStep::
 	ld a, [wTiles + TS_LEFT]
 	and a
 	call z, TilesBegin
-	ld a, [wTiles + TS_BANK]
-	ld b, a
-	TS_MAP b
 	ld a, [wTiles + TS_ID]
 	call TileDest
 	ld a, [wTiles + TS_SRC]
 	ld l, a
 	ld a, [wTiles + TS_SRC + 1]
 	ld h, a
+	ld a, [wTiles + TS_BANK]
+	ld b, a
+IF DEF(ANIMTILES)
+	call TileShown
+ENDC
+	TS_MAP b
 	ld b, 16
 	call QAppendEntry
 	TS_UNMAP
@@ -361,5 +365,110 @@ TilesBegin:
 	ld a, [hl]
 	ld [wTiles + TS_STEP], a
 	ret
+
+IF DEF(ANIMTILES)
+
+; A streamed tile shows what the screen shows: in a base the ticking
+; scene animates (animtiles.asm), the frame the base shows, not its own
+; art, which would undo a step already queued; the charge is the same
+; 16 bytes. In: DE = the tile's address, HL = its art, B = that art's
+; bank. Out: HL and B the frame's quarter or the tile's own. DE kept;
+; A, C and the step's working bytes (wAnimI, wAnimN, wAnimNF, wAnimBn),
+; free after the step, die.
+TileShown:
+	ld a, [wAnimScene]
+	and a
+	ret z
+	push bc
+	push hl
+	dec a
+	ld l, a
+	ld h, 0
+	add hl, hl
+	ld bc, AnimScenes
+	add hl, bc
+	ld a, [hl+]
+	ld h, [hl]
+	ld l, a                 ; HL = the scene's set
+	or h
+	jr z, .own
+	ld a, [hl+]
+	ld [wAnimN], a
+	xor a
+	ld [wAnimI], a
+.decl
+	inc hl
+	inc hl                  ; past every and first
+	ld a, [hl+]
+	ld [wAnimNF], a
+	ld a, [hl+]
+	ld [wAnimBn], a
+.base
+	ld a, e
+	sub a, [hl]
+	ld c, a
+	inc hl
+	ld a, d
+	sbc a, [hl]
+	inc hl                  ; HL = the base's bytes
+	jr nz, .other           ; DE below the base, or a page past it
+	ld a, c
+	cp [hl]
+	jr c, .found            ; C = the tile's offset in the base
+.other
+	ld a, [wAnimNF]
+	add a
+	add 2                   ; its bytes, its bank and its frames
+	add l
+	ld l, a
+	jr nc, .kept
+	inc h
+.kept
+	ld a, [wAnimBn]
+	dec a
+	ld [wAnimBn], a
+	jr nz, .base
+	ld a, [wAnimI]
+	inc a
+	ld [wAnimI], a
+	ld b, a
+	ld a, [wAnimN]
+	cp b
+	jr nz, .decl
+.own
+	pop hl
+	pop bc
+	ret
+.found
+	inc hl
+	ld b, [hl]              ; the frames' bank
+	inc hl                  ; HL = the frames' sources
+	push hl
+	ld a, [wAnimI]
+	add LOW(wAnimShow)
+	ld l, a
+	ld a, 0
+	adc HIGH(wAnimShow)
+	ld h, a
+	ld a, [hl]              ; the frame the base shows
+	pop hl
+	add a
+	add l
+	ld l, a
+	jr nc, .at
+	inc h
+.at
+	ld a, [hl+]
+	ld h, [hl]
+	add c
+	ld l, a
+	jr nc, .quarter
+	inc h
+.quarter
+	pop af                  ; the tile's own art and bank, dropped
+	pop af
+	ret
+
+ENDC
 
 ENDC

@@ -79,8 +79,16 @@ pub fn seamless_streams(
                 .map(|&from| slots.stream_tiles(m.scenes[from].index(), to))
                 .max()
                 .unwrap_or(0);
-            // A goto reached through several trails is one statement.
-            if tiles == 0 || out.iter().any(|o| o.origin.span == s.origin.span) {
+            if tiles == 0 {
+                return;
+            }
+            // A goto reached through several trails is one statement,
+            // warned for the most any of them streams.
+            if let Some(o) = out.iter_mut().find(|o| o.origin.span == s.origin.span) {
+                if tiles > o.tiles {
+                    o.tiles = tiles;
+                    o.ticks = tiles.div_ceil(per_tick);
+                }
                 return;
             }
             out.push(SeamlessStream {

@@ -104,36 +104,217 @@ fn agree(name: &str, source: &str, files: &[(&str, Vec<u8>)], ticks: &[u32]) {
     );
 }
 
-/// An animated base on a streamed tileset: the stream writes the base's
+/// An animated base on a streamed tileset: the stream wrote the base's
 /// art (frame 0) after the animation's step wrote frame 1, so the ROM
-/// shows a stale frame until the next step where the interpreter shows
-/// the scheduled one.
+/// showed a stale frame until the next step where the interpreter shows
+/// the scheduled one (leaf kpsrRq; `every 17` diverged at ticks 38 to
+/// 40). The stream now writes the frame the base shows (tile_scopes.asm
+/// ▸ TileShown). The finding's period stays warm; the others are
+/// [`prerelease_an_animated_base_on_a_streamed_tileset_at_other_periods`].
 #[test]
-#[ignore = "red probe: an animtiles base on a seamlessly streamed tileset shows a stale frame on the ROM (leaf filed)"]
 fn an_animated_base_on_a_streamed_tileset_shows_the_scheduled_frame_once_landed() {
-    for every in [2u32, 5, 9, 13, 17, 23] {
-        let src = format!(
-            "{}{}animtiles flick (tb_126, tb_127) every {every}\n\
-             scene A {{\n  map m_ta\n  wait 3\n  goto B seamless fade 2\n}}\n\
-             scene B {{\n  map m_tb\n  loop {{ yield }}\n}}\nstart A\n",
-            tileset("ta", 200, &[0, 199]),
-            tileset("tb", 200, &[126, 127, 0]),
-        );
-        let out = on_both(
-            &format!("anim-stream-{every}"),
-            &src,
-            &[
-                ("assets/tiles/ta.png", strip(200, 1)),
-                ("assets/tiles/tb.png", strip(200, 2)),
-            ],
-            &(20..80).collect::<Vec<u32>>(),
-        );
-        eprintln!("every {every}: {}", out.lines().last().unwrap_or(""));
-        assert!(
-            out.contains("60 pass, 0 fail, 0 diverged"),
-            "every {every}:\n{out}"
+    one_base(&[17]);
+}
+
+#[test]
+#[ignore = "pre-release: builds ROMs"]
+fn prerelease_an_animated_base_on_a_streamed_tileset_at_other_periods() {
+    one_base(&[2, 5, 9, 13, 23]);
+}
+
+fn one_base(everys: &[u32]) {
+    sweep(
+        "anim-stream",
+        everys,
+        |every| {
+            format!(
+                "{}{}animtiles flick (tb_126, tb_127) every {every}\n\
+                 scene A {{\n  map m_ta\n  wait 3\n  goto B seamless fade 2\n}}\n\
+                 scene B {{\n  map m_tb\n  loop {{ yield }}\n}}\nstart A\n",
+                tileset("ta", 200, &[0, 199]),
+                tileset("tb", 200, &[126, 127, 0]),
+            )
+        },
+        &[
+            ("assets/tiles/ta.png", strip(200, 1)),
+            ("assets/tiles/tb.png", strip(200, 2)),
+        ],
+        20..80,
+    );
+}
+
+/// `strip` with kinds of `side` pixels.
+fn strip_of(side: u32, kinds: usize, seed: u32) -> Vec<u8> {
+    let mut shades = Vec::new();
+    for y in 0..side {
+        for k in 0..kinds as u32 {
+            for x in 0..side {
+                let h = (k + 1)
+                    .wrapping_mul(2_654_435_761)
+                    .wrapping_add(seed.wrapping_mul(40_503))
+                    .wrapping_add((y * side + x).wrapping_mul(97_531));
+                shades.push(((h >> 13) & 3) as u8);
+            }
+        }
+    }
+    ldh_assets::png::encode((side * kinds as u32) as u16, side as u16, &shades)
+}
+
+/// `tileset` on a `cell 16` map, 9 rows of 10.
+fn tileset16(name: &str, kinds: usize, show: &[usize]) -> String {
+    tileset(name, kinds, show)
+        .replace("cell 8", "cell 16")
+        .lines()
+        .map(|l| if l.len() == 20 { &l[..10] } else { l })
+        .take(4 + 9)
+        .chain(["\"\"\""])
+        .collect::<Vec<_>>()
+        .join("\n")
+        + "\n"
+}
+
+/// Runs `src(every)` on both machines for each period and asserts every
+/// one agrees at each tick in `ticks`, naming every period that did not.
+fn sweep(
+    name: &str,
+    everys: &[u32],
+    src: impl Fn(u32) -> String,
+    files: &[(&str, Vec<u8>)],
+    ticks: std::ops::Range<u32>,
+) {
+    let n = ticks.len();
+    let ticks: Vec<u32> = ticks.collect();
+    let mut bad = Vec::new();
+    for &every in everys {
+        let out = on_both(&format!("{name}-{every}"), &src(every), files, &ticks);
+        if out == "skipped" {
+            return;
+        }
+        if !out.contains(&format!("{n} pass, 0 fail, 0 diverged")) {
+            bad.push(format!("every {every}:\n{out}"));
+        }
+    }
+    assert!(bad.is_empty(), "{name}:\n{}", bad.join("\n"));
+}
+
+/// Two declarations on the streamed tileset, one of two bases in
+/// lockstep, and a frame (`tb_127`, `tb_151`) also drawn as its own kind:
+/// once landed, each base shows its scheduled frame and each frame kind
+/// its own art.
+#[test]
+#[ignore = "pre-release: builds ROMs"]
+fn prerelease_several_animated_bases_on_a_streamed_tileset_show_their_frames() {
+    let files = [
+        ("assets/tiles/ta.png", strip(200, 1)),
+        ("assets/tiles/tb.png", strip(200, 2)),
+    ];
+    sweep(
+        "anim-several",
+        &[7, 11, 17, 19],
+        |every| {
+            format!(
+                "{}{}animtiles flick (tb_126, tb_127) every {every}\n\
+                 animtiles glow (tb_150, tb_151, tb_152) (tb_160, tb_161, tb_162) every 3\n\
+                 scene A {{\n  map m_ta\n  wait 3\n  goto B seamless fade 2\n}}\n\
+                 scene B {{\n  map m_tb\n  loop {{ yield }}\n}}\nstart A\n",
+                tileset("ta", 200, &[0, 199]),
+                tileset("tb", 200, &[126, 127, 150, 160, 151, 0]),
+            )
+        },
+        &files,
+        20..80,
+    );
+}
+
+/// A `cell 16` base streams as four tiles, each the matching quarter of
+/// the frame it shows.
+#[test]
+#[ignore = "pre-release: builds ROMs"]
+fn prerelease_a_cell_16_animated_base_on_a_streamed_tileset_shows_its_frame() {
+    let files = [
+        ("assets/tiles/ta.png", strip(200, 1)),
+        ("assets/tiles/tq.png", strip_of(16, 50, 3)),
+    ];
+    sweep(
+        "anim-cell16",
+        &[5, 11, 17],
+        |every| {
+            format!(
+                "{}{}animtiles flick (tq_30, tq_31, tq_32) every {every}\n\
+                 scene A {{\n  map m_ta\n  wait 3\n  goto B seamless fade 2\n}}\n\
+                 scene B {{\n  map m_tq\n  loop {{ yield }}\n}}\nstart A\n",
+                tileset("ta", 200, &[0, 199]),
+                tileset16("tq", 50, &[30, 31, 0]),
+            )
+        },
+        &files,
+        20..80,
+    );
+}
+
+/// Through two seamless changes, each into a scene animating its own
+/// streamed tileset: once after the first has landed, once while it is
+/// still loading (which discards what is left of its stream).
+#[test]
+#[ignore = "pre-release: builds ROMs"]
+fn prerelease_animated_bases_through_two_seamless_changes_show_their_frames() {
+    let files = [
+        ("assets/tiles/ta.png", strip(200, 1)),
+        ("assets/tiles/tb.png", strip(200, 2)),
+        ("assets/tiles/tc.png", strip(200, 3)),
+    ];
+    for (how, wait) in [
+        ("landed", "wait until !loading\n  wait 9"),
+        ("loading", "wait 12"),
+    ] {
+        sweep(
+            &format!("anim-two-{how}"),
+            &[9, 17],
+            |every| {
+                format!(
+                    "{}{}{}animtiles flick (tb_126, tb_127) every {every}\n\
+                     animtiles spark (tc_100, tc_101, tc_102) every 13\n\
+                     scene A {{\n  map m_ta\n  wait 3\n  goto B seamless fade 2\n}}\n\
+                     scene B {{\n  map m_tb\n  {wait}\n  goto C seamless fade 2\n}}\n\
+                     scene C {{\n  map m_tc\n  loop {{ yield }}\n}}\nstart A\n",
+                    tileset("ta", 200, &[0, 199]),
+                    tileset("tb", 200, &[126, 127, 0]),
+                    tileset("tc", 200, &[100, 101, 0]),
+                )
+            },
+            &files,
+            20..120,
         );
     }
+}
+
+/// A banked game (long scripts it never reaches the end of): a streamed
+/// base's frame is read from the animation's bank.
+#[test]
+#[ignore = "pre-release: builds ROMs"]
+fn prerelease_a_banked_animated_base_on_a_streamed_tileset_shows_its_frame() {
+    let steps: String = (0..300)
+        .map(|i| format!("    x += {}\n    wait 1\n", i % 7 + 1))
+        .collect();
+    let files = [
+        ("assets/tiles/ta.png", strip(200, 1)),
+        ("assets/tiles/tb.png", strip(200, 2)),
+    ];
+    sweep(
+        "anim-banked",
+        &[17],
+        |every| {
+            format!(
+                "var x: u8 = 0\n{}{}animtiles flick (tb_126, tb_127) every {every}\n\
+                 scene A {{\n  map m_ta\n  wait 3\n  if x == 99 {{\n{steps}  }}\n  goto B seamless fade 2\n}}\n\
+                 scene B {{\n  map m_tb\n  if x == 99 {{\n{steps}  }}\n  loop {{ yield }}\n}}\nstart A\n",
+                tileset("ta", 200, &[0, 199]),
+                tileset("tb", 200, &[126, 127, 0]),
+            )
+        },
+        &files,
+        20..80,
+    );
 }
 
 /// Four tilesets, three scenes each holding two (by a map array), one
