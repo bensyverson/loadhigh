@@ -46,6 +46,7 @@ fn a_chain_longer_than_the_sweep_cap_does_not_panic() {
                 loops: false,
                 relations: false,
                 hl_steps: false,
+                reoffset: false,
                 live_flow: false,
                 ..Switches::OFF
             },

@@ -65,6 +65,7 @@ fn loops_over_records_with_every_step_on_agree_with_the_interpreter() {
         loops: true,
         relations: true,
         hl_steps: true,
+        reoffset: true,
         live_flow: true,
         ..ldh_gb::TrackSwitches::OFF
     };

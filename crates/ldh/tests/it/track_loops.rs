@@ -11,6 +11,7 @@ const ALL: Switches = Switches {
     loops: true,
     relations: true,
     hl_steps: true,
+    reoffset: true,
     live_flow: true,
     ..Switches::OFF
 };
@@ -20,6 +21,7 @@ const LOOPS: Switches = Switches {
     loops: true,
     relations: false,
     hl_steps: false,
+    reoffset: false,
     live_flow: false,
     ..Switches::OFF
 };
@@ -29,6 +31,7 @@ const MEET: Switches = Switches {
     loops: false,
     relations: false,
     hl_steps: false,
+    reoffset: false,
     live_flow: false,
     ..Switches::OFF
 };
@@ -223,6 +226,7 @@ const HL: Switches = Switches {
     loops: false,
     relations: false,
     hl_steps: true,
+    reoffset: false,
     live_flow: false,
     ..Switches::OFF
 };
@@ -286,6 +290,7 @@ const LIVE: Switches = Switches {
     loops: false,
     relations: false,
     hl_steps: false,
+    reoffset: false,
     live_flow: true,
     ..Switches::OFF
 };

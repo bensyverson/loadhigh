@@ -149,10 +149,10 @@ impl State {
         // and offset with `HL` unchanged since, as `HL` is now.
         s.ind = first
             .ind
-            .filter(|at| {
-                preds
-                    .iter()
-                    .all(|p| p.ind.is_some_and(|b| b.same_place(at) && p.holds(&b)))
+            .and_then(|at| {
+                preds.iter().try_fold(at, |at, p| {
+                    p.ind.filter(|b| p.holds(b))?.join(&at, first.reoffset)
+                })
             })
             .map(|at| at.at(s.r[super::H], s.r[super::L]));
         s

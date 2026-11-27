@@ -147,7 +147,7 @@ impl<'a> Section<'a> {
     }
 
     fn boundary(&self, r: usize) -> State {
-        State::boundary(self.base(r), self.sw.hl_steps)
+        State::boundary(self.base(r), self.sw)
     }
 
     /// Whether items `i..i + n` may be replaced by others of another size:

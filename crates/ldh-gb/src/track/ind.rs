@@ -20,6 +20,23 @@
 //! from there by whole `inc hl`/`dec hl`s only, since the offset may then
 //! lie outside the record a flat form promises stays on its page.
 //!
+//! With Switches::reoffset (step 4.4, leaf AqY3Dd) the step is any
+//! distance. `L` alone moves where the pointee is known to stay on one
+//! page from `HL` to the target: the pointer's form is flat (code.rs ▸
+//! `ind_hl` chooses it per pointer cell, from
+//! `ldh_ir::lir::Program::crossing`, so one flat prologue says it of every
+//! value the cell holds), and the offset `HL` is at lies from 0 to the
+//! largest offset a prologue for it named since the cell was loaded
+//! (`reach`), every one of which the flat form promises lies on the
+//! pointee's page. Otherwise the step is the full sixteen bits: whole
+//! `inc hl`/`dec hl` up to three, else `ld a, l` / `add n` / `ld l, a` /
+//! `jr nc, @+3` / `inc h` (`sub` and `dec h` back), only in place of a
+//! prologue that adds (one for offset 0 is a byte shorter than it). The
+//! offset is exact, not modulo 256: a prologue's is, under the flat
+//! promise or with the carry, and so is every step after. A join keeps
+//! the pointer where every way in holds it at one offset (meet.rs ▸
+//! `meet_related`, through `At::join`).
+//!
 //! What is known is dropped wherever track.rs drops its registers, and at
 //! a store to either byte of the pointer. A store through `HL` leaves it:
 //! a pointer's cell is a frame slot of the routine that reads it, which no
@@ -40,6 +57,10 @@ pub(super) struct At {
     /// the record, where a step of `L` alone could miss a page's carry, so
     /// steps from here are whole 16-bit ones.
     moved: bool,
+    /// With Switches::reoffset, the largest offset a prologue for the
+    /// pointer named since its cell was loaded (0 without): where its form
+    /// is flat, every offset from 0 to here lies on the pointee's page.
+    reach: i32,
     h: V,
     l: V,
 }
@@ -55,10 +76,26 @@ impl At {
         At { h, l, ..self }
     }
 
-    /// Whether `other` is the same pointer, offset and form, whatever
-    /// numbers `HL` has in each.
-    pub(super) fn same_place(&self, other: &At) -> bool {
-        self.at(other.h, other.l) == *other
+    /// What a join of `self`'s way in and `other`'s knows of the pointer,
+    /// whatever numbers `HL` has in each: without `relaxed`, only the same
+    /// pointer, offset and form. With it (Switches::reoffset), the same
+    /// pointer and offset suffice: the smaller reach holds on both ways,
+    /// and a form either way saw holds on every way, since it is the
+    /// cell's (the module's doc).
+    pub(super) fn join(&self, other: &At, relaxed: bool) -> Option<At> {
+        if !relaxed {
+            return (self.at(other.h, other.l) == *other).then_some(*self);
+        }
+        let wide = match (self.wide, other.wide) {
+            (Some(a), Some(b)) if a != b => return None,
+            (a, b) => a.or(b),
+        };
+        (self.ptr == other.ptr && self.k == other.k).then_some(At {
+            wide,
+            moved: self.moved || other.moved,
+            reach: self.reach.min(other.reach),
+            ..*self
+        })
     }
 }
 
@@ -132,13 +169,8 @@ fn parse(items: &[Item]) -> Option<Prologue> {
             {
                 return None;
             }
-            let jr_nc = Insn::op2(
-                Mnemonic::Jr,
-                Operand::Cond(crate::sm83::Cond::Nc),
-                Operand::Here(3),
-            );
             let inc_h = Insn::op1(Mnemonic::Inc, Operand::R8(R8::H));
-            let wide = matches!(more, [a, b, ..] if is(a, jr_nc) && is(b, inc_h));
+            let wide = matches!(more, [a, b, ..] if is(a, jr_nc_skip()) && is(b, inc_h));
             Some(Prologue {
                 ptr,
                 k,
@@ -185,6 +217,67 @@ impl State {
             moved: true,
             ..at
         })
+    }
+}
+
+/// With Switches::reoffset, what moves `HL` from `c` to the offset of
+/// the prologue `p`, when anything cheaper than `p` does (the module's
+/// doc).
+fn reoffset(c: &At, p: &Prologue) -> Option<Vec<Insn>> {
+    let wide = match (c.wide, p.wide) {
+        (Some(a), Some(b)) if a != b => return None,
+        (a, b) => a.or(b),
+    };
+    let d = p.k - c.k;
+    let n = d.unsigned_abs();
+    let up = d > 0;
+    let on_page = wide == Some(false) && (0..=c.reach.max(p.k)).contains(&c.k);
+    if on_page {
+        return step_by(d, false);
+    }
+    if n <= 3 {
+        return step_by(d, true);
+    }
+    // 7 M and 7 bytes, against 10 M and 8 bytes for a flat prologue that
+    // adds and 13 M and 11 bytes for a wide one; the one for offset 0 is
+    // 8 M and 6 bytes.
+    (p.k != 0 && n <= 0xFF).then(|| {
+        vec![
+            Insn::ld_r(R8::A, R8::L),
+            Insn::alu_n(if up { Mnemonic::Add } else { Mnemonic::Sub }, n),
+            ld_l_a(),
+            jr_nc_skip(),
+            Insn::op1(
+                if up { Mnemonic::Inc } else { Mnemonic::Dec },
+                Operand::R8(R8::H),
+            ),
+        ]
+    })
+}
+
+/// `jr nc, @+3`: past the one-byte `inc h` or `dec h` after it.
+fn jr_nc_skip() -> Insn {
+    Insn::op2(
+        Mnemonic::Jr,
+        Operand::Cond(crate::sm83::Cond::Nc),
+        Operand::Here(3),
+    )
+}
+
+/// Steps `s` through what [`reoffset`] emits. A `jr nc, @+3` over
+/// `inc h` or `dec h` leaves everything but `H` (and the flags) as it
+/// was on both ways, so only `H` is forgotten, not what the jump's
+/// landing would forget (track.rs ▸ `step`).
+fn follow(s: &mut State, rep: &[Insn]) {
+    let mut i = 0;
+    while i < rep.len() {
+        if rep[i] == jr_nc_skip() && i + 1 < rep.len() {
+            s.r[super::H] = s.fresh();
+            i += 2;
+            continue;
+        }
+        s.step(&rep[i]);
+        i += 1;
     }
 }
 
@@ -235,34 +328,50 @@ pub(super) fn rewrite(
         if live(after, false) {
             return None;
         }
-        let wide = match (c.wide, p.wide) {
-            (Some(true), Some(false)) | (Some(false), Some(true)) => return None,
-            _ if c.moved => true,
-            (Some(true), _) | (_, Some(true)) | (None, None) => true,
-            _ => false,
+        let mut rep = if s.reoffset {
+            reoffset(&c, &p)?
+        } else {
+            let wide = match (c.wide, p.wide) {
+                (Some(true), Some(false)) | (Some(false), Some(true)) => return None,
+                _ if c.moved => true,
+                (Some(true), _) | (_, Some(true)) | (None, None) => true,
+                _ => false,
+            };
+            step_by(p.k - c.k, wide)?
         };
-        let mut rep = step_by(p.k - c.k, wide)?;
-        if live(after, true) && rep.last().is_none_or(|l| *l != ld_l_a()) {
+        // Each form that sets `L` from `A` leaves them equal, as the
+        // prologue does.
+        if live(after, true) && !rep.contains(&ld_l_a()) {
             rep.push(Insn::ld_r(R8::A, R8::L));
         }
         Some(rep)
     });
     let wide = p.wide.or(cur.and_then(|c| c.wide));
-    let emitted: Vec<Item> = match steps {
-        Some(rep) => rep.into_iter().map(Item::Insn).collect(),
-        None => items[..p.len].to_vec(),
+    let reach = match cur {
+        _ if !s.reoffset => 0,
+        Some(c) => c.reach.max(p.k),
+        None => p.k,
     };
-    for item in emitted {
-        if let Item::Insn(insn) = &item {
-            s.step(insn);
+    match steps {
+        Some(rep) => {
+            follow(s, &rep);
+            out.extend(rep.into_iter().map(Item::Insn));
         }
-        out.push(item);
+        None => {
+            for item in &items[..p.len] {
+                if let Item::Insn(insn) = item {
+                    s.step(insn);
+                }
+                out.push(item.clone());
+            }
+        }
     }
     s.ind = Some(At {
         ptr: p.ptr,
         k: p.k,
         wide,
         moved: false,
+        reach,
         h: s.r[super::H],
         l: s.r[super::L],
     });

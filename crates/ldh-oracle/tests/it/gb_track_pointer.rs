@@ -56,3 +56,57 @@ start S
         &ticks(40),
     );
 }
+
+/// Step 4.4 (Switches::reoffset): fields far apart in one record, read
+/// and written through a pointer in turn, across an `if`, an `else` and a
+/// loop, so `HL` steps from one far field to the other by `add` (with its
+/// carry where the record may cross a page) and through the joins.
+#[test]
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_far_fields_through_a_pointer_agree_with_the_interpreter() {
+    must_agree(
+        "gbtrack-pointer-far",
+        r"game GbTrackPointerFar { target: dmg, edition: 1 }
+record Big { lead: u8 = 2, a: u8 = 1, pad: u8[30], z: u8 = 9, tail: u8[20], w: u8 = 4 }
+record Mid { x: u8 = 5, gap: u8[12], y: u8 = 6 }
+var bigs: Big[6]
+var mids: Mid[4]
+var t: u8 = 0
+var sum: u8 = 0
+proc far(inout b: Big, k: u8) {
+  b.z = b.z +% b.a
+  if (k & 1) == 0 {
+    b.a = b.a +% b.w
+  } else {
+    b.w = b.w +% b.z
+  }
+  b.z = b.z +% b.a
+  for i in 0..3 {
+    b.a = b.a +% b.z
+    b.w = b.w +% 1
+  }
+  b.a = b.a +% b.w
+  b.a = b.w +% b.z
+}
+proc mid(inout m: Mid, k: u8) {
+  m.y = m.y +% m.x
+  if k > 2 {
+    m.x = m.x +% m.y
+  }
+  m.y = m.y +% 1
+  m.x = m.x +% m.y
+}
+scene S {
+  every frame {
+    far(&bigs[t % 6], t)
+    mid(&mids[t & 3], t)
+    sum = sum +% bigs[t % 6].a +% bigs[t % 6].w +% mids[t & 3].x
+    t += 1
+  }
+  loop { yield }
+}
+start S
+",
+        &ticks(40),
+    );
+}

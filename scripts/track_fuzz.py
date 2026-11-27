@@ -14,7 +14,13 @@ Ported from the tracker reviewer's scratch fuzzer (leaf g1BPEM).
 
 usage: python3 -I scripts/track_fuzz.py SEED COUNT [SWITCHES]
 SWITCHES as track_probe takes them: default, off, all, or a comma list of
-meet, loops, relations, hl, live. Exits 1 on any hard mismatch.
+meet, loops, relations, hl, reoffset, live. Exits 1 on any hard mismatch.
+
+Pointer cells: $CC00 holds a pointee that may cross a page (the wide
+form, offsets up to 255); $CC02 one low in its page (flat, offsets up to
+$BF); $CC04 one at its page's end (flat, offsets up to 3, so a few
+`inc hl` past the last one cross the page, which the flat form forbids
+a step of `L` alone to follow).
 """
 import random
 import re
@@ -50,6 +56,24 @@ def gen(rng):
         pending.append(lab)
         return lab
 
+    def flat(cell=None):
+        """A flat prologue: offsets the cell's pointee keeps on its page."""
+        if cell is None:
+            cell, top = rng.choice([(0xCC02, 14), (0xCC02, 0xC0), (0xCC04, 4)])
+        else:
+            top = 4 if cell == 0xCC04 else rng.choice([14, 0xC0])
+        k = rng.randrange(0, top)
+        if k == 0:
+            return [f"\tld hl, ${cell:04X}", "\tld a, [hl+]", "\tld h, [hl]", "\tld l, a"]
+        return [f"\tld hl, ${cell:04X}", "\tld a, [hl+]", "\tld h, [hl]", f"\tadd {k}", "\tld l, a"]
+
+    def wide():
+        """A prologue for a pointee that may cross a page."""
+        k = rng.randrange(0, 14) if rng.random() < 0.6 else rng.randrange(0, 256)
+        if k == 0:
+            return ["\tld hl, $CC00", "\tld a, [hl+]", "\tld h, [hl]", "\tld l, a"]
+        return ["\tld hl, $CC00", "\tld a, [hl+]", "\tld h, [hl]", f"\tadd {k}", "\tld l, a", "\tjr nc, @+3", "\tinc h"]
+
     def straight():
         """An op with no jump to a label."""
         r = rng.random()
@@ -66,15 +90,15 @@ def gen(rng):
         if r < 0.34:  # A1
             return ["\tld h, d", "\tld a, e", f"\tadd {rng.randrange(0, 12)}", "\tld l, a"]
         if r < 0.42:  # wide prologue
-            k = rng.randrange(0, 14)
-            if k == 0:
-                return ["\tld hl, $CC00", "\tld a, [hl+]", "\tld h, [hl]", "\tld l, a"]
-            return ["\tld hl, $CC00", "\tld a, [hl+]", "\tld h, [hl]", f"\tadd {k}", "\tld l, a", "\tjr nc, @+3", "\tinc h"]
+            return wide()
         if r < 0.50:  # flat prologue
-            k = rng.randrange(0, 14)
-            if k == 0:
-                return ["\tld hl, $CC02", "\tld a, [hl+]", "\tld h, [hl]", "\tld l, a"]
-            return ["\tld hl, $CC02", "\tld a, [hl+]", "\tld h, [hl]", f"\tadd {k}", "\tld l, a"]
+            return flat()
+        if r < 0.53:  # a walk off a record and a prologue for it again
+            cell = rng.choice([0xCC00, 0xCC02, 0xCC04])
+            first = wide() if cell == 0xCC00 else flat(cell)
+            moves = [rng.choice(["\tinc hl", "\tdec hl"]) for _ in range(rng.randrange(1, 5))]
+            then = wide() if cell == 0xCC00 else flat(cell)
+            return first + moves + ["\tld [hl], b"] + then + ["\tld a, [hl]", "\tld [$C012], a", "\tld a, h", "\tld [$C011], a"]
         if r < 0.57:
             return [rng.choice(["\tld a, [hl]", "\tld [hl], a", f"\tld [hl], {rng.randrange(4)}", "\tld b, [hl]", "\tld [hl], b"])]
         if r < 0.63:
@@ -84,9 +108,9 @@ def gen(rng):
         if r < 0.68:
             return [rng.choice(["\tld a, [hl+]", "\tld [hl+], a"])]
         if r < 0.71:  # change a pointer's cell
-            cell, top = rng.choice([(0xCC00, 0xF0), (0xCC02, 0x40)])
+            cell, lo, top = rng.choice([(0xCC00, 0, 0xF0), (0xCC02, 0, 0x40), (0xCC04, 0xF8, 0xFD)])
             if rng.random() < 0.67:
-                return [f"\tld a, {rng.randrange(0, top)}", f"\tld [${cell:04X}], a"]
+                return [f"\tld a, {rng.randrange(lo, top)}", f"\tld [${cell:04X}], a"]
             return [f"\tld a, {0xD0 + rng.randrange(3)}", f"\tld [${cell + 1:04X}], a"]
         if r < 0.74:  # change a byte without A
             return [f"\tld hl, ${rng.choice(VARS):04X}", rng.choice(["\tinc [hl]", "\tdec [hl]"])]
@@ -283,6 +307,8 @@ def initial(rng):
     mem[0xCC01] = 0xD0 + rng.randrange(3)
     mem[0xCC02] = rng.randrange(0, 0x40)
     mem[0xCC03] = 0xD0 + rng.randrange(3)
+    mem[0xCC04] = 0xF8 + rng.randrange(5)
+    mem[0xCC05] = 0xD0 + rng.randrange(3)
     regs = dict(a=rng.randrange(4), b=rng.randrange(4), c=rng.randrange(4), d=0xC1,
                 e=rng.randrange(0, 40), h=0xC1, l=rng.randrange(256))
     return mem, regs, (rng.randrange(2), rng.randrange(2))

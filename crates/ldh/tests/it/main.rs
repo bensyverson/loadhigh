@@ -108,6 +108,7 @@ mod sm83_dataflow;
 mod sm83_table;
 mod song_seam;
 mod track_loops;
+mod track_reoffset;
 
 mod rv164_probes;
 mod rv172_probes;

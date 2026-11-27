@@ -59,6 +59,11 @@ pub struct Switches {
     pub relations: bool,
     /// ind.rs follows `HL` through a bare `inc hl` or `dec hl`.
     pub hl_steps: bool,
+    /// ind.rs steps `HL` from the pointer's known offset to the next
+    /// prologue's by any distance, carry and all where the pointee may
+    /// cross a page, and a join keeps the pointer where every way in
+    /// holds it at one offset (step 4.4).
+    pub reoffset: bool,
     /// Whether `A` and the flags are live comes from the backward solver
     /// at the table's exact uses, not a look-ahead that stops at a jump.
     pub live_flow: bool,
@@ -85,6 +90,7 @@ impl Switches {
         loops: true,
         relations: true,
         hl_steps: true,
+        reoffset: true,
         live_flow: true,
         const_store: true,
         compare_swap: true,
@@ -98,6 +104,7 @@ impl Switches {
         loops: false,
         relations: false,
         hl_steps: false,
+        reoffset: false,
         live_flow: false,
         const_store: false,
         compare_swap: false,
@@ -267,6 +274,8 @@ struct State {
     ind: Option<ind::At>,
     /// Whether `inc hl` / `dec hl` move `ind` (Switches::hl_steps).
     hl_steps: bool,
+    /// Whether a prologue steps `HL` by any distance (Switches::reoffset).
+    reoffset: bool,
 }
 
 /// How far apart regions' numbers start: an item mints at most 15 (a
@@ -278,14 +287,15 @@ const SLOTS: u64 = 8;
 
 impl State {
     /// Nothing known where the region numbered from `base` begins.
-    fn boundary(base: u64, hl_steps: bool) -> State {
+    fn boundary(base: u64, sw: Switches) -> State {
         let mut s = State {
             r: [V::Const(0); 7],
             base: V::Const(0),
             mem: Vec::new(),
             next: base + SLOTS,
             ind: None,
-            hl_steps,
+            hl_steps: sw.hl_steps,
+            reoffset: sw.reoffset,
         };
         for (i, r) in s.r.iter_mut().enumerate() {
             *r = V::Plus(base + i as u64, 0);

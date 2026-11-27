@@ -53,13 +53,18 @@ fn prerelease_a_pointee_that_may_cross_a_page_steps_by_inc_hl() {
         out.contains("\tld c, a\n\tinc hl\n\tinc hl\n\tld a, [hl]\n"),
         "{out}"
     );
-    // Too far to step: the prologue stays.
+    // Farther, the step adds with its carry (Switches::reoffset, step 4.4;
+    // before it, past three `inc hl`s the prologue stayed).
     let far = tracked(&format!(
         "{}\tld a, [hl]\n\tld c, a\n{}\tld a, [hl]\n\tcp 5\n\tret\n",
         wide(4),
         wide(40)
     ));
-    assert_eq!(prologues(&far), 2, "{far}");
+    assert_eq!(prologues(&far), 1, "{far}");
+    assert!(
+        far.contains("\tld c, a\n\tld a, l\n\tadd 36\n\tld l, a\n\tjr nc, @+3\n\tinc h\n"),
+        "{far}"
+    );
 }
 
 #[test]

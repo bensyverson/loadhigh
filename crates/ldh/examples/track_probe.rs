@@ -6,9 +6,9 @@
 //! (ldh_gb::track_code) and printed, the outputs separated by `=====`
 //! lines. SWITCHES is `default` (what the compiler runs), `off` (every
 //! step off), `all`, or a comma list of the steps to turn on: `meet`,
-//! `loops`, `relations`, `hl`, `live`, `a-holds`. The selection rules the
-//! rows make (Switches::const_store and the compares) do not reach text
-//! tracked here.
+//! `loops`, `relations`, `hl`, `reoffset`, `live`, `a-holds`. The
+//! selection rules the rows make (Switches::const_store and the compares)
+//! do not reach text tracked here.
 
 use std::io::Read;
 
@@ -24,6 +24,7 @@ fn switches(arg: Option<&str>) -> Result<TrackSwitches, String> {
             loops: true,
             relations: true,
             hl_steps: true,
+            reoffset: true,
             live_flow: true,
             a_holds: true,
             ..off
@@ -34,6 +35,7 @@ fn switches(arg: Option<&str>) -> Result<TrackSwitches, String> {
                 "loops" => sw.loops = true,
                 "relations" => sw.relations = true,
                 "hl" => sw.hl_steps = true,
+                "reoffset" => sw.reoffset = true,
                 "live" => sw.live_flow = true,
                 "a-holds" => sw.a_holds = true,
                 other => return Err(format!("no step {other:?}")),
