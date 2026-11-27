@@ -34,6 +34,13 @@ Up and down pick from the list at the left edge. Left and right move through tim
 
 Paused, the app is a step editor: walk to a beat, pick a note, press A. **Left and right are time wherever a pattern can be seen, and select options elsewhere** (rulings ▸ Thirty-sixth round 28). In the flair screen they still change the pattern, so a creature can be dressed for one pattern after another without leaving; there, up and down pick a row, A steps its choice forward and B steps it back. The band chooser and the song's options show no pattern and no pattern number, and there left and right change the focused row's choice. Paused, left and right move one step (round 26). A long-press is never put on A, which must sound on the press.
 
+**Holding A in the creature view (Ben, 2026-11-26).** Paused, left and right walk the cursor step by step (as above); A drops a note at the cursor's step and place, B removes the note there. While A is held, the arrows edit the note under the cursor, whether A just dropped it or it was already there (A held on an empty step drops the note on the keydown; on an existing note it keeps it and sounds it):
+
+- **Right** extends it by one step (a pattern is 16 steps, so a note grows 1/16, 2/16, 3/16 of the bar, one step at a time, not by note values); **left** shortens it by a step, to a minimum of one. A note never extends past the next note: the extension stops at the step before it, so notes cannot overlap.
+- **Up** and **down** move the note to the next or previous degree of the chosen scale, keeping its step and length, and move the vertical cursor (`place`) with it, within the voice's range.
+- Released, A ends the audition; the cursor stays where the edit left it. Playing, A still taps at the playhead and holding it lengthens, as before (the extension rule applies there too). Leaf `BodBhJ`.
+
+
 ## The screens
 
 **The pattern number** sits at the top right of the band view, the creature view and the chooser, at one size and in one color, with no leading zero: the one element that never moves (rulings ▸ Thirty-sixth round 13 and 16). The song's options do not show it.
