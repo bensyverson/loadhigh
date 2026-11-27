@@ -13,71 +13,81 @@
 //!
 //! `X` is only a temporary (`hT0 + n`), the wide scratch (`hWide + n`) or a
 //! work RAM address: never an I/O register, whose read may differ.
+//!
+//! It reads the typed instructions (sm83), so a change to how a row spells
+//! an instruction cannot quietly turn a rewrite off.
+
+use crate::sm83::{Expr, Insn, Item, Mnemonic, Operand, R8, parse_text, print_text};
 
 /// `code` with the rewrites made.
 pub(crate) fn run(code: &str) -> String {
-    let lines: Vec<&str> = code.lines().collect();
-    let mut out: Vec<&str> = Vec::with_capacity(lines.len());
-    for (i, line) in lines.iter().enumerate() {
+    let (items, newline) = parse_text(code);
+    let mut out: Vec<&Item> = Vec::with_capacity(items.len());
+    for (i, item) in items.iter().enumerate() {
         if let Some(prev) = out.last()
-            && (reloads(prev, line) || (line == prev && load(line).is_some()))
+            && (reloads(prev, item) || (item == *prev && load(item).is_some()))
         {
             continue;
         }
-        if let Some(target) = line.strip_prefix("\tjp ")
-            && !target.contains(',')
-            && lines
+        if let Item::Insn(jump) = item
+            && let Some(target) = lone_jump(jump)
+            && items
                 .get(i + 1)
-                .is_some_and(|next| label(next) == Some(target))
+                .is_some_and(|next| label(next) == Some(&target.0))
         {
             continue;
         }
-        out.push(line);
+        out.push(item);
     }
-    let mut s = out.join("\n");
-    if code.ends_with('\n') {
-        s.push('\n');
-    }
-    s
+    let kept: Vec<Item> = out.into_iter().cloned().collect();
+    print_text(&kept, newline)
 }
 
-/// The place `line` loads A from (`ld a, [X]` or `ldh a, [X]`), and which
+/// The place `item` loads A from (`ld a, [X]` or `ldh a, [X]`), and which
 /// of the two it is.
-fn load(line: &str) -> Option<(&str, &str)> {
-    let (op, rest) = line.strip_prefix('\t')?.split_once(' ')?;
-    let place = rest.strip_prefix("a, [")?.strip_suffix(']')?;
-    ((op == "ld" || op == "ldh") && plain(place)).then_some((op, place))
+fn load(item: &Item) -> Option<(Mnemonic, &Expr)> {
+    let Item::Insn(Insn {
+        op: op @ (Mnemonic::Ld | Mnemonic::Ldh),
+        x: Some(Operand::R8(R8::A)),
+        y: Some(Operand::Mem(place)),
+    }) = item
+    else {
+        return None;
+    };
+    place.plain().map(|_| (*op, place))
 }
 
-/// Whether `line` loads A from the place `prev` just stored A to.
-fn reloads(prev: &str, line: &str) -> bool {
-    let Some((op, place)) = load(line) else {
+/// Whether `item` loads A from the place `prev` just stored A to.
+fn reloads(prev: &Item, item: &Item) -> bool {
+    let Some((op, place)) = load(item) else {
         return false;
     };
-    prev.strip_prefix('\t')
-        .and_then(|p| p.strip_prefix(op))
-        .and_then(|p| p.strip_prefix(" ["))
-        .and_then(|p| p.strip_suffix("], a"))
-        == Some(place)
+    matches!(
+        prev,
+        Item::Insn(Insn {
+            op: pop,
+            x: Some(Operand::Mem(stored)),
+            y: Some(Operand::R8(R8::A)),
+        }) if *pop == op && stored == place
+    )
 }
 
-/// A place no interrupt handler writes and whose read has no effect.
-fn plain(place: &str) -> bool {
-    if let Some(n) = place
-        .strip_prefix("hT0 + ")
-        .or_else(|| place.strip_prefix("hWide + "))
-    {
-        return n.bytes().all(|b| b.is_ascii_digit());
+/// The target of a `jp` with no condition.
+fn lone_jump(insn: &Insn) -> Option<&Expr> {
+    match insn {
+        Insn {
+            op: Mnemonic::Jp,
+            x: Some(Operand::Imm(target)),
+            y: None,
+        } => Some(target),
+        _ => None,
     }
-    place
-        .strip_prefix('$')
-        .filter(|h| h.len() == 4)
-        .and_then(|h| u16::from_str_radix(h, 16).ok())
-        .is_some_and(|a| (0xC000..0xE000).contains(&a))
 }
 
-/// The label `line` defines, when it is a label.
-fn label(line: &str) -> Option<&str> {
-    let name = line.trim_end_matches(':');
-    (line.ends_with(':') && !line.starts_with(['\t', ';', ' ']) && !name.is_empty()).then_some(name)
+/// The label `item` defines, when it is a label.
+fn label(item: &Item) -> Option<&String> {
+    match item {
+        Item::Label { name, .. } if !name.is_empty() => Some(name),
+        _ => None,
+    }
 }

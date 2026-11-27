@@ -57,6 +57,8 @@ mod pictures;
 mod raster;
 mod raster_pieces;
 mod raster_show;
+#[doc(hidden)]
+pub mod sm83;
 
 mod parts;
 mod peep;
@@ -212,6 +214,11 @@ pub fn section_source(message: &str) -> Option<SectionSource> {
         })
     })
 }
+
+/// flow.rs's `a_use`, `f_use` and `branches` of one line, for the typed
+/// table's test (sm83).
+#[doc(hidden)]
+pub use flow::probe as flow_probe;
 
 /// The register tracker (track.rs) over hand-written code, for its tests:
 /// only sections in the scripts' bank are rewritten.

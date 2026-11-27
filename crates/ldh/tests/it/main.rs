@@ -1,5 +1,6 @@
 mod anim_freeze;
 mod animtiles_on_both;
+mod asm_corpus;
 mod assets_objects;
 mod assets_palettes;
 mod assets_part_shades;
@@ -36,6 +37,7 @@ mod cut_shown;
 mod dead_kinds;
 mod dmg_override_shades;
 mod driver_banks;
+mod emitted_asm_hashes;
 mod fixtures;
 mod fmt_writes;
 mod font_missing_glyph;
@@ -98,6 +100,9 @@ mod rv246_probes;
 mod rv249_probes;
 mod save_glyphs;
 mod shot_holds;
+mod sm83_blocks;
+mod sm83_corpus;
+mod sm83_table;
 mod song_seam;
 
 mod rv164_probes;

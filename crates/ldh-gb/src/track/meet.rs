@@ -23,59 +23,19 @@
 //! (the owner's record), and what was known before the branch.
 
 use std::cell::RefCell;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use super::{Place, State};
-use crate::flow::{self, Args, Line};
+use crate::sm83::{Entry, Item, Kind, Operand, kind};
 
-/// What the scan of a section knows about a label.
-#[derive(Clone, Debug, Default)]
-pub(super) struct Join {
-    /// Every way in is seen: forward jumps in the section and the line
-    /// before.
-    pub visible: bool,
-    /// Named by a jump on a later line.
-    pub back: bool,
-    /// Named other than as a `jr`/`jp` target in the section, here or
-    /// elsewhere.
-    pub named: bool,
-    /// Within reach of an `@`-relative jump.
-    pub tainted: bool,
-    /// Not a plain label: local (`.x`), exported (`x::`) or a directive.
-    pub odd: bool,
-}
-
-/// The label a `jr`/`jp`, conditional or not, names.
-pub(super) fn jump_target<'a>(op: &str, args: flow::Args<'a>) -> Option<&'a str> {
-    if !matches!(op, "jr" | "jp") {
-        return None;
+/// Whether a jump's target is `@`-relative: it lands inside the straight
+/// line, with no label to name it.
+pub(super) fn relative_target(t: &Operand) -> bool {
+    match t {
+        Operand::Here(_) => true,
+        Operand::Imm(e) => e.0.starts_with('@'),
+        _ => false,
     }
-    let to = match args {
-        (Some(to), None) => to,
-        (Some(_), Some(to)) => to,
-        _ => return None,
-    };
-    (!to.starts_with('@') && to != "hl").then_some(to)
-}
-
-/// The `@` offset of a relative jump: `jr nc, @+3` is 3, `jr @` 0.
-fn relative(op: &str, args: flow::Args<'_>) -> Option<i64> {
-    if !matches!(op, "jr" | "jp") {
-        return None;
-    }
-    let to = match args {
-        (Some(to), None) | (Some(_), Some(to)) => to,
-        _ => return None,
-    };
-    let rest = to.strip_prefix('@')?.replace(' ', "");
-    if rest.is_empty() {
-        return Some(0);
-    }
-    rest.parse().ok()
-}
-
-fn plain(name: &str) -> bool {
-    !name.is_empty() && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
 }
 
 /// Every identifier-like word in `text`, counted.
@@ -87,75 +47,6 @@ pub(super) fn words(text: &str) -> HashMap<&str, usize> {
         }
     }
     n
-}
-
-/// The labels of one section and how each may be reached. `all` counts
-/// each word's uses in all the text that may name one: this section's,
-/// and every other the program has.
-pub(super) fn scan(lines: &[&str], all: &HashMap<&str, usize>) -> HashMap<String, Join> {
-    let mut at: HashMap<String, usize> = HashMap::new();
-    let mut joins: HashMap<String, Join> = HashMap::new();
-    let mut insns: Vec<usize> = Vec::new();
-    for (i, line) in lines.iter().enumerate() {
-        match flow::parse(line) {
-            Line::Label(name) => {
-                let raw = line.trim();
-                let odd = !plain(name) || raw.ends_with("::");
-                at.insert(name.to_owned(), i);
-                joins.insert(
-                    name.to_owned(),
-                    Join {
-                        odd,
-                        ..Join::default()
-                    },
-                );
-            }
-            Line::Insn(..) => insns.push(i),
-            Line::Quiet => {}
-        }
-    }
-    // Uses as a jump target, and any other use in the section.
-    let mut jumps: HashMap<&str, usize> = HashMap::new();
-    let mut tainted: HashSet<usize> = HashSet::new();
-    for (k, &i) in insns.iter().enumerate() {
-        let Line::Insn(op, args) = flow::parse(lines[i]) else {
-            continue;
-        };
-        if let Some(to) = jump_target(op, args)
-            && let Some(&l) = at.get(to)
-        {
-            *jumps.entry(to).or_insert(0) += 1;
-            if l < i
-                && let Some(j) = joins.get_mut(to)
-            {
-                j.back = true;
-            }
-        }
-        if let Some(d) = relative(op, args) {
-            // Every instruction is at least a byte and the jump itself two,
-            // so `@+n` lands within the next n instructions and `@-n` within
-            // the n before (and on the jump itself): every label among
-            // those lines may be where it lands.
-            let n = d.unsigned_abs() as usize;
-            let (lo, hi) = if d > 0 {
-                (i + 1, insns.get(k + n).copied().unwrap_or(lines.len()))
-            } else {
-                // `jr @` lands on itself, so on a label just before it.
-                let before = k.checked_sub(n + 1).map_or(0, |b| insns[b] + 1);
-                (before, i)
-            };
-            tainted.extend(lo..hi.min(lines.len()));
-        }
-    }
-    for (name, j) in &mut joins {
-        // Its own line, its jumps, and nothing else anywhere.
-        let uses = all.get(name.as_str()).copied().unwrap_or(0);
-        let as_jump = jumps.get(name.as_str()).copied().unwrap_or(0);
-        j.named = uses > 1 + as_jump;
-        j.tainted = tainted.contains(&at[name]);
-        j.visible = !(j.back || j.named || j.tainted || j.odd);
-    }
-    joins
 }
 
 impl State {
@@ -244,40 +135,36 @@ pub(super) fn record(row: Row) {
     });
 }
 
-/// The pointer of the first prologue in the block `lines` begin, before
+/// The pointer of the first prologue in the block `items` begin, before
 /// the next label.
-pub(super) fn head_ptr(lines: &[&str]) -> Option<u16> {
-    let end = lines
+pub(super) fn head_ptr(items: &[Item]) -> Option<u16> {
+    let end = items
         .iter()
-        .position(|l| matches!(flow::parse(l), Line::Label(_)))
-        .unwrap_or(lines.len());
-    (0..end).find_map(|i| super::ind::prologue_ptr(&lines[i..end]))
-}
-
-/// Whether control never goes on to the next line: a jump or return with
-/// no condition.
-pub(super) fn ends_line(op: &str, args: Args<'_>) -> bool {
-    matches!(
-        (op, args),
-        ("jp" | "jr", (Some(_), None)) | ("ret", (None, None)) | ("reti", _)
-    )
+        .position(|l| matches!(kind(l), Kind::Label(_)))
+        .unwrap_or(items.len());
+    (0..end).find_map(|i| super::ind::prologue_ptr(&items[i..end]))
 }
 
 /// The census's row for the label on line `i`.
 pub(super) fn census_row(
-    lines: &[&str],
+    lines: &[Item],
     i: usize,
     name: &str,
-    join: &Join,
+    join: &Entry,
     fall: bool,
     preds: &[State],
     met: Option<&State>,
 ) -> Row {
-    let section = lines[0].split('"').nth(1).unwrap_or("").to_owned();
+    let section = lines[0]
+        .to_string()
+        .split('"')
+        .nth(1)
+        .unwrap_or("")
+        .to_owned();
     let head_ptr = head_ptr(&lines[i + 1..]);
     let (regs, consts, bytes, ind) = match met {
         Some(m) => {
-            let agreed: Vec<usize> = (0..super::REGS.len())
+            let agreed: Vec<usize> = (0..crate::sm83::R8::ALL.len())
                 .filter(|r| preds.iter().all(|p| p.r[*r] == preds[0].r[*r]))
                 .collect();
             let consts = agreed

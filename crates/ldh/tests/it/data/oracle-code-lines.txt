@@ -1,0 +1,1736 @@
+; The code lines the oracle corpus emits, one per shape
+; (scripts/oracle_code_lines.py, which says how this was made).
+	ASSERT S0_B0 >= $0100, "resume label S0_B0 below $0100"
+	adc 0
+	adc HIGH(MapRows0)
+	adc c
+	adc h
+	add 1
+	add LOW($C019)
+	add LOW($C01A)
+	add LOW($C01B)
+	add LOW($C01D)
+	add LOW($C01E)
+	add LOW($C5DB)
+	add LOW($C5DE)
+	add LOW($C5E1)
+	add LOW($CAE1)
+	add LOW($DCB3)
+	add LOW(MapRows0)
+	add a
+	add c
+	add hl, bc
+	add hl, hl
+	add l
+	and $C0
+	and 1
+	and 3 & ((LCDC_SHOWN | LCDC_WINDOW) & ~LCDC_OBJ) ^ 3 & (LCDC_SHOWN | LCDC_WINDOW)
+	and 3 & (LCDC_SHOWN | LCDC_WINDOW)
+	and 3 & (LCDC_SHOWN)
+	and a
+	and b
+	and c
+	bit 6, a
+	call Blit
+	call BlitHandle
+	call CameraClamp
+	call CanvasExtent
+	call CanvasFill
+	call CanvasHeight
+	call CanvasHline
+	call CanvasInkAt
+	call CanvasMarkAll
+	call CanvasPending
+	call CanvasPlot
+	call CanvasStamp
+	call CanvasVline
+	call CanvasWidth
+	call CopyRows2bpp
+	call CopyTiles
+	call CutCount_0
+	call CutFadeOut
+	call CutSceneStart
+	call D0_E0
+	call Div32
+	call Div32S
+	call DivS16
+	call DivU16
+	call Far0
+	call FarRead
+	call FillRows
+	call HasSaveSlot
+	call K0_walk
+	call K0_walkS
+	call MapClearEdits
+	call MapPropsAt
+	call MapSetTile
+	call MapSetTile16
+	call MapSetTileAny
+	call MapSetTileEdits
+	call MapSetTileRing
+	call MapTileAt
+	call Mul32
+	call Mul32S
+	call MulU16
+	call MusicPause
+	call MusicPlay
+	call MusicRewind
+	call MusicStop
+	call OrderDrop
+	call P3_0
+	call PartsCut
+	call PartsPending
+	call PartsSeamless
+	call PartsSet
+	call PointSpawn0_0_2
+	call PointsAdvance
+	call PointsDespawn
+	call RaiseUnmark
+	call Rand0
+	call RandHL
+	call RandSpan
+	call RandSpanS
+	call Range
+	call Recycle_G0
+	call RestoreSlot
+	call RingPop
+	call RingPush
+	call S0_B0
+	call SaveSlot
+	call SceneTiles
+	call SeamMay
+	call SeamOut
+	call SeamPhase5
+	call SeamStart
+	call Spawn_G0
+	call StreamStart
+	call TearOptIn
+	call TextFixed
+	call TextInt
+	call TextLit
+	call TextName
+	call TextPark
+	call TextQueue
+	call TextQueueAt
+	call TextQueueCenter
+	call TextRemap
+	call TextSetEnd
+	call TextShowTop
+	call TextStart
+	call TextU8
+	call TextUnpark
+	call TgFinish
+	call TgItem
+	call TgOpen
+	call TwStart
+	call TwStep
+	call nz, S4_B0
+	call wEv_Draw
+	call wEv_Echo
+	call wEv_Strike
+	call wEv_boom
+	call wEv_go
+	call wEv_ping
+	call wEv_pong
+	call wEv_retreat
+	cp $3F
+	cp 0
+	cp HIGH($C030)
+	cp HIGH($C04B)
+	cp HIGH(S1_B0)
+	cp LOW($C030)
+	cp LOW($C04B)
+	cp LOW(S1_B0)
+	cp [hl]
+	cp c
+	cp d
+	cp e
+	cpl
+	db
+	db $00, $00, $00, $00, $00, $00
+	db $00, $00, $01, $01, $02, $02, $03, $03, $04, $04, $05, $05, $06, $06, $07, $07, $08, $08, $09, $09, $0A, $0A, $0B, $0B, $0C, $0C, $0D, $0D, $0E, $0E, $0F, $0F
+	db $00, $01, $00
+	db $00, $01, $00, $00, $20, $02, $28, $26, $02, $1C, $38, $01, $08
+	db $00, $01, $02, $03, $04, $05, $06, $07, $08, $09, $0A, $0B, $0C, $0D, $0E, $0F, $0F, $0E, $0D, $0C, $0B, $0A, $09, $08, $07, $06, $05, $04, $03, $02, $01, $00
+	db $00, $02, $04, $06, $08, $0A, $0C, $0E, $0F, $0D, $0B, $09, $07, $05, $03, $01, $00, $02, $04, $06, $08, $0A, $0C, $0E, $0F, $0D, $0B, $09, $07, $05, $03, $01
+	db $00, $1E, $00, $00, $82, $00
+	db $00, $3C, $00, $00, $64, $00
+	db $00, $8C, $00, $00, $0A, $00
+	db $00, $A0, $00, $00, $90, $00
+	db $02, $0F, $00, $00, $00
+	db $03, $02
+	db $03, $03, $0A, $80, $01
+	db $03, $05, $07, $0B
+	db $07, $08, $09, $0A
+	db $08, $0A, $0B, $0C, $0D, $0E, $0F, $0F, $0F, $0F, $0E, $0D, $0C, $0B, $0A, $08, $07, $05, $04, $03, $02, $01, $00, $00, $00, $00, $01, $02, $03, $04, $05, $07
+	db $0F, $00, $00
+	db $0F, $00, $00, $00
+	db $0F, $0F, $0F, $0F, $0F, $0F, $0F, $0F, $0F, $0F, $0F, $0F, $0F, $0F, $0F, $0F, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00
+	db $13, $00, $00, $00
+	db $14, $00, $01, $00, $00, $01, $00, $09, $00
+	db $1A, $00, $00, $00
+	db $1B, $00, $00, $00
+	db $20, $00, $40, $00, $80, $01, $40, $00, $00, $04, $00, $FC, $00, $FF, $06, $04, $02, $01, $0C, $0F
+	db $30, $C0, $40, $C0, $50, $C0, $60, $C0, $70, $C0, $80, $C0, $90, $C0, $A0, $C0, $B0, $C0, $C0, $C0, $D0, $C0, $E0, $C0, $F0, $C0, $00, $C1, $10, $C1, $20, $C1, $30, $C1, $40, $C1, $50, $C1, $60, $C1, $70, $C1, $80, $C1, $90, $C1, $A0, $C1, $B0, $C1, $C0, $C1, $D0, $C1, $E0, $C1, $F0, $C1, $00, $C2, $10, $C2, $20, $C2, $30, $C2, $40, $C2, $50, $C2, $60, $C2, $70, $C2, $80, $C2, $90, $C2, $A0, $C2, $B0, $C2, $C0, $C2, $D0, $C2, $E0, $C2, $F0, $C2, $00, $C3, $10, $C3, $20, $C3, $30, $C3, $40, $C3, $50, $C3, $60, $C3, $70, $C3, $80, $C3, $90, $C3, $A0, $C3, $B0, $C3, $C0, $C3, $D0, $C3, $E0, $C3, $F0, $C3, $00, $C4, $10, $C4, $20, $C4, $30, $C4, $40, $C4, $50, $C4, $60, $C4, $70, $C4, $80, $C4
+	db $30, $C0, $41, $C0, $52, $C0
+	db $70, $C0, $81, $C0
+	db $78, $02, $28, $01, $1E
+	db $90, $C4, $A0, $C4, $B0, $C4, $C0, $C4, $D0, $C4, $E0, $C4, $F0, $C4, $00, $C5, $10, $C5, $20, $C5, $30, $C5, $40, $C5, $50, $C5, $60, $C5, $70, $C5, $80, $C5, $90, $C5, $A0, $C5, $B0, $C5, $C0, $C5, $D0, $C5, $E0, $C5, $F0, $C5, $00, $C6, $10, $C6, $20, $C6, $30, $C6, $40, $C6, $50, $C6, $60, $C6, $70, $C6, $80, $C6, $90, $C6, $A0, $C6, $B0, $C6, $C0, $C6, $D0, $C6, $E0, $C6, $F0, $C6, $00, $C7, $10, $C7, $20, $C7, $30, $C7, $40, $C7, $50, $C7, $60, $C7, $70, $C7, $80, $C7, $90, $C7, $A0, $C7, $B0, $C7, $C0, $C7, $D0, $C7, $E0, $C7, $F0, $C7, $00, $C8, $10, $C8, $20, $C8, $30, $C8, $40, $C8, $50, $C8, $60, $C8, $70, $C8, $80, $C8, $90, $C8, $A0, $C8, $B0, $C8, $C0, $C8, $D0, $C8, $E0, $C8
+	db $D4, $FE, $02, $00, $E8, $03
+	db 1, 1
+	db 1, 1, 1
+	db 1, 12, 0, $FF
+	db 1, 8, 2, 0
+	db 100, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1
+	db 101, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1
+	db 103, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1
+	db 107, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1
+	db 109, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1
+	db 11, 1, 2, 1, 2, 1, 2, 3, 1, 2, 1, 2
+	db 111, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1
+	db 113, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1
+	db 114, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1
+	db 115, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1
+	db 119, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1
+	db 12, 79, 80, 72, 21, 3, 81, 49, 75, 3, 82, 21, 27
+	db 123, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1
+	db 124, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1
+	db 125, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1
+	db 13, 68, 69, 23, 3, 19, 75, 73, 26, 3, 73, 77, 21, 27
+	db 14, 55, 28, 33, 84, 73, 74, 26, 3, 55, 56, 34, 24, 57, 54
+	db 15, 11, 16, 9, 11, 3, 17, 10, 11, 16, 6, 10, 3, 16, 9, 14
+	db 17, 9, 9, 9, 9, 9, 9, 9, 9, 4, 9, 9, 9, 9, 9, 9, 9, 9
+	db 19, 31, 25, 21, 32, 33, 48, 36, 49, 50, 3, 51, 52, 25, 53, 54, 3, 55, 56, 34
+	db 2
+	db 20, 38, 2, 5, 41, 3, 78, 4, 5, 6, 3, 64, 8, 9, 10, 46, 3, 2, 4, 64, 14
+	db 21, 81, 50, 3, 82, 75, 84, 3, 82, 30, 75, 34, 3, 85, 75, 20, 86, 86, 51, 52, 87, 54
+	db 22, 44, 12, 8, 2, 42, 3, 41, 4, 13, 3, 66, 4, 46, 3, 63, 5, 8, 41, 16, 2, 7, 43
+	db 23, 7, 8, 8, 4, 9, 2, 13, 4, 8, 13, 13, 11, 6, 1, 6, 3, 8, 6, 11, 6, 2, 2, 4
+	db 24, 64, 10, 5, 5, 14, 3, 65, 4, 13, 5, 6, 3, 41, 4, 13, 3, 66, 16, 2, 6, 3, 16, 9, 67
+	db 25, 8, 7, 6, 5, 4, 3, 2, 1, 9, 1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 10, 11, 9, 7, 5, 3
+	db 26, 44, 12, 10, 3, 64, 10, 5, 5, 3, 16, 11, 3, 6, 10, 10, 63, 3, 8, 2, 6, 3, 6, 8, 46, 42, 14
+	db 27, 31, 25, 21, 32, 33, 48, 36, 49, 50, 3, 51, 52, 25, 53, 54, 3, 55, 56, 34, 24, 57, 58, 59, 50, 60, 54, 61
+	db 28, 1, 2, 3, 4, 5, 6, 7, 8, 9, 4, 9, 8, 7, 4, 6, 5, 3, 2, 1, 4, 1, 2, 3, 5, 6, 7, 8, 9
+	db 29, 7, 1, 1, 1, 7, 1, 1, 1, 7, 1, 1, 1, 7, 1, 1, 1, 7, 1, 1, 1, 7, 1, 1, 1, 7, 1, 1, 1, 7
+	db 31, 12, 11, 7, 12, 6, 7, 3, 6, 12, 9, 8, 5, 11, 4, 10, 8, 1, 1, 5, 6, 6, 10, 6, 11, 8, 1, 1, 1, 11, 6, 12
+	db 32, 19, 20, 21, 3, 22, 23, 3, 24, 25, 26, 21, 20, 27, 3, 28, 29, 30, 3, 31, 25, 21, 32, 33, 34, 3, 35, 36, 37, 26, 21, 20, 27
+	db 33, 6, 4, 6, 1, 9, 1, 3, 1, 2, 1, 11, 6, 1, 4, 8, 1, 12, 7, 13, 7, 11, 2, 5, 8, 2, 1, 11, 1, 13, 2, 6, 13, 12
+	db 34, 31, 25, 21, 32, 33, 48, 68, 69, 30, 3, 51, 52, 70, 3, 31, 24, 49, 26, 49, 71, 37, 72, 27, 3, 32, 34, 49, 26, 73, 74, 33, 75, 76, 61
+	db 35, 1, 2, 3, 4, 5, 6, 3, 7, 8, 9, 10, 3, 11, 9, 8, 2, 6, 11, 3, 11, 12, 13, 9, 14, 3, 1, 2, 3, 4, 5, 6, 3, 15, 8, 2
+	db 36, 6, 1, 1, 1, 1, 6, 1, 1, 1, 1, 6, 1, 1, 1, 1, 6, 1, 1, 1, 1, 6, 1, 1, 1, 1, 6, 1, 1, 1, 1, 6, 1, 1, 1, 1, 6
+	db 37, 38, 5, 6, 3, 15, 8, 2, 39, 3, 40, 41, 3, 42, 10, 41, 43, 3, 44, 12, 8, 2, 42, 3, 41, 4, 13, 45, 3, 9, 46, 8, 47, 10, 5, 10, 46, 43
+	db 38, 1, 2, 3, 1, 2, 3, 1, 2, 3, 1, 2, 3, 1, 2, 3, 1, 2, 3, 1, 2, 3, 1, 2, 3, 1, 2, 3, 1, 2, 3, 1, 2, 3, 1, 2, 3, 1, 2
+	db 39, 83, 4, 15, 10, 9, 12, 16, 2, 7, 3, 11, 12, 16, 2, 10, 11, 3, 16, 2, 3, 9, 12, 10, 3, 64, 8, 9, 10, 46, 14, 14, 14, 3, 8, 3, 42, 10, 41, 43
+	db 4, 42, 10, 41, 43
+	db 40, 1, 2, 3, 4, 5, 6, 2, 7, 7, 5, 8, 3, 2, 9, 10, 10, 11, 6, 9, 10, 9, 12, 11, 2, 5, 7, 7, 2, 5, 12, 5, 5, 2, 3, 13, 1, 2, 4, 2, 13
+	db 41, 1, 2, 3, 4, 1, 5, 1, 6, 1, 6, 7, 8, 8, 2, 9, 2, 7, 10, 11, 1, 12, 1, 1, 11, 13, 6, 1, 2, 5, 1, 6, 6, 12, 1, 1, 2, 6, 5, 10, 6, 1
+	db 42, 13, 1, 1, 6, 1, 8, 3, 8, 13, 3, 13, 1, 2, 12, 2, 6, 6, 10, 1, 6, 6, 11, 5, 1, 6, 8, 3, 6, 12, 3, 5, 13, 10, 10, 12, 6, 6, 10, 6, 1, 2, 12
+	db 43, 5, 1, 1, 1, 1, 1, 5, 1, 1, 1, 1, 1, 5, 1, 1, 1, 1, 1, 5, 1, 1, 1, 1, 1, 5, 1, 1, 1, 1, 1, 5, 1, 1, 1, 1, 1, 5, 1, 1, 1, 1, 1, 5
+	db 44, 1, 2, 1, 2, 1, 2, 1, 2, 3, 1, 2, 1, 2, 1, 2, 1, 2, 3, 1, 2, 1, 2, 1, 2, 1, 2, 3, 1, 2, 1, 2, 1, 2, 1, 2, 3, 1, 2, 1, 2, 1, 2, 1, 2
+	db 49, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 3, 3, 3, 3, 3, 3, 3, 3
+	db 5, 11, 12, 10, 11, 12
+	db 50, 4, 1, 1, 1, 1, 1, 1, 4, 1, 1, 1, 1, 1, 1, 4, 1, 1, 1, 1, 1, 1, 4, 1, 1, 1, 1, 1, 1, 4, 1, 1, 1, 1, 1, 1, 4, 1, 1, 1, 1, 1, 1, 4, 1, 1, 1, 1, 1, 1, 4
+	db 51, 1, 2, 3, 4, 5, 6, 3, 7, 8, 9, 10, 3, 11, 9, 8, 2, 6, 11, 3, 11, 12, 13, 9, 14, 3, 1, 2, 3, 4, 5, 6, 3, 15, 8, 2, 3, 11, 16, 9, 11, 3, 17, 10, 11, 16, 6, 10, 3, 16, 9, 14
+	db 53, 3, 3, 13, 1, 1, 13, 2, 13, 1, 3, 13, 6, 6, 11, 1, 1, 3, 10, 1, 10, 8, 11, 6, 8, 6, 6, 6, 1, 6, 7, 1, 13, 13, 1, 6, 8, 11, 11, 6, 10, 6, 13, 13, 1, 2, 6, 6, 1, 2, 6, 9, 10, 7
+	db 57, 3, 1, 1, 1, 1, 1, 1, 1, 3, 1, 1, 1, 1, 1, 1, 1, 3, 1, 1, 1, 1, 1, 1, 1, 3, 1, 1, 1, 1, 1, 1, 1, 3, 1, 1, 1, 1, 1, 1, 1, 3, 1, 1, 1, 1, 1, 1, 1, 3, 1, 1, 1, 1, 1, 1, 1, 3
+	db 59, 38, 5, 6, 3, 15, 8, 2, 39, 3, 62, 3, 6, 46, 4, 63, 63, 10, 6, 3, 15, 41, 3, 42, 10, 41, 3, 6, 4, 64, 2, 3, 9, 12, 10, 3, 64, 10, 5, 5, 14, 3, 65, 4, 13, 5, 6, 3, 41, 4, 13, 3, 66, 16, 2, 6, 3, 16, 9, 67
+	db 6, 1, 2, 1, 2, 1, 2
+	db 64, 4, 2, 1, 1, 1, 5, 3, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 5, 1, 1, 5, 1, 4, 4, 4, 5, 1, 2, 1, 1, 1, 2, 1, 1, 4, 4, 1, 1, 2, 4, 3, 3, 2, 1, 1, 2, 3, 2, 5, 1, 1, 1, 1, 2, 4, 4, 1, 1, 5, 3, 1, 2
+	db 65, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1
+	db 70, 4, 1, 1, 4, 3, 1, 4, 4, 1, 1, 1, 4, 1, 4, 1, 1, 4, 1, 1, 1, 4, 3, 5, 3, 1, 1, 2, 1, 3, 1, 4, 1, 1, 2, 5, 3, 4, 1, 3, 1, 5, 3, 3, 5, 3, 1, 1, 5, 3, 1, 4, 1, 5, 1, 5, 4, 1, 1, 1, 1, 1, 1, 5, 1, 2, 1, 1, 2, 4, 1
+	db 71, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1
+	db 72, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1
+	db 77, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1
+	db 8, 24, 57, 58, 59, 50, 60, 54, 61
+	db 80, 1, 2, 1, 2, 1, 2, 1, 2, 3, 1, 2, 1, 2, 1, 2, 1, 2, 3, 1, 2, 1, 2, 1, 2, 1, 2, 3, 1, 2, 1, 2, 1, 2, 1, 2, 3, 1, 2, 1, 2, 1, 2, 1, 2, 3, 1, 2, 1, 2, 1, 2, 1, 2, 3, 1, 2, 1, 2, 1, 2, 1, 2, 3, 1, 2, 1, 2, 1, 2, 1, 2, 3, 1, 2, 1, 2, 1, 2, 1, 2
+	db 81, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1
+	db 82, 1, 1, 1, 4, 1, 1, 3, 4, 1, 1, 2, 1, 4, 1, 1, 1, 5, 5, 3, 1, 1, 1, 4, 1, 1, 1, 1, 2, 1, 2, 1, 2, 3, 1, 2, 1, 3, 5, 1, 1, 1, 5, 1, 1, 3, 1, 3, 4, 1, 1, 5, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 5, 1, 4, 1, 1, 2, 4, 1, 1, 1, 1, 5, 2, 5, 2, 1, 2, 1, 1, 1, 4
+	db 83, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1
+	db 89, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1
+	db 9, 9, 46, 8, 47, 10, 5, 10, 46, 43
+	db 90, 1, 1, 1, 1, 1, 3, 1, 1, 1, 5, 1, 2, 1, 1, 1, 1, 3, 1, 1, 1, 1, 3, 1, 5, 1, 1, 1, 1, 1, 5, 1, 1, 1, 1, 1, 5, 1, 2, 5, 1, 3, 1, 1, 1, 1, 1, 3, 1, 1, 1, 1, 3, 4, 1, 1, 3, 1, 4, 1, 4, 1, 1, 1, 2, 4, 1, 1, 1, 2, 1, 1, 3, 1, 1, 3, 1, 4, 1, 3, 1, 2, 1, 1, 1, 2, 1, 4, 1, 1, 4
+	db 95, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1
+	db 96, 3, 5, 1, 1, 4, 5, 1, 1, 1, 4, 1, 1, 1, 3, 2, 1, 2, 1, 5, 1, 4, 5, 3, 3, 2, 2, 1, 2, 1, 4, 1, 3, 4, 1, 1, 2, 5, 4, 2, 1, 4, 5, 3, 1, 1, 5, 3, 2, 1, 3, 5, 1, 3, 1, 1, 1, 1, 1, 4, 1, 1, 1, 1, 1, 1, 1, 1, 1, 3, 4, 1, 1, 1, 4, 2, 1, 1, 1, 1, 1, 1, 1, 5, 1, 1, 1, 1, 1, 5, 1, 5, 1, 1, 1, 3, 1
+	dec [hl]
+	dec a
+	dec b
+	dec bc
+	dec de
+	dec hl
+	dec l
+	ds 2
+	dw $9882, $98A2
+	dw $98A2, Glyphs1
+	dw $98A3, $98C3
+	dw $98E4, $98E4
+	dw $9946
+	dw $9946, $9966
+	dw $9946, Glyphs40
+	dw $9C00, $9C20, $9C40, $9C60
+	dw $9C00, $9C20, $9C40, $9C60, $9C80
+	dw $9C00, $9C20, $9C40, $9C60, $9C80, $9CA0, $9CC0, $9CE0, $9D00, $9D20, $9D40, $9D60, $9D80, $9DA0, $9DC0, $9DE0
+	dw $9C00, Glyphs44
+	dw $9C00, TwLine1_0_0
+	dw $9C01, $9C21
+	dw $9C01, $9C21, $9C41
+	dw $9C0F, $9C2F
+	dw $9C21
+	dw $9C21, $9C26, $9C2A
+	dw $9C21, $9C2F
+	dw $9C2C, $9C4C, $9C6C
+	dw $9C61, $9C66, $9C6B
+	dw $9C61, $9C81, $9CA1, $9CC1
+	dw $9CA1, Glyphs34
+	dw $9CC1, Glyphs35
+	dw $9DF3, Glyphs23
+	dw $C5BC
+	dw $C5BC, $C5C4, TwText0
+	dw $C5BC, $C5E0, TwText0
+	dw $C5D0, $C5D8, TwText0
+	dw $C5D8, $C5DA, Glyphs4, Glyphs5
+	dw $C5D8, $C5DC, Glyphs3, Glyphs4
+	dw $C5D8, $C5DE, Glyphs4, Glyphs5
+	dw $C5D8, $C5E2, Glyphs6, Glyphs7
+	dw $C5DC
+	dw $C5E0
+	dw $C5EC
+	dw $C600, $C606, Glyphs23, Glyphs24
+	dw $C602, $C60A, TwText1
+	dw $C60C
+	dw $C658, $C662, TwText3
+	dw $CABC
+	dw $CABC, $CAC8, TwText0
+	dw $CAD8, $CADE, Glyphs4, Glyphs5
+	dw $CAE4
+	dw $CCBC, $CCC8, TwText0
+	dw $CEBC, $CEC8, TwText0
+	dw $DC04, $DC0E, TwText14
+	dw $DC8E
+	dw $DCAA, $DCAE, Glyphs76, Glyphs77
+	dw $DCAA, $DCB0, Glyphs63, Glyphs64
+	dw $DCB6
+	dw 0, 0
+	dw Glyphs63, Glyphs62
+	dw TwDesc0, $C5DB, $C5E0, 0, 0
+	dw TwDesc0, $C5DE, $C5E8, 0, 0
+	dw TwDesc0, $C5E1, $C5F0, 0, 0
+	dw TwDesc0, $C5E7, $C600, 0, 0
+	dw TwDesc0, $CAE1, $CAF0, 0, 0
+	dw TwDesc0_0, TwDesc0_1
+	dw TwDesc0_0, TwDesc0_1, TwDesc0_2
+	dw TwDesc0_0, TwDesc0_1, TwDesc0_2, TwDesc0_3
+	dw TwDesc12, $DCB0, $DCBA, 0, 0
+	dw TwDesc4, $C609, $C618, 0, 0
+	dw TwDesc8, $DCB3, $DCC2, 0, 0
+	dw TwMenu0Cells, TwMenu0Enabled, Glyphs42, Glyphs43
+	dw TwMenu0Writes
+	dw TwPage0_0, TwPage0_1
+	dw TwPage0_0_0
+	dw TwPage0_2_0, TwPage0_2_1
+	dw TwPage1_0
+	dw TwPages0, TwChoice0
+	dw TwPages0_0, 0
+	dw TwPages1, 0
+	dw TwRows0, Glyphs14
+	dw TwRows0_0, Glyphs5
+	dw TwRows1, TwZeros
+	dw VarFont0
+	inc [hl]
+	inc a
+	inc b
+	inc bc
+	inc d
+	inc de
+	inc h
+	inc hl
+	inc l
+	jp K0_walkS_t2
+	jp K0_walk_t2
+	jp L_8
+	jp OrderDrop
+	jp P3S_0_t0
+	jp P3_0_t0
+	jp P4_0
+	jp Recycle_G0_2
+	jp S0_B1
+	jp S9_B2_step
+	jp SceneStart
+	jp c, L_17
+	jp c, S0_B18
+	jp nc, L_8
+	jp nc, S3_B11
+	jp nz, K0_walkS_2
+	jp nz, L_7
+	jp nz, P3S_0
+	jp nz, P3S_0_0
+	jp nz, P3S_0_3_0
+	jp nz, P3_0_end
+	jp nz, S1_B4
+	jp nz, S9_B2_test
+	jp z, L_46
+	jp z, P5_0
+	jp z, Recycle_G0_0
+	jp z, S0_B2
+	jp z, SceneStart_0
+	jp z, Spawn_G0_0
+	jp z, Tick_0
+	jr L_2
+	jr c, L_28
+	jr nc, @+3
+	jr nc, L_4
+	jr nc, S1_B2_step
+	jr nz, L_1
+	jr z, @+3
+	jr z, L_2
+	ld [$C020], a
+	ld [$C02A], a
+	ld [$C03B], a
+	ld [$C03C], a
+	ld [$C03D], a
+	ld [$C03E], a
+	ld [$C04F], a
+	ld [$C0A0], a
+	ld [$C0AA], a
+	ld [$C0AB], a
+	ld [$C0AC], a
+	ld [$C0AD], a
+	ld [$C0AE], a
+	ld [$C0AF], a
+	ld [$C0B0], a
+	ld [$C0BA], a
+	ld [$C0BB], a
+	ld [$C0BC], a
+	ld [$C0BD], a
+	ld [$C0CE], a
+	ld [$C0CF], a
+	ld [$C0DA], a
+	ld [$C0DB], a
+	ld [$C0DC], a
+	ld [$C0DD], a
+	ld [$C0DE], a
+	ld [$C0DF], a
+	ld [$C0E0], a
+	ld [$C0FF], a
+	ld [$C1BE], a
+	ld [$C1BF], a
+	ld [$C1C5], a
+	ld [$C1CA], a
+	ld [$C1CB], a
+	ld [$C1CC], a
+	ld [$C1CD], a
+	ld [$C1D4], a
+	ld [$C1EA], a
+	ld [$C1EB], a
+	ld [$C1EC], a
+	ld [$C1ED], a
+	ld [$C1EE], a
+	ld [$C1EF], a
+	ld [$C1F1], a
+	ld [$C1FA], a
+	ld [$C1FB], a
+	ld [$C1FC], a
+	ld [$C1FD], a
+	ld [$C1FE], a
+	ld [$CA00], a
+	ld [$CA0A], a
+	ld [$CA0C], a
+	ld [$CA0D], a
+	ld [$CA0E], a
+	ld [$CA0F], a
+	ld [$CA9B], a
+	ld [$CAA0], a
+	ld [$CAAA], a
+	ld [$CAAB], a
+	ld [$CAAC], a
+	ld [$CAAD], a
+	ld [$CAAE], a
+	ld [$CAAF], a
+	ld [$CAB0], a
+	ld [$CABA], a
+	ld [$CABB], a
+	ld [$CABC], a
+	ld [$CABD], a
+	ld [$CABE], a
+	ld [$CABF], a
+	ld [$CAC0], a
+	ld [$CACA], a
+	ld [$CACB], a
+	ld [$CACC], a
+	ld [$CACD], a
+	ld [$CACE], a
+	ld [$CACF], a
+	ld [$CAD0], a
+	ld [$CADA], a
+	ld [$CADB], a
+	ld [$CADC], a
+	ld [$CADD], a
+	ld [$CADE], a
+	ld [$CADF], a
+	ld [$CAE0], a
+	ld [$CAEA], a
+	ld [$CAEB], a
+	ld [$CAEC], a
+	ld [$CAED], a
+	ld [$CAEE], a
+	ld [$CAEF], a
+	ld [$CAF0], a
+	ld [$CAFA], a
+	ld [$CAFB], a
+	ld [$CAFC], a
+	ld [$CAFE], a
+	ld [$CAFF], a
+	ld [$CB00], a
+	ld [$CB0B], a
+	ld [$CB0E], a
+	ld [$CB0F], a
+	ld [$CB3A], a
+	ld [$CB3C], a
+	ld [$CB8D], a
+	ld [$CBA0], a
+	ld [$CBAA], a
+	ld [$CBAB], a
+	ld [$CBAC], a
+	ld [$CBAD], a
+	ld [$CBAE], a
+	ld [$CBAF], a
+	ld [$CBB9], a
+	ld [$CBBA], a
+	ld [$CBBB], a
+	ld [$CBBC], a
+	ld [$CBBD], a
+	ld [$CBBE], a
+	ld [$CBBF], a
+	ld [$CBC1], a
+	ld [$CBCA], a
+	ld [$CBCB], a
+	ld [$CBCC], a
+	ld [$CBCD], a
+	ld [$CBCE], a
+	ld [$CBCF], a
+	ld [$CBD0], a
+	ld [$CBDA], a
+	ld [$CBDB], a
+	ld [$CBDC], a
+	ld [$CBDD], a
+	ld [$CBDE], a
+	ld [$CBDF], a
+	ld [$CBE0], a
+	ld [$CBEB], a
+	ld [$CBEC], a
+	ld [$CBED], a
+	ld [$CBEE], a
+	ld [$CBEF], a
+	ld [$CBF0], a
+	ld [$CBFA], a
+	ld [$CBFB], a
+	ld [$CBFC], a
+	ld [$CBFE], a
+	ld [$CBFF], a
+	ld [$CC40], a
+	ld [$CC4A], a
+	ld [$CC4B], a
+	ld [$CC4C], a
+	ld [$CC4D], a
+	ld [$CC4E], a
+	ld [$CC4F], a
+	ld [$CCA0], a
+	ld [$CCAB], a
+	ld [$CCAE], a
+	ld [$CCAF], a
+	ld [$CCB5], a
+	ld [$CCBA], a
+	ld [$CCBC], a
+	ld [$CCBD], a
+	ld [$CCBE], a
+	ld [$CCC0], a
+	ld [$CCCB], a
+	ld [$CCCD], a
+	ld [$CCCE], a
+	ld [$CCCF], a
+	ld [$CCD0], a
+	ld [$CCDA], a
+	ld [$CCDB], a
+	ld [$CCDC], a
+	ld [$CCDE], a
+	ld [$CCDF], a
+	ld [$CCE0], a
+	ld [$CCEB], a
+	ld [$CCEE], a
+	ld [$CCEF], a
+	ld [$CCF0], a
+	ld [$CCFA], a
+	ld [$CCFC], a
+	ld [$CCFE], a
+	ld [$CD00], a
+	ld [$CD2E], a
+	ld [$CD5A], a
+	ld [$CD5B], a
+	ld [$CD5C], a
+	ld [$CD5F], a
+	ld [$CD6D], a
+	ld [$CDA0], a
+	ld [$CDAA], a
+	ld [$CDAB], a
+	ld [$CDAC], a
+	ld [$CDAE], a
+	ld [$CDAF], a
+	ld [$CDB0], a
+	ld [$CDBA], a
+	ld [$CDBB], a
+	ld [$CDBC], a
+	ld [$CDBD], a
+	ld [$CDBE], a
+	ld [$CDBF], a
+	ld [$CDC7], a
+	ld [$CDCA], a
+	ld [$CDCB], a
+	ld [$CDCC], a
+	ld [$CDCE], a
+	ld [$CDCF], a
+	ld [$CDD0], a
+	ld [$CDDA], a
+	ld [$CDDB], a
+	ld [$CDDC], a
+	ld [$CDDD], a
+	ld [$CDDE], a
+	ld [$CDE0], a
+	ld [$CDEA], a
+	ld [$CDEB], a
+	ld [$CDEC], a
+	ld [$CDED], a
+	ld [$CDEE], a
+	ld [$CDEF], a
+	ld [$CDF4], a
+	ld [$CDFA], a
+	ld [$CDFB], a
+	ld [$CDFC], a
+	ld [$CDFD], a
+	ld [$CDFE], a
+	ld [$CDFF], a
+	ld [$CE7A], a
+	ld [$CE7B], a
+	ld [$CE7C], a
+	ld [$CE7D], a
+	ld [$CE7E], a
+	ld [$CE7F], a
+	ld [$CE83], a
+	ld [$CEA1], a
+	ld [$CEAA], a
+	ld [$CEAB], a
+	ld [$CEAC], a
+	ld [$CEAD], a
+	ld [$CEAE], a
+	ld [$CEAF], a
+	ld [$CEB0], a
+	ld [$CEBA], a
+	ld [$CEBC], a
+	ld [$CEBD], a
+	ld [$CEBE], a
+	ld [$CEC0], a
+	ld [$CECA], a
+	ld [$CECB], a
+	ld [$CECC], a
+	ld [$CECD], a
+	ld [$CECE], a
+	ld [$CECF], a
+	ld [$CED0], a
+	ld [$CEDA], a
+	ld [$CEDB], a
+	ld [$CEDC], a
+	ld [$CEDD], a
+	ld [$CEDE], a
+	ld [$CEDF], a
+	ld [$CEE2], a
+	ld [$CEEA], a
+	ld [$CEEB], a
+	ld [$CEEC], a
+	ld [$CEED], a
+	ld [$CEEE], a
+	ld [$CEEF], a
+	ld [$CEF0], a
+	ld [$CEFA], a
+	ld [$CEFC], a
+	ld [$CEFE], a
+	ld [$CEFF], a
+	ld [$CF00], a
+	ld [$CF5B], a
+	ld [$CF5C], a
+	ld [$CF5D], a
+	ld [$CF5E], a
+	ld [$CF7A], a
+	ld [$CF7F], a
+	ld [$CFA8], a
+	ld [$CFAA], a
+	ld [$CFAB], a
+	ld [$CFAE], a
+	ld [$CFAF], a
+	ld [$CFB8], a
+	ld [$CFBA], a
+	ld [$CFBB], a
+	ld [$CFBC], a
+	ld [$CFBD], a
+	ld [$CFBE], a
+	ld [$CFBF], a
+	ld [$CFC7], a
+	ld [$CFCA], a
+	ld [$CFCB], a
+	ld [$CFCC], a
+	ld [$CFCD], a
+	ld [$CFCE], a
+	ld [$CFCF], a
+	ld [$CFD8], a
+	ld [$CFDA], a
+	ld [$CFDB], a
+	ld [$CFDC], a
+	ld [$CFDD], a
+	ld [$CFDE], a
+	ld [$CFE0], a
+	ld [$CFEB], a
+	ld [$CFEE], a
+	ld [$CFF0], a
+	ld [$CFFA], a
+	ld [$CFFC], a
+	ld [$CFFD], a
+	ld [$CFFE], a
+	ld [$D04F], a
+	ld [$D087], a
+	ld [$D08A], a
+	ld [$D08B], a
+	ld [$D08C], a
+	ld [$D08D], a
+	ld [$D08E], a
+	ld [$D0AB], a
+	ld [$D0AE], a
+	ld [$D0BA], a
+	ld [$D0BC], a
+	ld [$D0DA], a
+	ld [$D0DC], a
+	ld [$D0F0], a
+	ld [$D0FA], a
+	ld [$D0FC], a
+	ld [$D0FE], a
+	ld [$D1A0], a
+	ld [$D1B0], a
+	ld [$D1BB], a
+	ld [$D1BE], a
+	ld [$D1C0], a
+	ld [$D1CB], a
+	ld [$D1CE], a
+	ld [$D1D0], a
+	ld [$D1DB], a
+	ld [$D1DE], a
+	ld [$D1E0], a
+	ld [$D1EB], a
+	ld [$D1EE], a
+	ld [$DC04], a
+	ld [S9_B2_count], a
+	ld [bc], a
+	ld [de], a
+	ld [hl+], a
+	ld [hl], 0
+	ld [hl], HIGH(5)
+	ld [hl], HIGH(S0_B4)
+	ld [hl], LOW(5)
+	ld [hl], LOW(S0_B4)
+	ld [hl], a
+	ld [hl], b
+	ld [hl], c
+	ld [hl], d
+	ld [hl], e
+	ld [rROMB0], a
+	ld [wAnimFresh], a
+	ld [wAnimPend], a
+	ld [wBandFilled], a
+	ld [wBgPal], a
+	ld [wCamMax + 0], a
+	ld [wCamera + 0], a
+	ld [wCutBase + 1], a
+	ld [wCutBase], a
+	ld [wCutBody], a
+	ld [wCutLiftAt + 1], a
+	ld [wCutLiftAt], a
+	ld [wCutN + 1], a
+	ld [wCutN], a
+	ld [wCutRec + 1], a
+	ld [wCutRec], a
+	ld [wCvArgs + 0], a
+	ld [wCycle + 0], a
+	ld [wEmitPos], a
+	ld [wEmitter + 1], a
+	ld [wEmitter], a
+	ld [wEv_Big + 1], a
+	ld [wEv_Big], a
+	ld [wEv_Bump + 1], a
+	ld [wEv_Bump], a
+	ld [wEv_Draw + 1], a
+	ld [wEv_Draw], a
+	ld [wEv_Echo + 1], a
+	ld [wEv_Echo], a
+	ld [wEv_Go + 1], a
+	ld [wEv_Go], a
+	ld [wEv_Hit + 1], a
+	ld [wEv_Hit], a
+	ld [wEv_Inner + 1], a
+	ld [wEv_Inner], a
+	ld [wEv_Outer + 1], a
+	ld [wEv_Outer], a
+	ld [wEv_Ping + 1], a
+	ld [wEv_Ping], a
+	ld [wEv_Poke + 1], a
+	ld [wEv_Poke], a
+	ld [wEv_Strike + 1], a
+	ld [wEv_Strike], a
+	ld [wEv_bang + 1], a
+	ld [wEv_bang], a
+	ld [wEv_boom + 1], a
+	ld [wEv_boom], a
+	ld [wEv_doom + 1], a
+	ld [wEv_doom], a
+	ld [wEv_go + 1], a
+	ld [wEv_go], a
+	ld [wEv_pang + 1], a
+	ld [wEv_pang], a
+	ld [wEv_ping + 1], a
+	ld [wEv_ping], a
+	ld [wEv_pinged + 1], a
+	ld [wEv_pinged], a
+	ld [wEv_poke + 1], a
+	ld [wEv_poke], a
+	ld [wEv_pong + 1], a
+	ld [wEv_pong], a
+	ld [wEv_retreat + 1], a
+	ld [wEv_retreat], a
+	ld [wEv_zap + 1], a
+	ld [wEv_zap], a
+	ld [wFadeNext + 1], a
+	ld [wFadeNext], a
+	ld [wFixRaw + 0], a
+	ld [wHudBlank], a
+	ld [wHudNext + 1], a
+	ld [wHudNext], a
+	ld [wM32A + 0], a
+	ld [wM32B + 0], a
+	ld [wMapShown], a
+	ld [wNextScene], a
+	ld [wPoints + PT_PREV + 0], a
+	ld [wPoints + PT_STATE + 6 + 1], a
+	ld [wPoints + PT_STATE + 6], a
+	ld [wPoints + PT_TABLE + 1], a
+	ld [wPoints + PT_TABLE], a
+	ld [wRaisedH + 1], a
+	ld [wRaisedH], a
+	ld [wRasterNext], a
+	ld [wScene], a
+	ld [wSeam + SEAM_GO], a
+	ld [wSfxReq], a
+	ld [wSuspend + 0], a
+	ld [wTextEnd + 1], a
+	ld [wTextEnd], a
+	ld a, $0060
+	ld a, $00A0
+	ld a, $00B0
+	ld a, $00C8
+	ld a, $00E0
+	ld a, $00F0
+	ld a, $1B
+	ld a, $C3
+	ld a, $D6
+	ld a, $E4
+	ld a, $EC
+	ld a, $FD
+	ld a, $FF
+	ld a, (LCDC_SHOWN | LCDC_WINDOW) & ~LCDC_OBJ
+	ld a, 0
+	ld a, BANK(FontTiles0)
+	ld a, BANK(MapRows3)
+	ld a, BANK(Table0)
+	ld a, BANK(TilesetTiles0)
+	ld a, FADE_IN
+	ld a, FADE_OUT
+	ld a, HIGH($C02A)
+	ld a, HIGH($C02E)
+	ld a, HIGH($C03F)
+	ld a, HIGH($C040)
+	ld a, HIGH($C0A0)
+	ld a, HIGH($C0AC)
+	ld a, HIGH($C0BA)
+	ld a, HIGH($C1AB)
+	ld a, HIGH($C1BE)
+	ld a, HIGH($C1F1)
+	ld a, HIGH($C24B)
+	ld a, HIGH($C52D)
+	ld a, HIGH($C5AA)
+	ld a, HIGH($C5C0)
+	ld a, HIGH($C5CE)
+	ld a, HIGH($C5D8)
+	ld a, HIGH($C5DB)
+	ld a, HIGH($C5DE)
+	ld a, HIGH($C5E1)
+	ld a, HIGH($C63C)
+	ld a, HIGH($C6AE)
+	ld a, HIGH($C8FF)
+	ld a, HIGH($CA00)
+	ld a, HIGH($CA4B)
+	ld a, HIGH($CAC8)
+	ld a, HIGH($CAE1)
+	ld a, HIGH($CB92)
+	ld a, HIGH($CBB9)
+	ld a, HIGH($CC03)
+	ld a, HIGH($CCC8)
+	ld a, HIGH($CDF4)
+	ld a, HIGH($CDFF)
+	ld a, HIGH($CE6F)
+	ld a, HIGH($CEC8)
+	ld a, HIGH($CED0)
+	ld a, HIGH($CF7C)
+	ld a, HIGH($CF7E)
+	ld a, HIGH($CFBB)
+	ld a, HIGH($D055)
+	ld a, HIGH($DC0E)
+	ld a, HIGH($DCB3)
+	ld a, HIGH(CutLift_0)
+	ld a, HIGH(D0_E0)
+	ld a, HIGH(HudTable0 + 2)
+	ld a, HIGH(K2Data0)
+	ld a, HIGH(NoDispatch)
+	ld a, HIGH(Points0_0)
+	ld a, HIGH(S0_B0)
+	ld a, HIGH(Table0)
+	ld a, LCDC_SHOWN
+	ld a, LCDC_SHOWN | LCDC_WINDOW
+	ld a, LOW($C02A)
+	ld a, LOW($C02E)
+	ld a, LOW($C03F)
+	ld a, LOW($C040)
+	ld a, LOW($C0A0)
+	ld a, LOW($C0AC)
+	ld a, LOW($C0BA)
+	ld a, LOW($C1AB)
+	ld a, LOW($C1BE)
+	ld a, LOW($C1F1)
+	ld a, LOW($C24B)
+	ld a, LOW($C52D)
+	ld a, LOW($C5AA)
+	ld a, LOW($C5C0)
+	ld a, LOW($C5CE)
+	ld a, LOW($C5D8)
+	ld a, LOW($C5E0)
+	ld a, LOW($C63C)
+	ld a, LOW($C6AE)
+	ld a, LOW($C8FF)
+	ld a, LOW($CA00)
+	ld a, LOW($CA4B)
+	ld a, LOW($CAC8)
+	ld a, LOW($CB92)
+	ld a, LOW($CBB9)
+	ld a, LOW($CC03)
+	ld a, LOW($CCC8)
+	ld a, LOW($CDF4)
+	ld a, LOW($CDFF)
+	ld a, LOW($CE6F)
+	ld a, LOW($CEC8)
+	ld a, LOW($CED0)
+	ld a, LOW($CF7C)
+	ld a, LOW($CF7E)
+	ld a, LOW($CFBB)
+	ld a, LOW($D055)
+	ld a, LOW($DC0E)
+	ld a, LOW(CutLift_0)
+	ld a, LOW(D0_E0)
+	ld a, LOW(HudTable0 + 2)
+	ld a, LOW(K2Data0)
+	ld a, LOW(NoDispatch)
+	ld a, LOW(Points0_0)
+	ld a, LOW(S0_B0)
+	ld a, LOW(Table0)
+	ld a, MAP_OFF_COLUMN
+	ld a, [$C01A]
+	ld a, [$C01B]
+	ld a, [$C02D]
+	ld a, [$C030]
+	ld a, [$C03C]
+	ld a, [$C03E]
+	ld a, [$C07F]
+	ld a, [$C0A0]
+	ld a, [$C0AC]
+	ld a, [$C0AD]
+	ld a, [$C0AE]
+	ld a, [$C0AF]
+	ld a, [$C0B2]
+	ld a, [$C0BA]
+	ld a, [$C0BB]
+	ld a, [$C0BC]
+	ld a, [$C0BD]
+	ld a, [$C0CC]
+	ld a, [$C0CE]
+	ld a, [$C0CF]
+	ld a, [$C0D2]
+	ld a, [$C0DA]
+	ld a, [$C0DB]
+	ld a, [$C0DC]
+	ld a, [$C0DD]
+	ld a, [$C0DE]
+	ld a, [$C0DF]
+	ld a, [$C0E0]
+	ld a, [$C1BE]
+	ld a, [$C1BF]
+	ld a, [$C1C0]
+	ld a, [$C1CA]
+	ld a, [$C1CB]
+	ld a, [$C1EA]
+	ld a, [$C1EB]
+	ld a, [$C1EC]
+	ld a, [$C1ED]
+	ld a, [$C1EE]
+	ld a, [$C1EF]
+	ld a, [$C1F0]
+	ld a, [$C1FA]
+	ld a, [$C1FB]
+	ld a, [$C1FC]
+	ld a, [$C1FD]
+	ld a, [$C1FE]
+	ld a, [$C1FF]
+	ld a, [$C2AA]
+	ld a, [$C2AB]
+	ld a, [$C4CD]
+	ld a, [$CA01]
+	ld a, [$CA0C]
+	ld a, [$CA6A]
+	ld a, [$CA6D]
+	ld a, [$CA6E]
+	ld a, [$CA6F]
+	ld a, [$CA9B]
+	ld a, [$CAA0]
+	ld a, [$CAAA]
+	ld a, [$CAAB]
+	ld a, [$CAAC]
+	ld a, [$CAAD]
+	ld a, [$CAB0]
+	ld a, [$CABA]
+	ld a, [$CABB]
+	ld a, [$CABC]
+	ld a, [$CABD]
+	ld a, [$CABF]
+	ld a, [$CAC0]
+	ld a, [$CACA]
+	ld a, [$CACB]
+	ld a, [$CACC]
+	ld a, [$CACD]
+	ld a, [$CACE]
+	ld a, [$CACF]
+	ld a, [$CAD0]
+	ld a, [$CADA]
+	ld a, [$CADB]
+	ld a, [$CADC]
+	ld a, [$CADD]
+	ld a, [$CADE]
+	ld a, [$CADF]
+	ld a, [$CAE0]
+	ld a, [$CAEA]
+	ld a, [$CAEB]
+	ld a, [$CAEC]
+	ld a, [$CAED]
+	ld a, [$CAEE]
+	ld a, [$CAEF]
+	ld a, [$CAF0]
+	ld a, [$CB00]
+	ld a, [$CB3A]
+	ld a, [$CB3B]
+	ld a, [$CB3C]
+	ld a, [$CB3D]
+	ld a, [$CB3E]
+	ld a, [$CB3F]
+	ld a, [$CBA0]
+	ld a, [$CBAA]
+	ld a, [$CBAB]
+	ld a, [$CBAC]
+	ld a, [$CBAD]
+	ld a, [$CBAE]
+	ld a, [$CBAF]
+	ld a, [$CBB6]
+	ld a, [$CBBD]
+	ld a, [$CBBE]
+	ld a, [$CBBF]
+	ld a, [$CBC0]
+	ld a, [$CBD0]
+	ld a, [$CBDC]
+	ld a, [$CBDD]
+	ld a, [$CBDE]
+	ld a, [$CBDF]
+	ld a, [$CBE0]
+	ld a, [$CBEC]
+	ld a, [$CBED]
+	ld a, [$CBF0]
+	ld a, [$CC3D]
+	ld a, [$CC3E]
+	ld a, [$CC3F]
+	ld a, [$CC43]
+	ld a, [$CC4A]
+	ld a, [$CC4B]
+	ld a, [$CC4C]
+	ld a, [$CCA0]
+	ld a, [$CCC0]
+	ld a, [$CCCD]
+	ld a, [$CCCE]
+	ld a, [$CCD8]
+	ld a, [$CCDA]
+	ld a, [$CCDB]
+	ld a, [$CCDE]
+	ld a, [$CCE2]
+	ld a, [$CCEE]
+	ld a, [$CCEF]
+	ld a, [$CCF9]
+	ld a, [$CCFA]
+	ld a, [$CD03]
+	ld a, [$CD2A]
+	ld a, [$CD2E]
+	ld a, [$CD5B]
+	ld a, [$CD5C]
+	ld a, [$CD6F]
+	ld a, [$CD8D]
+	ld a, [$CDA0]
+	ld a, [$CDAF]
+	ld a, [$CDB0]
+	ld a, [$CDBA]
+	ld a, [$CDBB]
+	ld a, [$CDBF]
+	ld a, [$CDC7]
+	ld a, [$CDCA]
+	ld a, [$CDCB]
+	ld a, [$CDCC]
+	ld a, [$CDCF]
+	ld a, [$CDD0]
+	ld a, [$CDDB]
+	ld a, [$CDDC]
+	ld a, [$CDE0]
+	ld a, [$CDF6]
+	ld a, [$CDFA]
+	ld a, [$CDFB]
+	ld a, [$CDFC]
+	ld a, [$CDFD]
+	ld a, [$CDFE]
+	ld a, [$CDFF]
+	ld a, [$CE27]
+	ld a, [$CE2A]
+	ld a, [$CE2B]
+	ld a, [$CE7C]
+	ld a, [$CE7D]
+	ld a, [$CE7E]
+	ld a, [$CE7F]
+	ld a, [$CEA1]
+	ld a, [$CEAB]
+	ld a, [$CEB6]
+	ld a, [$CEC1]
+	ld a, [$CECC]
+	ld a, [$CECD]
+	ld a, [$CED0]
+	ld a, [$CEDC]
+	ld a, [$CEDD]
+	ld a, [$CEDE]
+	ld a, [$CEDF]
+	ld a, [$CEE5]
+	ld a, [$CEED]
+	ld a, [$CEEE]
+	ld a, [$CEF8]
+	ld a, [$CEFE]
+	ld a, [$CEFF]
+	ld a, [$CF00]
+	ld a, [$CF2C]
+	ld a, [$CF2D]
+	ld a, [$CF6E]
+	ld a, [$CF6F]
+	ld a, [$CF7A]
+	ld a, [$CF7B]
+	ld a, [$CFA0]
+	ld a, [$CFAF]
+	ld a, [$CFB4]
+	ld a, [$CFBA]
+	ld a, [$CFBB]
+	ld a, [$CFBC]
+	ld a, [$CFBD]
+	ld a, [$CFBE]
+	ld a, [$CFBF]
+	ld a, [$CFC9]
+	ld a, [$CFCA]
+	ld a, [$CFCB]
+	ld a, [$CFCC]
+	ld a, [$CFCD]
+	ld a, [$CFCE]
+	ld a, [$CFCF]
+	ld a, [$CFD8]
+	ld a, [$CFDB]
+	ld a, [$CFDC]
+	ld a, [$CFE0]
+	ld a, [$CFF9]
+	ld a, [$CFFA]
+	ld a, [$CFFC]
+	ld a, [$CFFD]
+	ld a, [$D080]
+	ld a, [$D08A]
+	ld a, [$D08B]
+	ld a, [$D08C]
+	ld a, [$D08D]
+	ld a, [$D0BB]
+	ld a, [$D17E]
+	ld a, [$D1A1]
+	ld a, [$D1B0]
+	ld a, [$D1BE]
+	ld a, [$D1C0]
+	ld a, [$D1CE]
+	ld a, [$D1D0]
+	ld a, [$D1DE]
+	ld a, [$D1E0]
+	ld a, [$D1EE]
+	ld a, [$D27F]
+	ld a, [$D3BC]
+	ld a, [$D3BD]
+	ld a, [$D7F8]
+	ld a, [$DBDA]
+	ld a, [$DBDB]
+	ld a, [$DBEE]
+	ld a, [$DBEF]
+	ld a, [$DC02]
+	ld a, [S1_B2_count]
+	ld a, [bc]
+	ld a, [de]
+	ld a, [hl+]
+	ld a, [hl-]
+	ld a, [hl]
+	ld a, [wEmitPos]
+	ld a, [wEmitter + 1]
+	ld a, [wEmitter]
+	ld a, [wLoading]
+	ld a, [wM32A + 0]
+	ld a, [wM32R + 0]
+	ld a, [wMapShown]
+	ld a, [wNextScene]
+	ld a, [wRaisedH + 1]
+	ld a, [wScene]
+	ld a, [wSuspOwner + 1]
+	ld a, [wSuspOwner]
+	ld a, [wSuspend + 0]
+	ld a, [wSuspend]
+	ld a, b
+	ld a, c
+	ld a, d
+	ld a, e
+	ld a, h
+	ld a, l
+	ld b, 18
+	ld b, [hl]
+	ld b, a
+	ld b, d
+	ld b, h
+	ld bc, $0007
+	ld bc, $000B
+	ld bc, $000D
+	ld bc, $000E
+	ld bc, $000F
+	ld bc, $980C
+	ld bc, $98A7
+	ld bc, $98C8
+	ld bc, $98E8
+	ld bc, $98FE
+	ld bc, $99FC
+	ld bc, $9AA0
+	ld bc, $9AC0
+	ld bc, $9AE0
+	ld bc, $9B00
+	ld bc, $9BC0
+	ld bc, $C013
+	ld bc, $C01F
+	ld bc, $C03B
+	ld bc, $C18D
+	ld bc, $C2C7
+	ld bc, $C2CA
+	ld bc, $C43C
+	ld bc, $C48E
+	ld bc, $C5A8
+	ld bc, $C5BC
+	ld bc, $C5D0
+	ld bc, $C5E4
+	ld bc, $C78A
+	ld bc, $C8BA
+	ld bc, $C8FF
+	ld bc, $CA15
+	ld bc, $CA7B
+	ld bc, $CA9C
+	ld bc, $CA9D
+	ld bc, $CAA8
+	ld bc, $CB00
+	ld bc, $CBA8
+	ld bc, $CBC1
+	ld bc, $CC18
+	ld bc, $CCA8
+	ld bc, $CD0A
+	ld bc, $CD91
+	ld bc, $CDA8
+	ld bc, $CEA8
+	ld bc, $CEC8
+	ld bc, $CF00
+	ld bc, $CFA8
+	ld bc, $D000
+	ld bc, $D37E
+	ld bc, $D3A4
+	ld bc, $D3BF
+	ld bc, $D3DA
+	ld bc, $D58B
+	ld bc, $DBC8
+	ld bc, $DBDC
+	ld bc, $DBF0
+	ld bc, 80
+	ld bc, CamMaxByMap
+	ld bc, Table0
+	ld bc, TextNames0
+	ld bc, TwSel0
+	ld c, 0
+	ld c, a
+	ld c, e
+	ld c, l
+	ld d, b
+	ld de, $9010
+	ld de, $90F0
+	ld de, $91A0
+	ld de, $91B0
+	ld de, $91C0
+	ld de, $93D0
+	ld de, $C020
+	ld de, $C03E
+	ld de, $C03F
+	ld de, $C04B
+	ld de, $C06D
+	ld de, $C08A
+	ld de, $C0A0
+	ld de, $C0AA
+	ld de, $C0AC
+	ld de, $C0AF
+	ld de, $C0B0
+	ld de, $C0BA
+	ld de, $C0BF
+	ld de, $C0CD
+	ld de, $C0D0
+	ld de, $C0DE
+	ld de, $C0DF
+	ld de, $C0E0
+	ld de, $C0EE
+	ld de, $C0EF
+	ld de, $C0F0
+	ld de, $C1AB
+	ld de, $C1BE
+	ld de, $C5C0
+	ld de, $C5CE
+	ld de, $C63C
+	ld de, $C6AE
+	ld de, $CA00
+	ld de, $CAA0
+	ld de, $CAB0
+	ld de, $CAC0
+	ld de, $CAD0
+	ld de, $CAE0
+	ld de, $CAF0
+	ld de, $CB00
+	ld de, $CBA0
+	ld de, $CBB0
+	ld de, $CBC0
+	ld de, $CBD0
+	ld de, $CBE0
+	ld de, $CBF0
+	ld de, $CC00
+	ld de, $CCA0
+	ld de, $CCB0
+	ld de, $CCC0
+	ld de, $CCD0
+	ld de, $CCE0
+	ld de, $CCF0
+	ld de, $CD00
+	ld de, $CDA0
+	ld de, $CDB0
+	ld de, $CDC0
+	ld de, $CDD0
+	ld de, $CDE0
+	ld de, $CDF0
+	ld de, $CE20
+	ld de, $CEA0
+	ld de, $CEC0
+	ld de, $CED0
+	ld de, $CEE0
+	ld de, $CEF0
+	ld de, $CF00
+	ld de, $CFA0
+	ld de, $CFB0
+	ld de, $CFC0
+	ld de, $CFD0
+	ld de, $CFE0
+	ld de, $CFF0
+	ld de, $D1A0
+	ld de, $D1B0
+	ld de, $D1C0
+	ld de, $D1D0
+	ld de, $D1E0
+	ld de, $D200
+	ld de, FontRemap1
+	ld e, a
+	ld e, c
+	ld h, $0098
+	ld h, 0
+	ld h, HIGH(MapFlags0)
+	ld h, [hl]
+	ld h, a
+	ld h, b
+	ld h, d
+	ld hl, $9800
+	ld hl, $9C00
+	ld hl, $9C0B
+	ld hl, $9C0D
+	ld hl, $C01D
+	ld hl, $C020
+	ld hl, $C03E
+	ld hl, $C03F
+	ld hl, $C04C
+	ld hl, $C07A
+	ld hl, $C08B
+	ld hl, $C0A0
+	ld hl, $C0AA
+	ld hl, $C0B0
+	ld hl, $C0BB
+	ld hl, $C0BF
+	ld hl, $C0C5
+	ld hl, $C0CA
+	ld hl, $C0CD
+	ld hl, $C0DA
+	ld hl, $C0DB
+	ld hl, $C0DE
+	ld hl, $C0DF
+	ld hl, $C0E0
+	ld hl, $C0EE
+	ld hl, $C0EF
+	ld hl, $C0F6
+	ld hl, $C0FF
+	ld hl, $C1CC
+	ld hl, $C1D4
+	ld hl, $C1FA
+	ld hl, $C1FC
+	ld hl, $C1FD
+	ld hl, $C1FE
+	ld hl, $C2BA
+	ld hl, $C2BD
+	ld hl, $C2BE
+	ld hl, $C3AF
+	ld hl, $C3CF
+	ld hl, $C3DD
+	ld hl, $C3EA
+	ld hl, $C3ED
+	ld hl, $C4AB
+	ld hl, $C4AC
+	ld hl, $C4CB
+	ld hl, $C4DC
+	ld hl, $C5AD
+	ld hl, $C5BC
+	ld hl, $C5C4 + 128
+	ld hl, $C5CE
+	ld hl, $C5E0 + 128
+	ld hl, $C5FB
+	ld hl, $C6AE
+	ld hl, $C6EB
+	ld hl, $CA00
+	ld hl, $CA7E
+	ld hl, $CA9B
+	ld hl, $CAA0
+	ld hl, $CAB0
+	ld hl, $CABB
+	ld hl, $CABC
+	ld hl, $CABD
+	ld hl, $CAC0
+	ld hl, $CAC8 + 128
+	ld hl, $CAD0
+	ld hl, $CAE0
+	ld hl, $CAEA
+	ld hl, $CAEB
+	ld hl, $CAF0
+	ld hl, $CB00
+	ld hl, $CB3E
+	ld hl, $CB7B
+	ld hl, $CB7C
+	ld hl, $CB7D
+	ld hl, $CB7F
+	ld hl, $CB8A
+	ld hl, $CBA0
+	ld hl, $CBAF
+	ld hl, $CBB7
+	ld hl, $CBC0
+	ld hl, $CBD0
+	ld hl, $CBDC
+	ld hl, $CBDD
+	ld hl, $CBE0
+	ld hl, $CBEC
+	ld hl, $CBEE
+	ld hl, $CBF0
+	ld hl, $CC40
+	ld hl, $CC4B
+	ld hl, $CC9A
+	ld hl, $CCA0
+	ld hl, $CCB5
+	ld hl, $CCC0
+	ld hl, $CCC8 + 128
+	ld hl, $CCCD
+	ld hl, $CCCF
+	ld hl, $CCD0
+	ld hl, $CCDA
+	ld hl, $CCDF
+	ld hl, $CCE0
+	ld hl, $CCEE
+	ld hl, $CCF0
+	ld hl, $CD1D
+	ld hl, $CD59
+	ld hl, $CD5C
+	ld hl, $CD5F
+	ld hl, $CD8E
+	ld hl, $CD9A
+	ld hl, $CD9B
+	ld hl, $CDA0
+	ld hl, $CDAF
+	ld hl, $CDB0
+	ld hl, $CDBA
+	ld hl, $CDBC
+	ld hl, $CDC7
+	ld hl, $CDD4
+	ld hl, $CDDB
+	ld hl, $CDDD
+	ld hl, $CDE0
+	ld hl, $CDF9
+	ld hl, $CDFC
+	ld hl, $CE1F
+	ld hl, $CE2C
+	ld hl, $CE2E
+	ld hl, $CE7A
+	ld hl, $CE83
+	ld hl, $CE8B
+	ld hl, $CE8D
+	ld hl, $CEA5
+	ld hl, $CEAB
+	ld hl, $CEB6
+	ld hl, $CEC0
+	ld hl, $CEC8 + 128
+	ld hl, $CECA
+	ld hl, $CECC
+	ld hl, $CECE
+	ld hl, $CED0
+	ld hl, $CEE0
+	ld hl, $CEED
+	ld hl, $CEEF
+	ld hl, $CEF0
+	ld hl, $CF00
+	ld hl, $CF3A
+	ld hl, $CF3C
+	ld hl, $CF3E
+	ld hl, $CF5B
+	ld hl, $CF6D
+	ld hl, $CF7F
+	ld hl, $CFA0
+	ld hl, $CFAA
+	ld hl, $CFAF
+	ld hl, $CFB1
+	ld hl, $CFBA
+	ld hl, $CFBC
+	ld hl, $CFBE
+	ld hl, $CFC0
+	ld hl, $CFD8
+	ld hl, $CFDB
+	ld hl, $CFDD
+	ld hl, $CFE0
+	ld hl, $CFF9
+	ld hl, $CFFC
+	ld hl, $D000
+	ld hl, $D03F
+	ld hl, $D06B
+	ld hl, $D11D
+	ld hl, $D12A
+	ld hl, $D1A0
+	ld hl, $D1B0
+	ld hl, $D1C0
+	ld hl, $D1D0
+	ld hl, $D1E0
+	ld hl, $D3BF
+	ld hl, $D3DA
+	ld hl, $D7F8
+	ld hl, $DC0E + 128
+	ld hl, $DC8E
+	ld hl, 0
+	ld hl, BlitPicture0
+	ld hl, FontTiles0
+	ld hl, Glyphs0
+	ld hl, K2Slots0
+	ld hl, MapCells0
+	ld hl, RingDesc_C0A1
+	ld hl, RingDesc_C213
+	ld hl, S9_B2_count
+	ld hl, TilesetTiles0
+	ld hl, TwDesc0
+	ld hl, hT0 + 0
+	ld hl, wPoints + PT_STATE
+	ld hl, wRaisedH
+	ld hl, wSceneStarts
+	ld hl, wSuspOwner
+	ld hl, wSuspend + 0
+	ld hl, wTextBuf
+	ld hl, wTextBuf + 128
+	ld l, [hl]
+	ld l, a
+	ld l, c
+	ldh [hCurBank], a
+	ldh [hCutPending], a
+	ldh [hDivD + 0], a
+	ldh [hDivD], a
+	ldh [hDivN + 0], a
+	ldh [hDivN], a
+	ldh [hEmitTear], a
+	ldh [hFadeLevel], a
+	ldh [hFadeN + 1], a
+	ldh [hFadeN], a
+	ldh [hFadeSum + 1], a
+	ldh [hFadeSum], a
+	ldh [hFadeWay], a
+	ldh [hM32H + 0], a
+	ldh [hMapT], a
+	ldh [hMapX + 0], a
+	ldh [hMapY + 0], a
+	ldh [hMulA + 0], a
+	ldh [hMulB + 0], a
+	ldh [hOther + 1], a
+	ldh [hOther], a
+	ldh [hPal], a
+	ldh [hPicture], a
+	ldh [hRejoin], a
+	ldh [hT0 + 0], a
+	ldh [hTextPtr + 1], a
+	ldh [hTextPtr], a
+	ldh [hWide + 0], a
+	ldh [hWide], a
+	ldh a, [hCurBank]
+	ldh a, [hDivN + 0]
+	ldh a, [hDivR + 0]
+	ldh a, [hEmitTear]
+	ldh a, [hFar + 0]
+	ldh a, [hHeld]
+	ldh a, [hMulA + 0]
+	ldh a, [hOther + 1]
+	ldh a, [hOther]
+	ldh a, [hPressed]
+	ldh a, [hRasterPS]
+	ldh a, [hRasterPX]
+	ldh a, [hRasterPY]
+	ldh a, [hRejoin]
+	ldh a, [hReleased]
+	ldh a, [hT0 + 0]
+	ldh a, [hTextPtr]
+	ldh a, [hWide + 0]
+	ldh a, [hWide]
+	or $40
+	or $FC & (LCDC_SHOWN | LCDC_WINDOW)
+	or $FC & (LCDC_SHOWN)
+	or 0
+	or [hl]
+	or b
+	or c
+	or l
+	pop af
+	pop bc
+	pop de
+	pop hl
+	push af
+	push bc
+	push de
+	push hl
+	res 7, [hl]
+	ret
+	ret nz
+	ret z
+	rl [hl]
+	rl b
+	rr [hl]
+	rr c
+	rr l
+	rst RST_JPHL
+	sbc 128
+	sbc HIGH(15)
+	sbc a
+	sbc b
+	sbc c
+	set 0, [hl]
+	sla [hl]
+	sla c
+	sra [hl]
+	sra a
+	sra b
+	sra h
+	srl [hl]
+	srl a
+	srl b
+	srl h
+	sub 1
+	sub LOW($C103)
+	sub LOW($C40C)
+	sub LOW($C5C4)
+	sub LOW($C5D8)
+	sub LOW($C5E0)
+	sub LOW($C60A)
+	sub LOW($CAC8)
+	sub LOW($CCC8)
+	sub LOW($CEC8)
+	sub LOW($DC0E)
+	sub LOW(15)
+	sub b
+	sub c
+	sub l
+	xor $80
+	xor 0
+	xor 3 & (LCDC_SHOWN | LCDC_WINDOW)
+	xor a
+	xor c
+D0_E0:
+K0_walk:
+K0_walkS:
+K0_walkS_2:
+K0_walkS_t2:
+K0_walk_t2:
+K2Data0:
+K2Slots0:
+L_1:
+OrderDrop:
+P3S_0:
+P3S_0_0:
+P3S_0_1_0:
+P3S_0_t0:
+P3_0:
+P3_0_end:
+P3_0_t0:
+Phase5:
+ProgramInit:
+Recycle_G0:
+Recycle_G0_0:
+S0_B0:
+S9_B2_count:
+S9_B2_step:
+S9_B2_test:
+SceneStart:
+SceneStart_0:
+Spawn_G0:
+Spawn_G0_0:
+TickScene:
+Tick_0:
+TwChoice0:
+TwDesc0:
+TwDesc0_0:
+TwLine1_0_0:
+TwMenu0Cells:
+TwMenu0Enabled:
+TwMenu0Writes:
+TwPage0_0_0:
+TwPage1_0:
+TwPages0_0:
+TwPages1:
+TwRows0_0:
+TwRows1:
+TwSel0::
+TwText14:
+wEmitter:

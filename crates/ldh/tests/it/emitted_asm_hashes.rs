@@ -1,0 +1,60 @@
+//! Byte-identity of the emitted assembly (leaf dMGUoZ): a hash of every
+//! fixture program's and example game's emitted text, frozen from main
+//! before the register tracker and the peephole pass moved onto typed
+//! instructions (data/emitted-asm-hashes.txt), which a refactor of them
+//! must reproduce. A hash says only that something changed; to see what,
+//! diff `cargo run -p ldh --example emit_asm` against main's.
+//!
+//! The file is written, not read, with `LDH_FREEZE_ASM_HASHES=<path>` set:
+//! run it on the commit whose output is the reference. Anything that
+//! changes the emitted text on purpose re-freezes it and says so.
+
+use crate::asm_corpus::{example_games, fixture_programs, root};
+
+/// FNV-1a, 64 bits: enough to notice any change, and no dependency.
+fn fnv(text: &str) -> u64 {
+    text.bytes().fold(0xcbf2_9ce4_8422_2325, |h, b| {
+        (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
+    })
+}
+
+fn hashes(programs: &[(String, String)]) -> Vec<String> {
+    programs
+        .iter()
+        .map(|(name, asm)| format!("{:016x} {:>8} {name}", fnv(asm), asm.len()))
+        .collect()
+}
+
+fn frozen() -> Vec<String> {
+    let text =
+        std::fs::read_to_string(root().join("crates/ldh/tests/it/data/emitted-asm-hashes.txt"))
+            .expect("the frozen hashes");
+    text.lines().map(str::to_owned).collect()
+}
+
+#[test]
+fn every_fixture_programs_emitted_asm_is_what_main_emitted() {
+    let now = hashes(fixture_programs());
+    if let Some(path) = std::env::var_os("LDH_FREEZE_ASM_HASHES") {
+        let mut all = now.clone();
+        all.extend(hashes(example_games()));
+        std::fs::write(path, all.join("\n") + "\n").expect("writing the hashes");
+        return;
+    }
+    let frozen = frozen();
+    for line in &now {
+        assert!(frozen.contains(line), "changed or new: {line}");
+    }
+}
+
+#[test]
+fn every_example_games_emitted_asm_is_what_main_emitted() {
+    let now = hashes(example_games());
+    if now.is_empty() || std::env::var_os("LDH_FREEZE_ASM_HASHES").is_some() {
+        return;
+    }
+    let frozen = frozen();
+    for line in &now {
+        assert!(frozen.contains(line), "changed or new: {line}");
+    }
+}

@@ -24,10 +24,15 @@
 //! interrupt handler writes any of them. A store to one forgets every
 //! remembered byte it may share an address with; a store to any other
 //! byte, or through an unknown pointer, forgets them all.
+//!
+//! It reads the typed instructions and blocks of sm83, not their text.
 
 use std::collections::HashMap;
 
-use crate::flow::{self, Args, Line};
+use crate::sm83::{
+    Code, Ind, Insn, Item, Kind, Mnemonic, Operand, Plain, R8, R16, ends_line, kind, live,
+    parse_text, print_text,
+};
 
 mod ind;
 mod meet;
@@ -53,27 +58,24 @@ pub fn run_in(code: &str, others: &[&str]) -> String {
             *all.entry(w).or_insert(0) += n;
         }
     }
-    let lines: Vec<&str> = code.lines().collect();
-    let mut out: Vec<String> = Vec::with_capacity(lines.len());
+    let (items, newline) = parse_text(code);
+    let mut out: Vec<Item> = Vec::with_capacity(items.len());
     let mut i = 0;
-    while i < lines.len() {
+    while i < items.len() {
         let start = i;
         i += 1;
-        while i < lines.len() && !lines[i].starts_with("SECTION") {
+        while i < items.len() && !matches!(items[i], Item::Section(_)) {
             i += 1;
         }
-        let section = &lines[start..i];
-        if section[0].starts_with("SECTION") && section[0].ends_with(crate::rom0::BANK1) {
-            out.extend(rewrite(section, &all, meet));
-        } else {
-            out.extend(section.iter().map(|l| (*l).to_owned()));
+        let section = &items[start..i];
+        match &section[0] {
+            Item::Section(header) if header.ends_with(crate::rom0::BANK1) => {
+                out.extend(rewrite(section, &all, meet));
+            }
+            _ => out.extend(section.iter().cloned()),
         }
     }
-    let mut s = out.join("\n");
-    if code.ends_with('\n') {
-        s.push('\n');
-    }
-    s
+    print_text(&out, newline)
 }
 
 /// A value: a constant, an unknown, or an unknown plus a constant (mod
@@ -126,22 +128,38 @@ impl Place {
     }
 }
 
-const REGS: [&str; 7] = ["a", "b", "c", "d", "e", "h", "l"];
 const A: usize = 0;
 const D: usize = 3;
 const E: usize = 4;
 const H: usize = 5;
 const L: usize = 6;
 
-fn reg(name: &str) -> Option<usize> {
-    REGS.iter().position(|r| *r == name)
+/// The register an operand names, as an index of `R8::ALL`.
+fn reg(o: &Operand) -> Option<usize> {
+    match o {
+        Operand::R8(r) => Some(*r as usize),
+        _ => None,
+    }
 }
 
-fn number(s: &str) -> Option<i64> {
-    match s.strip_prefix('$') {
-        Some(h) => i64::from_str_radix(h, 16).ok(),
-        None => s.parse().ok(),
+/// The value of a number operand.
+fn number(o: &Operand) -> Option<i64> {
+    match o {
+        Operand::Imm(e) => e.literal(),
+        _ => None,
     }
+}
+
+/// Whether the operand is a byte in memory, written in brackets.
+fn bracket(o: &Operand) -> bool {
+    matches!(o, Operand::Ind(_) | Operand::Mem(_))
+}
+
+const HL_BYTE: Operand = Operand::Ind(Ind::Hl);
+
+/// `[hl+]` and `[hl-]`: the byte `[hl]` names, with `HL` stepped after.
+fn post(o: &Operand) -> Option<&'static Operand> {
+    matches!(o, Operand::Ind(Ind::HlInc | Ind::HlDec)).then_some(&HL_BYTE)
 }
 
 #[derive(Clone)]
@@ -175,7 +193,7 @@ impl State {
 
     /// Nothing known.
     fn reset(&mut self) {
-        for i in 0..REGS.len() {
+        for i in 0..R8::ALL.len() {
             self.r[i] = self.fresh();
         }
         self.base = self.r[D];
@@ -184,27 +202,21 @@ impl State {
     }
 
     /// The plain byte an operand like `[hl]` or `[$C123]` names.
-    fn place(&self, operand: &str) -> Option<Place> {
-        let inner = operand.strip_prefix('[')?.strip_suffix(']')?;
-        if inner == "hl" {
-            if let (V::Const(h), V::Const(l)) = (self.r[H], self.r[L]) {
-                let a = u16::from(h) << 8 | u16::from(l);
-                return (0xC000..0xE000).contains(&a).then_some(Place::Abs(a));
+    fn place(&self, operand: &Operand) -> Option<Place> {
+        match operand {
+            Operand::Ind(Ind::Hl) => {
+                if let (V::Const(h), V::Const(l)) = (self.r[H], self.r[L]) {
+                    let a = u16::from(h) << 8 | u16::from(l);
+                    return (0xC000..0xE000).contains(&a).then_some(Place::Abs(a));
+                }
+                (self.r[H] == self.base).then_some(Place::Rec(self.r[L]))
             }
-            return (self.r[H] == self.base).then_some(Place::Rec(self.r[L]));
+            Operand::Mem(e) => match e.plain()? {
+                Plain::Hram(name) => Some(Place::Hram(name.to_owned())),
+                Plain::Abs(a) => Some(Place::Abs(a)),
+            },
+            _ => None,
         }
-        if let Some(n) = inner
-            .strip_prefix("hT0 + ")
-            .or_else(|| inner.strip_prefix("hWide + "))
-        {
-            return n
-                .bytes()
-                .all(|b| b.is_ascii_digit())
-                .then(|| Place::Hram(inner.to_owned()));
-        }
-        let h = inner.strip_prefix('$').filter(|h| h.len() == 4)?;
-        let a = u16::from_str_radix(h, 16).ok()?;
-        (0xC000..0xE000).contains(&a).then_some(Place::Abs(a))
     }
 
     fn known(&self, p: &Place) -> Option<V> {
@@ -213,7 +225,7 @@ impl State {
 
     /// A store of `v` to the byte `operand` names: every remembered byte
     /// it may share forgotten, then it remembered if plain.
-    fn store(&mut self, operand: &str, v: Option<V>) {
+    fn store(&mut self, operand: &Operand, v: Option<V>) {
         match self.place(operand) {
             Some(p) => {
                 self.ind_stored(&p);
@@ -226,7 +238,7 @@ impl State {
     }
 
     /// A load of the byte `operand` names into register `r`.
-    fn load(&mut self, r: usize, operand: &str) {
+    fn load(&mut self, r: usize, operand: &Operand) {
         let v = match self.place(operand) {
             Some(p) => match self.known(&p) {
                 Some(v) => v,
@@ -242,7 +254,7 @@ impl State {
     }
 
     /// The value of a source operand: a register or a constant.
-    fn value(&mut self, s: &str) -> V {
+    fn value(&mut self, s: &Operand) -> V {
         match (reg(s), number(s)) {
             (Some(r), _) => self.r[r],
             (None, Some(n)) => V::Const(n as u8),
@@ -251,185 +263,205 @@ impl State {
     }
 
     /// Both halves of a register pair forgotten (`af` forgets `A`).
-    fn forget_pair(&mut self, rr: &str) {
-        for c in rr.chars() {
-            if let Some(r) = reg(&c.to_string()) {
-                self.r[r] = self.fresh();
-            }
+    fn forget_pair(&mut self, rr: &Operand) {
+        let halves: &[R8] = match rr {
+            Operand::R16(R16::Bc) => &[R8::B, R8::C],
+            Operand::R16(R16::De) => &[R8::D, R8::E],
+            Operand::R16(R16::Hl) => &[R8::H, R8::L],
+            Operand::R16(R16::Af) => &[R8::A],
+            Operand::R16(R16::Sp) => &[],
+            // Not a register pair: nothing about it is known.
+            _ => return self.reset(),
+        };
+        for r in halves {
+            self.r[*r as usize] = self.fresh();
         }
     }
 
     /// What one instruction does to what is known.
-    fn step(&mut self, op: &str, args: Args<'_>) {
-        match (op, args) {
-            ("ld" | "ldh", (Some(d), Some(s))) => self.ld(d, s),
-            ("add" | "sub" | "and" | "or" | "xor" | "cp" | "adc" | "sbc", (Some(x), None)) => {
+    fn step(&mut self, insn: &Insn) {
+        use Mnemonic::*;
+        let (x, y) = (insn.x.as_ref(), insn.y.as_ref());
+        match (insn.op, x, y) {
+            (Ld | Ldh, Some(d), Some(s)) => self.ld(d, s),
+            (Add | Sub | And | Or | Xor | Cp | Adc | Sbc, Some(x), None) => {
                 let a = self.r[A];
-                self.r[A] = match (op, x, number(x)) {
-                    ("cp", _, _) | ("and" | "or", "a", _) => a,
-                    ("xor" | "sub", "a", _) => V::Const(0),
-                    ("add", _, Some(k)) => a.plus(k as u8),
-                    ("sub", _, Some(k)) => a.plus((k as u8).wrapping_neg()),
+                let is_a = matches!(x, Operand::R8(R8::A));
+                self.r[A] = match (insn.op, number(x)) {
+                    (Cp, _) => a,
+                    (And | Or, _) if is_a => a,
+                    (Xor | Sub, _) if is_a => V::Const(0),
+                    (Add, Some(k)) => a.plus(k as u8),
+                    (Sub, Some(k)) => a.plus((k as u8).wrapping_neg()),
                     _ => self.fresh(),
                 };
             }
-            ("inc" | "dec", (Some(x), None)) => {
-                let k = if op == "inc" { 1 } else { 255 };
-                match reg(x) {
-                    Some(r) => self.r[r] = self.r[r].plus(k),
-                    None if x == "[hl]" => self.store(x, None),
-                    None if x == "sp" => {}
-                    None => self.forget_pair(x),
+            (Inc | Dec, Some(x), None) => {
+                let k = if insn.op == Inc { 1 } else { 255 };
+                match x {
+                    Operand::R8(r) => self.r[*r as usize] = self.r[*r as usize].plus(k),
+                    Operand::Ind(Ind::Hl) => self.store(x, None),
+                    Operand::R16(R16::Sp) => {}
+                    _ => self.forget_pair(x),
                 }
             }
-            ("rl" | "rr" | "rlc" | "rrc" | "sla" | "sra" | "srl" | "swap", (Some(x), None))
-            | ("set" | "res", (Some(_), Some(x))) => match reg(x) {
+            (Rl | Rr | Rlc | Rrc | Sla | Sra | Srl | Swap, Some(x), None)
+            | (Set | Res, Some(_), Some(x)) => match reg(x) {
                 Some(r) => self.r[r] = self.fresh(),
                 None => self.store(x, None),
             },
-            ("bit" | "push" | "nop" | "di" | "ei" | "scf" | "ccf", _) => {}
-            ("pop", (Some(rr), None)) => self.forget_pair(rr),
-            ("add", (Some("hl"), Some(_))) => self.forget_pair("hl"),
-            ("rlca" | "rla" | "rrca" | "rra" | "cpl" | "daa", (None, None)) => {
+            (Bit | Push | Nop | Di | Ei | Scf | Ccf, _, _) => {}
+            (Pop, Some(rr), None) => self.forget_pair(rr),
+            (Add, Some(Operand::R16(R16::Hl)), Some(_)) => {
+                self.forget_pair(&Operand::R16(R16::Hl));
+            }
+            (Rlca | Rla | Rrca | Rra | Cpl | Daa, None, None) => {
                 self.r[A] = self.fresh();
             }
             // A jump to `@+n` lands inside the straight line with no label to
             // reset at, so what only the fall-through computed is not known
             // after it (review rv143 F1).
-            ("jp" | "jr", (Some(_), Some(t))) if t.starts_with('@') => self.reset(),
+            (Jp | Jr, Some(_), Some(t)) if meet::relative_target(t) => self.reset(),
             // A conditional jump or return leaves the line's contents as
             // they are where it falls through.
-            ("jp" | "jr", (Some(_), Some(_))) | ("ret", (Some(_), None)) => {}
+            (Jp | Jr, Some(_), Some(_)) | (Ret, Some(_), None) => {}
             _ => self.reset(),
         }
     }
 
-    fn ld(&mut self, d: &str, s: &str) {
-        let post = |x: &str| {
-            ["[hl+]", "[hli]", "[hl-]", "[hld]"]
-                .contains(&x)
-                .then_some("[hl]")
-        };
+    fn ld(&mut self, d: &Operand, s: &Operand) {
         match (reg(d), reg(s)) {
             (Some(r), Some(q)) => self.r[r] = self.r[q],
-            (Some(r), None) if s.starts_with('[') => {
+            (Some(r), None) if bracket(s) => {
                 if let Some(at) = post(s) {
                     self.load(r, at);
-                    self.forget_pair("hl");
-                } else if s == "[hl]" || r == A {
+                    self.forget_pair(&Operand::R16(R16::Hl));
+                } else if *s == HL_BYTE || r == A {
                     self.load(r, s);
                 } else {
                     self.reset();
                 }
             }
             (Some(r), None) => self.r[r] = self.value(s),
-            (None, _) if d.starts_with('[') => {
+            (None, _) if bracket(d) => {
                 let v = self.value(s);
                 if let Some(at) = post(d) {
                     self.store(at, Some(v));
-                    self.forget_pair("hl");
-                } else if d == "[hl]" || s == "a" {
+                    self.forget_pair(&Operand::R16(R16::Hl));
+                } else if *d == HL_BYTE || matches!(s, Operand::R8(R8::A)) {
                     self.store(d, Some(v));
                 } else {
                     self.reset();
                 }
             }
-            (None, _) if ["hl", "bc", "de"].contains(&d) => match number(s) {
-                Some(n) => {
-                    let n = n as u16;
-                    let (hi, lo) = (&d[..1], &d[1..]);
-                    self.r[reg(hi).unwrap_or(H)] = V::Const((n >> 8) as u8);
-                    self.r[reg(lo).unwrap_or(L)] = V::Const(n as u8);
+            (None, _) if matches!(d, Operand::R16(R16::Hl | R16::Bc | R16::De)) => {
+                match (d, number(s)) {
+                    (Operand::R16(rr), Some(n)) => {
+                        let n = n as u16;
+                        let (hi, lo) = match rr {
+                            R16::Bc => (R8::B, R8::C),
+                            R16::De => (R8::D, R8::E),
+                            _ => (R8::H, R8::L),
+                        };
+                        self.r[hi as usize] = V::Const((n >> 8) as u8);
+                        self.r[lo as usize] = V::Const(n as u8);
+                    }
+                    _ => self.forget_pair(d),
                 }
-                None => self.forget_pair(d),
-            },
+            }
             _ => self.reset(),
         }
     }
 }
 
-/// The section's lines with the rewrites made; with `meet`, a label whose
+/// The section's items with the rewrites made; with `meet`, a label whose
 /// every predecessor is visible starts from what they agree on. `all`
 /// counts the words of all the code, where a label may be named.
-fn rewrite(lines: &[&str], all: &HashMap<&str, usize>, meet: bool) -> Vec<String> {
-    let mut out = Vec::with_capacity(lines.len());
+fn rewrite(section: &[Item], all: &HashMap<&str, usize>, meet: bool) -> Vec<Item> {
+    let code = Code::build(section.to_vec(), all);
+    let items = &code.items;
+    let mut out = Vec::with_capacity(items.len());
     let mut s = State::new();
-    let joins = meet::scan(lines, all);
     let mut pending: HashMap<&str, Vec<State>> = HashMap::new(); // jumps' states
     // Whether the line before may fall into the next.
     let mut falls = false;
     let mut i = 0;
-    while i < lines.len() {
-        let line = lines[i];
-        if let Line::Label(name) = flow::parse(line) {
-            out.push(line.to_owned());
-            let mut preds = pending.remove(name).unwrap_or_default();
-            if falls {
-                preds.push(s.clone());
-            }
-            let join = joins.get(name).cloned().unwrap_or_default();
-            let met = (join.visible && !preds.is_empty()).then(|| State::meet(&preds, s.next));
-            if meet::census_meet().is_some() && i > 0 {
-                meet::record(meet::census_row(
-                    lines,
-                    i,
-                    name,
-                    &join,
-                    falls,
-                    &preds,
-                    met.as_ref(),
-                ));
-            }
-            match met {
-                Some(m) if meet => {
-                    let next = s.next;
-                    s = m;
-                    s.next = s.next.max(next);
+    while i < items.len() {
+        let item = &items[i];
+        let insn = match kind(item) {
+            Kind::Label(name) => {
+                out.push(item.clone());
+                let mut preds = pending.remove(name).unwrap_or_default();
+                if falls {
+                    preds.push(s.clone());
                 }
-                _ => s.reset(),
-            }
-            // The section's own line starts it; nothing falls into it.
-            falls = i > 0;
-            i += 1;
-            continue;
-        }
-        let (op, args) = match flow::parse(line) {
-            Line::Quiet => {
-                out.push(line.to_owned());
+                let join = code.entry(name).cloned().unwrap_or_default();
+                let met = (join.visible && !preds.is_empty()).then(|| State::meet(&preds, s.next));
+                if meet::census_meet().is_some() && i > 0 {
+                    meet::record(meet::census_row(
+                        items,
+                        i,
+                        name,
+                        &join,
+                        falls,
+                        &preds,
+                        met.as_ref(),
+                    ));
+                }
+                match met {
+                    Some(m) if meet => {
+                        let next = s.next;
+                        s = m;
+                        s.next = s.next.max(next);
+                    }
+                    _ => s.reset(),
+                }
+                // The section's own line starts it; nothing falls into it.
+                falls = i > 0;
                 i += 1;
                 continue;
             }
-            Line::Label(_) => unreachable!("labels are met above"),
-            Line::Insn(op, args) => (op, args),
+            Kind::Quiet => {
+                out.push(item.clone());
+                i += 1;
+                continue;
+            }
+            Kind::Insn(insn) => insn,
+            // Code this does not model: kept, and nothing known after it.
+            Kind::Other => {
+                out.push(item.clone());
+                falls = true;
+                s.reset();
+                i += 1;
+                continue;
+            }
         };
-        if let Some(n) = ind::rewrite(&mut s, &lines[i..], &mut out) {
+        if let Some(n) = ind::rewrite(&mut s, &items[i..], &mut out) {
             falls = true;
             i += n;
             continue;
         }
-        if let Some(k) = a1_at(&lines[i..])
-            && let Some(rep) = a1_shortcut(&s, k, &lines[i + 4..])
+        if let Some(k) = a1_at(&items[i..])
+            && let Some(rep) = a1_shortcut(&s, k, &items[i + 4..])
         {
             for r in rep {
-                if let Line::Insn(op, args) = flow::parse(&r) {
-                    s.step(op, args);
-                }
-                out.push(r);
+                s.step(&r);
+                out.push(Item::Insn(r));
             }
             falls = true;
             i += 4;
             continue;
         }
-        match (op, args) {
-            ("ld" | "ldh", (Some("a"), Some(src))) if src.starts_with('[') => {
+        match (insn.op, insn.x.as_ref(), insn.y.as_ref()) {
+            (Mnemonic::Ld | Mnemonic::Ldh, Some(Operand::R8(R8::A)), Some(src)) if bracket(src) => {
                 if let Some(v) = s.place(src).and_then(|p| s.known(&p)) {
                     if s.r[A] == v {
                         falls = true;
                         i += 1;
                         continue;
                     }
-                    if let Some(r) = (1..REGS.len()).find(|r| s.r[*r] == v) {
-                        out.push(format!("\tld a, {}", REGS[r]));
+                    if let Some(r) = (1..R8::ALL.len()).find(|r| s.r[*r] == v) {
+                        out.push(Item::Insn(Insn::ld_r(R8::A, R8::ALL[r])));
                         s.r[A] = v;
                         falls = true;
                         i += 1;
@@ -437,7 +469,7 @@ fn rewrite(lines: &[&str], all: &HashMap<&str, usize>, meet: bool) -> Vec<String
                     }
                 }
             }
-            ("ld" | "ldh", (Some(dst), Some(src))) if dst.starts_with('[') => {
+            (Mnemonic::Ld | Mnemonic::Ldh, Some(dst), Some(src)) if bracket(dst) => {
                 if let (Some(q), Some(p)) = (reg(src), s.place(dst))
                     && s.known(&p) == Some(s.r[q])
                 {
@@ -448,52 +480,65 @@ fn rewrite(lines: &[&str], all: &HashMap<&str, usize>, meet: bool) -> Vec<String
             }
             _ => {}
         }
-        out.push(line.to_owned());
-        if let Some(to) = meet::jump_target(op, args)
-            && joins.contains_key(to)
+        out.push(item.clone());
+        if let Some(to) = insn.jump_target()
+            && code.entry(&to.0).is_some()
         {
-            pending.entry(to).or_default().push(s.clone());
+            pending.entry(to.0.as_str()).or_default().push(s.clone());
         }
-        falls = !meet::ends_line(op, args);
-        s.step(op, args);
+        falls = !ends_line(insn);
+        s.step(insn);
         i += 1;
     }
     out
 }
 
-/// `k` when `lines` start with A1 for `k`.
-fn a1_at(lines: &[&str]) -> Option<u8> {
-    let [h, a, add, l, ..] = lines else {
+/// `k` when `items` start with A1 for `k`.
+fn a1_at(items: &[Item]) -> Option<u8> {
+    let [h, a, add, l, ..] = items else {
         return None;
     };
-    let k = add.strip_prefix("\tadd ").and_then(number)?;
-    (*h == "\tld h, d" && *a == "\tld a, e" && *l == "\tld l, a").then_some(k as u8)
+    let is = |item: &Item, insn: Insn| *item == Item::Insn(insn);
+    let Item::Insn(Insn {
+        op: Mnemonic::Add,
+        x: Some(k),
+        y: None,
+    }) = add
+    else {
+        return None;
+    };
+    let k = number(k)?;
+    (is(h, Insn::ld_r(R8::H, R8::D))
+        && is(a, Insn::ld_r(R8::A, R8::E))
+        && is(l, Insn::ld_r(R8::L, R8::A)))
+    .then_some(k as u8)
 }
 
 /// What stands for A1 for `k` when `HL` already points into the base's
 /// record: `None` when it must stay (the flags its `add` sets are read).
-fn a1_shortcut(s: &State, k: u8, after: &[&str]) -> Option<Vec<String>> {
-    if s.r[H] != s.r[D] || flow::live(after, false) {
+fn a1_shortcut(s: &State, k: u8, after: &[Item]) -> Option<Vec<Insn>> {
+    if s.r[H] != s.r[D] || live(after, false) {
         return None;
     }
     let delta = s.r[E].plus(k).minus(s.r[L])?;
-    let a_live = flow::live(after, true);
-    let mut rep: Vec<&str> = match delta {
+    let a_live = live(after, true);
+    let l = Operand::R8(R8::L);
+    let mut rep: Vec<Insn> = match delta {
         0 => vec![],
-        1 => vec!["inc l"],
-        2 => vec!["inc l", "inc l"],
-        255 => vec!["dec l"],
-        254 => vec!["dec l", "dec l"],
+        1 => vec![Insn::op1(Mnemonic::Inc, l.clone())],
+        2 => vec![Insn::op1(Mnemonic::Inc, l.clone()); 2],
+        255 => vec![Insn::op1(Mnemonic::Dec, l.clone())],
+        254 => vec![Insn::op1(Mnemonic::Dec, l.clone()); 2],
         _ => {
             return Some(vec![
-                "\tld a, l".into(),
-                format!("\tadd {delta}"),
-                "\tld l, a".into(),
+                Insn::ld_r(R8::A, R8::L),
+                Insn::alu_n(Mnemonic::Add, delta),
+                Insn::ld_r(R8::L, R8::A),
             ]);
         }
     };
     if a_live {
-        rep.push("ld a, l");
+        rep.push(Insn::ld_r(R8::A, R8::L));
     }
-    Some(rep.into_iter().map(|r| format!("\t{r}")).collect())
+    Some(rep)
 }

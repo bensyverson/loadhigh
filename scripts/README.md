@@ -24,6 +24,7 @@ Analysis and prototype tooling, in Python and shell. It is not the toolchain, wh
 - `narrowing_survey.py`: every test of an optional against `none` whose block or continuation reads through it, across the tests, corpus, std, design blocks and help (rulings ▸ Seventy-sixth round 1's rewrite; a text heuristic that over-approximates).
 - `untyped_survey.py`: the programs the checker accepts that have no typed AST (an elaborator defect), so cannot run, over the corpus, std, help, design blocks, fixtures/parse and every program ldh-interp's tests check, grouped by the elaborator's reason and classed, through `crates/ldh-check/examples/untyped_survey.rs`.
 - `build_survey.py`: the backend's named refusals ranked by the programs that meet each first, over untyped_survey.py's inputs plus ldh-interp's typed test programs (no gbcli), through `crates/ldh-lower/examples/build_survey.rs`.
+- `oracle_code_lines.py` (with `oracle_code_lines.patch`): freezes the code lines the oracle corpus emits, one per shape, as `crates/ldh/tests/it/data/oracle-code-lines.txt`, the fixture of the typed SM83 parse's round trip (ldh-gb `sm83`; ldh `tests/it/sm83_corpus.rs`). The oracle's programs are inline in its tests, so the patch makes ldh-gb dump what it emits while the whole suite runs; the script's docstring has the steps.
 
 ## Performance
 

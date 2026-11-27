@@ -242,3 +242,24 @@ fn an_if_on_a_pointer_parameter_agrees_with_the_interpreter() {
     let ((), rows) = ldh_gb::track_census(true, || must_agree("gbtrack-meet", PROGRAM, &ticks(60)));
     assert!(!rows.is_empty(), "the census ran on this thread");
 }
+
+/// The numbers a meet mints for registers its ways in disagree on are past
+/// every number the section has used (`s.next = s.next.max(next)`): after
+/// the join `B` holds a fresh number, and a byte loaded later must get a
+/// number of its own, or a reload of it would be rewritten as `ld a, b`.
+#[test]
+fn a_number_minted_by_a_meet_is_not_reused_by_the_next_load() {
+    let body = "\tcp 0\n\tjp z, S0_B2\n\tld b, 1\nS0_B2:\n\tld a, [$C100]\n\tld a, [$C200]\n\tld a, [$C100]\n\tld [$C300], a\n\tret\n";
+    let on = tracked(body, true);
+    assert!(on.contains("\tld a, [$C200]\n\tld a, [$C100]\n"), "{on}");
+}
+
+/// A jump's state is taken before the jump's own effect: after an
+/// unconditional `jp` the line forgets everything, but the label it names
+/// starts from what the jump saw.
+#[test]
+fn a_label_only_an_unconditional_jump_reaches_starts_from_what_it_saw() {
+    let body = "\tld a, [$C010]\n\tjp S0_B2\nS0_B1:\n\tret\nS0_B2:\n\tld a, [$C010]\n\tld [$C020], a\n\tret\n";
+    let on = tracked(body, true);
+    assert!(on.contains("S0_B2:\n\tld [$C020], a\n"), "{on}");
+}

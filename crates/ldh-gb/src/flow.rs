@@ -1,10 +1,14 @@
-//! What one emitted SM83 instruction reads and writes, for the register
-//! tracker (track.rs): its parse, whether it reads or overwrites `A` and
-//! the flags, and whether control may leave the straight line there.
+//! The first reading of what an emitted instruction does to `A` and the
+//! flags, hand-written over the instruction's text: kept as the reference
+//! the typed table (sm83) is checked against (ldh's tests/it/sm83_table.rs
+//! and sm83_corpus.rs). Nothing in the backend calls it; the register
+//! tracker and the peephole pass read typed instructions (sm83).
+
+use crate::sm83::Use;
 
 /// One line of the scripts' code.
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub(crate) enum Line<'a> {
+enum Line<'a> {
     /// A label: a jump may arrive with any register contents.
     Label(&'a str),
     /// A line that emits no code: a comment, a blank, an `ASSERT`.
@@ -14,9 +18,9 @@ pub(crate) enum Line<'a> {
 }
 
 /// Up to two operands, as written.
-pub(crate) type Args<'a> = (Option<&'a str>, Option<&'a str>);
+type Args<'a> = (Option<&'a str>, Option<&'a str>);
 
-pub(crate) fn parse(line: &str) -> Line<'_> {
+fn parse(line: &str) -> Line<'_> {
     let t = line.trim();
     if t.is_empty() || t.starts_with(';') || t.starts_with("ASSERT ") {
         return Line::Quiet;
@@ -37,20 +41,9 @@ pub(crate) fn parse(line: &str) -> Line<'_> {
     Line::Insn(op, args)
 }
 
-/// How an instruction meets a register or the flags further on.
-#[derive(Clone, Copy, PartialEq, Debug)]
-pub(crate) enum Use {
-    /// Reads it (or may: control leaves the line here).
-    Reads,
-    /// Overwrites it whole without reading it.
-    Kills,
-    /// Neither.
-    Passes,
-}
-
 /// Whether control may go elsewhere than the next line: a jump, a call,
 /// a return or a restart, conditional or not.
-pub(crate) fn branches(op: &str) -> bool {
+fn branches(op: &str) -> bool {
     matches!(op, "jp" | "jr" | "call" | "ret" | "reti" | "rst")
 }
 
@@ -71,7 +64,7 @@ fn rotate(op: &str) -> bool {
 }
 
 /// How the instruction meets `A`.
-pub(crate) fn a_use(op: &str, (x, y): Args<'_>) -> Use {
+fn a_use(op: &str, (x, y): Args<'_>) -> Use {
     if branches(op) {
         return Use::Reads;
     }
@@ -105,7 +98,7 @@ pub(crate) fn a_use(op: &str, (x, y): Args<'_>) -> Use {
 
 /// How the instruction meets the flags, taken whole: only an instruction
 /// that sets every flag kills them.
-pub(crate) fn f_use(op: &str, (x, y): Args<'_>) -> Use {
+fn f_use(op: &str, (x, y): Args<'_>) -> Use {
     if branches(op) {
         return Use::Reads;
     }
@@ -129,42 +122,12 @@ pub(crate) fn f_use(op: &str, (x, y): Args<'_>) -> Use {
     }
 }
 
-/// Whether `name` is an LIR block's label (lib.rs ▸ label): no row reads
-/// `A` or a flag it has not set itself, so neither is live where a block
-/// begins.
-fn block(name: &str) -> bool {
-    name.strip_prefix('S')
-        .and_then(|r| r.split_once("_B"))
-        .is_some_and(|(s, b)| {
-            !s.is_empty()
-                && !b.is_empty()
-                && s.bytes().all(|c| c.is_ascii_digit())
-                && b.bytes().all(|c| c.is_ascii_digit())
-        })
-}
-
-/// How `lines` from the start meet `A` (`a`) or the flags: the first
-/// instruction that reads or kills it decides. Where a block begins,
-/// neither is live; any other label, a branch other than a jump to a
-/// block, the end of the code or anything not understood counts as a
-/// read.
-pub(crate) fn live(lines: &[&str], a: bool) -> bool {
-    for line in lines {
-        match parse(line) {
-            Line::Quiet => {}
-            Line::Label(name) => return !block(name),
-            Line::Insn("jp" | "jr", (Some(to), None)) if block(to) => return false,
-            Line::Insn("jp" | "jr", (Some(_), Some(to))) if block(to) => {
-                if !a {
-                    return true;
-                }
-            }
-            Line::Insn(op, args) => match if a { a_use(op, args) } else { f_use(op, args) } {
-                Use::Reads => return true,
-                Use::Kills => return false,
-                Use::Passes => {}
-            },
-        }
+/// This reading's answers for the instruction on `line`, for the test that
+/// holds the typed table (sm83) to them: how it meets `A` and the flags,
+/// and whether it branches. None for a line that is no instruction.
+pub fn probe(line: &str) -> Option<(Use, Use, bool)> {
+    match parse(line) {
+        Line::Insn(op, args) => Some((a_use(op, args), f_use(op, args), branches(op))),
+        Line::Label(_) | Line::Quiet => None,
     }
-    true
 }

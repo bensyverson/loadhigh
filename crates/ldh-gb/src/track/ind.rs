@@ -21,7 +21,7 @@
 //! pointer the program passes can address.
 
 use super::{Place, State, V};
-use crate::flow::{self, Line};
+use crate::sm83::{Ind, Insn, Item, Mnemonic, Operand, R8, R16, live};
 
 /// `HL` as the last prologue left it.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -42,7 +42,7 @@ impl At {
     }
 }
 
-/// A prologue at the head of the lines.
+/// A prologue at the head of the items.
 struct Prologue {
     ptr: u16,
     k: u16,
@@ -50,32 +50,75 @@ struct Prologue {
     len: usize,
 }
 
-fn parse(lines: &[&str]) -> Option<Prologue> {
-    let [load, lo, hi, rest @ ..] = lines else {
+fn insn_of(item: &Item) -> Option<&Insn> {
+    match item {
+        Item::Insn(i) => Some(i),
+        _ => None,
+    }
+}
+
+fn is(item: &Item, want: Insn) -> bool {
+    insn_of(item) == Some(&want)
+}
+
+fn ld_l_a() -> Insn {
+    Insn::ld_r(R8::L, R8::A)
+}
+
+fn parse(items: &[Item]) -> Option<Prologue> {
+    let [load, lo, hi, rest @ ..] = items else {
         return None;
     };
-    let ptr = load
-        .strip_prefix("\tld hl, $")
-        .filter(|h| h.len() == 4)
-        .and_then(|h| u16::from_str_radix(h, 16).ok())?;
-    if *lo != "\tld a, [hl+]" || *hi != "\tld h, [hl]" {
+    let Some(Insn {
+        op: Mnemonic::Ld,
+        x: Some(Operand::R16(R16::Hl)),
+        y: Some(Operand::Imm(at)),
+    }) = insn_of(load)
+    else {
+        return None;
+    };
+    let ptr =
+        at.0.strip_prefix('$')
+            .filter(|h| h.len() == 4)
+            .and_then(|h| u16::from_str_radix(h, 16).ok())?;
+    let ld_a_hl_inc = Insn::op2(Mnemonic::Ld, Operand::R8(R8::A), Operand::Ind(Ind::HlInc));
+    let ld_h_hl = Insn::op2(Mnemonic::Ld, Operand::R8(R8::H), Operand::Ind(Ind::Hl));
+    if !is(lo, ld_a_hl_inc) || !is(hi, ld_h_hl) {
         return None;
     }
     match rest {
-        ["\tld l, a", ..] => Some(Prologue {
+        [l, ..] if is(l, ld_l_a()) => Some(Prologue {
             ptr,
             k: 0,
             wide: None,
             len: 4,
         }),
-        [add, "\tld l, a", more @ ..] => {
-            let k: u16 = add.strip_prefix("\tadd ")?.parse().ok()?;
+        [add, l, more @ ..] if is(l, ld_l_a()) => {
+            let Some(Insn {
+                op: Mnemonic::Add,
+                x: Some(Operand::Imm(k)),
+                y: None,
+            }) = insn_of(add)
+            else {
+                return None;
+            };
+            let k: u16 = k.0.parse().ok()?;
             // A pointee past 255 bytes into a page adds the high byte too
             // (`ld a, h` / `adc`): not this prologue.
-            if k > 0xFF || more.first() == Some(&"\tld a, h") {
+            if k > 0xFF
+                || more
+                    .first()
+                    .is_some_and(|m| is(m, Insn::ld_r(R8::A, R8::H)))
+            {
                 return None;
             }
-            let wide = more.starts_with(&["\tjr nc, @+3", "\tinc h"]);
+            let jr_nc = Insn::op2(
+                Mnemonic::Jr,
+                Operand::Cond(crate::sm83::Cond::Nc),
+                Operand::Here(3),
+            );
+            let inc_h = Insn::op1(Mnemonic::Inc, Operand::R8(R8::H));
+            let wide = matches!(more, [a, b, ..] if is(a, jr_nc) && is(b, inc_h));
             Some(Prologue {
                 ptr,
                 k,
@@ -87,9 +130,9 @@ fn parse(lines: &[&str]) -> Option<Prologue> {
     }
 }
 
-/// The pointer of the prologue `lines` begin with, if they begin with one.
-pub(super) fn prologue_ptr(lines: &[&str]) -> Option<u16> {
-    parse(lines).map(|p| p.ptr)
+/// The pointer of the prologue `items` begin with, if they begin with one.
+pub(super) fn prologue_ptr(items: &[Item]) -> Option<u16> {
+    parse(items).map(|p| p.ptr)
 }
 
 impl State {
@@ -111,32 +154,37 @@ impl State {
 
 /// The instructions that move `HL` by `d` from one prologue's offset to
 /// another's, when there are any; `wide` where the pointee may cross.
-fn step_by(d: i32, wide: bool) -> Option<Vec<String>> {
+fn step_by(d: i32, wide: bool) -> Option<Vec<Insn>> {
     let n = d.unsigned_abs();
     let up = d > 0;
     if wide {
-        let one = if up { "\tinc hl" } else { "\tdec hl" };
-        return (n <= 3).then(|| vec![one.to_owned(); n as usize]);
+        let hl = Operand::R16(R16::Hl);
+        let one = Insn::op1(if up { Mnemonic::Inc } else { Mnemonic::Dec }, hl);
+        return (n <= 3).then(|| vec![one; n as usize]);
     }
     Some(match n {
         0 => vec![],
-        1..=3 => vec![if up { "\tinc l" } else { "\tdec l" }.to_owned(); n as usize],
+        1..=3 => {
+            let l = Operand::R8(R8::L);
+            let one = Insn::op1(if up { Mnemonic::Inc } else { Mnemonic::Dec }, l);
+            vec![one; n as usize]
+        }
         _ => vec![
-            "\tld a, l".to_owned(),
-            format!("\t{} {n}", if up { "add" } else { "sub" }),
-            "\tld l, a".to_owned(),
+            Insn::ld_r(R8::A, R8::L),
+            Insn::alu_n(if up { Mnemonic::Add } else { Mnemonic::Sub }, n),
+            ld_l_a(),
         ],
     })
 }
 
-/// If the lines begin with a prologue, emits it (or what stands for it)
-/// to `out`, updates what is known, and returns the lines it covered.
-pub(super) fn rewrite(s: &mut State, lines: &[&str], out: &mut Vec<String>) -> Option<usize> {
-    let p = parse(lines)?;
-    let after = &lines[p.len..];
+/// If the items begin with a prologue, emits it (or what stands for it)
+/// to `out`, updates what is known, and returns the items it covered.
+pub(super) fn rewrite(s: &mut State, items: &[Item], out: &mut Vec<Item>) -> Option<usize> {
+    let p = parse(items)?;
+    let after = &items[p.len..];
     let cur = s.ind_here(p.ptr);
     let steps = cur.and_then(|c| {
-        if flow::live(after, false) {
+        if live(after, false) {
             return None;
         }
         let wide = match (c.wide, p.wide) {
@@ -145,21 +193,21 @@ pub(super) fn rewrite(s: &mut State, lines: &[&str], out: &mut Vec<String>) -> O
             _ => false,
         };
         let mut rep = step_by(i32::from(p.k) - i32::from(c.k), wide)?;
-        if flow::live(after, true) && rep.last().is_none_or(|l| l != "\tld l, a") {
-            rep.push("\tld a, l".to_owned());
+        if live(after, true) && rep.last().is_none_or(|l| *l != ld_l_a()) {
+            rep.push(Insn::ld_r(R8::A, R8::L));
         }
         Some(rep)
     });
     let wide = p.wide.or(cur.and_then(|c| c.wide));
-    let emitted: Vec<String> = match steps {
-        Some(rep) => rep,
-        None => lines[..p.len].iter().map(|l| (*l).to_owned()).collect(),
+    let emitted: Vec<Item> = match steps {
+        Some(rep) => rep.into_iter().map(Item::Insn).collect(),
+        None => items[..p.len].to_vec(),
     };
-    for line in emitted {
-        if let Line::Insn(op, args) = flow::parse(&line) {
-            s.step(op, args);
+    for item in emitted {
+        if let Item::Insn(insn) = &item {
+            s.step(insn);
         }
-        out.push(line);
+        out.push(item);
     }
     s.ind = Some(At {
         ptr: p.ptr,

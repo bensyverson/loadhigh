@@ -1,0 +1,44 @@
+diff --git a/crates/ldh-gb/src/lib.rs b/crates/ldh-gb/src/lib.rs
+index e567f15d..dafd6359 100644
+--- a/crates/ldh-gb/src/lib.rs
++++ b/crates/ldh-gb/src/lib.rs
+@@ -443,7 +443,9 @@ fn emit_from(
+     }
+     let start = a.text.len();
+     code(&mut a, p, &file)?;
+-    let code_text = peep::run(&a.text.split_off(start));
++    let raw_text = a.text.split_off(start);
++    dump_hook(&raw_text);
++    let code_text = peep::run(&raw_text);
+     arrays::data(&mut a, p, &file);
+     sound::code(&mut a, p, &file);
+     music::code(&mut a, p, &file);
+@@ -475,6 +477,7 @@ fn emit_from(
+     // place in the program a label may be named (track/meet.rs).
+     let rest = a.text.split_off(start);
+     let tracked = track::run_in(&code_text, &[&a.text, &rest]);
++    dump_hook(&tracked);
+     a.text.push_str(&tracked);
+     a.text.push_str(&rest);
+     Ok((a.text, a.units))
+@@ -736,3 +739,20 @@ fn code(a: &mut Asm, p: &Program, file: &str) -> Result<(), EmitError> {
+     }
+     Ok(())
+ }
++
++fn dump_hook(text: &str) {
++    use std::io::Write;
++    use std::sync::{Mutex, OnceLock};
++    static SEEN: OnceLock<Mutex<std::collections::HashSet<String>>> = OnceLock::new();
++    let Ok(path) = std::env::var("LDH_DUMP_CODE") else { return };
++    let mut seen = SEEN.get_or_init(Default::default).lock().unwrap();
++    let mut out = String::new();
++    for l in text.lines() {
++        if seen.insert(l.to_owned()) {
++            out.push_str(l);
++            out.push('\n');
++        }
++    }
++    let mut f = std::fs::OpenOptions::new().create(true).append(true).open(path).unwrap();
++    f.write_all(out.as_bytes()).unwrap();
++}
