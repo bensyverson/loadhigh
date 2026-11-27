@@ -1,0 +1,481 @@
+"""The music app's background tiles: one tileset and one starting map, drawn from the mockup's
+rules and the fonts in examples/music/fonts/.
+
+  python3 -I -B scripts/music_ui.py write OUT_DIR     writes OUT_DIR/art/ui.pixels and OUT_DIR/ui.ldh
+  python3 -I -B scripts/music_ui.py check OUT_DIR     fails if either file differs from what write makes
+  python3 -I -B scripts/music_ui.py count             prints each group's tile count and the total against the budget
+
+The band view and the creature view share one scene (project/2026-11-10-music-app-interface.md
+Open 3), so one tileset holds both rolls, the note-name column, the banner's tile text and the
+pattern numerals; the scene has 230 background tiles. Identical tiles are one tile. `ui.ldh` is
+the tileset's declaration, the starting map (the band view with no notes: everything the band
+view draws that never changes) and the tables the program's draw.ldh indexes tiles by; the
+checker types no `ui[k]` yet, so a `let` array of the kinds stands in for it.
+
+The tile art follows the mockup (project/mockups/music-app.umbra) in the shades 0 to 3, lightest
+to darkest: the band view's rows of sixteen 8-pixel steps, each 32 pixels tall (a note is a
+2-pixel bar, a drum hit a 4-pixel square); the creature view's 14 rows of 8; the note names'
+glyphs and the voice and costume words from examples/music/fonts/labels.yaff; the song name and
+the creature names from names-14.png and the pattern numerals from numerals-24.png, light on the
+dark bar.
+"""
+
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import creature_art  # noqa: E402
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+FONTS = os.path.join(ROOT, "examples", "music", "fonts")
+INK = (0x08, 0x18, 0x20)
+TILE_BUDGET = 230   # the scene's 256 background tiles, less the blank and the 25 glyphs the program's Options text numbers first
+
+LIGHT, MID, DARK, BLACK = 0, 1, 2, 3   # the mockup's four shades, paper to ink
+
+CREATURE_NAMES = [
+    "FROGGY", "MISS AMELIA", "SOPHIA", "BREADCAT", "HUGGY", "ZOEY",
+    "FLOPPY", "CINNAMON", "SNOWY", "SUNNY", "BEIJO",
+    "STRIPEY", "CHOCOLATE", "JIZO", "KETCHUP",
+]
+ROLES = ["LEAD", "HARMONY", "BASS", "DRUMS"]
+COSTUMES = ["", "+ARP", "+ECHO", "+SWING", "+BEND", "+SYNC"]   # the kernel's Trick order
+SONG_NAME = "SONG 1"
+NUMBERS = "12345678"                                           # the pattern number, 1 to 8
+ROLE_X = 43         # where the role label starts in the header, in pixels: after the voice glyph's tile and a gap (the mockup's starts at 46)
+COSTUME_GAP = 3     # pixels between the role and the costume
+
+# The mockup's voice glyphs (music_mockup.py G_PULSE and the others), 8 x 8, '#' ink.
+G_PULSE = ["........", ".####...", ".#..#...", ".#..#...", ".#..#..#", ".#..#..#", "##..####", "........"]
+G_PULSE2 = ["........", ".##.....", ".##.....", ".##.....", ".##....#", ".##....#", "###.####", "........"]
+G_WAVE = ["........", "..##....", ".#..#...", ".#..#...", "#....#.#", ".....#.#", "......#.", "........"]
+G_NOISE = ["........", "#..#.#..", "..#...#.", ".#..#..#", "#.#..#..", "...#..#.", ".#.#...#", "........"]
+G_PLAY = ["........", ".##.....", ".####...", ".######.", ".######.", ".####...", ".##.....", "........"]
+G_ARROW = ["........", "..#.....", "..##....", "..###...", "..###...", "..##....", "..#.....", "........"]
+G_Z = ["........", ".####...", "...#....", "..#.....", ".####...", "........", "........", "........"]
+G_ZZ = ["........", "........", "........", "..###...", "....#...", "...#....", "..###...", "........"]
+VOICES = [G_PULSE, G_PULSE2, G_WAVE, G_NOISE]
+
+
+def blank(shade=LIGHT):
+    return [[shade] * 8 for _ in range(8)]
+
+
+def paint(tile, x0, y0, w, h, shade):
+    """Fills a rectangle of an 8 x 8 tile, clipped to the tile."""
+    for y in range(max(y0, 0), min(y0 + h, 8)):
+        for x in range(max(x0, 0), min(x0 + w, 8)):
+            tile[y][x] = shade
+    return tile
+
+
+def over(tile, picture, shade):
+    """Draws a glyph picture's '#' pixels onto a tile."""
+    for y, row in enumerate(picture):
+        for x, ch in enumerate(row):
+            if ch == "#":
+                tile[y][x] = shade
+    return tile
+
+
+class Tiles:
+    """The tileset as it grows: a tile is its 64 shades, and the same pixels are the same tile."""
+
+    def __init__(self):
+        self.pixels = []
+        self.index = {}
+        self.notes = []
+        self.add(blank(), "blank")
+
+    def add(self, tile, note):
+        key = tuple(v for row in tile for v in row)
+        if key not in self.index:
+            self.index[key] = len(self.pixels)
+            self.pixels.append(key)
+            self.notes.append(note)
+        return self.index[key]
+
+
+# ---- the band view's roll: a cell is a step wide and an eighth of a row's 32 pixels tall -------
+
+BG_PLAIN, BG_BEAT, BG_LIT = 0, 1, 2
+BAND_CONTENTS = 19      # none; 16 bars (q 0 to 3, ending, dim); a drum hit; a dim one
+
+
+def band_canon(rule, bg, content):
+    """The cell a (rule, bg, content) is drawn as. A resting creature's notes lose the beat rule
+    beside them, and neither a resting creature's bars nor the playhead column's have an ending
+    gap: each saves tiles, and the budget is tight."""
+    if 1 <= content <= 16:
+        q, ending, dim = (content - 1) >> 2, ((content - 1) >> 1) & 1, (content - 1) & 1
+        if dim or bg == BG_LIT:
+            ending = 0
+        if dim and bg == BG_BEAT:
+            bg = BG_PLAIN
+        return rule, bg, 1 + q * 4 + ending * 2 + dim
+    if content == 18 and bg == BG_BEAT:
+        bg = BG_PLAIN
+    return rule, bg, content
+
+
+def band_reaches():
+    """The canonical (rule, bg, content) cells draw.ldh's band_row can ask for, which are the only
+    ones given a tile: a bar's top is one of 14 places two pixels apart in the row's 32, so a tile
+    row holds only some of the four heights, and the row with the rule only three; a drum hit
+    takes a lane in the last three tile rows."""
+    cells = set()
+    for ty in range(4):
+        rule = int(ty == 3)
+        for bg in range(3):
+            cells.add((rule, bg, 0))
+            for top in range(2, 30, 2):
+                if top >> 3 == ty:
+                    q = (top & 7) >> 1
+                    for ending in (0, 1):
+                        for dim in (0, 1):
+                            cells.add(band_canon(rule, bg, 1 + q * 4 + ending * 2 + dim))
+            if ty >= 1:
+                cells.update({band_canon(rule, bg, 17), band_canon(rule, bg, 18)})
+    return cells
+
+
+def band_cell(bg, rule, content):
+    tile = blank(MID if bg == BG_LIT else LIGHT)
+    if bg == BG_BEAT:
+        paint(tile, 0, 0, 1, 8, MID)
+    if rule:
+        paint(tile, 0, 7, 8, 1, MID)
+    if 1 <= content <= 16:
+        q, ending, dim = ((content - 1) >> 2), ((content - 1) >> 1) & 1, (content - 1) & 1
+        paint(tile, 0, 2 * q, 7 if ending else 8, 2, MID if dim else BLACK)
+    elif content >= 17:
+        paint(tile, 2, 2, 4, 4, MID if content == 18 else BLACK)
+    return tile
+
+
+# ---- the creature view's roll: a cell is a step wide and a note row tall ---------------------
+
+CR_PLAIN, CR_TONIC, CR_LIT = 0, 1, 2
+CR_PARTS = 5            # none; a note's start, body and end; a one-step note
+
+
+def creature_cell(bg, beat, part):
+    tile = blank(LIGHT if bg == CR_PLAIN else MID)
+    if beat:
+        paint(tile, 0, 0, 1, 8, DARK)
+    paint(tile, 0, 7, 8, 1, MID)
+    if part:
+        start, end, single = part == 1, part == 3, part == 4
+        paint(tile, 0, 0, 7 if (end or single) else 8, 7, BLACK)
+        if start or single:
+            paint(tile, 1, 1, 2, 1, MID)
+    return tile
+
+
+# ---- fonts -------------------------------------------------------------------------------------
+
+LABEL_GLYPHS = "ABCDEFG#1234567"   # a note's octave runs 1 to 7: C1 is note 0, and the highest row is 81 semitones up
+STYLES = [(DARK, LIGHT), (MID, BLACK), (LIGHT, BLACK)]   # a row's ground and ink: plain, tonic, picked
+
+
+def read_yaff(path):
+    """The glyphs of a .yaff as {char: rows of '@' and '.'}."""
+    glyphs, key, rows = {}, None, []
+    with open(path) as f:
+        for line in f:
+            line = line.rstrip("\n")
+            if line.startswith("#") or line.startswith("name:"):
+                continue
+            if line and not line.startswith(" "):
+                if key is not None:
+                    glyphs[key] = rows
+                head = line.rstrip(":")
+                key = chr(int(head[2:], 16)) if head.startswith("u+") else head.strip("'")
+                rows = []
+            elif line.strip():
+                rows.append(line.strip())
+    if key is not None:
+        glyphs[key] = rows
+    return glyphs
+
+
+def label_tile(glyphs, ch, left, ground, ink):
+    tile = blank(ground)
+    for y, row in enumerate(glyphs[ch]):
+        for x, c in enumerate(row):
+            if c == "@" and 0 <= left + x < 8:
+                tile[y][left + x] = ink
+    return tile
+
+
+def label_run(glyphs, text, left, tiles):
+    """A word of the labels font as pixels from `left`, light on the dark bar, cut into `tiles`
+    tiles of 8 rows. The pen advances by each glyph's own width, as gbcli lays variable text."""
+    cols = [BLACK] * (8 * tiles)
+    rows = [list(cols) for _ in range(8)]
+    x = left
+    for ch in text:
+        glyph = glyphs[ch]
+        for y, row in enumerate(glyph):
+            for dx, c in enumerate(row):
+                if c == "@" and x + dx < 8 * tiles:
+                    rows[y][x + dx] = LIGHT
+        x += len(glyph[0])
+    assert x <= 8 * tiles, (text, x, tiles)
+    return [[row[8 * t:8 * t + 8] for row in rows] for t in range(tiles)]
+
+
+def label_width(glyphs, text):
+    return sum(len(glyphs[ch][0]) for ch in text)
+
+
+def sheet_glyphs(stem, cell):
+    """{char: columns}, each column a list of 8 x 8 tiles per 8-pixel row of the cell: ink as
+    paper and paper as ink, for the dark bar. A glyph past 8 pixels is two columns."""
+    width, height, px = creature_art.read_png(os.path.join(FONTS, stem + ".png"))
+    chars = open(os.path.join(FONTS, stem + ".chars.txt")).read().splitlines()[-1]
+    out = {}
+    for i, ch in enumerate(chars):
+        def shade(x, y, i=i):
+            return LIGHT if px[y * width + i * cell + x][:3] == INK else BLACK
+        ink_right = max((x for y in range(height) for x in range(cell) if px[y * width + i * cell + x][:3] == INK), default=-1)
+        cols = []
+        for c in range((ink_right + 8) // 8 if ink_right >= 0 else 1):
+            cols.append([[[shade(c * 8 + x, r * 8 + y) for x in range(8)] for y in range(8)]
+                         for r in range(height // 8)])
+        out[ch] = cols
+    return out
+
+
+def build():
+    t = Tiles()
+    g = {}
+    labels = read_yaff(os.path.join(FONTS, "labels.yaff"))
+
+    reached = band_reaches()
+    g["band"] = []
+    for rule in (0, 1):
+        for bg in range(4):
+            for c in range(32):
+                cell = band_canon(rule, bg, c)
+                made = bg < 3 and c < BAND_CONTENTS and cell in reached
+                g["band"].append(t.add(band_cell(cell[1], cell[0], cell[2]), f"band bg{cell[1]} rule{cell[0]} content{cell[2]}") if made else 0)
+    g["creature"] = [t.add(creature_cell(bg, beat, p), f"creature bg{bg} beat{beat} part{p}") if p < CR_PARTS else 0
+                     for bg in range(3) for beat in (0, 1) for p in range(8)]
+    g["voice"] = [t.add(over(blank(), pic, DARK), "voice glyph") for pic in VOICES]
+    for bg in range(3):     # a roll's first cell shows its voice where no note is: contents 28 to 31 of the plain row
+        for i in range(4):
+            g["band"][(bg << 5) + 28 + i] = g["voice"][i]
+    g["head_voice"] = [t.add(over(blank(BLACK), pic, LIGHT), "header voice glyph") for pic in VOICES]
+    g["cursor"] = t.add(paint(blank(), 6, 0, 2, 8, BLACK), "cursor bar")
+    g["sleep"] = [t.add(over(blank(), G_Z, DARK), "z"), t.add(over(blank(), G_ZZ, DARK), "zz"),
+                  t.add(paint(over(blank(), G_Z, DARK), 6, 0, 2, 8, BLACK), "z+cursor"),
+                  t.add(paint(over(blank(), G_ZZ, DARK), 6, 0, 2, 8, BLACK), "zz+cursor")]
+    g["label"] = [[t.add(label_tile(labels, ch, 4 if ch in "ABCDEFG" else 0, ground, ink), f"label style{s} {ch}")
+                   for ch in " " + LABEL_GLYPHS] for s, (ground, ink) in enumerate(STYLES)]
+    g["arrow"] = t.add(over(blank(), G_ARROW, BLACK), "arrow")
+    g["dots"] = []   # three sizes, each a tile pair across the bar's two tile rows
+    for size in (6, 4, 2):
+        pad = (8 - size) // 2
+        shade = LIGHT if size == 6 else MID
+        top = paint(blank(BLACK), pad, 8 - size // 2, size, size // 2, shade)
+        bottom = paint(blank(BLACK), pad, 0, size, size // 2, shade)
+        g["dots"].append((t.add(top, f"dot{size} top"), t.add(bottom, f"dot{size} bottom")))
+    mark = [[MID if ch == "#" else BLACK for ch in row] for row in ["........"] * 4 + G_PLAY + ["........"] * 4]
+    g["play"] = (t.add(mark[:8], "play mark top"), t.add(mark[8:], "play mark bottom"))
+    g["bar"] = t.add(blank(BLACK), "bar")
+    g["ground"] = t.add(blank(MID), "portrait ground")
+
+    # Two-row words in the names face: a glyph is a column (two, past 8 pixels) of a top and a bottom tile.
+    names = sheet_glyphs("names-14", 16)
+
+    def word(s):
+        out = []
+        for ch in s:
+            if ch == " ":
+                out.append((g["bar"], g["bar"]))
+                continue
+            for col in names[ch]:
+                out.append((t.add(col[0], f"name {ch} top"), t.add(col[1], f"name {ch} bottom")))
+        return out
+
+    g["words"] = [word(s) for s in [SONG_NAME] + CREATURE_NAMES]
+    # One-row words in the labels face: the role from the header's x = ROLE_X, the costume after it.
+    g["role"] = []
+    for s in ROLES:
+        n = -(-(ROLE_X % 8 + label_width(labels, s)) // 8)
+        run = label_run(labels, s, ROLE_X % 8, n)
+        g["role"].append([t.add(tile, f"role {s}") for tile in run])
+    g["costume"] = []
+    for s in COSTUMES:
+        n = max(1, -(-(COSTUME_GAP + label_width(labels, s)) // 8))
+        run = label_run(labels, s, COSTUME_GAP, n)
+        g["costume"].append([t.add(tile, f"costume {s}") for tile in run])
+    numerals = sheet_glyphs("numerals-24", 16)
+    g["numerals"] = []
+    for d in NUMBERS:
+        cols = numerals[d]
+        cols = cols + [[blank(BLACK), blank(BLACK)]] * (2 - len(cols))
+        g["numerals"].append([t.add(cols[c][r], f"number {d}") for r in range(2) for c in range(2)])
+    return t, g
+
+
+# ---- the starting map: the band view with no notes ----------------------------------------------
+
+def starting_map(g):
+    """(legend, rows): 20 x 18 cells of the band view's fixed parts, a character each."""
+    legend = {".": 0, "#": g["bar"]}
+    for rule in (0, 1):
+        for beat in (0, 1):
+            legend[" |_+"[rule * 2 + beat]] = g["band"][((rule << 2) | beat) << 5]
+    for i, c in enumerate("pqwn"):
+        legend[c] = g["voice"][i]
+    rows = ["#" * 20] * 2
+    for i in range(4):
+        for ty in range(4):
+            row = "...."
+            for k in range(16):
+                beat = 1 if k > 0 and k % 4 == 0 else 0
+                rule = 1 if ty == 3 else 0
+                if ty == 0 and k == 0:
+                    row += "pqwn"[i]
+                else:
+                    row += " |_+"[rule * 2 + beat]
+            rows.append(row)
+    return legend, rows
+
+
+HEADER = """// Generated by scripts/music_ui.py from the mockup's rules and examples/music/fonts/; do not edit.
+// One tileset holds the band view and the creature view (the scene's background tiles), so
+// draw.ldh indexes it by tables: `K[id]` is a tile's kind, the other tables hold ids.
+"""
+
+
+def pixels_text(t):
+    out = ["format gbcli-pixels 1", f"size {8 * len(t.pixels)} 8"]
+    out += [f"color {i} {c}" for i, c in enumerate(["#ffffff", "#aaaaaa", "#555555", "#000000"])]
+    for n, (key, note) in enumerate(zip(t.pixels, t.notes)):
+        out += ["", f"# t{n:03d}: {note}", f"rows {8 * n} 0"]
+        out += ["".join(str(v) for v in key[y * 8:(y + 1) * 8]) for y in range(8)]
+    return "\n".join(out) + "\n"
+
+
+WIDTH = 100     # `ldh fmt`'s line width: a list wraps where the next item would pass it
+
+
+def wrapped(first, items, last):
+    """`first` then `items` joined by ", " and wrapped as `ldh fmt` wraps a list, then `last`."""
+    lines, line = [], first
+    for n, item in enumerate(items):
+        piece = item + ("," if n + 1 < len(items) else last)
+        if len(line) + len(piece) + 1 > WIDTH and line.strip() not in ("", first.strip()):
+            lines.append(line.rstrip())
+            line = "  "
+        line += piece + " "
+    lines.append(line.rstrip())
+    return "\n".join(lines)
+
+
+def table(kind, name, values, note=""):
+    head = f"let {name}: {kind}[{len(values)}] = [" + (f"   // {note}" if note else "")
+    return head + "\n" + wrapped("  ", [str(v) for v in values], ",") + "\n]"
+
+
+def flat(rows):
+    return [v for row in rows for v in row]
+
+
+def words_tables(g):
+    """TOP and BOTTOM hold every two-row word's tiles; WORD_AT and WORD_LEN say where each word,
+    the song's name first and then each creature's in the cast's order, starts and how long it is."""
+    top, bottom, at, length = [], [], [], []
+    for w in g["words"]:
+        at.append(len(top))
+        length.append(len(w))
+        top += [a for a, _ in w]
+        bottom += [b for _, b in w]
+    return [table("u8", "TOP", top, "two-row words: each column's top tile, then"),
+            table("u8", "BOTTOM", bottom, "its bottom tile"),
+            table("u8", "WORD_AT", at, "where each word starts: the song's name, then each creature's, in the cast's order"),
+            table("u8", "WORD_LEN", length, "and how many columns it has")]
+
+
+def run_tables(name, runs, note):
+    """One-row words: each run's tiles in one table, with where it starts and its length."""
+    at, length = [], []
+    for r in runs:
+        at.append(sum(len(x) for x in runs[:len(at)]))
+        length.append(len(r))
+    return [table("u8", name.upper(), flat(runs), note),
+            table("u8", name.upper() + "_AT", at), table("u8", name.upper() + "_LEN", length)]
+
+
+def map_text(g):
+    legend, rows = starting_map(g)
+    chars = ", ".join(f"'{c}': t{v:03d}" for c, v in legend.items())
+    return (f"map stage cell 8 ram legend {{ {chars} }} \"\"\"\n" + "\n".join(rows) + "\n\"\"\"")
+
+
+def ldh_text(t, g):
+    n = len(t.pixels)
+    kinds = ", ".join(f"t{i:03d}" for i in range(n))
+    legend_ids, start_rows = starting_map(g)
+    out = [HEADER, f'tiles ui from "art/ui.pixels" ({kinds})', "",
+           wrapped("let K = [", [f"ui.t{i:03d}" for i in range(n)], "]"), "",
+           f"let CURSOR: u8 = {g['cursor']}                            // the picked row's 2-pixel bar, in the creature's last column",
+           f"let ARROW: u8 = {g['arrow']}                             // the picked note's pointer, after its name",
+           f"let PLAY: u8[2] = [{g['play'][0]}, {g['play'][1]}]                  // the banner's play mark, top and bottom",
+           f"let BAR: u8 = {g['bar']}                               // the banner's solid dark",
+           f"let GROUND: u8 = {g['ground']}                            // the portrait's ground in the creature view",
+           "",
+           table("u8", "BAND", g["band"], "band view roll cell: (rule << 7) + (bg << 5) + content; bg plain, beat, lit; contents 0 to 18, and 28 to 31 a row's voice glyph"),
+           table("u8", "CREATURE", g["creature"], "creature view roll cell: (bg << 4) + (beat << 3) + part; bg plain, tonic, lit; parts 0 to 4"),
+           table("u8", "HEAD_VOICE", g["head_voice"], "and light on the creature view's header"),
+           table("u8", "SLEEP", g["sleep"], "Z, z, and each beside the cursor bar"),
+           table("u8", "LABEL", flat(g["label"]), "note-name glyph: style * 16 + glyph (gap, A to G, #, 1 to 7); styles plain, tonic, picked"),
+           table("u8", "DOTS", flat(g["dots"]), "pattern dot: size * 2 + (top, bottom); large, medium, small"),
+           *words_tables(g),
+           *run_tables("role", g["role"], "a row's role, a word of the labels face: LEAD, HARMONY, BASS, DRUMS"),
+           *run_tables("costume", g["costume"], "a trick's costume, after the role, in the kernel's Trick order"),
+           table("u8", "NUMERALS", flat(g["numerals"]), "pattern number: digit * 4 + (top left, top right, bottom left, bottom right), 1 to 8"),
+           table("u8", "START", [legend_ids[c] for row in start_rows for c in row], "the starting map's tile ids, row by row: what the screen shows before the first drawing"),
+           "",
+           "// What the band view draws that never changes, so the first drawing writes only the song's.",
+           map_text(g),
+           ]
+    return "\n".join(out) + "\n"
+
+
+def files(out_dir):
+    t, g = build()
+    if len(t.pixels) > TILE_BUDGET:
+        raise SystemExit(f"{len(t.pixels)} tiles; the scene has {TILE_BUDGET}")
+    return {os.path.join(out_dir, "art", "ui.pixels"): pixels_text(t),
+            os.path.join(out_dir, "ui.ldh"): ldh_text(t, g)}
+
+
+def main(argv):
+    if argv[:1] == ["count"]:
+        t, g = build()
+        print(len(t.pixels), "of", TILE_BUDGET)
+        for note in sorted({n.split(" ")[0] for n in t.notes}):
+            print(f"  {note}: {sum(1 for n in t.notes if n.split(' ')[0] == note)}")
+        return 0
+    if len(argv) == 2 and argv[0] in ("write", "check"):
+        want = files(argv[1])
+        if argv[0] == "write":
+            for path, text in want.items():
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                with open(path, "w") as f:
+                    f.write(text)
+            return 0
+        stale = [p for p, text in want.items() if not os.path.exists(p) or open(p).read() != text]
+        for path in stale:
+            print(f"{path} is not what scripts/music_ui.py writes; run `write`", file=sys.stderr)
+        return 1 if stale else 0
+    print(__doc__, file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

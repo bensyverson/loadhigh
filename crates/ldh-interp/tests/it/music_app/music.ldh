@@ -228,6 +228,7 @@ fn next_of(i: u8) -> u8 {                    // the next creature of row i's fam
 fn bop() -> bool { return clock.playing && (clock.step & 3) < 2 }   // down for the first half of every beat
 
 fn high(i: u8) -> px {                       // a row's height on screen, one pixel down on the beat
+  if close { return if i == pick { 0 } else { 144 } }   // the creature view: the picked one in the portrait, the rest off the screen
   var y: px = 16 + 32 * (i as px)
   if bop() && awake(i) { y += 1 }
   return y
@@ -386,11 +387,6 @@ proc run() {                                 // every scene, every tick: the son
 
 // ---- Stage: the band view and the creature view -------------------------------------------------
 
-proc label(row: u8) {                        // a row of the creature view: its note's name, "C4" or "F#5"
-  let n = sequencer.tone(piece.key, piece.insts[pick].low, 13 -| row)
-  text "{sequencer.keys[sequencer.key_of(n)].name}{sequencer.octave_of(n)}" at (0, 4 + row)
-}
-
 fn editing() -> bool {                       // paused, A held on a note, or on a later step of a longer one: the arrows edit that note, and the cursor stays
   let k = (grab -| 1) & 15
   return close && !clock.playing && held.a && grab != 0 &&
@@ -419,9 +415,12 @@ proc slide(up: bool) {                       // the note A took hold of: to the 
 }
 
 scene Stage {
+  map stage
   voices all                                 // each scene plays all four voices itself
+  drawn: bool = false                        // the first drawing is done, so the ticks may draw on
   every frame {
     run()
+    if drawn { paint_some() }
     if close && held.a {
       if clock.playing {                     // paused, the note keeps the length the arrows give it
         sequencer.hold(&piece.patterns[shown].parts[pick], tracks[pick], clock)   // the pattern its tap claimed
@@ -470,7 +469,7 @@ scene Stage {
       sit_out(pick, false)
     } else {
       close = true
-      for r in 0..14 { label(r) }
+      redraw()                               // the creature view draws from its top
     }
   }
   on press b {                               // take out
@@ -479,12 +478,21 @@ scene Stage {
     if close && !clock.playing { take_out(pick, k) }
   }
   on press select {
-    if close { close = false } else { goto Chooser seamless fade 4 }
+    if close {
+      close = false
+      redraw()
+    } else { goto Chooser seamless fade 4 }
   }
   spawn Lead(pos: (0, 16))
   spawn Harmony(pos: (0, 48))
   spawn Bass(pos: (0, 80))
   spawn Drums(pos: (0, 112))
+  wait until !loading
+  for part in 0..4 {                         // the map the scene starts with is drawn in, a quarter a tick
+    start_drawing(part)
+    yield
+  }
+  drawn = true
   loop { yield }
 }
 
@@ -1517,4 +1525,92 @@ test M35 "paused, a pattern that plays another's notes is made its own by the fi
   expect clock.step == 2
   release a
   tick 1
+}
+
+test M36 "the band view's banner: the song's name, the pattern dots, the play mark and the pattern number" {
+  tick 80
+  expect tile_at(stage, 0, 0) == K[TOP[WORD_AT[0]]] && tile_at(stage, 0, 1) == K[BOTTOM[WORD_AT[0]]]
+  expect tile_at(stage, 8, 0) == K[DOTS[0]] && tile_at(stage, 8, 1) == K[DOTS[1]]
+  expect tile_at(stage, 9, 0) == K[DOTS[4]] && tile_at(stage, 15, 1) == K[DOTS[5]]
+  expect tile_at(stage, 16, 0) == K[PLAY[0]] && tile_at(stage, 16, 1) == K[PLAY[1]]
+  expect tile_at(stage, 18, 0) == K[NUMERALS[0]] && tile_at(stage, 19, 1) == K[NUMERALS[3]]
+  expect tile_at(stage, 5, 3) == K[BAND[0]]
+}
+
+test M37 "the band view draws a note as a bar on its step, at its pitch, and draws it away when the note is taken out" {
+  tick 2
+  press start
+  tick 1
+  press a
+  tick 1
+  press a
+  tick 3
+  press select
+  tick 1
+  press right
+  tick 60
+  expect piece.patterns[0].parts[0].steps[0].note == 8 && clock.step == 1
+  expect tile_at(stage, 4, 3) == K[BAND[15]]
+  expect tile_at(stage, 4, 2) == K[BAND[28]] && tile_at(stage, 4, 4) == K[BAND[0]]
+  expect tile_at(stage, 5, 3) == K[BAND[64]] && tile_at(stage, 4, 8) == K[BAND[0]]
+  press a
+  tick 1
+  press left
+  tick 1
+  press b
+  tick 1
+  press select
+  tick 60
+  expect piece.patterns[0].parts[0].steps[0].note == 0 && !close
+  expect tile_at(stage, 4, 3) == K[BAND[64]]
+}
+
+test M38 "a resting creature's notes are dim, and it shows its Z" {
+  tick 2
+  press start
+  tick 1
+  press a
+  tick 1
+  press a
+  tick 3
+  press select
+  tick 1
+  press right
+  tick 1
+  press b
+  tick 60
+  expect piece.patterns[0].parts[0].resting
+  expect tile_at(stage, 4, 3) == K[BAND[16]]
+  expect tile_at(stage, 3, 2) == K[SLEEP[2]] && tile_at(stage, 3, 3) == K[SLEEP[3]]
+}
+
+test M39 "the creature view: the name in the dark column and not over the creature, the picked note's row pointed at, and the note itself" {
+  tick 2
+  press start
+  tick 1
+  press a
+  tick 1
+  press a
+  tick 83
+  expect close && piece.patterns[0].parts[0].steps[0].note == 8
+  expect tile_at(stage, 0, 10) == K[LABEL[35]] && tile_at(stage, 1, 10) == K[LABEL[45]]
+  expect tile_at(stage, 3, 10) == K[ARROW]
+  expect tile_at(stage, 0, 11) == K[LABEL[2]] && tile_at(stage, 1, 11) == K[LABEL[12]]
+  expect tile_at(stage, 4, 10) == K[CREATURE[36]]
+  expect tile_at(stage, 4, 0) == K[TOP[WORD_AT[1]]] && tile_at(stage, 4, 1) == K[BOTTOM[WORD_AT[1]]]
+  expect tile_at(stage, 0, 0) == K[GROUND] && tile_at(stage, 3, 3) == K[GROUND]
+  expect high(0) == 0 && high(1) == 144 && high(2) == 144 && high(3) == 144
+}
+
+test M40 "select closes the creature view and the band view comes back, drawn from its top" {
+  tick 2
+  press a
+  tick 80
+  expect close
+  press select
+  tick 80
+  expect !close
+  expect tile_at(stage, 0, 0) == K[TOP[WORD_AT[0]]]
+  expect tile_at(stage, 4, 2) == K[BAND[28]] && tile_at(stage, 3, 2) == K[CURSOR]
+  expect tile_at(stage, 18, 1) == K[NUMERALS[2]]
 }

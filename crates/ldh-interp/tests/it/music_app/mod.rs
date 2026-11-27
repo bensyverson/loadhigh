@@ -17,10 +17,15 @@ use ldh_ir::{Button, TraceRecord};
 use crate::support::{check, parse_clean};
 
 const SOURCE: &str = include_str!("music.ldh");
+const DRAW: &str = include_str!("draw.ldh");
+const UI: &str = include_str!("ui.ldh");
 const SPRITES: [&str; 4] = ["lead", "harmony", "bass", "drums"];
 
 fn files() -> Vec<ldh_syntax::Parse> {
-    parse_clean("music.ldh", SOURCE)
+    [("music.ldh", SOURCE), ("draw.ldh", DRAW), ("ui.ldh", UI)]
+        .into_iter()
+        .flat_map(|(name, source)| parse_clean(name, source))
+        .collect()
 }
 
 /// The placement's tables as a host would give them. The parts' tiles are
@@ -113,7 +118,7 @@ fn its_test_blocks_pass() {
         .map(|r| (r.name.clone(), r.outcome.clone()))
         .collect();
     assert!(failed.is_empty(), "{failed:#?}");
-    assert_eq!(run.reports.len(), 35);
+    assert_eq!(run.reports.len(), 40);
 }
 
 /// A player at the buttons: each press is one tick held and one let go.

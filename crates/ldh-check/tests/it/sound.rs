@@ -106,10 +106,14 @@ fn a_program_may_use_std_sequencer_without_std_sound() {
 }
 
 /// The music example of 05-kernel-sequencer.md ▸ What it looks like in a
-/// program, as printed, its `use` lines included.
+/// program, as printed, its `use` lines included, beside the two files it
+/// draws its screens from (`draw.ldh` and the generated `ui.ldh`: the block
+/// names their `map stage` and procs, and `ldh` takes the folder).
 #[test]
 fn the_parts_music_example_checks_clean() {
     const PART: &str = include_str!("../../../../project/design/05-kernel-sequencer.md");
+    const DRAW: &str = include_str!("../../../ldh-interp/tests/it/music_app/draw.ldh");
+    const UI: &str = include_str!("../../../ldh-interp/tests/it/music_app/ui.ldh");
     let section = PART
         .split("\n## What it looks like in a program\n")
         .nth(1)
@@ -120,7 +124,20 @@ fn the_parts_music_example_checks_clean() {
         .and_then(|b| b.split("\n```").next())
         .expect("its first ldh block");
     assert!(block.starts_with("use std.sound\nuse std.sequencer\n"));
-    clean(&format!("{block}\n"));
+    let parses = [
+        parse_ok(&format!("{block}\n")),
+        ldh_syntax::check("draw.ldh", DRAW),
+        ldh_syntax::check("ui.ldh", UI),
+    ];
+    for p in &parses {
+        assert!(p.errors().is_empty(), "{:?}", p.errors());
+    }
+    let got: Vec<_> = ldh_check::check(&parses)
+        .diagnostics
+        .iter()
+        .map(|d| format!("{} {}", d.code.name(), d.message))
+        .collect();
+    assert!(got.is_empty(), "want no diagnostics, got {got:#?}");
 }
 
 // ---- D-VOICE-UNKNOWN ------------------------------------------------------------

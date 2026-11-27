@@ -289,20 +289,22 @@ fn prerelease_the_scroller_passes_on_both() {
     );
 }
 
-/// The music app (leaf EugCo6) builds, and all 35 of its tests run on the
+/// The music app (leaf EugCo6) builds, and all 40 of its tests run on the
 /// ROM through all four screens (M15 to M27, leaf BodBhJ: holding A on a
 /// note in the paused creature view extends, shortens and moves it; M28 to
-/// M35: the same on a later step of a longer note, which A alone leaves be). A sprite's part (M1, M10, M11, M14) and
+/// M35: the same on a later step of a longer note, which A alone leaves be;
+/// M36 to M40, leaf paFffw: the band view's and the creature view's map
+/// cells, read through `tile_at`). A sprite's part (M1, M10, M11, M14) and
 /// `power_cycle` (M13) run on both since leaf h22o4w; an array's elements
 /// since question 925 (a), compared every tick: M6 reads `tracks[0]`
 /// (it was skipped by name), and M1, M4, M7, M10, M11, M13 and M14 read
 /// elements below `piece`'s fields, which were judged on the
 /// interpreter's state alone.
 #[test]
-#[ignore = "pre-release: the music app's tests run about eleven seconds on gbcli, every element compared each tick"]
+#[ignore = "pre-release: the music app's tests run about half a minute on gbcli, every element compared each tick"]
 fn prerelease_the_music_app_passes_on_both() {
     passes_on_both(
-        "crates/ldh-interp/tests/it/music_app/music.ldh",
+        "crates/ldh-interp/tests/it/music_app",
         &[
             ("M1", "pass", ""),
             ("M2", "pass", ""),
@@ -339,6 +341,11 @@ fn prerelease_the_music_app_passes_on_both() {
             ("M33", "pass", ""),
             ("M34", "pass", ""),
             ("M35", "pass", ""),
+            ("M36", "pass", ""),
+            ("M37", "pass", ""),
+            ("M38", "pass", ""),
+            ("M39", "pass", ""),
+            ("M40", "pass", ""),
         ],
         Some(PRERELEASE_WALL_GUARD),
     );

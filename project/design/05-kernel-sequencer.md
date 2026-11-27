@@ -340,6 +340,7 @@ fn next_of(i: u8) -> u8 {                    // the next creature of row i's fam
 fn bop() -> bool { return clock.playing && (clock.step & 3) < 2 }   // down for the first half of every beat
 
 fn high(i: u8) -> px {                       // a row's height on screen, one pixel down on the beat
+  if close { return if i == pick { 0 } else { 144 } }   // the creature view: the picked one in the portrait, the rest off the screen
   var y: px = 16 + 32 * (i as px)
   if bop() && awake(i) { y += 1 }
   return y
@@ -498,11 +499,6 @@ proc run() {                                 // every scene, every tick: the son
 
 // ---- Stage: the band view and the creature view -------------------------------------------------
 
-proc label(row: u8) {                        // a row of the creature view: its note's name, "C4" or "F#5"
-  let n = sequencer.tone(piece.key, piece.insts[pick].low, 13 -| row)
-  text "{sequencer.keys[sequencer.key_of(n)].name}{sequencer.octave_of(n)}" at (0, 4 + row)
-}
-
 fn editing() -> bool {                       // paused, A held on a note, or on a later step of a longer one: the arrows edit that note, and the cursor stays
   let k = (grab -| 1) & 15
   return close && !clock.playing && held.a && grab != 0 &&
@@ -531,9 +527,12 @@ proc slide(up: bool) {                       // the note A took hold of: to the 
 }
 
 scene Stage {
+  map stage
   voices all                                 // each scene plays all four voices itself
+  drawn: bool = false                        // the first drawing is done, so the ticks may draw on
   every frame {
     run()
+    if drawn { paint_some() }
     if close && held.a {
       if clock.playing {                     // paused, the note keeps the length the arrows give it
         sequencer.hold(&piece.patterns[shown].parts[pick], tracks[pick], clock)   // the pattern its tap claimed
@@ -582,7 +581,7 @@ scene Stage {
       sit_out(pick, false)
     } else {
       close = true
-      for r in 0..14 { label(r) }
+      redraw()                               // the creature view draws from its top
     }
   }
   on press b {                               // take out
@@ -591,12 +590,21 @@ scene Stage {
     if close && !clock.playing { take_out(pick, k) }
   }
   on press select {
-    if close { close = false } else { goto Chooser seamless fade 4 }
+    if close {
+      close = false
+      redraw()
+    } else { goto Chooser seamless fade 4 }
   }
   spawn Lead(pos: (0, 16))
   spawn Harmony(pos: (0, 48))
   spawn Bass(pos: (0, 80))
   spawn Drums(pos: (0, 112))
+  wait until !loading
+  for part in 0..4 {                         // the map the scene starts with is drawn in, a quarter a tick
+    start_drawing(part)
+    yield
+  }
+  drawn = true
   loop { yield }
 }
 
@@ -693,6 +701,8 @@ start Begin
 ```
 
 Every effect is visible where it happens: `&clock` and `&tracks[i]` are what the engine steps, `piece` is read by the engine and written only by the program's own procs, each of which is a thing the player did with a button.
+
+**Stage draws its screens from two sibling files (2026-11-26, leaf `paFffw`).** The block names `map stage`, `redraw()`, `start_drawing(part)` and `paint_some()`; the program is a folder, `music.ldh` beside `draw.ldh` (the drawing, hand-written) and `ui.ldh` (the tileset, the starting map and the tables the drawing indexes, written by `scripts/music_ui.py` from the mockup's rules and `examples/music/fonts/`; the tiles are `art/ui.pixels`), and `ldh` takes the folder, not `music.ldh` alone. The starting map is the band view with no notes, so a start draws only what the song says. The ROM then draws the changes a few cells a tick, because the program's own tick is long: `ldh measure` finds `put` costing about 1,000 M-cycles a cell, a frame being 17,556, so `watch` looks at what changed (a button down, the playhead moving, the pattern turning), keeps each creature's drawn notes (`refresh`) and sets the smallest piece to draw again: a column of one creature's roll, a row's first four cells, a whole row. The scene holds 229 background tiles beside the 128 object tiles, since the program's glyphs (Options' `text`) are numbered with them: 1 blank and 25 glyphs, 255 of the 256. The note names are in the dark column and not over a creature, which stands at the top left in the creature view.
 
 **The song's shape is the program's** (Revision 39). `std.sequencer` plays parts and knows nothing of patterns, so the program declares its `Song`: eight `Pattern`s of four `sequencer.Part`s, one a voice in the order pulse one, pulse two, wave, noise (the rows Lead, Harmony, Bass and Drums), its key, its tempo as one of the kernel's `TICKS`, the lineup and each row's `Inst`. Its `run` steps the clock and plays the pattern heard, part `i` on voice `i`, and turns to a pattern asked for at the next bar's first tick. **An untouched pattern plays the pattern you arrived from** (rulings ▸ Thirty-sixth round 7): a pattern is `own` or not, and the program keeps `shown`, the pattern on screen, and `source`, the pattern whose notes are heard. Turning to an own pattern makes it the source (`turn_to`); turning to one that is not own leaves the source alone, so the band keeps playing what it was playing. The first change made while such a pattern is shown copies the source into it, 141 bytes, and marks it own (`claim`); `tap_in`, `play_in`, `take_out`, `sit_out` and `dress` claim before they call the kernel, and `take_out` and `sit_out` change nothing, and so claim nothing, when there is nothing to change. Pattern 1 is always own. A key held across a turn of pattern stops writing (`turn_to`), so `hold` writes the pattern its tap claimed. Left and right move the pattern while playing and the step while paused (`shift`, question 87), and the band bops on the first half of every beat (`bop`). **A row's mouth follows its note** (Revision 45): it shows `sing` while its note sounds, `change`, the mouth half closed, for `CLOSING` ticks (4, about half a step at 120 beats a minute) after the note ends, and `rest` after that, so a note struck within those ticks goes from `change` back to `sing`, and a creature that sits out mid-note half-closes its mouth before it sleeps. A row's hat is its part's `timbre`. The creatures are sprites, so their bop and their mouths cost no writes, since all three poses are resident frames; a change of creature, hat or trick copies only the 8 × 16 units that part draws in whose drawing changed, a few ticks' worth, while the song plays on (04 §7 ▸ Sprite parts, ▸ Cost).
 

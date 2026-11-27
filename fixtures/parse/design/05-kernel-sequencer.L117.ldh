@@ -224,6 +224,7 @@ fn next_of(i: u8) -> u8 {                    // the next creature of row i's fam
 fn bop() -> bool { return clock.playing && (clock.step & 3) < 2 }   // down for the first half of every beat
 
 fn high(i: u8) -> px {                       // a row's height on screen, one pixel down on the beat
+  if close { return if i == pick { 0 } else { 144 } }   // the creature view: the picked one in the portrait, the rest off the screen
   var y: px = 16 + 32 * (i as px)
   if bop() && awake(i) { y += 1 }
   return y
@@ -382,11 +383,6 @@ proc run() {                                 // every scene, every tick: the son
 
 // ---- Stage: the band view and the creature view -------------------------------------------------
 
-proc label(row: u8) {                        // a row of the creature view: its note's name, "C4" or "F#5"
-  let n = sequencer.tone(piece.key, piece.insts[pick].low, 13 -| row)
-  text "{sequencer.keys[sequencer.key_of(n)].name}{sequencer.octave_of(n)}" at (0, 4 + row)
-}
-
 fn editing() -> bool {                       // paused, A held on a note, or on a later step of a longer one: the arrows edit that note, and the cursor stays
   let k = (grab -| 1) & 15
   return close && !clock.playing && held.a && grab != 0 &&
@@ -415,9 +411,12 @@ proc slide(up: bool) {                       // the note A took hold of: to the 
 }
 
 scene Stage {
+  map stage
   voices all                                 // each scene plays all four voices itself
+  drawn: bool = false                        // the first drawing is done, so the ticks may draw on
   every frame {
     run()
+    if drawn { paint_some() }
     if close && held.a {
       if clock.playing {                     // paused, the note keeps the length the arrows give it
         sequencer.hold(&piece.patterns[shown].parts[pick], tracks[pick], clock)   // the pattern its tap claimed
@@ -466,7 +465,7 @@ scene Stage {
       sit_out(pick, false)
     } else {
       close = true
-      for r in 0..14 { label(r) }
+      redraw()                               // the creature view draws from its top
     }
   }
   on press b {                               // take out
@@ -475,12 +474,21 @@ scene Stage {
     if close && !clock.playing { take_out(pick, k) }
   }
   on press select {
-    if close { close = false } else { goto Chooser seamless fade 4 }
+    if close {
+      close = false
+      redraw()
+    } else { goto Chooser seamless fade 4 }
   }
   spawn Lead(pos: (0, 16))
   spawn Harmony(pos: (0, 48))
   spawn Bass(pos: (0, 80))
   spawn Drums(pos: (0, 112))
+  wait until !loading
+  for part in 0..4 {                         // the map the scene starts with is drawn in, a quarter a tick
+    start_drawing(part)
+    yield
+  }
+  drawn = true
   loop { yield }
 }
 
