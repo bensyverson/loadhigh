@@ -101,6 +101,7 @@ mod pong_forms_rom;
 mod pong_sprites;
 mod pong_tones;
 mod power_on_starts;
+mod probe_arith_review;
 mod proc_races_rom;
 mod rand_spans;
 mod repaint_rom;
