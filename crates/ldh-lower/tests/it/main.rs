@@ -82,6 +82,7 @@ mod rv180_opt_probes;
 mod rv199_probes;
 mod rv247_probes;
 mod rv255_probes;
+mod rv_tiles_probes;
 mod save_glyphs;
 mod seamless;
 mod seamless_streams;

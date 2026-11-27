@@ -227,6 +227,7 @@ mod rv273_probes;
 mod rv83a_probes;
 mod rv84b_probes;
 mod rv94_probes;
+mod rv_tiles_vram_probes;
 mod save_slots_rom;
 mod saved_says;
 mod saves;
