@@ -14,6 +14,7 @@ Run: python3 -I -B scripts/music_fonts.py [--out DIR]
 """
 
 import argparse
+import functools
 import os
 import struct
 import sys
@@ -43,14 +44,22 @@ PIXELIFY = ("PixelifySans[wght].ttf", {"wght": 700})
 JERSEY = ("Jersey25-Regular.ttf", {})
 TINY5 = "Tiny5[BLED,JITT,ROND,wdth,wght].ttf"
 
-# (file stem, source, settings, px per em, characters): the sizes the mockup draws.
+# How a pixel decides it is ink, as samples per axis in the pixel (ttf_raster.rasterize).
+# Pixelify's strokes, gaps and notches are 0.5 to 2 px wide at 14 and 16 px, off its own
+# pixel grid, so a pixel's center alone lands in a hairline notch (B drew as G) or bridges a
+# gap (H drew as N); half the pixel's area inside the outline keeps what the outline has.
+# Jersey's glyphs read right from the center, and their sheets stay as drawn.
+CENTER = 1
+AREA = 16
+
+# (file stem, source, settings, px per em, characters, samples): the sizes the mockup draws.
 SHEETS = [
-    ("names-14", *PIXELIFY, 14, NAME_CHARS),   # titles: SONG 2, PICK YOUR BAND, THE SONG, FLAIR
-    ("names-16", *PIXELIFY, 16, NAME_CHARS),   # a creature's name, the scale's name
-    ("numerals-20", *JERSEY, 20, NUMERAL_CHARS),  # the song-options buttons
-    ("numerals-22", *JERSEY, 22, NUMERAL_CHARS),  # the tempo
-    ("numerals-24", *JERSEY, 24, NUMERAL_CHARS),  # the pattern number
-    ("numerals-32", *JERSEY, 32, NUMERAL_CHARS),  # the options' row numbers
+    ("names-14", *PIXELIFY, 14, NAME_CHARS, AREA),   # titles: SONG 2, PICK YOUR BAND, THE SONG, FLAIR
+    ("names-16", *PIXELIFY, 16, NAME_CHARS, AREA),   # a creature's name, the scale's name
+    ("numerals-20", *JERSEY, 20, NUMERAL_CHARS, CENTER),  # the song-options buttons
+    ("numerals-22", *JERSEY, 22, NUMERAL_CHARS, CENTER),  # the tempo
+    ("numerals-24", *JERSEY, 24, NUMERAL_CHARS, CENTER),  # the pattern number
+    ("numerals-32", *JERSEY, 32, NUMERAL_CHARS, CENTER),  # the options' row numbers
 ]
 
 
@@ -58,23 +67,30 @@ def tile_up(n):
     return -(-n // CELL) * CELL
 
 
-def raster(font, ch, size, settings):
-    """({(x, y)}, advance): ink with y up from the baseline, as the mockup
-    draws it (a pixel is ink when its center is in the outline)."""
-    return ttf_raster.rasterize(font, ch, size, settings)
+def raster(font, ch, size, settings, samples=CENTER):
+    """({(x, y)}, advance): ink with y up from the baseline. A pixel is ink
+    when half of its samples x samples points are inside the outline."""
+    return ttf_raster.rasterize(font, ch, size, settings, samples=samples)
 
 
-def sheet(source, settings, size, chars):
+def sheet(source, settings, size, chars, samples=CENTER):
     """(cell_w, cell_h, [(char, rows)]) for every printable ASCII character
     the face draws: each glyph at its true size, at its pen position, in a
     cell of whole tiles, the baseline the same row in every cell. rows are
-    strings of '.' paper and '@' ink."""
+    strings of '.' paper and '@' ink. Callers must not change the result:
+    it is cached, since a sheet of area-sampled glyphs takes seconds."""
+    return _sheet(source, tuple(sorted(settings.items())), size, chars, samples)
+
+
+@functools.cache
+def _sheet(source, settings, size, chars, samples):
+    settings = dict(settings)
     font = ttf_raster.Font(os.path.join(SOURCES, source))
     drawn = {}
     for ch in chars:
         if font.glyph_id(ch) == 0:
             continue
-        ink, _ = raster(font, ch, size, settings)
+        ink, _ = raster(font, ch, size, settings, samples)
         if ink:
             drawn[ch] = ink
     top = max(y for ink in drawn.values() for _, y in ink)
@@ -104,11 +120,11 @@ def png(width, height, pixel):
             + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b""))
 
 
-def sheet_files(stem, source, settings, size, chars):
+def sheet_files(stem, source, settings, size, chars, samples=CENTER):
     """(png bytes, chars text) for one sheet: a single row, glyphs in ASCII
     order, a space first as a blank cell so cell n holds the nth character
     of the .chars.txt line."""
-    cell_w, cell_h, glyphs = sheet(source, settings, size, chars)
+    cell_w, cell_h, glyphs = sheet(source, settings, size, chars, samples)
     glyphs = [(" ", ["." * cell_w] * cell_h)] + glyphs
     paper, ink = SHADES[0], SHADES[3]
 
@@ -150,8 +166,8 @@ def labels_yaff():
 def files(out_dir=OUT):
     """{path: bytes or str} of every file the script writes."""
     result = {os.path.join(out_dir, "labels.yaff"): labels_yaff()}
-    for stem, source, settings, size, chars in SHEETS:
-        data, chars = sheet_files(stem, source, settings, size, chars)
+    for stem, source, settings, size, chars, samples in SHEETS:
+        data, chars = sheet_files(stem, source, settings, size, chars, samples)
         result[os.path.join(out_dir, stem + ".png")] = data
         result[os.path.join(out_dir, stem + ".chars.txt")] = chars
     return result

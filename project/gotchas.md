@@ -453,3 +453,7 @@ Since leaf `Nl77o3` the ROM runs LCDC bit 4 clear: background ids 0 to 127 lie a
 
 `ldh build` refuses "the backend does not lower a `settile` of `ram` map `chmap` from code that can run in scene `Flair`": a proc that dispatches on a variable to three scenes' maps (`match screen { 1 => pick_cell(..), 2 => flair_cell(..) }`) is reachable from each scene's tick, so every scene needs its own paint proc (music_app/screens.ldh `paint_pick`, `paint_flair`, `paint_options`), and `ldh run` and `ldh test` accept the dispatching one, so the interpreter does not find it. Also: a tileset or map named like a var is D-MEMBER-TWICE (`fl` was draw.ldh's), and once tilesets total more than 255 tiles a `goto X seamless` at power-on streams X's tileset, 33 ticks for Stage's 229, so a test that presses a button at tick 10 meets `loading` (`Begin` takes a plain `goto` now).
 
+
+## 2026-11-27 — A tall Pixelify glyph that reads as another letter may be center sampling, not a decoder bug
+
+The music app's names sheets drew B as G and H as N (leaf ShlMyH). The TrueType decoder (glyf, gvar) was right: every glyph matches woodcase's own render at 112 px to within 2 px. Pixelify at 14 and 16 px is off its own pixel grid, so sampling only a pixel's center falls inside a 0.5 px notch or bridges a 0.7 px gap; `scripts/music_fonts.py` now samples the names' pixel area (`AREA`). Check geometry at a large size against `woodcase shot` of a one-glyph .umbra before blaming a decoder.

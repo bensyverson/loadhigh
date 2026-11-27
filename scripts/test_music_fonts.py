@@ -34,6 +34,109 @@ class Raster(unittest.TestCase):
         self.assertEqual(max(y for _, y in ink) - min(y for _, y in ink) + 1, 15)
 
 
+def cut(stem, ch):
+    """The glyph `ch` of sheet `stem` as the sheet draws it, blank rows and
+    columns trimmed."""
+    entry = next(e for e in mf.SHEETS if e[0] == stem)
+    _, _, glyphs = mf.sheet(*entry[1:])
+    rows = dict(glyphs)[ch]
+    rows = [r for r in rows if "@" in r]
+    cols = [x for x in range(len(rows[0])) if any(r[x] == "@" for r in rows)]
+    return [r[cols[0]:cols[-1] + 1] for r in rows]
+
+
+class Names(unittest.TestCase):
+    """Pixelify at 14 and 16 px is not on its own pixel grid, so a pixel
+    center falling in a hairline slot or gap drew B as G and H as N (leaf
+    ShlMyH). The expected rows are the glyphs' outline at wght 700 (read with
+    gvar; it agrees with woodcase's renderer at 112 px) covered by area: a pixel
+    is ink when half of it is inside the outline. By hand for 14 px, 1 px
+    = 71.4 font units: H's crossbar nub is 237..365 wide and 381..467 high, so
+    1.3 px by 0.54 px above the 5.33 px top of the bar, and the nub's one full
+    pixel is ink (0.54) where the pixel left of it is not (0.7 x 0.54);
+    B's right notch is 297..331 high, 0.48 px, inside row 4, which leaves the
+    pixel at its edge 0.31 ink: paper, so the waist is open on the right."""
+
+    def test_b_at_14_has_its_waist_notch_and_two_bowls(self):
+        self.assertEqual(cut("names-14", "B"), [
+            ".@@@@..",
+            "@@@@@@.",
+            "@@...@@",
+            "@@...@@",
+            "@@@@@@.",
+            "@@.@@@@",
+            "@@...@@",
+            "@@@@@@@",
+            ".@@@@..",
+        ])
+
+    def test_h_at_14_has_the_nub_on_its_crossbar_between_two_stems(self):
+        self.assertEqual(cut("names-14", "H"), [
+            "@@...@@",
+            "@@...@@",
+            "@@.@.@@",
+            "@@@@@@@",
+            "@@@@@@@",
+            "@@@@@@@",
+            "@@...@@",
+            "@@...@@",
+            "@@...@@",
+        ])
+
+    def test_b_at_16(self):
+        self.assertEqual(cut("names-16", "B"), [
+            ".@@@@@..",
+            "@@@@@@@@",
+            "@@....@@",
+            "@@....@@",
+            "@@.@@@@.",
+            "@@.@@@@@",
+            "@@....@@",
+            "@@....@@",
+            "@@@@@@@@",
+            ".@@@@@..",
+        ])
+
+    def test_h_at_16(self):
+        self.assertEqual(cut("names-16", "H"), [
+            "@@....@@",
+            "@@....@@",
+            "@@.@..@@",
+            "@@.@@.@@",
+            "@@@@@@@@",
+            "@@@@@@@@",
+            "@@....@@",
+            "@@....@@",
+            "@@....@@",
+            "@@....@@",
+        ])
+
+    def test_the_wght_700_outlines_are_the_fonts(self):
+        """The decoder was never the fault: these are the corners gvar gives H
+        and B at wght 700, and woodcase draws the same glyphs at 112 px to
+        within 2 px for all 43 characters of the sheets."""
+        f = font(mf.PIXELIFY[0])
+        coords = f.normalized(mf.PIXELIFY[1])
+        h, _ = f.outline(f.glyph_id("H"), coords)
+        self.assertEqual([[(round(x), round(y)) for x, y, _ in c] for c in h], [[
+            (61, -11), (61, 638), (188, 638), (188, 381), (237, 381), (237, 467), (365, 467),
+            (365, 381), (414, 381), (414, 638), (542, 638), (542, -11), (414, -11), (414, 246),
+            (188, 246), (188, -11)]])
+        b, _ = f.outline(f.glyph_id("B"), coords)
+        self.assertEqual([(round(x), round(y)) for x, y, _ in b[0]][9:14],
+                         [(542, 331), (453, 331), (453, 297), (542, 297), (542, 74)])
+
+    def test_centers_alone_lose_the_notch_and_bridge_the_gap(self):
+        """What went wrong, at the rasterizer: sampling only pixel centers
+        drops the B's 0.48 px notch to a full hole and joins H's nub to its
+        stem."""
+        f = font(mf.PIXELIFY[0])
+        ink, _ = ttf_raster.rasterize(f, "B", 14, mf.PIXELIFY[1])
+        self.assertNotIn((7, 4), ink)
+        ink, _ = ttf_raster.rasterize(f, "H", 14, mf.PIXELIFY[1])
+        self.assertIn((3, 6), ink)
+
+
 class Labels(unittest.TestCase):
     def test_glyphs_are_whole_tiles_and_descenders_keep_their_row(self):
         text = mf.labels_yaff()
@@ -54,8 +157,8 @@ class Sheets(unittest.TestCase):
     def test_each_size_keeps_its_true_height_in_whole_tiles(self):
         heights = {"names-14": 9, "names-16": 10, "numerals-20": 12, "numerals-22": 13,
                    "numerals-24": 15, "numerals-32": 20}
-        for stem, source, settings, size, chars in mf.SHEETS:
-            cell_w, cell_h, glyphs = mf.sheet(source, settings, size, chars)
+        for stem, source, settings, size, chars, samples in mf.SHEETS:
+            cell_w, cell_h, glyphs = mf.sheet(source, settings, size, chars, samples)
             self.assertEqual((cell_w % 8, cell_h % 8), (0, 0), stem)
             ink_rows = {i for _, rows in glyphs for i, r in enumerate(rows) if "@" in r}
             self.assertEqual(max(ink_rows) - min(ink_rows) + 1 >= heights[stem], True, stem)
@@ -63,8 +166,8 @@ class Sheets(unittest.TestCase):
             self.assertEqual(sum("@" in r for r in capital) >= heights[stem] - 1, True, stem)
 
     def test_every_listed_character_has_a_cell_in_order(self):
-        for stem, source, settings, size, chars in mf.SHEETS:
-            _, text = mf.sheet_files(stem, source, settings, size, chars)
+        for stem, source, settings, size, chars, samples in mf.SHEETS:
+            _, text = mf.sheet_files(stem, source, settings, size, chars, samples)
             order = text.splitlines()[-1]
             self.assertEqual(order, " " + chars, stem)
 

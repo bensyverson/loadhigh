@@ -1,9 +1,11 @@
 """ttf_raster.py: a small TrueType reader and rasterizer for pixel fonts, in
 the standard library alone: glyf outlines (simple and composite), cmap
 formats 4 and 12, hmtx, and gvar so a variable font can be read at a chosen
-weight. It draws unhinted, sampling the outline at each pixel's center,
-which is exact for the axis-aligned outlines of a pixel font drawn at a size
-that is a whole number of its pixels and close at the sizes between.
+weight. It draws unhinted, sampling the outline at each pixel's center
+by default, which is exact for the axis-aligned outlines of a pixel font drawn
+at a size that is a whole number of its pixels. Between those sizes a center
+can land in a notch or gap narrower than a pixel (Pixelify's B drew as G at 14
+px), so `samples` asks for a pixel's area instead.
 
 Scope is what the music app's three fonts need: no OpenType layout (GSUB,
 GPOS), no avar remapping, no hinting.
