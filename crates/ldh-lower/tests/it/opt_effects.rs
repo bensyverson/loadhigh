@@ -275,24 +275,75 @@ fn a_store_is_not_repeated_across_an_emit() {
     refused(&before, &after);
 }
 
+/// A script of one test, `cond`, over two arms that emit 1 and 2.
+fn two_arms(cond: ldh_ir::lir::Cond) -> Program {
+    program(
+        vec![
+            block(
+                vec![],
+                Term::If {
+                    cond,
+                    then: 1,
+                    otherwise: 2,
+                },
+            ),
+            block(vec![emit(1)], Term::Return),
+            block(vec![emit(2)], Term::Return),
+        ],
+        vec![],
+    )
+}
+
+// A branch narrows only to the arm fold takes: a narrowing of a test fold
+// does not know (an earlier version of this test narrowed `Truthy` of a
+// variable) is a lost path, so the test is a constant here.
+
 #[test]
-fn a_branch_may_narrow_to_one_arm() {
-    let arms = vec![
-        block(
-            vec![],
-            Term::If {
-                cond: ldh_ir::lir::Cond::Truthy(abs(0xC000, U8)),
-                then: 1,
-                otherwise: 2,
-            },
-        ),
-        block(vec![emit(1)], Term::Return),
-        block(vec![emit(2)], Term::Return),
-    ];
-    let before = program(arms.clone(), vec![]);
+fn a_branch_may_narrow_to_the_arm_its_known_test_takes() {
+    let before = two_arms(ldh_ir::lir::Cond::Truthy(imm(0, U8)));
     let mut after = before.clone();
     after.scripts[0].blocks[0].term = Term::Goto(2);
     accepted(&before, &after);
+}
+
+#[test]
+fn a_branch_may_not_narrow_to_the_arm_its_known_test_does_not_take() {
+    let before = two_arms(ldh_ir::lir::Cond::Truthy(imm(0, U8)));
+    let mut after = before.clone();
+    after.scripts[0].blocks[0].term = Term::Goto(1);
+    refused(&before, &after);
+}
+
+#[test]
+fn a_branch_whose_test_is_known_from_the_blocks_own_stores_may_narrow() {
+    let before = program(
+        vec![
+            block(
+                vec![copy(tmp(0, U8), imm(1, U8))],
+                Term::If {
+                    cond: ldh_ir::lir::Cond::Truthy(tmp(0, U8)),
+                    then: 1,
+                    otherwise: 2,
+                },
+            ),
+            block(vec![emit(1)], Term::Return),
+            block(vec![emit(2)], Term::Return),
+        ],
+        vec![],
+    );
+    let mut after = before.clone();
+    after.scripts[0].blocks[0].term = Term::Goto(1);
+    accepted(&before, &after);
+}
+
+#[test]
+fn a_branch_may_not_narrow_when_nothing_shows_its_test() {
+    let before = two_arms(ldh_ir::lir::Cond::Truthy(abs(0xC000, U8)));
+    for arm in [1, 2] {
+        let mut after = before.clone();
+        after.scripts[0].blocks[0].term = Term::Goto(arm);
+        refused(&before, &after);
+    }
 }
 
 fn all_passes(p: &mut Program) -> Checked {
@@ -584,11 +635,21 @@ fn diamonds(n: usize) -> Vec<Block> {
     blocks
 }
 
+/// `block`'s test made the constant `value`.
+fn set_test(block: &mut Block, value: i64) {
+    let Term::If { cond, .. } = &mut block.term else {
+        panic!("a test");
+    };
+    *cond = ldh_ir::lir::Cond::Truthy(imm(value, U8));
+}
+
 #[test]
 fn many_diamonds_in_a_script_are_checked_in_the_size_of_the_program() {
-    let before = program(diamonds(60), vec![]);
+    let mut before = program(diamonds(60), vec![]);
+    // The last diamond's test is a constant, and it narrows to its first
+    // arm.
+    set_test(&mut before.scripts[0].blocks[3 * 59], 1);
     let mut after = before.clone();
-    // The last diamond narrows to its first arm.
     after.scripts[0].blocks[3 * 59].term = Term::Goto(3 * 59 + 1);
     let c = accepted(&before, &after);
     assert!(c.skipped.is_empty(), "{:?}", c.skipped);
@@ -609,7 +670,10 @@ fn many_diamonds_in_a_routine_called_many_times_are_checked_in_the_size_of_the_p
         blocks.push(block(vec![], Term::Return));
         blocks
     };
-    let before = program(calls(30), vec![callee]);
+    let mut before = program(calls(30), vec![callee]);
+    // The callee's first test is a constant false, and narrows to its
+    // second arm.
+    set_test(&mut before.routines[0].blocks[0], 0);
     let mut after = before.clone();
     after.routines[0].blocks[0].term = Term::Goto(2);
     let c = accepted(&before, &after);

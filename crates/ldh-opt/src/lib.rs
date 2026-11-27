@@ -39,6 +39,7 @@
 mod absolute;
 mod effect_form;
 mod effect_graph;
+mod effect_walk;
 mod effects;
 mod fold;
 mod forward;

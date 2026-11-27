@@ -36,10 +36,16 @@ pub fn optimized(mut lir: ldh_ir::lir::Program) -> ldh_ir::lir::Program {
 /// `ldh_opt::optimize`, each pass run checked: a pass that drops or
 /// reorders an effect stops the test, naming the pass, the unit and the
 /// event (ldh-opt effects.rs), so every ROM this corpus builds is of
-/// LIR whose effects the passes kept.
+/// LIR whose effects the passes kept. A unit the check was too big to
+/// compare is no check, so it stops the test too.
 pub fn optimize(lir: &mut ldh_ir::lir::Program, passes: &ldh_opt::Passes) {
-    ldh_opt::optimize_checked(lir, passes)
+    let checked = ldh_opt::optimize_checked(lir, passes)
         .unwrap_or_else(|v| panic!("ldh-opt changed an effect: {v}"));
+    assert!(
+        checked.skipped.is_empty(),
+        "ldh-opt's effect check skipped units too big to compare: {:?}",
+        checked.skipped
+    );
 }
 
 /// The program's LIR, [`optimized`], its layout map and its assembly.

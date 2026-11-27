@@ -281,3 +281,18 @@ fn test(c: &Cond, f: &Facts) -> Option<bool> {
         Cond::Not(c) => test(c, f).map(|h| !h),
     }
 }
+
+/// The arm [`run`] takes at `b`'s test, when it does: `b` folded as it is
+/// in a program `known` describes. What the effect check holds a
+/// narrowed branch to.
+pub(crate) fn takes(b: &Block, known: &Known, private: &Private) -> Option<bool> {
+    let Term::If { then, .. } = &b.term else {
+        return None;
+    };
+    let mut folded = b.clone();
+    block(&mut folded, known, private);
+    match folded.term {
+        Term::Goto(t) => Some(t == *then),
+        _ => None,
+    }
+}

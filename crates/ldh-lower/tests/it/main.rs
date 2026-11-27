@@ -29,6 +29,7 @@ mod menu_targets;
 mod never_live;
 mod opt_absolute;
 mod opt_effects;
+mod opt_effects_review;
 mod opt_fold;
 mod opt_fold_chains;
 mod opt_forward;

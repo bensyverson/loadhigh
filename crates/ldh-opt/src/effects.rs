@@ -14,9 +14,16 @@
 //! event keeps (what it does, where it lands) and what it erases; each
 //! choice is what some pass legitimately does:
 //!
-//! - **Reads are erased.** `forward` and `fold` change the operand a value
-//!   is read from, and `specialize` makes a read a constant: the value
-//!   stored is not compared, only that, where and when it is stored.
+//! - **A read's value is erased, not that it happens.** `forward` and
+//!   `fold` change the operand a value is read from, and `specialize`
+//!   makes a read a constant: the value stored is not compared, only that,
+//!   where and when it is stored. But what each op reads (every operand,
+//!   a pointer's bytes, an array or a map an op reads by itself, the ops
+//!   that store nothing the check sees, across the blocks and calls a run
+//!   goes through) is kept in view, so a store is dropped as overwritten,
+//!   or moved, only where no op between reads its bytes. A pass changes
+//!   what an op reads and then drops the stores no read needs, so a read
+//!   counts only where both programs make it (effect_graph.rs ▸ `held`).
 //! - **Temporaries and private frames are erased.** They are the values
 //!   that move (ops::Private).
 //! - **A place is named by the bytes it reaches.** `absolute` makes a field
@@ -27,20 +34,49 @@
 //!   callee's body, a call it leaves is a call to that body, and
 //!   `drop_uncalled` removes only a routine no call reaches: so a call is
 //!   not an event but its callee's events, in place (effect_graph.rs).
-//! - **Branches may narrow.** `fold` replaces a test it knows by the arm it
-//!   takes: the after path is one arm of the before branch.
-//! - **Adjacent stores to bytes apart sort.** `fold`'s chain of adds
-//!   (06 Revision 610) reorders two such stores, which no one sees (no
-//!   effect lies between them). A store never moves past another event, nor
-//!   past a store that may reach the same bytes (a place through a pointer
-//!   no fact resolves).
+//! - **Branches may narrow, to the arm fold takes.** `fold` replaces a
+//!   test it knows by the arm it takes: the after path is that arm of the
+//!   before branch, and only when fold, run on the before block with the
+//!   before program's [`Known`], takes that arm (effect_graph.rs).
+//! - **Stores to bytes apart may swap.** `fold`'s chain of adds
+//!   (06 Revision 610) reorders two such stores, one of which reads the
+//!   other's place (`a += 1; b = a + 2` as `b = a + 3; a += 1`), and merges
+//!   two sums on one place (`x += 1; x += 2` as `x += 3`, or a constant
+//!   then a sum as the constant it makes), which no one sees (no effect
+//!   lies between them). `live` computes `x = t; x = x + b` in place where
+//!   one store stood, which adds a store. A run of stores, wherever the
+//!   blocks it crosses begin and end, is held to this: the before stores
+//!   are the after's, in order, but where two swapped that may (apart,
+//!   neither's place reading the other's bytes, or fold's chain); a store
+//!   never moves past another event; one is dropped as overwritten only
+//!   where no op after it, up to the later store, reads its bytes; and the
+//!   after code has no store of a place but more of one the before stores.
+//! - **A loop's back edge returns to the head it did.** A head is named by
+//!   what the code does first from there, since inlining renumbers a
+//!   callee's blocks.
 //!
 //! # What it does not see
 //!
 //! Values, so a pass that stores the wrong value, or moves a store across
 //! the read of it in a callee with no effect of its own, is not caught: that
-//! is the oracle's, with the ROM against the interpreter. And a loop's
-//! shape beyond its events (effect_graph.rs ▸ `Node::Back`).
+//! is the oracle's, with the ROM against the interpreter. Sums of constants
+//! on one place are the one value it adds up. Its other blind spots:
+//!
+//! - an `x = x + v` stored twice where one was (the after code may have
+//!   more stores of a place than the before, as `live` adds them, and
+//!   cannot tell a lost update), and a store of the after code that a
+//!   forwarded read made the only one of a place the before stored twice;
+//! - a read of a place no fact resolves is held to reach any state; a
+//!   read of a fixed place or of an offset from the base is taken not to
+//!   reach a place through a pointer or a slot, nor a base offset an
+//!   absolute address;
+//! - two loop heads that start with the same events, up to a branch, a call
+//!   or a return, are one head (effect_graph.rs ▸ `Sig`);
+//! - a narrowing is as sound as the facts that justify it ([`Known`]).
+//!
+//! A unit of more than 200,000 blocks and continuations is not checked
+//! ([`Checked::skipped`]); the walk and the comparison keep their own
+//! stacks, so a long script is no risk to the thread's.
 //!
 //! # Trust
 //!
@@ -58,7 +94,8 @@ use ldh_ir::lir::{BlockId, Program};
 
 use crate::absolute::fixed_base;
 use crate::effect_form::Ctx;
-use crate::effect_graph::{Builder, Fail, Graph, NodeId, Unit};
+use crate::effect_graph::{Fail, Graph, NodeId, Unit};
+use crate::effect_walk::Builder;
 use crate::inline::hardware_routines;
 use crate::known::Known;
 use crate::ops::Private;
@@ -255,6 +292,7 @@ fn check_known(
                 known: [&known[0], &known[1]],
                 base,
                 splice: &splice[side],
+                justify: side == 0,
             };
             let mut builder = Builder::new(g, p, ctx);
             (0..bb.len())
@@ -262,7 +300,10 @@ fn check_known(
                 .collect::<Result<Vec<NodeId>, Fail>>()
                 .map_err(|f| (["before", "after"][side].to_owned(), f))
         };
-        let nodes = |g: &mut Graph| Ok((walk(g, before, b, 0)?, walk(g, after, a, 1)?));
+        let nodes = |g: &mut Graph| {
+            g.begin_unit();
+            Ok((walk(g, before, b, 0)?, walk(g, after, a, 1)?))
+        };
         let (nb, na) = match nodes(&mut g) {
             Ok(n) => n,
             Err((_, Fail::TooBig)) => {

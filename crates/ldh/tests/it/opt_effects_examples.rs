@@ -35,25 +35,16 @@ fn through_every_pass(path: &Path) -> Result<ldh_opt::Checked, String> {
 
 #[test]
 fn no_pass_changes_an_effect_of_any_example() {
-    // The check walks recursion deeper than a test thread's default stack.
-    let run = std::thread::Builder::new()
-        .stack_size(256 << 20)
-        .spawn(|| {
-            let mut compared = 0;
-            for game in examples() {
-                let c = through_every_pass(&game).unwrap_or_else(|e| panic!("{e}"));
-                assert!(
-                    c.skipped.is_empty(),
-                    "{}: too large to check: {:?}",
-                    game.display(),
-                    c.skipped
-                );
-                compared += 1;
-            }
-            compared
-        })
-        .expect("a thread")
-        .join();
-    let compared = run.unwrap_or_else(|e| std::panic::resume_unwind(e));
+    let mut compared = 0;
+    for game in examples() {
+        let c = through_every_pass(&game).unwrap_or_else(|e| panic!("{e}"));
+        assert!(
+            c.skipped.is_empty(),
+            "{}: too large to check: {:?}",
+            game.display(),
+            c.skipped
+        );
+        compared += 1;
+    }
     assert!(compared >= 10, "only {compared} examples were checked");
 }
