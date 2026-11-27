@@ -275,6 +275,10 @@ fn bop() -> bool { return clock.playing && (clock.step & 3) < 2 }   // down for 
 fn high(i: u8) -> px {                       // a row's height on screen, one pixel down on the beat
   if close { return if i == pick { 0 } else { 144 } }   // the creature view: the picked one in the portrait, the rest off the screen
   var y: px = 16 + 32 * (i as px)
+  if solo {                                  // Flair: the picked one alone, at its top row
+    if i != pick { return 144 }
+    y = 16
+  }
   if bop() && awake(i) { y += 1 }
   return y
 }
@@ -528,6 +532,7 @@ scene Stage {
       redraw()
     } else { goto Chooser seamless fade 4 }
   }
+  solo = false
   spawn Lead(pos: (0, 16))
   spawn Harmony(pos: (0, 48))
   spawn Bass(pos: (0, 80))
@@ -541,24 +546,44 @@ scene Stage {
   loop { yield }
 }
 
-// ---- Chooser: who plays the picked row ----------------------------------------------------------
+// ---- Chooser: who plays each row ----------------------------------------------------------------
 
 scene Chooser {
-  voices all
-  every frame { run() }
-  on press up { focus = (focus + 3) & 3 }   // the row whose creature the arrows change
-  on press down { focus = (focus + 1) & 3 }
+  map chmap                                  // its own tileset: the names, the candidates' pictures, the marks
+  voices all                                 // each scene plays all four voices itself
+  drawn: bool = false                        // the screen's cells are drawn on, a few a tick
+  every frame {
+    run()
+    if drawn { paint_pick() }
+  }
+  on press up {                              // the row whose creature the arrows change
+    mark_cursors(focus, (focus + 3) & 3)
+    focus = (focus + 3) & 3
+  }
+  on press down {
+    mark_cursors(focus, (focus + 1) & 3)
+    focus = (focus + 1) & 3
+  }
   on press right when !loading {             // the next creature of the row's family; the look changes in view
     step_who(focus, true)
+    dirty = dirty | bit(focus) | bit(focus ^ 1)   // the other pulse row's candidates lose the one taken
   }
   on press left when !loading {
     step_who(focus, false)
+    dirty = dirty | bit(focus) | bit(focus ^ 1)
   }
   on press a { goto Stage seamless fade 4 }
   on press b { goto Stage seamless fade 4 }
   on press select { goto Flair seamless fade 4 }
+  solo = false
   focus = pick
-  show(pick)
+  spawn Lead(pos: (0, 16))                   // all four stand at the left, as on the Stage
+  spawn Harmony(pos: (0, 48))
+  spawn Bass(pos: (0, 80))
+  spawn Drums(pos: (0, 112))
+  wait until !loading
+  begin(15)
+  drawn = true
   loop { yield }
 }
 
@@ -574,29 +599,46 @@ proc flair(forward: bool) {                  // the focused row's next or previo
     _ => { dress(pick, pt.timbre, around(pt.trick as u8, 6, forward) as sequencer.Trick) }
   }
   wear(pick)                                 // the row's sprite shows it as soon as the tiles land
+  dirty = dirty | bit(focus)
 }
 
 scene Flair {
+  map flmap                                  // its own tileset: the names, the hats' and tricks' icons, the bar's roll
   voices all
-  every frame { run() }
-  on press up { focus = (focus + 2) % 3 }    // the rows: who it is, its hat, its trick
-  on press down { focus = (focus + 1) % 3 }
+  drawn: bool = false
+  every frame {
+    run()
+    if drawn {
+      flair_watch()
+      paint_flair()
+    }
+  }
+  on press up {                              // the rows: who it is, its hat, its trick
+    mark_cursors(focus, (focus + 2) % 3)
+    focus = (focus + 2) % 3
+  }
+  on press down {
+    mark_cursors(focus, (focus + 1) % 3)
+    focus = (focus + 1) % 3
+  }
   on press a when !loading { flair(true) }
   on press b when !loading { flair(false) }
   on press right { shift(true) }             // still the pattern, so a creature is dressed for one after another
   on press left { shift(false) }
   on press select { goto Options seamless fade 4 }
+  solo = true                                // the picked creature alone, at the top row
   focus = 0
   show(pick)
+  wait until !loading
+  seen_shown = shown
+  seen_source = source
+  refresh(pick)                              // the bar's notes, which the Stage drew
+  begin(31)
+  drawn = true
   loop { yield }
 }
 
 // ---- Options: the song's slot, key, scale and tempo ----------------------------------------------------
-
-proc options() {
-  text "KEY {sequencer.keys[piece.key.root].name}  " at (2, 4)
-  text "TEMPO {piece.tempo}  " at (2, 6)
-}
 
 proc choose(forward: bool) {                 // the focused row's next or previous choice
   match focus {
@@ -605,20 +647,34 @@ proc choose(forward: bool) {                 // the focused row's next or previo
     2 => { piece.key.scale = around(piece.key.scale as u8, 4, forward) as sequencer.Scale }
     _ => { piece.tempo = if forward { min(piece.tempo + 1, 12) } else { piece.tempo -| 1 } }
   }
-  options()
+  dirty = dirty | (if focus == 0 { 15 } else { bit(focus) })   // a new slot is a new song: every row
 }
 
 scene Options {                              // four rows: song slot, key, scale, tempo
+  map opmap                                  // its own tileset: the words, the pickers, the scale's steps and the slider
   voices all
-  every frame { run() }
-  on press up { focus = (focus + 3) & 3 }
-  on press down { focus = (focus + 1) & 3 }
+  drawn: bool = false
+  every frame {
+    run()
+    if drawn { paint_options() }
+  }
+  on press up {
+    mark_cursors(focus, (focus + 3) & 3)
+    focus = (focus + 3) & 3
+  }
+  on press down {
+    mark_cursors(focus, (focus + 1) & 3)
+    focus = (focus + 1) & 3
+  }
   on press right { choose(true) }
   on press left { choose(false) }
   on press b { goto Stage seamless fade 4 }
   on press select { goto Stage seamless fade 4 }
+  solo = false
   focus = 0
-  options()
+  wait until !loading
+  begin(15)
+  drawn = true
   loop { yield }
 }
 
@@ -628,7 +684,7 @@ scene Begin {                                // power-on: the last slot's song c
   if !known { slot = 0 }                     // a cartridge that never changed slot opens on the first
   open_slot(min(slot, 3))
   sequencer.resume(&clock)
-  goto Stage seamless
+  goto Stage
 }
 
 start Begin

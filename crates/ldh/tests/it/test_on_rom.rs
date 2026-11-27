@@ -289,7 +289,7 @@ fn prerelease_the_scroller_passes_on_both() {
     );
 }
 
-/// The music app (leaf EugCo6) builds, and all 53 of its tests run on the
+/// The music app (leaf EugCo6) builds, and all 57 of its tests run on the
 /// ROM through all four screens (M15 to M27, leaf BodBhJ: holding A on a
 /// note in the paused creature view extends, shortens and moves it; M28 to
 /// M35: the same on a later step of a longer note, which A alone leaves be;
@@ -298,7 +298,9 @@ fn prerelease_the_scroller_passes_on_both() {
 /// slots, each its own save slot with a fifth that remembers the last one
 /// used, and the focused-row buttons of Options, Chooser and Flair; a test
 /// reads `has_save` on the interpreter alone, so these use what a slot
-/// restores instead). A sprite's part (M1, M10, M11, M14) and
+/// restores instead; M54 to M56, leaf j36SUh: the chooser's, flair's and
+/// options' map cells, each screen's own tileset; M57, a regression: the creature
+/// view's costume is the trick of the pattern heard). A sprite's part (M1, M10, M11, M14) and
 /// `power_cycle` (M13) run on both since leaf h22o4w; an array's elements
 /// since question 925 (a), compared every tick: M6 reads `tracks[0]`
 /// (it was skipped by name), and M1, M4, M7, M10, M11, M13 and M14 read
@@ -363,6 +365,10 @@ fn prerelease_the_music_app_passes_on_both() {
             ("M51", "pass", ""),
             ("M52", "pass", ""),
             ("M53", "pass", ""),
+            ("M54", "pass", ""),
+            ("M55", "pass", ""),
+            ("M56", "pass", ""),
+            ("M57", "pass", ""),
         ],
         Some(PRERELEASE_WALL_GUARD),
     );

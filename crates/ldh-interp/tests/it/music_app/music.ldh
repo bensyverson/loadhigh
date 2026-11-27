@@ -279,6 +279,10 @@ fn bop() -> bool { return clock.playing && (clock.step & 3) < 2 }   // down for 
 fn high(i: u8) -> px {                       // a row's height on screen, one pixel down on the beat
   if close { return if i == pick { 0 } else { 144 } }   // the creature view: the picked one in the portrait, the rest off the screen
   var y: px = 16 + 32 * (i as px)
+  if solo {                                  // Flair: the picked one alone, at its top row
+    if i != pick { return 144 }
+    y = 16
+  }
   if bop() && awake(i) { y += 1 }
   return y
 }
@@ -532,6 +536,7 @@ scene Stage {
       redraw()
     } else { goto Chooser seamless fade 4 }
   }
+  solo = false
   spawn Lead(pos: (0, 16))
   spawn Harmony(pos: (0, 48))
   spawn Bass(pos: (0, 80))
@@ -545,24 +550,44 @@ scene Stage {
   loop { yield }
 }
 
-// ---- Chooser: who plays the picked row ----------------------------------------------------------
+// ---- Chooser: who plays each row ----------------------------------------------------------------
 
 scene Chooser {
-  voices all
-  every frame { run() }
-  on press up { focus = (focus + 3) & 3 }   // the row whose creature the arrows change
-  on press down { focus = (focus + 1) & 3 }
+  map chmap                                  // its own tileset: the names, the candidates' pictures, the marks
+  voices all                                 // each scene plays all four voices itself
+  drawn: bool = false                        // the screen's cells are drawn on, a few a tick
+  every frame {
+    run()
+    if drawn { paint_pick() }
+  }
+  on press up {                              // the row whose creature the arrows change
+    mark_cursors(focus, (focus + 3) & 3)
+    focus = (focus + 3) & 3
+  }
+  on press down {
+    mark_cursors(focus, (focus + 1) & 3)
+    focus = (focus + 1) & 3
+  }
   on press right when !loading {             // the next creature of the row's family; the look changes in view
     step_who(focus, true)
+    dirty = dirty | bit(focus) | bit(focus ^ 1)   // the other pulse row's candidates lose the one taken
   }
   on press left when !loading {
     step_who(focus, false)
+    dirty = dirty | bit(focus) | bit(focus ^ 1)
   }
   on press a { goto Stage seamless fade 4 }
   on press b { goto Stage seamless fade 4 }
   on press select { goto Flair seamless fade 4 }
+  solo = false
   focus = pick
-  show(pick)
+  spawn Lead(pos: (0, 16))                   // all four stand at the left, as on the Stage
+  spawn Harmony(pos: (0, 48))
+  spawn Bass(pos: (0, 80))
+  spawn Drums(pos: (0, 112))
+  wait until !loading
+  begin(15)
+  drawn = true
   loop { yield }
 }
 
@@ -578,29 +603,46 @@ proc flair(forward: bool) {                  // the focused row's next or previo
     _ => { dress(pick, pt.timbre, around(pt.trick as u8, 6, forward) as sequencer.Trick) }
   }
   wear(pick)                                 // the row's sprite shows it as soon as the tiles land
+  dirty = dirty | bit(focus)
 }
 
 scene Flair {
+  map flmap                                  // its own tileset: the names, the hats' and tricks' icons, the bar's roll
   voices all
-  every frame { run() }
-  on press up { focus = (focus + 2) % 3 }    // the rows: who it is, its hat, its trick
-  on press down { focus = (focus + 1) % 3 }
+  drawn: bool = false
+  every frame {
+    run()
+    if drawn {
+      flair_watch()
+      paint_flair()
+    }
+  }
+  on press up {                              // the rows: who it is, its hat, its trick
+    mark_cursors(focus, (focus + 2) % 3)
+    focus = (focus + 2) % 3
+  }
+  on press down {
+    mark_cursors(focus, (focus + 1) % 3)
+    focus = (focus + 1) % 3
+  }
   on press a when !loading { flair(true) }
   on press b when !loading { flair(false) }
   on press right { shift(true) }             // still the pattern, so a creature is dressed for one after another
   on press left { shift(false) }
   on press select { goto Options seamless fade 4 }
+  solo = true                                // the picked creature alone, at the top row
   focus = 0
   show(pick)
+  wait until !loading
+  seen_shown = shown
+  seen_source = source
+  refresh(pick)                              // the bar's notes, which the Stage drew
+  begin(31)
+  drawn = true
   loop { yield }
 }
 
 // ---- Options: the song's slot, key, scale and tempo ----------------------------------------------------
-
-proc options() {
-  text "KEY {sequencer.keys[piece.key.root].name}  " at (2, 4)
-  text "TEMPO {piece.tempo}  " at (2, 6)
-}
 
 proc choose(forward: bool) {                 // the focused row's next or previous choice
   match focus {
@@ -609,20 +651,34 @@ proc choose(forward: bool) {                 // the focused row's next or previo
     2 => { piece.key.scale = around(piece.key.scale as u8, 4, forward) as sequencer.Scale }
     _ => { piece.tempo = if forward { min(piece.tempo + 1, 12) } else { piece.tempo -| 1 } }
   }
-  options()
+  dirty = dirty | (if focus == 0 { 15 } else { bit(focus) })   // a new slot is a new song: every row
 }
 
 scene Options {                              // four rows: song slot, key, scale, tempo
+  map opmap                                  // its own tileset: the words, the pickers, the scale's steps and the slider
   voices all
-  every frame { run() }
-  on press up { focus = (focus + 3) & 3 }
-  on press down { focus = (focus + 1) & 3 }
+  drawn: bool = false
+  every frame {
+    run()
+    if drawn { paint_options() }
+  }
+  on press up {
+    mark_cursors(focus, (focus + 3) & 3)
+    focus = (focus + 3) & 3
+  }
+  on press down {
+    mark_cursors(focus, (focus + 1) & 3)
+    focus = (focus + 1) & 3
+  }
   on press right { choose(true) }
   on press left { choose(false) }
   on press b { goto Stage seamless fade 4 }
   on press select { goto Stage seamless fade 4 }
+  solo = false
   focus = 0
-  options()
+  wait until !loading
+  begin(15)
+  drawn = true
   loop { yield }
 }
 
@@ -632,7 +688,7 @@ scene Begin {                                // power-on: the last slot's song c
   if !known { slot = 0 }                     // a cartridge that never changed slot opens on the first
   open_slot(min(slot, 3))
   sequencer.resume(&clock)
-  goto Stage seamless
+  goto Stage
 }
 
 start Begin
@@ -764,23 +820,23 @@ test M9 "paused, left and right move the step, and past the bar's ends turn the 
 test M10 "Chooser: right steps the row's creature, never to the other pulse row's, and it is heard from the next note" {
   tick 10
   press select
-  tick 25
+  tick 60
   press right
   tick 1
-  expect piece.lineup[0] == 2
+  expect within 6: piece.lineup[0] == 2
   expect piece.insts[0].wobble == 2
   expect lead.who == .sophia
   press right
   tick 1
   expect piece.lineup[0] == 3 && lead.who == .breadcat
   press a
-  tick 25
+  tick 60
   press select
-  tick 25
+  tick 60
   press b
-  tick 25
+  tick 60
   press select
-  tick 25
+  tick 60
   press right
   tick 1
   expect piece.lineup[0] == 4
@@ -789,9 +845,9 @@ test M10 "Chooser: right steps the row's creature, never to the other pulse row'
 test M11 "Flair: down to the hat row and A tries the next hat, down to the trick row and A the next trick, on the pattern shown, and the row wears them" {
   tick 10
   press select
-  tick 25
+  tick 60
   press select
-  tick 25
+  tick 60
   press down
   tick 1
   press a
@@ -803,15 +859,15 @@ test M11 "Flair: down to the hat row and A tries the next hat, down to the trick
   tick 1
   expect piece.patterns[0].parts[0].trick == .arp && lead.trick == .shades
   press select
-  tick 25
+  tick 60
   press select
-  tick 25
+  tick 60
   press down
   tick 1
   press select
-  tick 25
+  tick 60
   press select
-  tick 25
+  tick 60
   press down
   tick 1
   press a
@@ -822,11 +878,11 @@ test M11 "Flair: down to the hat row and A tries the next hat, down to the trick
 test M12 "Options: down to the key row and left and right the key round the twelve, down to the tempo row and left and right the tempo within the thirteen; B and Select go back" {
   tick 10
   press select
-  tick 25
+  tick 60
   press select
-  tick 25
+  tick 60
   press select
-  tick 25
+  tick 60
   press down
   tick 1
   press left
@@ -852,15 +908,15 @@ test M12 "Options: down to the key row and left and right the key round the twel
   expect piece.tempo == 7
   expect piece.key.root == 1
   press b
-  tick 25
+  tick 60
   press select
-  tick 25
+  tick 60
   press select
-  tick 25
+  tick 60
   press select
-  tick 25
+  tick 60
   press select
-  tick 25
+  tick 60
   press a
   tick 1
   expect close
@@ -883,9 +939,9 @@ test M13 "pausing saves the song, and it comes back at power-on" {
 test M14 "Flair: A on the hat row goes round the row's own hats, so every press shows and plays a different one" {
   tick 10
   press select
-  tick 25
+  tick 60
   press select
-  tick 25
+  tick 60
   press down
   tick 1
   press a
@@ -897,15 +953,15 @@ test M14 "Flair: A on the hat row goes round the row's own hats, so every press 
   tick 1
   expect piece.patterns[0].parts[0].timbre == 0 && lead.hat == .eighth
   press select
-  tick 25
+  tick 60
   press select
-  tick 25
+  tick 60
   press up
   tick 1
   press select
-  tick 25
+  tick 60
   press select
-  tick 25
+  tick 60
   press down
   tick 1
   press a
@@ -1689,11 +1745,11 @@ test M40 "select closes the creature view and the band view comes back, drawn fr
 test M41 "Options: the arrows start on the slot row, and up and down pick a row round the four: slot, key, scale, tempo" {
   tick 10
   press select
-  tick 25
+  tick 60
   press select
-  tick 25
+  tick 60
   press select
-  tick 25
+  tick 60
   expect focus == 0
   press down
   tick 1
@@ -1715,11 +1771,11 @@ test M41 "Options: the arrows start on the slot row, and up and down pick a row 
 test M42 "Options: left and right change the scale round the four and the tempo within the thirteen, each only on its own row" {
   tick 10
   press select
-  tick 25
+  tick 60
   press select
-  tick 25
+  tick 60
   press select
-  tick 25
+  tick 60
   press down
   tick 1
   press down
@@ -1764,11 +1820,11 @@ test M43 "Options: right on the slot row saves the song and opens the next slot,
   tick 1
   expect piece.patterns[0].parts[1].resting
   press select
-  tick 25
+  tick 60
   press select
-  tick 25
+  tick 60
   press select
-  tick 25
+  tick 60
   expect slot == 0 && focus == 0
   press right
   tick 1
@@ -1789,11 +1845,11 @@ test M44 "each slot keeps its own song: leaving one and coming back finds it as 
   press b
   tick 1
   press select
-  tick 25
+  tick 60
   press select
-  tick 25
+  tick 60
   press select
-  tick 25
+  tick 60
   press right
   tick 1
   expect slot == 1 && !piece.patterns[0].parts[1].resting
@@ -1818,7 +1874,7 @@ test M44 "each slot keeps its own song: leaving one and coming back finds it as 
 test M45 "an empty slot is the default song whatever the song left behind: Froggy and Big Miss Amelia, C major, 120, an empty pattern 1" {
   tick 10
   press select
-  tick 25
+  tick 60
   press right
   tick 1
   press right
@@ -1831,7 +1887,7 @@ test M45 "an empty slot is the default song whatever the song left behind: Frogg
   tick 1
   expect piece.lineup[0] == 3 && piece.lineup[1] == 5
   press b
-  tick 25
+  tick 60
   press start
   tick 1
   set clock.step = 0
@@ -1841,13 +1897,13 @@ test M45 "an empty slot is the default song whatever the song left behind: Frogg
   tick 2
   expect piece.patterns[0].parts[0].steps[0].note == 8
   press select
-  tick 25
+  tick 60
   press select
-  tick 25
+  tick 60
   press select
-  tick 25
+  tick 60
   press select
-  tick 25
+  tick 60
   press down
   tick 1
   press down
@@ -1881,11 +1937,11 @@ test M45 "an empty slot is the default song whatever the song left behind: Frogg
 test M46 "changing slot while the band plays starts the new song's pattern 1 from its first step, playing" {
   tick 40
   press select
-  tick 25
+  tick 60
   press select
-  tick 25
+  tick 60
   press select
-  tick 25
+  tick 60
   press right
   tick 1
   expect slot == 1
@@ -1900,11 +1956,11 @@ test M47 "changing slot while paused leaves the band paused on the first step" {
   tick 1
   expect !clock.playing && clock.step == 2
   press select
-  tick 25
+  tick 60
   press select
-  tick 25
+  tick 60
   press select
-  tick 25
+  tick 60
   press right
   tick 1
   expect slot == 1
@@ -1916,15 +1972,15 @@ test M47 "changing slot while paused leaves the band paused on the first step" {
 test M48 "Start saves the song into the slot in use, and the others are left as they were" {
   tick 10
   press select
-  tick 25
+  tick 60
   press select
-  tick 25
+  tick 60
   press select
-  tick 25
+  tick 60
   press right
   tick 1
   press b
-  tick 25
+  tick 60
   press down
   tick 1
   press b
@@ -1937,11 +1993,11 @@ test M48 "Start saves the song into the slot in use, and the others are left as 
   expect slot == 1
   expect piece.patterns[0].parts[1].resting
   press select
-  tick 25
+  tick 60
   press select
-  tick 25
+  tick 60
   press select
-  tick 25
+  tick 60
   press left
   tick 1
   expect slot == 0 && !piece.patterns[0].parts[1].resting
@@ -1954,11 +2010,11 @@ test M49 "the app reopens on the last slot used, an empty one too, which is then
   press b
   tick 1
   press select
-  tick 25
+  tick 60
   press select
-  tick 25
+  tick 60
   press select
-  tick 25
+  tick 60
   press right
   tick 1
   press right
@@ -1975,11 +2031,11 @@ test M49 "the app reopens on the last slot used, an empty one too, which is then
 test M50 "the slot row goes round the four, in both directions" {
   tick 10
   press select
-  tick 25
+  tick 60
   press select
-  tick 25
+  tick 60
   press select
-  tick 25
+  tick 60
   press left
   tick 1
   expect slot == 3
@@ -2005,7 +2061,7 @@ test M51 "Chooser: the arrows start on the picked row; up and down pick a row an
   press down
   tick 1
   press select
-  tick 25
+  tick 60
   expect focus == 2 && pick == 2
   press up
   tick 1
@@ -2043,9 +2099,9 @@ test M51 "Chooser: the arrows start on the picked row; up and down pick a row an
 test M52 "Flair: up and down pick the who, hat or trick row; A steps its choice forward and B back, the row's creature for the song and the flair for the pattern" {
   tick 10
   press select
-  tick 25
+  tick 60
   press select
-  tick 25
+  tick 60
   expect focus == 0
   press a
   tick 1
@@ -2082,13 +2138,13 @@ test M52 "Flair: up and down pick the who, hat or trick row; A steps its choice 
   tick 1
   expect focus == 2
   press select
-  tick 25
+  tick 60
   press select
-  tick 25
+  tick 60
   press select
-  tick 25
+  tick 60
   press select
-  tick 25
+  tick 60
   expect piece.patterns[0].parts[0].trick == .arp
   expect focus == 0
 }
@@ -2098,9 +2154,9 @@ test M53 "Flair: left and right still change the pattern, a creature is dressed 
   press start
   tick 1
   press select
-  tick 25
+  tick 60
   press select
-  tick 25
+  tick 60
   press down
   tick 1
   press a
@@ -2121,4 +2177,137 @@ test M53 "Flair: left and right still change the pattern, a creature is dressed 
   expect clock.step == 15 && shown == 0
   tick 1
   expect lead.hat == .quarter
+}
+
+test M54 "Chooser: each row draws its creature's name and its family's candidates, the chosen one marked, and the focused row's cursor" {
+  tick 10
+  press select
+  tick 90
+  expect focus == 0
+  expect tile_at(chmap, 3, 2) == KP[P_CURSOR] && tile_at(chmap, 3, 5) == KP[P_CURSOR_RULE]
+  expect tile_at(chmap, 3, 6) == KP[0] && tile_at(chmap, 3, 9) == KP[P_RULE]
+  expect tile_at(chmap, P_NAME_X[0], 2) == KP[P_NAME[P_NAME_AT[0]]]
+  expect tile_at(chmap, 5, 3) == KP[P_CAND[0]] && tile_at(chmap, 6, 4) == KP[P_CAND[3]]
+  expect tile_at(chmap, 8, 3) == KP[P_CAND[8]]
+  expect tile_at(chmap, 5, 5) == KP[P_MARK] && tile_at(chmap, 6, 5) == KP[P_MARK]
+  expect tile_at(chmap, 8, 5) == KP[P_RULE]
+  expect tile_at(chmap, 5, 7) == KP[P_CAND[4]] && tile_at(chmap, 5, 9) == KP[P_MARK]
+  expect tile_at(chmap, 5, 11) == KP[P_CAND[24]] && tile_at(chmap, 5, 13) == KP[P_MARK]
+  expect tile_at(chmap, 5, 15) == KP[P_CAND[44]] && tile_at(chmap, 14, 15) == KP[P_CAND[60 - 4]]
+  expect tile_at(chmap, 17, 15) == KP[0]
+  press right
+  tick 40
+  expect within 6: piece.lineup[0] == 2
+  expect tile_at(chmap, P_NAME_X[0], 2) == KP[P_NAME[P_NAME_AT[2]]]
+  expect tile_at(chmap, 5, 5) == KP[P_RULE] && tile_at(chmap, 8, 5) == KP[P_MARK]
+  expect tile_at(chmap, 5, 7) == KP[P_CAND[0]] && tile_at(chmap, 8, 9) == KP[P_MARK]
+  press down
+  tick 20
+  expect focus == 1
+  expect tile_at(chmap, 3, 2) == KP[0] && tile_at(chmap, 3, 6) == KP[P_CURSOR]
+}
+
+test M55 "Flair: the who, hat and trick rows draw their creature's name, hat and trick, the chosen one marked, and the bar and the pattern number below and above" {
+  tick 10
+  press select
+  tick 60
+  press select
+  tick 120
+  expect focus == 0
+  expect tile_at(flmap, 18, 0) == KF[F_NUMERALS[0]] && tile_at(flmap, 19, 1) == KF[F_NUMERALS[3]]
+  expect tile_at(flmap, 5, 2) == KF[F_NAME[F_NAME_AT[0]]]
+  expect tile_at(flmap, 3, 2) == KF[F_CURSOR] && tile_at(flmap, 3, 6) == KF[0]
+  expect tile_at(flmap, F_HAT_X, 6) == KF[F_HATNAME[F_HATNAME_AT[0]]]
+  expect tile_at(flmap, 5, 7) == KF[F_HAT[0]] && tile_at(flmap, 5, 9) == KF[F_MARK]
+  expect tile_at(flmap, 7, 9) == KF[F_RULE] && tile_at(flmap, 1, 7) == KF[F_HAT[0]]
+  expect tile_at(flmap, F_TRICK_X, 10) == KF[F_TRICKNAME[F_TRICKNAME_AT[0]]]
+  expect tile_at(flmap, 5, 11) == KF[F_TRICK[0]] && tile_at(flmap, 5, 13) == KF[F_MARK]
+  expect tile_at(flmap, 4, 14) == KF[F_VOICE[0]] && tile_at(flmap, 4, 17) == KF[F_BAND[128]]
+  press down
+  tick 1
+  press a
+  tick 30
+  expect lead.hat == .quarter
+  expect tile_at(flmap, 3, 2) == KF[0] && tile_at(flmap, 3, 6) == KF[F_CURSOR]
+  expect tile_at(flmap, 5, 9) == KF[F_RULE] && tile_at(flmap, 7, 9) == KF[F_MARK]
+  expect tile_at(flmap, 1, 7) == KF[F_HAT[4]]
+  expect tile_at(flmap, F_HAT_X, 6) == KF[F_HATNAME[F_HATNAME_AT[1]]]
+  press down
+  tick 1
+  press a
+  tick 40
+  expect tile_at(flmap, 7, 13) == KF[F_MARK] && tile_at(flmap, 1, 11) == KF[F_TRICK[4]]
+  expect tile_at(flmap, F_TRICK_X, 10) == KF[F_TRICKNAME[F_TRICKNAME_AT[1]]]
+}
+
+test M56 "Options: the slot, key, scale and tempo rows draw their value and their picker, the chosen one marked, and the focused row's cursor" {
+  tick 10
+  press select
+  tick 60
+  press select
+  tick 120
+  press select
+  tick 90
+  expect focus == 0
+  expect tile_at(opmap, O_SLOT_X, 2) == KO[O_SLOTCELL[0]]
+  expect tile_at(opmap, 5, 3) == KO[O_SLOTCELL[4]] && tile_at(opmap, 7, 3) == KO[O_SLOTCELL[1]]
+  expect tile_at(opmap, O_KEY_X, 6) == KO[O_KEYNAME[O_KEYNAME_AT[0]]]
+  expect tile_at(opmap, 5, 7) == KO[O_KEYCELL[12]] && tile_at(opmap, 6, 7) == KO[O_KEYCELL[1]]
+  expect tile_at(opmap, 5, 11) == KO[O_STEP_IN] && tile_at(opmap, 6, 11) == KO[O_STEP_OUT]
+  expect tile_at(opmap, 7, 11) == KO[O_STEP_IN] && tile_at(opmap, 11, 11) == KO[O_STEP_OUT]
+  expect tile_at(opmap, 9, 11) == KO[O_STEP_IN] && tile_at(opmap, 16, 11) == KO[O_STEP_IN]
+  expect tile_at(opmap, O_TEMPO_X, 14) == KO[O_TEMPONAME[O_TEMPONAME_AT[6]]]
+  expect tile_at(opmap, 5, 15) == KO[O_SLIDE_FULL] && tile_at(opmap, 11, 15) == KO[O_SLIDE_THUMB]
+  expect tile_at(opmap, 12, 15) == KO[O_SLIDE_EMPTY]
+  expect tile_at(opmap, 3, 2) == KO[O_CURSOR] && tile_at(opmap, 3, 6) == KO[0]
+  press down
+  tick 1
+  press right
+  tick 40
+  expect piece.key.root == 1 && focus == 1
+  expect tile_at(opmap, O_KEY_X, 6) == KO[O_KEYNAME[O_KEYNAME_AT[1]]]
+  expect tile_at(opmap, 5, 7) == KO[O_KEYCELL[0]] && tile_at(opmap, 6, 7) == KO[O_KEYCELL[13]]
+  expect tile_at(opmap, 3, 2) == KO[0] && tile_at(opmap, 3, 6) == KO[O_CURSOR]
+  press down
+  tick 1
+  press right
+  tick 40
+  expect piece.key.scale == .minor
+  expect tile_at(opmap, 5, 11) == KO[O_STEP_IN] && tile_at(opmap, 9, 11) == KO[O_STEP_OUT]
+  expect tile_at(opmap, 8, 11) == KO[O_STEP_IN]
+  press down
+  tick 1
+  press right
+  tick 40
+  expect piece.tempo == 7
+  expect tile_at(opmap, 12, 15) == KO[O_SLIDE_THUMB] && tile_at(opmap, 11, 15) == KO[O_SLIDE_FULL]
+}
+
+test M57 "the creature view's costume is the trick of the pattern heard: a pattern nobody changed shows what the one it plays wears" {
+  tick 2
+  press start
+  tick 1
+  press select
+  tick 60
+  press select
+  tick 60
+  press down
+  tick 1
+  press down
+  tick 1
+  press a
+  tick 2
+  expect piece.patterns[0].parts[0].trick == .arp
+  set clock.step = 15
+  press right
+  tick 2
+  expect shown == 1 && source == 0 && !piece.patterns[1].own
+  press select
+  tick 60
+  press select
+  tick 60
+  press a
+  tick 80
+  expect close
+  expect tile_at(stage, 8, 2) == K[COSTUME[COSTUME_AT[1]]]
 }

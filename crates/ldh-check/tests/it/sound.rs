@@ -106,14 +106,19 @@ fn a_program_may_use_std_sequencer_without_std_sound() {
 }
 
 /// The music example of 05-kernel-sequencer.md ▸ What it looks like in a
-/// program, as printed, its `use` lines included, beside the two files it
-/// draws its screens from (`draw.ldh` and the generated `ui.ldh`: the block
-/// names their `map stage` and procs, and `ldh` takes the folder).
+/// program, as printed, its `use` lines included, beside the files it
+/// draws its screens from (`draw.ldh`, `screens.ldh` and the generated `ui.ldh`,
+/// `pick.ldh`, `flair.ldh` and `opts.ldh`: the block names their maps and procs,
+/// and `ldh` takes the folder).
 #[test]
 fn the_parts_music_example_checks_clean() {
     const PART: &str = include_str!("../../../../project/design/05-kernel-sequencer.md");
     const DRAW: &str = include_str!("../../../ldh-interp/tests/it/music_app/draw.ldh");
     const UI: &str = include_str!("../../../ldh-interp/tests/it/music_app/ui.ldh");
+    const SCREENS: &str = include_str!("../../../ldh-interp/tests/it/music_app/screens.ldh");
+    const PICK: &str = include_str!("../../../ldh-interp/tests/it/music_app/pick.ldh");
+    const FLAIR: &str = include_str!("../../../ldh-interp/tests/it/music_app/flair.ldh");
+    const OPTS: &str = include_str!("../../../ldh-interp/tests/it/music_app/opts.ldh");
     let section = PART
         .split("\n## What it looks like in a program\n")
         .nth(1)
@@ -128,6 +133,10 @@ fn the_parts_music_example_checks_clean() {
         parse_ok(&format!("{block}\n")),
         ldh_syntax::check("draw.ldh", DRAW),
         ldh_syntax::check("ui.ldh", UI),
+        ldh_syntax::check("screens.ldh", SCREENS),
+        ldh_syntax::check("pick.ldh", PICK),
+        ldh_syntax::check("flair.ldh", FLAIR),
+        ldh_syntax::check("opts.ldh", OPTS),
     ];
     for p in &parses {
         assert!(p.errors().is_empty(), "{:?}", p.errors());

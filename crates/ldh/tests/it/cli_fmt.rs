@@ -150,6 +150,10 @@ fn the_example_games_pass_fmt_check() {
         "crates/ldh-interp/tests/it/music_app/music.ldh",
         "crates/ldh-interp/tests/it/music_app/draw.ldh",
         "crates/ldh-interp/tests/it/music_app/ui.ldh",
+        "crates/ldh-interp/tests/it/music_app/screens.ldh",
+        "crates/ldh-interp/tests/it/music_app/pick.ldh",
+        "crates/ldh-interp/tests/it/music_app/flair.ldh",
+        "crates/ldh-interp/tests/it/music_app/opts.ldh",
     ] {
         let o = ldh(&repo, &["fmt", "--check", game]);
         assert_eq!(o.status.code(), Some(0), "{game}: {}", stdout(&o));

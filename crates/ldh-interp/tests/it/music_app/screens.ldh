@@ -1,0 +1,299 @@
+// The music app's other three screens, the chooser, flair and the song's options: each scene has a
+// tileset and a starting map of its own (pick.ldh, flair.ldh and opts.ldh, written by
+// scripts/music_screens.py), and draws what the song says into it a few cells a tick. A screen's
+// rows are four of four tile rows (and flair's banner); `CELLS` says how many cells each
+// row has, and `pick_cell`, `flair_cell` and `options_cell` draw one. Nothing rescans: a button or a turn of the
+// pattern marks the rows it changes in `dirty`, and the screen's paint draws a marked row from its
+// first cell, on from where the last tick stopped, until the tick's writes are spent.
+use std.sequencer
+
+let LIMIT: u8 = 16                           // cells looked at each tick; the ones that differ from the map are written, a queue entry each
+let NONE: u8 = 8                             // no row in progress
+let CELLS: u8[15] = [   // how many cells a screen's row draws: the chooser's rows, flair's four and its banner, options' rows
+  41, 41, 41, 41, 0, 11, 38, 50, 64, 4, 9, 18, 21, 19, 0,
+]
+let CURSOR_AT: u8[15] = [   // the first of the four cells that are a row's cursor
+  37, 37, 37, 37, 255, 7, 34, 46, 255, 255, 5, 14, 17, 15, 255,
+]
+var dirty: u8 = 0                            // the rows to draw again, a bit each
+var curs: u8 = 0                             // and the rows whose cursor alone is
+var ready: bool = false                      // `advance` found a cell: cell cur_n of row cur_r
+var cur_r: u8 = 0
+var cur_n: u8 = 0
+var rowc: u8 = 8                             // the row in progress
+var cellc: u8 = 0                            // and its next cell
+var wrote: u8 = 0                            // cells looked at this tick: each costs about as much as a write does in the program's own tick
+var solo: bool = false                       // flair's mode: only the picked creature, at the first row
+var seen_shown: u8 = 8                       // flair: the pattern and the source its bar was drawn for
+var seen_source: u8 = 8
+var cur_hat: u8 = 0                          // flair: the picked row's hat and trick in the pattern heard, read as a row starts
+var cur_trick: u8 = 0
+var smask: u16 = 0                           // options: the semitones the scale has, from the key's root
+
+proc begin(all: u8) {             // a screen's start: every row to draw
+  curs = 0
+  dirty = all
+  rowc = NONE
+  cellc = 0
+}
+
+fn bit(r: u8) -> u8 { return (1 as u8) << (r & 7) }
+
+fn who_of(r: u8) -> u8 { return FIRST[r & 3] + min(piece.lineup[r & 3], SIZE[r & 3] -| 1) }
+
+// ---- the chooser ----------------------------------------------------------------------------------
+
+fn cand_of(r: u8, j: u8) -> u8 {             // row r's candidate j, by its place in the cast: 255 where it has none
+  var k = j
+  if r < 2 && j >= piece.lineup[r ^ 1] { k = j + 1 }   // the other pulse row's creature is taken
+  return if k < SIZE[r & 3] { FIRST[r & 3] + k } else { 255 }
+}
+
+fn chosen_of(r: u8) -> u8 {                  // which candidate is the row's own
+  let w = piece.lineup[r & 3]
+  if r < 2 && w > piece.lineup[r ^ 1] { return w - 1 }
+  return w
+}
+
+proc cp(x: u8, y: u8, id: u8) {
+  if tile_at(chmap, x, y) != KP[id] { settile(chmap, x, y, KP[id]) }   // what the map shows already is not written again
+  wrote += 1
+}
+
+proc pick_cell(r: u8, n: u8) {               // the chooser's row r, cell n: the creature's name, 20 cells of candidates, their mark and the cursor
+  let y0 = 2 + (r << 2)
+  if n < 7 {
+    let w = who_of(r)
+    let id: u8 = if n < P_NAME_LEN[w] { P_NAME[P_NAME_AT[w] + n] } else { 0 }
+    cp(P_NAME_X[r] + n, y0, id)
+  } else if n < 27 {
+    let m = n - 7
+    let j = m >> 2
+    let c = cand_of(r, j)
+    let id: u8 = if c == 255 { 0 } else { P_CAND[(c << 2) + (m & 3)] }
+    cp(5 + (j << 1) + j + (m & 1), y0 + 1 + ((m & 3) >> 1), id)
+  } else if n < 37 {
+    let m = n - 27
+    let j = m >> 1
+    cp(5 + (j << 1) + j + (m & 1), y0 + 3, if j == chosen_of(r) { P_MARK } else { P_RULE })
+  } else {
+    let m = n - 37
+    var id: u8 = if m == 3 { P_RULE } else { 0 }
+    if focus == r { id = if m == 3 { P_CURSOR_RULE } else { P_CURSOR } }
+    cp(3, y0 + m, id)
+  }
+}
+
+// ---- flair -------------------------------------------------------------------------------------------
+
+let HBASE: u8[4] = [0, 0, 3, 7]              // where each row's hats start in the hat tables
+
+proc cf(x: u8, y: u8, id: u8) {
+  if tile_at(flmap, x, y) != KF[id] { settile(flmap, x, y, KF[id]) }
+  wrote += 1
+}
+
+proc flair_cursor(r: u8, m: u8) {            // row r's cursor cell m, in the third column
+  var id: u8 = if m == 3 { F_RULE } else { 0 }
+  if focus == r { id = if m == 3 { F_CURSOR_RULE } else { F_CURSOR } }
+  cf(3, 2 + (r << 2) + m, id)
+}
+
+proc flair_cell(r: u8, n: u8) {              // flair's row r, cell n
+  let y0 = 2 + (r << 2)
+  if r == 0 {                                // who it is: the creature's name
+    if n < 7 {
+      let w = who_of(pick)
+      cf(5 + n, y0, if n < F_NAME_LEN[w] { F_NAME[F_NAME_AT[w] + n] } else { 0 })
+    } else {
+      flair_cursor(0, n - 7)
+    }
+  } else if r == 1 {                         // the hat: its name, the row's hats, a mark under the chosen one, its icon at the left
+    if n == 0 { cur_hat = min(piece.patterns[source].parts[pick].timbre, HATS[pick & 3] -| 1) }
+    let base = HBASE[pick & 3]
+    if n < 6 {
+      let h = base + cur_hat
+      cf(F_HAT_X + n, y0, if n < F_HATNAME_LEN[h] { F_HATNAME[F_HATNAME_AT[h] + n] } else { 0 })
+    } else if n < 22 {
+      let m = n - 6
+      let j = m >> 2
+      let id: u8 = if j < HATS[pick & 3] { F_HAT[((base + j) << 2) + (m & 3)] } else { 0 }
+      cf(5 + (j << 1) + (m & 1), y0 + 1 + ((m & 3) >> 1), id)
+    } else if n < 30 {
+      let m = n - 22
+      cf(5 + m, y0 + 3, if (m >> 1) == cur_hat { F_MARK } else { F_RULE })
+    } else if n < 34 {
+      let m = n - 30
+      cf(1 + (m & 1), y0 + 1 + (m >> 1), F_HAT[((base + cur_hat) << 2) + m])
+    } else {
+      flair_cursor(1, n - 34)
+    }
+  } else if r == 2 {                         // the trick: likewise, six of them
+    if n == 0 { cur_trick = piece.patterns[source].parts[pick].trick as u8 }
+    if n < 6 {
+      let t = cur_trick
+      cf(F_TRICK_X + n, y0, if n < F_TRICKNAME_LEN[t] { F_TRICKNAME[F_TRICKNAME_AT[t] + n] } else { 0 })
+    } else if n < 30 {
+      let m = n - 6
+      let j = m >> 2
+      cf(5 + (j << 1) + (m & 1), y0 + 1 + ((m & 3) >> 1), F_TRICK[(j << 2) + (m & 3)])
+    } else if n < 42 {
+      let m = n - 30
+      cf(5 + m, y0 + 3, if (m >> 1) == cur_trick { F_MARK } else { F_RULE })
+    } else if n < 46 {
+      let m = n - 42
+      cf(1 + (m & 1), y0 + 1 + (m >> 1), F_TRICK[(cur_trick << 2) + m])
+    } else {
+      flair_cursor(2, n - 46)
+    }
+  } else if r == 3 {                         // the bar: the picked creature's roll, as the band view draws it
+    cf(4 + (n & 15), y0 + (n >> 4), F_BAND[bc[((pick as u16) << 6) + (n as u16)]])
+  } else {                                   // the banner: the pattern number
+    cf(18 + (n & 1), n >> 1, F_NUMERALS[(min(shown, 7) << 2) + n])
+  }
+}
+
+proc flair_watch() {                         // every tick: the pattern turned, so its hat, trick, bar and number are drawn again
+  if shown != seen_shown || source != seen_source {
+    seen_shown = shown
+    seen_source = source
+    refresh(pick)
+    dirty = dirty | 30
+  }
+}
+
+// ---- the song's options -------------------------------------------------------------------------------
+
+proc co(x: u8, y: u8, id: u8) {
+  if tile_at(opmap, x, y) != KO[id] { settile(opmap, x, y, KO[id]) }
+  wrote += 1
+}
+
+proc options_cursor(r: u8, m: u8) {
+  var id: u8 = if m == 3 { O_RULE } else { 0 }
+  if focus == r { id = if m == 3 { O_CURSOR_RULE } else { O_CURSOR } }
+  co(3, 2 + (r << 2) + m, id)
+}
+
+proc options_cell(r: u8, n: u8) {            // the options' row r, cell n
+  let y0 = 2 + (r << 2)
+  let here = min(slot, 3)
+  if r == 0 {                                // the slot: its number in the title, then four numbers
+    if n == 0 {
+      co(O_SLOT_X, y0, O_SLOTCELL[here])
+    } else if n < 5 {
+      let j = n - 1
+      co(5 + (j << 1), y0 + 1, O_SLOTCELL[(if j == here { 4 } else { 0 }) + j])
+    } else {
+      options_cursor(0, n - 5)
+    }
+  } else if r == 1 {                         // the key: its name, then the twelve
+    let root = min(piece.key.root, 11)
+    if n < 2 {
+      co(O_KEY_X + n, y0, if n < O_KEYNAME_LEN[root] { O_KEYNAME[O_KEYNAME_AT[root] + n] } else { 0 })
+    } else if n < 14 {
+      let j = n - 2
+      co(5 + j, y0 + 1, O_KEYCELL[(if j == root { 12 } else { 0 }) + j])
+    } else {
+      options_cursor(1, n - 14)
+    }
+  } else if r == 2 {                         // the scale: its name, then the twelve semitones, the ones it has tall
+    let sc = piece.key.scale as u8
+    if n < 5 {
+      co(O_SCALE_X + n, y0, if n < O_SCALENAME_LEN[sc] { O_SCALENAME[O_SCALENAME_AT[sc] + n] } else { 0 })
+    } else if n < 17 {
+      if n == 5 {
+        smask = 0
+        for q in 0..sequencer.size_of(piece.key.scale) {
+          smask = smask | ((1 as u16) << sequencer.semis(piece.key.scale, q))
+        }
+      }
+      let j = n - 5
+      co(5 + j, y0 + 1, if (smask & ((1 as u16) << j)) != 0 { O_STEP_IN } else { O_STEP_OUT })
+    } else {
+      options_cursor(2, n - 17)
+    }
+  } else {                                   // the tempo: its beats a minute, then a slider of the thirteen
+    let t = min(piece.tempo, 12)
+    if n < 2 {
+      co(O_TEMPO_X + n, y0, if n < O_TEMPONAME_LEN[t] { O_TEMPONAME[O_TEMPONAME_AT[t] + n] } else { 0 })
+    } else if n < 15 {
+      let j = n - 2
+      co(5 + j, y0 + 1, if j == t { O_SLIDE_THUMB } else if j < t { O_SLIDE_FULL } else { O_SLIDE_EMPTY })
+    } else {
+      options_cursor(3, n - 15)
+    }
+  }
+}
+
+// ---- the three screens' tick --------------------------------------------------------------------------
+
+// The backend lowers a `settile` of a `ram` map only from code its own scene runs, so each screen
+// has its own paint, and `advance` is the part that is the same: which cell is next.
+
+proc advance(base: u8) {                     // the next cell to draw, if the tick has writes left: `ready`, and it is cell `cur_n` of row `cur_r`
+  ready = false
+  if wrote >= LIMIT { return }
+  if rowc >= NONE {
+    if dirty == 0 { return }
+    var r: u8 = 0
+    while (dirty & bit(r)) == 0 max 8 { r += 1 }
+    dirty = dirty ^ bit(r)
+    rowc = r
+    cellc = 0
+  }
+  cur_r = rowc
+  cur_n = cellc
+  cellc += 1
+  if cellc >= CELLS[base + rowc] { rowc = NONE }
+  ready = true
+}
+
+proc paint_pick() {                          // every tick: the cursors that moved, then marked rows drawn on, from where the last tick stopped
+  wrote = 0
+  for r in 0..4 {
+    if (curs & bit(r)) != 0 && wrote + 4 <= LIMIT {
+      curs = curs ^ bit(r)
+      for m in 0..4 { pick_cell(r, CURSOR_AT[r] + m) }
+    }
+  }
+  advance(0)
+  while ready max 20 {
+    pick_cell(cur_r, cur_n)
+    advance(0)
+  }
+}
+
+proc paint_flair() {
+  wrote = 0
+  for r in 0..3 {
+    if (curs & bit(r)) != 0 && wrote + 4 <= LIMIT {
+      curs = curs ^ bit(r)
+      for m in 0..4 { flair_cell(r, CURSOR_AT[5 + r] + m) }
+    }
+  }
+  advance(5)
+  while ready max 20 {
+    flair_cell(cur_r, cur_n)
+    advance(5)
+  }
+}
+
+proc paint_options() {
+  wrote = 0
+  for r in 0..4 {
+    if (curs & bit(r)) != 0 && wrote + 4 <= LIMIT {
+      curs = curs ^ bit(r)
+      for m in 0..4 { options_cell(r, CURSOR_AT[10 + r] + m) }
+    }
+  }
+  advance(10)
+  while ready max 20 {
+    options_cell(cur_r, cur_n)
+    advance(10)
+  }
+}
+
+proc mark_cursors(old: u8, now: u8) {        // the focus moved: both rows' cursors are to draw again
+  curs = curs | bit(old) | bit(now)
+}

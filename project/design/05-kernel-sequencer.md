@@ -391,6 +391,10 @@ fn bop() -> bool { return clock.playing && (clock.step & 3) < 2 }   // down for 
 fn high(i: u8) -> px {                       // a row's height on screen, one pixel down on the beat
   if close { return if i == pick { 0 } else { 144 } }   // the creature view: the picked one in the portrait, the rest off the screen
   var y: px = 16 + 32 * (i as px)
+  if solo {                                  // Flair: the picked one alone, at its top row
+    if i != pick { return 144 }
+    y = 16
+  }
   if bop() && awake(i) { y += 1 }
   return y
 }
@@ -644,6 +648,7 @@ scene Stage {
       redraw()
     } else { goto Chooser seamless fade 4 }
   }
+  solo = false
   spawn Lead(pos: (0, 16))
   spawn Harmony(pos: (0, 48))
   spawn Bass(pos: (0, 80))
@@ -657,24 +662,44 @@ scene Stage {
   loop { yield }
 }
 
-// ---- Chooser: who plays the picked row ----------------------------------------------------------
+// ---- Chooser: who plays each row ----------------------------------------------------------------
 
 scene Chooser {
-  voices all
-  every frame { run() }
-  on press up { focus = (focus + 3) & 3 }   // the row whose creature the arrows change
-  on press down { focus = (focus + 1) & 3 }
+  map chmap                                  // its own tileset: the names, the candidates' pictures, the marks
+  voices all                                 // each scene plays all four voices itself
+  drawn: bool = false                        // the screen's cells are drawn on, a few a tick
+  every frame {
+    run()
+    if drawn { paint_pick() }
+  }
+  on press up {                              // the row whose creature the arrows change
+    mark_cursors(focus, (focus + 3) & 3)
+    focus = (focus + 3) & 3
+  }
+  on press down {
+    mark_cursors(focus, (focus + 1) & 3)
+    focus = (focus + 1) & 3
+  }
   on press right when !loading {             // the next creature of the row's family; the look changes in view
     step_who(focus, true)
+    dirty = dirty | bit(focus) | bit(focus ^ 1)   // the other pulse row's candidates lose the one taken
   }
   on press left when !loading {
     step_who(focus, false)
+    dirty = dirty | bit(focus) | bit(focus ^ 1)
   }
   on press a { goto Stage seamless fade 4 }
   on press b { goto Stage seamless fade 4 }
   on press select { goto Flair seamless fade 4 }
+  solo = false
   focus = pick
-  show(pick)
+  spawn Lead(pos: (0, 16))                   // all four stand at the left, as on the Stage
+  spawn Harmony(pos: (0, 48))
+  spawn Bass(pos: (0, 80))
+  spawn Drums(pos: (0, 112))
+  wait until !loading
+  begin(15)
+  drawn = true
   loop { yield }
 }
 
@@ -690,29 +715,46 @@ proc flair(forward: bool) {                  // the focused row's next or previo
     _ => { dress(pick, pt.timbre, around(pt.trick as u8, 6, forward) as sequencer.Trick) }
   }
   wear(pick)                                 // the row's sprite shows it as soon as the tiles land
+  dirty = dirty | bit(focus)
 }
 
 scene Flair {
+  map flmap                                  // its own tileset: the names, the hats' and tricks' icons, the bar's roll
   voices all
-  every frame { run() }
-  on press up { focus = (focus + 2) % 3 }    // the rows: who it is, its hat, its trick
-  on press down { focus = (focus + 1) % 3 }
+  drawn: bool = false
+  every frame {
+    run()
+    if drawn {
+      flair_watch()
+      paint_flair()
+    }
+  }
+  on press up {                              // the rows: who it is, its hat, its trick
+    mark_cursors(focus, (focus + 2) % 3)
+    focus = (focus + 2) % 3
+  }
+  on press down {
+    mark_cursors(focus, (focus + 1) % 3)
+    focus = (focus + 1) % 3
+  }
   on press a when !loading { flair(true) }
   on press b when !loading { flair(false) }
   on press right { shift(true) }             // still the pattern, so a creature is dressed for one after another
   on press left { shift(false) }
   on press select { goto Options seamless fade 4 }
+  solo = true                                // the picked creature alone, at the top row
   focus = 0
   show(pick)
+  wait until !loading
+  seen_shown = shown
+  seen_source = source
+  refresh(pick)                              // the bar's notes, which the Stage drew
+  begin(31)
+  drawn = true
   loop { yield }
 }
 
 // ---- Options: the song's slot, key, scale and tempo ----------------------------------------------------
-
-proc options() {
-  text "KEY {sequencer.keys[piece.key.root].name}  " at (2, 4)
-  text "TEMPO {piece.tempo}  " at (2, 6)
-}
 
 proc choose(forward: bool) {                 // the focused row's next or previous choice
   match focus {
@@ -721,20 +763,34 @@ proc choose(forward: bool) {                 // the focused row's next or previo
     2 => { piece.key.scale = around(piece.key.scale as u8, 4, forward) as sequencer.Scale }
     _ => { piece.tempo = if forward { min(piece.tempo + 1, 12) } else { piece.tempo -| 1 } }
   }
-  options()
+  dirty = dirty | (if focus == 0 { 15 } else { bit(focus) })   // a new slot is a new song: every row
 }
 
 scene Options {                              // four rows: song slot, key, scale, tempo
+  map opmap                                  // its own tileset: the words, the pickers, the scale's steps and the slider
   voices all
-  every frame { run() }
-  on press up { focus = (focus + 3) & 3 }
-  on press down { focus = (focus + 1) & 3 }
+  drawn: bool = false
+  every frame {
+    run()
+    if drawn { paint_options() }
+  }
+  on press up {
+    mark_cursors(focus, (focus + 3) & 3)
+    focus = (focus + 3) & 3
+  }
+  on press down {
+    mark_cursors(focus, (focus + 1) & 3)
+    focus = (focus + 1) & 3
+  }
   on press right { choose(true) }
   on press left { choose(false) }
   on press b { goto Stage seamless fade 4 }
   on press select { goto Stage seamless fade 4 }
+  solo = false
   focus = 0
-  options()
+  wait until !loading
+  begin(15)
+  drawn = true
   loop { yield }
 }
 
@@ -744,7 +800,7 @@ scene Begin {                                // power-on: the last slot's song c
   if !known { slot = 0 }                     // a cartridge that never changed slot opens on the first
   open_slot(min(slot, 3))
   sequencer.resume(&clock)
-  goto Stage seamless
+  goto Stage
 }
 
 start Begin
@@ -753,6 +809,10 @@ start Begin
 Every effect is visible where it happens: `&clock` and `&tracks[i]` are what the engine steps, `piece` is read by the engine and written only by the program's own procs, each of which is a thing the player did with a button.
 
 **Stage draws its screens from two sibling files (2026-11-26, leaf `paFffw`).** The block names `map stage`, `redraw()`, `start_drawing(part)` and `paint_some()`; the program is a folder, `music.ldh` beside `draw.ldh` (the drawing, hand-written) and `ui.ldh` (the tileset, the starting map and the tables the drawing indexes, written by `scripts/music_ui.py` from the mockup's rules and `examples/music/fonts/`; the tiles are `art/ui.pixels`), and `ldh` takes the folder, not `music.ldh` alone. The starting map is the band view with no notes, so a start draws only what the song says. The ROM then draws the changes a few cells a tick, because the program's own tick is long: `ldh measure` finds `put` costing about 1,000 M-cycles a cell, a frame being 17,556, so `watch` looks at what changed (a button down, the playhead moving, the pattern turning), keeps each creature's drawn notes (`refresh`) and sets the smallest piece to draw again: a column of one creature's roll, a row's first four cells, a whole row. The scene holds 229 background tiles beside the 128 object tiles, since the program's glyphs (Options' `text`) are numbered with them: 1 blank and 25 glyphs, 255 of the 256. The note names are in the dark column and not over a creature, which stands at the top left in the creature view.
+
+**The chooser, flair and the options draw their own screens (2026-11-27, leaf `j36SUh`).** Each is a scene with a tileset and a starting map of its own, so the app's tilesets total 761 tiles and the ROM scopes them to scenes (06 Revision 1929): Stage 229, Chooser 176, Flair 239 and Options 117, each beside the 9 tiles the blank and the program's glyphs take, and a `goto … seamless fade 4` streams the new scene's, about 7 tiles a tick, so a change takes 28 to 46 ticks in the interpreter (`each_scene_changes_within_its_tileset_stream_and_the_fades`) before the screen's own cells are drawn. `Begin`'s change to Stage is a plain `goto`, a cut that loads Stage's tiles with the display off, since a seamless one would hold the first 33 ticks of the app for them. The tiles, the starting map and their tables are `pick.ldh`, `flair.ldh` and `opts.ldh` and `art/pick.pixels`, `flair.pixels` and `opts.pixels`, written by `scripts/music_screens.py` from the mockup, the real chooser pictures (`examples/music/art/NAME-chooser.png`, 60 tiles for the 15 creatures), the hat and trick icons the script draws, and the fonts; the drawing is `screens.ldh`. A screen's rows are marked in `dirty` by the button or the turn of the pattern that changes them, and `paint_pick`, `paint_flair` and `paint_options` look at 16 cells a tick from the first marked row on (`advance`), writing only the cells that differ from what the map shows, so a row that changed little costs little; there is no rescan. The backend lowers a `settile` of a `ram` map only from code its own scene runs, which is why each screen has its own paint. Chooser draws all four creatures at the left as Stage does, each row's name, its family's candidates 16 pixels square (the other pulse row's creature left out) and a mark under the chosen one; Flair shows the picked creature alone at the top row, with its name, hat and trick rows and the bar's roll; Options the slot, key, scale as its steps out of twelve, and tempo as a slider. Not drawn: the mockup's tint of the focused row and box round the chosen candidate (the cursor bar and the mark stand for them), Flair's candidate pictures for who it is (the name stands; 60 more tiles would not fit) and the big numerals at the left of the options.
+
+> **Corrects the paragraph above (2026-11-27):** it said Stage's scene holds 229 tiles beside 25 glyphs of Options' `text`, 255 of the 256. Options' `text` is gone (the options are tiles now), so no 25 glyphs are numbered with Stage's tiles: a scene's tiles start at tile 9, `ldh budget --rom`'s figure, which the blank tile and what glyphs the ROM still numbers take.
 
 **The song's shape is the program's** (Revision 39). `std.sequencer` plays parts and knows nothing of patterns, so the program declares its `Song`: eight `Pattern`s of four `sequencer.Part`s, one a voice in the order pulse one, pulse two, wave, noise (the rows Lead, Harmony, Bass and Drums), its key, its tempo as one of the kernel's `TICKS`, the lineup and each row's `Inst`. Its `run` steps the clock and plays the pattern heard, part `i` on voice `i`, and turns to a pattern asked for at the next bar's first tick. **An untouched pattern plays the pattern you arrived from** (rulings ▸ Thirty-sixth round 7): a pattern is `own` or not, and the program keeps `shown`, the pattern on screen, and `source`, the pattern whose notes are heard. Turning to an own pattern makes it the source (`turn_to`); turning to one that is not own leaves the source alone, so the band keeps playing what it was playing. The first change made while such a pattern is shown copies the source into it, 141 bytes, and marks it own (`claim`); `tap_in`, `play_in`, `take_out`, `sit_out` and `dress` claim before they call the kernel, and `take_out` and `sit_out` change nothing, and so claim nothing, when there is nothing to change. Pattern 1 is always own. A key held across a turn of pattern stops writing (`turn_to`), so `hold` writes the pattern its tap claimed. Left and right move the pattern while playing and the step while paused (`shift`, question 87), and the band bops on the first half of every beat (`bop`). **A row's mouth follows its note** (Revision 45): it shows `sing` while its note sounds, `change`, the mouth half closed, for `CLOSING` ticks (4, about half a step at 120 beats a minute) after the note ends, and `rest` after that, so a note struck within those ticks goes from `change` back to `sing`, and a creature that sits out mid-note half-closes its mouth before it sleeps. A row's hat is its part's `timbre`. The creatures are sprites, so their bop and their mouths cost no writes, since all three poses are resident frames; a change of creature, hat or trick copies only the 8 × 16 units that part draws in whose drawing changed, a few ticks' worth, while the song plays on (04 §7 ▸ Sprite parts, ▸ Cost).
 

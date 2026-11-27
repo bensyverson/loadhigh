@@ -19,13 +19,25 @@ use crate::support::{check, parse_clean};
 const SOURCE: &str = include_str!("music.ldh");
 const DRAW: &str = include_str!("draw.ldh");
 const UI: &str = include_str!("ui.ldh");
+const SCREENS: &str = include_str!("screens.ldh");
+const PICK: &str = include_str!("pick.ldh");
+const FLAIR: &str = include_str!("flair.ldh");
+const OPTS: &str = include_str!("opts.ldh");
 const SPRITES: [&str; 4] = ["lead", "harmony", "bass", "drums"];
 
 fn files() -> Vec<ldh_syntax::Parse> {
-    [("music.ldh", SOURCE), ("draw.ldh", DRAW), ("ui.ldh", UI)]
-        .into_iter()
-        .flat_map(|(name, source)| parse_clean(name, source))
-        .collect()
+    [
+        ("music.ldh", SOURCE),
+        ("draw.ldh", DRAW),
+        ("ui.ldh", UI),
+        ("screens.ldh", SCREENS),
+        ("pick.ldh", PICK),
+        ("flair.ldh", FLAIR),
+        ("opts.ldh", OPTS),
+    ]
+    .into_iter()
+    .flat_map(|(name, source)| parse_clean(name, source))
+    .collect()
 }
 
 /// The placement's tables as a host would give them. The parts' tiles are
@@ -106,7 +118,7 @@ fn its_test_blocks_pass() {
         .map(|r| (r.name.clone(), r.outcome.clone()))
         .collect();
     assert!(failed.is_empty(), "{failed:#?}");
-    assert_eq!(run.reports.len(), 53);
+    assert_eq!(run.reports.len(), 57);
 }
 
 /// A player at the buttons: each press is one tick held and one let go.
@@ -371,12 +383,14 @@ fn a_key_script_walks_all_four_screens_with_the_hosts_placement() {
     walk(Some(placement()));
 }
 
-/// With the placement, Chooser's `when !loading` drops a right pressed
-/// while its tiles stream, and a change of creature keeps `lead.pending`
-/// true for the who part's 32 tiles; with none, `loading` ends with the
-/// fade-out and the map clear (eleven ticks after Select, where the
-/// placement's 197 tiles still stream at twelve), and a right then lands
-/// with `pending` false.
+/// Chooser's `when !loading` drops a right pressed while its tiles
+/// stream, and a change of creature keeps `lead.pending` true for the who
+/// part's 32 tiles. With no host table the interpreter reads the shared
+/// tile slots (ldh-ir tile_slots.rs): Chooser's own tileset, 176 tiles,
+/// streams at 7 a tick behind the map clear; a host table of none for the
+/// pair ends `loading` with the fade-out and the map clear (eleven ticks
+/// after Select, where 176 tiles still stream at twelve), and a right then
+/// lands with `pending` false.
 #[test]
 fn choosers_right_waits_for_loading_and_its_look_for_the_stream() {
     let files = files();
@@ -385,13 +399,21 @@ fn choosers_right_waits_for_loading_and_its_look_for_the_stream() {
     w.settle();
     w.press(Button::Select);
     w.tick(12);
+    assert!(w.stream().loading, "Chooser's own 176 tiles stream");
+    w.press(Button::Right);
+    assert_eq!(w.look("lead", "who"), "froggy", "dropped while loading");
+    let mut none = Placement::default();
+    none.stream_sets
+        .insert(("Stage".into(), "Chooser".into()), 0);
+    let mut w = Walk::new(&checked, Some(none));
+    w.settle();
+    w.press(Button::Select);
+    w.tick(12);
     assert!(!w.stream().loading, "the fade-out and the map clear alone");
     w.press(Button::Right);
     assert_eq!(w.look("lead", "who"), "sophia", "lands with no stream set");
     assert!(!w.pending("lead"));
-    // The shared slots give Stage to Chooser no tile while the screens
-    // draw one tileset, so the 197 tiles a Chooser of its own would take
-    // (spike S13's census) are the host's table here, which wins.
+    // A host's own table wins for the pair it names: 197 tiles here.
     let mut with = placement();
     with.stream_sets
         .insert(("Stage".into(), "Chooser".into()), 197);
@@ -409,13 +431,14 @@ fn choosers_right_waits_for_loading_and_its_look_for_the_stream() {
     assert!(looks["lead"].pending);
     // The press's two ticks and two more stream 28 of the 32 tiles at 7
     // a tick (frames share a cell's slots, 04 §7 ▸ Sprite parts, Revision
-    // 168), and the next lands the rest, where a slot pair per cell, 48
-    // tiles, would take three more.
+    // 168), the chooser's own redraw (the name, the marks and the other
+    // pulse row's candidates, a few cells a tick) takes queue room the
+    // stream shares, so the rest lands up to three ticks later.
     w.tick(2);
     let looks = &w.stream().sprites;
     assert!(looks["lead"].pending, "32 tiles at 7 a tick take 5 ticks");
     let n = w.settle();
-    assert!((1..=2).contains(&n), "32 tiles at 7 a tick: 4 + {n}");
+    assert!((1..=3).contains(&n), "32 tiles at 7 a tick: 4 + {n}");
     let looks = &w.stream().sprites;
     assert!(!looks["lead"].pending);
 }
@@ -470,4 +493,38 @@ fn prerelease_a_row_half_closes_its_mouth_between_notes() {
             );
         }
     }
+}
+
+/// Each screen holds its own tileset, so a change streams the new scene's
+/// whole tileset at 7 tiles a tick behind the fade-out and the map draw:
+/// ldh-ir tile_slots.rs counts Stage 229, Chooser 176, Flair 239 and
+/// Options 117 tiles (`ldh budget --rom`, which scripts/music_screens.py
+/// keeps under the 255 a scene holds), and the interpreter's `loading`
+/// holds for them. The ticks from Select to a settled change are the
+/// tiles over 7, plus the fade-out and the map's draw, plus the fade-in.
+#[test]
+fn each_scene_changes_within_its_tileset_stream_and_the_fades() {
+    let files = files();
+    let checked = check(&files);
+    let mut w = Walk::new(&checked, None);
+    w.settle();
+    let mut took = Vec::new();
+    for (to, tiles) in [
+        ("Chooser", 176),
+        ("Flair", 239),
+        ("Options", 117),
+        ("Stage", 229),
+    ] {
+        w.press(Button::Select);
+        let n = w.settle();
+        assert_eq!(w.scene(), to);
+        let least = tiles / 7;
+        assert!(
+            (least..=least + 16).contains(&(n as usize)),
+            "to {to}: {n} ticks for {tiles} tiles"
+        );
+        took.push((to, n));
+    }
+    // The measured ticks, for the record: the loop above fails on drift.
+    assert_eq!(took.len(), 4, "{took:?}");
 }

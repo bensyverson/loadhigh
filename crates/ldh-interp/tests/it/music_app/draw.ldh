@@ -121,7 +121,7 @@ proc sign() {                                // what the banner and the header s
   for d in 0..8 {
     if piece.patterns[d].own { own += (1 as u16) << d }
   }
-  let trick = piece.patterns[shown].parts[pick].trick as u16
+  let trick = piece.patterns[source].parts[pick].trick as u16
   let b = (shown as u16) + own * 8
   let h = (shown as u16) + trick * 8 + (pick as u16) * 64 + (piece.lineup[pick] as u16) * 256
   if b != bsig {
@@ -292,7 +292,7 @@ proc band_row(y: u8) {                       // map rows 2 to 17: four creatures
 proc header(y: u8) {                         // the creature view's rows 0 to 3
   let w = 1 + FIRST[pick] + min(piece.lineup[pick], SIZE[pick] -| 1)     // the creature's name, after the song's
   let r = ROLE_AT[pick]
-  let c = piece.patterns[shown].parts[pick].trick as u8
+  let c = piece.patterns[source].parts[pick].trick as u8
   let costume_at = 5 + ROLE_LEN[pick]
   for x in 0..20 {
     var id = BAR

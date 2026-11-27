@@ -1,0 +1,82 @@
+"""music_screens.py: each screen's tileset fits the scene, has no duplicate tile, starts blank and
+draws what the mockup does, the chooser holds the real creatures' pictures, and the files checked in
+beside the app (crates/ldh-interp/tests/it/music_app/{pick,flair,opts}.ldh and art/*.pixels) are
+what the script writes."""
+
+import os
+import sys
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import music_screens as sc  # noqa: E402
+import music_ui as ui  # noqa: E402
+
+APP = os.path.join(ui.ROOT, "crates", "ldh-interp", "tests", "it", "music_app")
+
+
+class Budget(unittest.TestCase):
+    def test_each_tileset_fits_a_scene(self):
+        for make in sc.SCREENS:
+            s = make()
+            self.assertLessEqual(len(s.t.pixels), sc.BUDGET, s.name)
+
+    def test_no_two_tiles_are_the_same_pixels(self):
+        for make in sc.SCREENS:
+            s = make()
+            self.assertEqual(len(set(s.t.pixels)), len(s.t.pixels), s.name)
+
+    def test_the_first_tile_is_blank(self):
+        for make in sc.SCREENS:
+            self.assertEqual(set(make().t.pixels[0]), {ui.LIGHT})
+
+    def test_the_four_tilesets_total_more_than_a_scene_so_they_are_scoped(self):
+        total = sum(len(make().t.pixels) for make in sc.SCREENS) + 229    # Stage's, from music_ui
+        self.assertGreater(total, 255)
+
+
+class Chooser(unittest.TestCase):
+    def test_the_fifteen_creatures_pictures_are_sixty_tiles_four_each(self):
+        s = sc.chooser()
+        cand = [t for name, values, _ in s.tables if name == "P_CAND" for t in values]
+        self.assertEqual(len(cand), 60)
+        picked = {n.split(" ")[1] for n in s.t.notes if n.startswith("candidate")}
+        self.assertEqual(picked, set(sc.CAST))
+
+    def test_the_map_has_a_divider_and_a_rule_in_each_row(self):
+        s = sc.chooser()
+        for r in range(4):
+            self.assertEqual(s.grid[2 + 4 * r + 3][4], s.divrule)
+            self.assertEqual(s.grid[2 + 4 * r + 3][10], s.rule)
+
+
+class Flair(unittest.TestCase):
+    def test_a_hat_icon_is_wider_at_the_crown_for_a_wider_duty(self):
+        def crown(kind):
+            g = sc.hat_icon(kind)
+            return sum(1 for x in range(16) if g[6][x] == ui.BLACK)
+        self.assertEqual([crown(k) for k in ("EIGHTH", "QUARTER", "HALF")], [2, 4, 8])
+
+    def test_every_hat_and_trick_has_an_icon_of_its_own(self):
+        icons = [tuple(map(tuple, sc.hat_icon(k))) for k in sc.HATS]
+        icons += [tuple(map(tuple, sc.trick_icon(k))) for k in sc.TRICKS]
+        self.assertEqual(len(set(icons)), len(icons))
+
+
+class Options(unittest.TestCase):
+    def test_a_sharp_keys_picker_cell_is_the_sharp_sign_alone(self):
+        s = sc.options()
+        cells = next(v for n, v, _ in s.tables if n == "O_KEYCELL")
+        self.assertEqual(len(cells), 24)
+        self.assertEqual(cells[1], cells[3])      # C# and D# are the same sign
+        self.assertNotEqual(cells[0], cells[12])  # the selected one is inverted
+
+
+class Files(unittest.TestCase):
+    def test_what_is_checked_in_is_what_the_script_writes(self):
+        for path, text in sc.files(APP).items():
+            with open(path) as f:
+                self.assertEqual(f.read(), text, path)
+
+
+if __name__ == "__main__":
+    unittest.main()
