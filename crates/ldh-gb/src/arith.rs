@@ -33,8 +33,11 @@ fn div(
     b: &Operand,
 ) -> Result<(), EmitError> {
     let n = width(dst);
+    // A byte's quotient and remainder are `DivU8`'s eight steps; its words'
+    // high bytes are neither read nor written.
+    let words = if n == 1 { 1 } else { 2 };
     for (o, word) in [(x, "hDivN"), (b, "hDivD")] {
-        for i in 0..2 {
+        for i in 0..words {
             if i < n {
                 load_byte(a, o, i);
             } else {
@@ -43,7 +46,7 @@ fn div(
             a.op(format!("ldh [{word} + {i}], a"));
         }
     }
-    a.op("call DivU16");
+    a.op(if n == 1 { "call DivU8" } else { "call DivU16" });
     div_result(a, quotient, dst)
 }
 

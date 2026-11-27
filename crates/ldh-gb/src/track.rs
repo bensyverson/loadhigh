@@ -25,6 +25,8 @@
 
 use crate::flow::{self, Args, Line};
 
+mod ind;
+
 /// Runs the tracker over the scripts' and routines' sections of `code`,
 /// leaving every other section as it is.
 pub fn run(code: &str) -> String {
@@ -125,6 +127,8 @@ struct State {
     base: V,
     mem: Vec<(Place, V)>,
     next: u32,
+    /// What `HL` holds, when the last `rarg` prologue set it (ind.rs).
+    ind: Option<ind::At>,
 }
 
 impl State {
@@ -134,6 +138,7 @@ impl State {
             base: V::Const(0),
             mem: Vec::new(),
             next: 0,
+            ind: None,
         };
         s.reset();
         s
@@ -151,6 +156,7 @@ impl State {
         }
         self.base = self.r[D];
         self.mem.clear();
+        self.ind = None;
     }
 
     /// The plain byte an operand like `[hl]` or `[$C123]` names.
@@ -186,6 +192,7 @@ impl State {
     fn store(&mut self, operand: &str, v: Option<V>) {
         match self.place(operand) {
             Some(p) => {
+                self.ind_stored(&p);
                 self.mem.retain(|(q, _)| !p.may_alias(q));
                 let v = v.unwrap_or_else(|| self.fresh());
                 self.mem.push((p, v));
@@ -338,6 +345,10 @@ fn rewrite(lines: &[&str]) -> Vec<String> {
             }
             Line::Insn(op, args) => (op, args),
         };
+        if let Some(n) = ind::rewrite(&mut s, &lines[i..], &mut out) {
+            i += n;
+            continue;
+        }
         if let Some(k) = a1_at(&lines[i..])
             && let Some(rep) = a1_shortcut(&s, k, &lines[i + 4..])
         {

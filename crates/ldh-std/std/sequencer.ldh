@@ -273,12 +273,18 @@ proc settle(inout t: Track, part: Part, v: sound.Voice) {   // every tick after 
     sound.sweep(sound.Sweep(way: t.way))     // stopped with its way kept: clearing it after a downward step turns pulse one off
     sound.tune(.pulse1, bent(t.pitch, t.bend, t.under))
   }
-  if part.resting || !t.heard { return }
+  if v != .wave || part.resting || !t.heard { return }
   let pace = t.env.pace
-  if v != .wave || pace == 0 || t.since % pace != 0 || t.since / pace > 2 { return }
+  if pace == 0 { return }
+  var n: u8 = 0                              // full, half and a quarter are 1, 2, 3: down is louder to softer
+  if t.since == pace {
+    n = 1                                    // the first pace, then the second: no division on a tick that has none to find
+  } else if t.since >= pace && t.since - pace == pace {
+    n = 2
+  }
+  if n == 0 { return }
   let first = wave_level(softened(t.env.level, t.soft)) as u8
   if first == 0 { return }
-  let n = t.since / pace                     // full, half and a quarter are 1, 2, 3: down is louder to softer
   let lv = if t.env.way == .down { min(first + n, 3) } else { max(first -| n, 1) }
   sound.volume(lv as sound.Level)
 }

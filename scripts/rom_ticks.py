@@ -12,8 +12,8 @@ Three views of one ROM built by `ldh build GAME --out DIR/NAME.gb` (its .sym, .m
   steps   ROM VAR [--count N]  frames and ticks between changes of the layout's VAR (for the music
                                app, `vars.clock.at`: a step), N changes after the first, from
                                when `vars.clock.playing` (or --start VAR) is 1.
-  profile ROM TICKS [--frames N]
-                               gbcli's --profile over N frames (default 300) after 120, each routine
+  profile ROM TICKS [--frames N] [--from F]
+                               gbcli's --profile over N frames (default 300) after F (default 120), each routine
                                attributed to the declaration its section came from (the .map's
                                FILE:LINE:WHAT names, as `ldh measure` does), in M-cycles per tick:
                                TICKS is the number of ticks the run made (the ticks word's delta).
@@ -112,9 +112,9 @@ def sections(map_text):
     return out
 
 
-def profile(rom, tick_count, frames):
+def profile(rom, tick_count, frames, first=120):
     session = "rp" + uuid.uuid4().hex[:8]
-    boot(rom, session, "--frames", "120")
+    boot(rom, session, "--frames", str(first))
     r = gbcli(rom, session, "run", "--frames", str(frames), "--profile", "--top", "90")
     secs = sections(open(os.path.splitext(rom)[0] + ".map").read())
 
@@ -149,13 +149,14 @@ def main():
     p.add_argument("rom")
     p.add_argument("ticks", type=int)
     p.add_argument("--frames", type=int, default=300)
+    p.add_argument("--from", dest="first", type=int, default=120, help="the frame the profile starts at (default 120)")
     a = ap.parse_args()
     if a.verb == "ticks":
         ticks(a.rom, a.frames, a.first, a.series)
     elif a.verb == "steps":
         steps(a.rom, a.var, a.count, a.start)
     else:
-        profile(a.rom, a.ticks, a.frames)
+        profile(a.rom, a.ticks, a.frames, a.first)
 
 
 if __name__ == "__main__":

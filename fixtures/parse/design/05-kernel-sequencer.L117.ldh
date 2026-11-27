@@ -427,7 +427,16 @@ proc run() {                                 // every scene, every tick: the son
     turn_to(n)
   }
   let src = source
-  for i in 0..4 { sequencer.perform(&tracks[i], clock, piece.key, piece.insts[i], piece.patterns[src].parts[i], i as sound.Voice) }
+  // One call a row, not a loop: each row's three computed indexes (tracks, insts, parts) are
+  // constants, about 1,000 M-cycles a tick on the ROM.
+  sequencer.perform(&tracks[0], clock, piece.key, piece.insts[0], piece.patterns[src].parts[0],
+    .pulse1)
+  sequencer.perform(&tracks[1], clock, piece.key, piece.insts[1], piece.patterns[src].parts[1],
+    .pulse2)
+  sequencer.perform(&tracks[2], clock, piece.key, piece.insts[2], piece.patterns[src].parts[2],
+    .wave)
+  sequencer.perform(&tracks[3], clock, piece.key, piece.insts[3], piece.patterns[src].parts[3],
+    .noise)
   if shown != worn {
     worn = shown
     for i in 0..4 { wear(i) }

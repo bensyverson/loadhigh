@@ -5,11 +5,13 @@
 //! it plays untouched draws a few cells (music_app/draw.ldh), which this
 //! file holds the ROM to: from frame 120, with the app's default song and no
 //! key pressed, no frame lags and the ticks word advances once a frame.
-//! (A song with notes in it costs the sequencer more than a frame on a tick
-//! that starts three notes, drawing or no drawing; that is the step clock's
-//! to fix, project/2026-11-26-music-tick-cost.md.) Pre-release: it builds the
-//! app and runs 420 frames through gbcli, and a time bound fails by chance
-//! on a busy machine.
+//! Leaf nWdjSb: the same holds for a song with notes in it, where a tick
+//! that starts notes (`sequencer.begin`, `strike`, `sing`) is the costliest
+//! (project/2026-11-26-music-tick-cost.md): the app's default song is
+//! rewritten to a note every 4, 8, 4 and 2 steps, and to a note every step,
+//! in a copy of the app. The untouched song's is pre-release (it builds the
+//! app and runs 420 frames through gbcli); the two with notes are red probes,
+//! which note-start work alone has not brought under a frame.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -64,15 +66,72 @@ fn address(rom: &Path, name: &str) -> u16 {
     u16::from_str_radix(at.trim_start_matches('$'), 16).unwrap()
 }
 
+/// A copy of the app in `dir` whose default song has row `r` playing a note
+/// every `every[r]` steps, each as long as the gap (scripts/music_song.py
+/// does the same rewrite; keep the two in step).
+fn composed_app(dir: &Path, every: [u8; 4]) -> PathBuf {
+    let app = dir.join("app");
+    copy_tree(&Path::new(env!("CARGO_MANIFEST_DIR")).join(APP), &app);
+    let path = app.join("music.ldh");
+    let text = std::fs::read_to_string(&path).unwrap();
+    let anchor = "  for i in 0..4 { cast_in(i) }\n}\n";
+    assert_eq!(text.matches(anchor).count(), 1, "defaults() changed shape");
+    let list = every.map(|e| e.to_string()).join(", ");
+    let song = format!(
+        "  for i in 0..4 {{ cast_in(i) }}\n  for r in 0..4 {{\n    for k in 0..16 {{\n      if k % SONG_EVERY[r] == 0 {{\n        let n = if r == 3 {{ (k % 3) + 1 }} else {{ ((k * 3 + r) % 8) + 1 }}\n        piece.patterns[0].parts[r].steps[k] = sequencer.Step(note: n, len: SONG_EVERY[r])\n      }}\n    }}\n  }}\n}}\nlet SONG_EVERY: u8[4] = [{list}]\n"
+    );
+    std::fs::write(&path, text.replace(anchor, &song)).unwrap();
+    app
+}
+
+fn copy_tree(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for entry in std::fs::read_dir(from).unwrap() {
+        let entry = entry.unwrap();
+        let name = entry.file_name();
+        if name == "mod.rs" {
+            continue;
+        }
+        if entry.file_type().unwrap().is_dir() {
+            copy_tree(&entry.path(), &to.join(&name));
+        } else {
+            std::fs::copy(entry.path(), to.join(&name)).unwrap();
+        }
+    }
+}
+
 #[test]
 #[ignore = "pre-release timing: builds the music app and runs 420 frames of gbcli"]
 fn prerelease_timing_the_music_app_plays_untouched_a_tick_every_frame() {
+    let game = Path::new(env!("CARGO_MANIFEST_DIR")).join(APP);
+    a_tick_every_frame("untouched", &game);
+}
+
+#[test]
+#[ignore = "red probe: a tick that starts notes costs 22k to 24k M-cycles of a 17,556 frame (project/2026-11-26-music-tick-cost.md, leaf nWdjSb); builds the app and runs 420 frames of gbcli"]
+fn a_song_with_notes_plays_a_tick_every_frame() {
+    let dir = work("sparse");
+    let game = composed_app(&dir, [4, 8, 4, 2]);
+    a_tick_every_frame("sparse", &game);
+}
+
+#[test]
+#[ignore = "red probe: a tick that starts notes costs 22k to 24k M-cycles of a 17,556 frame (project/2026-11-26-music-tick-cost.md, leaf nWdjSb); builds the app and runs 420 frames of gbcli"]
+fn a_note_on_every_step_plays_a_tick_every_frame() {
+    let dir = work("dense");
+    let game = composed_app(&dir, [1, 1, 1, 1]);
+    a_tick_every_frame("dense", &game);
+}
+
+/// Builds `game` and holds the ROM to a tick a frame from frame `SETTLE`.
+fn a_tick_every_frame(name: &str, game: &Path) {
     let Some(bin) = gbcli() else {
         eprintln!("skipped: no gbcli (set LDH_GBCLI)");
         return;
     };
-    let dir = work("untouched");
-    let game = Path::new(env!("CARGO_MANIFEST_DIR")).join(APP);
+    // The composed apps' folders live in `work(name)`; the build and its
+    // session go in a folder of their own beside it.
+    let dir = work(&format!("{name}-rom"));
     let rom = dir.join("music.gb");
     let built = Command::new(env!("CARGO_BIN_EXE_ldh"))
         .args(["build", &game.display().to_string(), "--out"])

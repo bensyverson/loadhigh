@@ -464,7 +464,10 @@ fn measure_of_the_platformer_reports_its_gameplay_worst() {
     // game's own hazard flag read from `Hit.hazard`. Then leaf BMbKFl's
     // in-place wide add (-87, ldh-gb chain.rs ▸ in_place): the hero's
     // `pos += vel` adds through HL without the round trip through hWide.
-    assert_eq!(level["display_off"][0]["m"], 17_599, "{out}");
+    // Then leaf nWdjSb's pointer tracking (-174, ldh-gb track/ind.rs): a field
+    // read through a pointer after another through the same one steps HL
+    // instead of loading the pointer again.
+    assert_eq!(level["display_off"][0]["m"], 17_425, "{out}");
     assert_eq!(level["ticks"], 19, "{out}");
     assert_ne!(level["worst"]["tick"], 0, "{out}");
     assert!(
@@ -485,7 +488,9 @@ fn measure_of_the_platformer_reports_its_gameplay_worst() {
 /// to 13,247 and tick 0 to 17,686: `platformer.pad()`'s `Controls`, passed
 /// to `try_jump`, its result, and the game's flag from `Hit.hazard`. Leaf
 /// BMbKFl's in-place wide add (`pos += vel` through HL, with no round trip
-/// through hWide) moved tick 1 to 13,160 and tick 0 to 17,599.
+/// through hWide) moved tick 1 to 13,160 and tick 0 to 17,599. Leaf nWdjSb's
+/// pointer tracking (track/ind.rs: HL stepped from one field through a
+/// pointer to the next) moved them to 12,978 and 17,425.
 #[test]
 fn measure_prints_a_display_off_tick_under_its_scene() {
     let Some(bin) = gbcli() else {
@@ -513,8 +518,8 @@ fn measure_prints_a_display_off_tick_under_its_scene() {
     assert_eq!(
         out,
         "measured fixtures/programs/plat.ldh on dmg: 4 logic ticks, frame 17,556 M-cycles
-scene Level: worst tick 1, 13,160 M-cycles (75.0%), of 3 ticks
-  display-off tick 0: 17,599 M-cycles (100.2%), exempt
+scene Level: worst tick 1, 12,978 M-cycles (73.9%), of 3 ticks
+  display-off tick 0: 17,425 M-cycles (99.3%), exempt
 scene GameOver: not reached
 "
     );

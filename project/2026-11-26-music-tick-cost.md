@@ -188,3 +188,108 @@ tick, where it was all four in one tick of 35k M.
   plays untouched, so their idle ticks are the floor above; the paint after a scene begins or a button
   is 16 cells a tick, 28k to 38k M (a pick_cell costs 1.1k M with its callees), which this leaf did not
   spread, because spreading it lengthens the scene change it was told not to.
+
+## Leaf nWdjSb: note starts (base commit f3540864, 2026-11-27)
+
+Ben ruled the note-start work is cut first and the elapsed-frames step clock (option B) is not built.
+This leaf cut what it could find, general first, and **did not reach either criterion**: with notes
+the worst tick fell from 24.7k to 21.5k M of a 17,556 frame, and the number of ticks over a frame did
+not change. What remains is below.
+
+Songs, all in a copy of the app whose default song is rewritten (`scripts/music_song.py DIR E0 E1 E2
+E3 [--no-draw]`: row r plays a note every Er steps, each as long as the gap; the Rust twin is
+`crates/ldh/tests/it/music_ticks_rom.rs ▸ composed_app`). Built with `ldh build DIR --out OUT/music.gb`
+(OUT with a `.gbcli/` in it), measured with `python3 -I scripts/rom_ticks.py ticks OUT/music.gb`
+(frames 120 to 420) and `... steps OUT/music.gb vars.clock.at --count 100` (the mean below is the
+steps after the first four, which the start-up lags). "Before" is f3540864's tree, built in a scratch
+worktree; frame counts and cycles are the emulator's, so a loaded machine does not move them.
+
+| notes every 4, 8, 4, 2 steps | no drawing before | no drawing after | drawing before | drawing after |
+|---|---|---|---|---|
+| ticks in 300 frames | 290 | 290 | 285 | 290 |
+| mean, median, p90, worst (M) | 13,410, 12,971, 14,511, 24,694 | 11,267, 11,217, 11,694, 21,462 | 16,033, 15,725, 17,217, 25,695 | 13,891, 13,723, 14,467, 22,571 |
+| over a frame | 10 of 290 | 10 of 290 | 15 of 285 | 10 of 290 |
+| frames a step (steady) | 7.708 | 7.708 | 7.812 (max 11) | 7.708 (max 9) |
+
+| a note every step | no drawing before | no drawing after | drawing before | drawing after |
+|---|---|---|---|---|
+| ticks in 300 frames | 264 | 265 | 257 | 265 |
+| mean, median, p90, worst (M) | 14,643, 13,178, 23,295, 24,769 | 12,254, 11,235, 20,615, 21,495 | 17,256, 16,104, 24,296, 25,770 | 14,901, 13,941, 21,724, 22,604 |
+| over a frame | 36 of 264 | 35 of 265 | 43 of 257 | 35 of 265 |
+| frames a step (steady) | 8.458 | 8.458 | 8.635 (max 11) | 8.458 (max 9) |
+
+The floor fell 2.1k M a tick and the worst tick 3.2k, but a tick that starts three or four notes is
+still 21k to 22k, so every step that starts notes still has one two-frame tick and the step is 7.71
+frames (spec 7.47) or 8.46 (spec 7.47). Drawing no longer adds to the lag: the steady step with drawing
+on is the one without.
+
+### What was done
+
+1. **A byte `/` and `%` is `DivU8`** (`ldh-gb/src/div.asm`, `arith.rs ▸ div`), eight steps where
+   `DivU16` took sixteen, and no high bytes stored: 577 to about 125 M a division. `settle` did two on
+   every tick the wave sounds (DivU16 was 903 M a tick of the profile below).
+2. **`settle` divides nothing** (`std/sequencer.ldh`): the wave's level steps when `since` is `pace` or
+   twice it, found by comparing; `v != .wave` is tested before the part's and the track's fields.
+   05's listing carries the same text. What the sequencer sounds on a tick is unchanged (the sound
+   tests, the audio-log comparisons and the other users of std.sequencer are as they were).
+3. **A field through a pointer after another through the same pointer steps `HL`** (`ldh-gb/src/track/
+   ind.rs`, run by the register tracker): `rarg`'s prologue (`ld hl, PTR` / `ld a, [hl+]` / `ld h, [hl]` /
+   `add k` / `ld l, a`, 13 to 14 M) is `inc l`, `dec l` or `inc hl` (up to three) or a short add from the
+   last one, when neither `HL` nor the pointer's two bytes changed since and the flags and `A` allow
+   it, as A1's shortcut does. It reaches every program that reads fields through a parameter: the
+   platformer's tick 1 fell from 13,160 to 12,978 M and its display-off tick from 17,599 to 17,425
+   (`measure_display_off.rs`'s pinned figures moved with it). It needs the two reads to follow each
+   other in one straight line, and the lowering ends a line at every `if`, so most of std.sequencer's
+   reads do not (below).
+4. **`run` calls `perform` four times** (music.ldh, and 05's listing, which a test holds equal), not in
+   a `for` over `i`: each row's `tracks[i]`, `piece.insts[i]` and `piece.patterns[src].parts[i]` is a
+   constant, where a computed index of a 23, 28 or 35 byte element costs 60 to 100 M (`run`'s own
+   1,466 M a tick fell to 590). That is the biggest single piece here, 1.0k to 1.1k M a tick, and it is the
+   app's, not the toolchain's.
+
+Tried and left: `ROWS[i]` for `high`'s `32 * i` (-40 M a call, not kept); `ldh-opt`'s `INLINE_OPS`
+from 16 to 48 or 80 (-560 M a tick on the mean and -770 on the worst; a global change to every
+program's code size, so it wants its own leaf, and a call-with-constant-arguments rule would be the
+form to try).
+
+### Where the spike tick is
+
+Profile of one tick that starts four notes (frames 126 to 128 of the sparse song, drawing on, with
+changes 1 to 3 in and 4 not yet, `rom_ticks.py profile OUT/music.gb 1 --frames 3 --from 126`): `begin` with its
+callees is 10.8k of the tick's 23k M, 2.7k a note: `begin` itself 2,461 for four, `strike` 2,107,
+`sing` 2,076, `sound.pulse` 1,190, `tone` 870, `period_at` 597, `sound.noise` and `wave` 570 more. They
+are not dominated by any one thing: each is 20 to 40 field reads and writes through a pointer
+parameter (`t`, `inst`, `part`), 13 to 16 M each, and calls with five or six parameters. The
+floor tick (the 4 tracks' `perform`, 4 actors' `high` and `singing`, the sprite loop) is 11.3k without
+drawing.
+
+### What remains, and what would reach it
+
+A tick that starts four notes needs about 5k M less (21.5k to 17.5k) with the app's drawing as it
+is, and note-start work as it can be found in the library and the app is about a third of that. The
+rest is the compiler's code for a field through a pointer, which a `ldh-gb` change could halve:
+
+- **Cache the pointer across a block.** The lowering ends a straight line at every `if`, so the
+  tracker restarts `HL` at each branch; most of begin, strike and sing is short blocks. Carrying the
+  pointer through a join (all predecessors agree) or keeping the two or three live pointers in `BC`
+  and `DE`'s spare half are the two forms; both are register allocation.
+- **A copy through two pointers** (`t.env = inst.env`, five of them in `strike`) is two prologues a
+  byte, about 31 M against 8 for an absolute copy; `copy_runs.rs` only loops a run from a pointer to
+  an absolute place.
+- **Computed indexes** (`piece.patterns[source].parts[i & 3].resting` in `awake`, 60 to 100 M each, in
+  `high` and `singing`, 2.6k M a tick together) cost what the unrolled `perform` loop did. A
+  constant-argument inline rule, or a bound on `i & 3` that lets the multiply be `ld`/`add`, would take
+  most of it; in the app, a mask of resting rows refreshed at the start of the first actor would too,
+  but every place that edits `resting` or the source pattern would then have to agree with it.
+- **Or option B** (a step clock counting frames), which Ben ruled against for now.
+
+### Tests
+
+`music_ticks_rom.rs` holds the untouched song to a tick a frame as before
+(`prerelease_timing_the_music_app_plays_untouched_a_tick_every_frame`, still green) and has two red
+probes for the songs above, `a_song_with_notes_plays_a_tick_every_frame` (15 lagging frames of 300
+before, 10 after, with drawing) and `a_note_on_every_step_plays_a_tick_every_frame` (43, then 35), which
+stay `#[ignore]` as red probes (not `prerelease_`, so the pre-release suite is not red) until a later
+leaf brings the tick under a frame. New: `gb_track_ind.rs` (the tracker's rules on hand-written
+code), `gb_track_pointer.rs` (ROM against interpreter), `div_u8.rs` (the routine each width calls, and
+every pair of edge values against the interpreter), `seq_settle.rs` (no division in `settle`).

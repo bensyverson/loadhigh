@@ -543,7 +543,16 @@ proc run() {                                 // every scene, every tick: the son
     turn_to(n)
   }
   let src = source
-  for i in 0..4 { sequencer.perform(&tracks[i], clock, piece.key, piece.insts[i], piece.patterns[src].parts[i], i as sound.Voice) }
+  // One call a row, not a loop: each row's three computed indexes (tracks, insts, parts) are
+  // constants, about 1,000 M-cycles a tick on the ROM.
+  sequencer.perform(&tracks[0], clock, piece.key, piece.insts[0], piece.patterns[src].parts[0],
+    .pulse1)
+  sequencer.perform(&tracks[1], clock, piece.key, piece.insts[1], piece.patterns[src].parts[1],
+    .pulse2)
+  sequencer.perform(&tracks[2], clock, piece.key, piece.insts[2], piece.patterns[src].parts[2],
+    .wave)
+  sequencer.perform(&tracks[3], clock, piece.key, piece.insts[3], piece.patterns[src].parts[3],
+    .noise)
   if shown != worn {
     worn = shown
     for i in 0..4 { wear(i) }
@@ -1396,12 +1405,18 @@ proc settle(inout t: Track, part: Part, v: sound.Voice) {   // every tick after 
     sound.sweep(sound.Sweep(way: t.way))     // stopped with its way kept: clearing it after a downward step turns pulse one off
     sound.tune(.pulse1, bent(t.pitch, t.bend, t.under))
   }
-  if part.resting || !t.heard { return }
+  if v != .wave || part.resting || !t.heard { return }
   let pace = t.env.pace
-  if v != .wave || pace == 0 || t.since % pace != 0 || t.since / pace > 2 { return }
+  if pace == 0 { return }
+  var n: u8 = 0                              // full, half and a quarter are 1, 2, 3: down is louder to softer
+  if t.since == pace {
+    n = 1                                    // the first pace, then the second: no division on a tick that has none to find
+  } else if t.since >= pace && t.since - pace == pace {
+    n = 2
+  }
+  if n == 0 { return }
   let first = wave_level(softened(t.env.level, t.soft)) as u8
   if first == 0 { return }
-  let n = t.since / pace                     // full, half and a quarter are 1, 2, 3: down is louder to softer
   let lv = if t.env.way == .down { min(first + n, 3) } else { max(first -| n, 1) }
   sound.volume(lv as sound.Level)
 }
