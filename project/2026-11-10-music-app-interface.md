@@ -44,6 +44,8 @@ Paused, the app is a step editor: walk to a beat, pick a note, press A. **Left a
 
 *Added 2026-11-26* (Ben's clarification, 05's second note of that date): a step that a longer note covers, other than the note's first step, ignores A pressed alone (no new note, and the covering note is not clipped, replaced or moved). With A held there the arrows edit the covering note, not the step: right and left move the note's end (one step each, never below one step, never past the next note or the bar's last step), up and down move it along the scale with the vertical cursor following, and the cursor's step and the note's start stay put. A shortened note may end before the cursor's step, and A keeps editing the note it took hold of on the keydown. Only up and down sound it.
 
+*Built 2026-11-26* (leaf `0pGDRz`, 05-kernel-sequencer.md ▸ the note of that date): four song slots, each a save of its own, with a fifth save that remembers the last slot used, so the app opens on that slot's song (an empty slot opens as the default song, empty in C major at 120); changing the slot in the song's options saves the song in hand first, and Start's pause saves into the slot in use. The focused row is a `focus` the screens can draw: Options' rows are slot, key, scale and tempo (up and down pick, left and right change), the chooser's the four creature rows, and Flair's the who, hat and trick rows, where A steps forward and B back. In Flair, B no longer leaves for the band view: Select continues the app's round of scenes (Stage, Chooser, Flair, Options, Stage).
+
 
 ## The screens
 

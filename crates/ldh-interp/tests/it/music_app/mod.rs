@@ -118,7 +118,7 @@ fn its_test_blocks_pass() {
         .map(|r| (r.name.clone(), r.outcome.clone()))
         .collect();
     assert!(failed.is_empty(), "{failed:#?}");
-    assert_eq!(run.reports.len(), 40);
+    assert_eq!(run.reports.len(), 53);
 }
 
 /// A player at the buttons: each press is one tick held and one let go.
@@ -212,8 +212,9 @@ impl<'a> Walk<'a> {
 }
 
 /// Walks Stage, Chooser, Flair and Options and back with Select, presses
-/// every button each scene gives, and leaves each of the other three by
-/// B and Chooser by A too, with no stop of any kind.
+/// every button each scene gives, and leaves Chooser and Options by B (Chooser
+/// by A too; B steps a choice back in Flair, which Select leaves), with no
+/// stop of any kind.
 fn walk(placement: Option<Placement>) {
     let placed = placement.is_some();
     let files = files();
@@ -259,11 +260,18 @@ fn walk(placement: Option<Placement>) {
     w.press(Button::Select);
     w.settle();
     assert_eq!(w.scene(), "Chooser");
+    w.press(Button::Up);
+    w.press(Button::Down);
     w.press(Button::Right);
     assert_eq!(w.pending("lead"), placed, "the who part's tiles");
     w.settle();
     assert!(!w.pending("lead"));
     assert_eq!(w.look("lead", "who"), "sophia");
+    w.press(Button::Left);
+    w.settle();
+    assert_eq!(w.look("lead", "who"), "froggy", "left steps back");
+    w.press(Button::Right);
+    w.settle();
     w.press(Button::A);
     w.settle();
     assert_eq!(w.scene(), "Stage");
@@ -278,14 +286,21 @@ fn walk(placement: Option<Placement>) {
     w.press(Button::Select);
     w.settle();
     assert_eq!(w.scene(), "Flair");
+    // The who row first, then the hat row and the trick row.
+    assert_eq!(w.var("focus"), 0);
+    w.press(Button::Up);
+    w.press(Button::Down);
+    w.press(Button::Down);
+    assert_eq!(w.var("focus"), 1);
     // A pulse row's hat is 14 tiles since frames share slots (04 §7 ▸
     // Sprite parts, Revision 168), which land within a press's two ticks,
-    // so `pending` is read on the tick Up is held.
-    w.step(&[Button::Up]);
+    // so `pending` is read on the tick A is held.
+    w.step(&[Button::A]);
     assert_eq!(w.pending("lead"), placed, "the hat part's tiles");
     w.step(&[]);
     w.settle();
-    w.press(Button::Right);
+    w.press(Button::Down);
+    w.press(Button::A);
     assert_eq!(w.pending("lead"), placed, "the trick part's tiles");
     w.settle();
     assert!(!w.pending("lead"));
@@ -293,22 +308,45 @@ fn walk(placement: Option<Placement>) {
     assert_eq!(w.look("lead", "trick"), "shades");
     w.press(Button::B);
     w.settle();
-    assert_eq!(w.scene(), "Stage");
-    w.press(Button::Select);
+    assert_eq!(w.look("lead", "trick"), "plain", "B steps back");
+    w.press(Button::A);
     w.settle();
-    w.press(Button::Select);
-    w.settle();
+    assert_eq!(w.look("lead", "trick"), "shades");
+    w.press(Button::Right);
+    w.press(Button::Left);
+    assert_eq!(w.scene(), "Flair", "B no longer leaves Flair");
     // Options.
     w.press(Button::Select);
     w.settle();
     assert_eq!(w.scene(), "Options");
+    w.press(Button::Down);
     w.press(Button::Right);
     w.press(Button::Left);
     w.press(Button::Left);
     assert_eq!(w.var("piece.key.root"), 11);
+    w.press(Button::Down);
+    w.press(Button::Right);
+    w.press(Button::Left);
+    assert_eq!(w.var("piece.key.scale"), 0);
+    w.press(Button::Down);
+    w.press(Button::Right);
+    w.press(Button::Left);
+    w.press(Button::Left);
+    assert_eq!(w.var("piece.tempo"), 5);
     w.press(Button::Up);
-    w.press(Button::Down);
-    w.press(Button::Down);
+    w.press(Button::Up);
+    w.press(Button::Up);
+    assert_eq!(w.var("focus"), 0);
+    w.press(Button::Right);
+    assert_eq!(w.var("slot"), 1, "the next song slot, an empty one");
+    assert_eq!(w.var("piece.key.root"), 0);
+    w.press(Button::Left);
+    assert_eq!(w.var("slot"), 0);
+    assert_eq!(
+        w.var("piece.key.root"),
+        11,
+        "slot 0 kept the song as it was left"
+    );
     assert_eq!(w.var("piece.tempo"), 5);
     w.press(Button::B);
     w.settle();
@@ -323,8 +361,8 @@ fn walk(placement: Option<Placement>) {
     assert_eq!(
         w.scenes,
         [
-            "Stage", "Chooser", "Stage", "Chooser", "Stage", "Chooser", "Flair", "Stage",
-            "Chooser", "Flair", "Options", "Stage", "Chooser", "Flair", "Options", "Stage"
+            "Stage", "Chooser", "Stage", "Chooser", "Stage", "Chooser", "Flair", "Options",
+            "Stage", "Chooser", "Flair", "Options", "Stage"
         ]
     );
 }

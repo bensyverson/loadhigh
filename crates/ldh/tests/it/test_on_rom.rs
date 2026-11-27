@@ -289,12 +289,16 @@ fn prerelease_the_scroller_passes_on_both() {
     );
 }
 
-/// The music app (leaf EugCo6) builds, and all 40 of its tests run on the
+/// The music app (leaf EugCo6) builds, and all 53 of its tests run on the
 /// ROM through all four screens (M15 to M27, leaf BodBhJ: holding A on a
 /// note in the paused creature view extends, shortens and moves it; M28 to
 /// M35: the same on a later step of a longer note, which A alone leaves be;
 /// M36 to M40, leaf paFffw: the band view's and the creature view's map
-/// cells, read through `tile_at`). A sprite's part (M1, M10, M11, M14) and
+/// cells, read through `tile_at`; M41 to M53, leaf 0pGDRz: the four song
+/// slots, each its own save slot with a fifth that remembers the last one
+/// used, and the focused-row buttons of Options, Chooser and Flair; a test
+/// reads `has_save` on the interpreter alone, so these use what a slot
+/// restores instead). A sprite's part (M1, M10, M11, M14) and
 /// `power_cycle` (M13) run on both since leaf h22o4w; an array's elements
 /// since question 925 (a), compared every tick: M6 reads `tracks[0]`
 /// (it was skipped by name), and M1, M4, M7, M10, M11, M13 and M14 read
@@ -346,6 +350,19 @@ fn prerelease_the_music_app_passes_on_both() {
             ("M38", "pass", ""),
             ("M39", "pass", ""),
             ("M40", "pass", ""),
+            ("M41", "pass", ""),
+            ("M42", "pass", ""),
+            ("M43", "pass", ""),
+            ("M44", "pass", ""),
+            ("M45", "pass", ""),
+            ("M46", "pass", ""),
+            ("M47", "pass", ""),
+            ("M48", "pass", ""),
+            ("M49", "pass", ""),
+            ("M50", "pass", ""),
+            ("M51", "pass", ""),
+            ("M52", "pass", ""),
+            ("M53", "pass", ""),
         ],
         Some(PRERELEASE_WALL_GUARD),
     );

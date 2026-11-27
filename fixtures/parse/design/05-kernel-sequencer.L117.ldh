@@ -1,6 +1,6 @@
 use std.sound
 use std.sequencer
-game Music { target: dmg, edition: 1, sram: 8192 }
+game Music { target: dmg, edition: 1, sram: 8192, save_slots: 5 }
 
 // A row of the band: who stands there, the hat (the wave's shape) and the trick's accessory,
 // each a part drawn over all three poses. A family's sheets are its creatures down (09 ▸ Sprite parts),
@@ -34,6 +34,8 @@ record Song {
 }
 
 var piece: Song saved                        // the song: 1,211 bytes, in the save record
+var slot: u8 saved                           // the song slot in use, 0 to 3; slot 4 is the memory of the last one used
+var focus: u8 = 0                            // the row the arrows are on in Chooser, Flair and Options
 var clock: sequencer.Clock
 var tracks: sequencer.Track[4]               // row i plays voice i: pulse one, pulse two, the wave, noise
 var shown: u8 = 0                            // the pattern on screen and under the keys, 0 to 7
@@ -219,6 +221,53 @@ fn next_of(i: u8) -> u8 {                    // the next creature of row i's fam
   return w
 }
 
+fn prev_of(i: u8) -> u8 {                    // the one before it, skipping the other pulse row's creature the same way
+  let r = i & 3
+  var w = (piece.lineup[r] + SIZE[r] - 1) % SIZE[r]
+  if r < 2 && w == piece.lineup[1 -| r] { w = (w + SIZE[r] - 1) % SIZE[r] }
+  return w
+}
+
+proc step_who(i: u8, forward: bool) {        // row i's next or previous creature, heard from its next note
+  let r = i & 3
+  piece.lineup[r] = if forward { next_of(r) } else { prev_of(r) }
+  cast_in(r)
+  wear(r)
+}
+
+fn around(n: u8, count: u8, forward: bool) -> u8 {   // a choice's next or previous, round its count
+  return if forward { (n + 1) % count } else { (n + count - 1) % count }
+}
+
+// ---- the song slots: four songs, and the memory of which one was open last ---------------------
+
+let MEMORY: u8 = 4                           // the save's fifth slot: only its `slot` is read, at power-on
+
+proc defaults() {                            // the song a cartridge starts with, and an empty slot opens as
+  reset()
+  for i in 0..4 { piece.lineup[i] = 0 }
+  piece.lineup[1] = 1                        // Froggy leads and Big Miss Amelia sings harmony; each other row its family's first
+  for i in 0..4 { cast_in(i) }
+}
+
+proc open_slot(n: u8) {                      // song slot n comes back, or the default song when it holds none; the band stands at pattern 1, step 1
+  let loaded = restore(n)
+  if !loaded { defaults() }
+  slot = n
+  worn = 8                                   // every row is dressed again, for the song that came
+  rewind()
+}
+
+proc change_slot(forward: bool) {            // the song in hand is kept first, then the next or previous slot opens and is remembered
+  let was = clock.playing
+  save(slot)
+  let to = if forward { (slot + 1) & 3 } else { (slot + 3) & 3 }
+  slot = to
+  save(MEMORY)
+  open_slot(to)
+  if was { sequencer.resume(&clock) }
+}
+
 // ---- the band ---------------------------------------------------------------------------------
 
 fn bop() -> bool { return clock.playing && (clock.step & 3) < 2 }   // down for the first half of every beat
@@ -300,8 +349,8 @@ proc show(i: u8) {                           // one row's creature, for a scene 
 
 // ---- dressing the band: a part's variant from what the song stores ---------------------------
 
-proc wear(i: u8) {                           // row i shows who plays it and the flair of the pattern shown
-  let pt = piece.patterns[shown].parts[i & 3]
+proc wear(i: u8) {                           // row i shows who plays it and the flair of the pattern heard: an untouched pattern wears what it plays
+  let pt = piece.patterns[source].parts[i & 3]
   let who = piece.lineup[i & 3]
   match i & 3 {
     0 => { wear_lead(who, pt) }
@@ -433,7 +482,7 @@ scene Stage {
   on press start {
     if clock.playing {
       pause()
-      save(0)                                // the band remembers
+      save(slot)                             // the band remembers, in the slot in use
     } else {
       sequencer.resume(&clock)
     }
@@ -497,14 +546,18 @@ scene Stage {
 scene Chooser {
   voices all
   every frame { run() }
+  on press up { focus = (focus + 3) & 3 }   // the row whose creature the arrows change
+  on press down { focus = (focus + 1) & 3 }
   on press right when !loading {             // the next creature of the row's family; the look changes in view
-    piece.lineup[pick] = next_of(pick)
-    cast_in(pick)                            // heard from the row's next note
-    wear(pick)
+    step_who(focus, true)
+  }
+  on press left when !loading {
+    step_who(focus, false)
   }
   on press a { goto Stage seamless fade 4 }
   on press b { goto Stage seamless fade 4 }
   on press select { goto Flair seamless fade 4 }
+  focus = pick
   show(pick)
   loop { yield }
 }
@@ -513,70 +566,67 @@ scene Chooser {
 
 let HATS: u8[4] = [3, 3, 4, 2]               // each row's hats: its part's variants
 
+proc flair(forward: bool) {                  // the focused row's next or previous choice: who the row is, its hat, its trick
+  let pt = piece.patterns[source].parts[pick & 3]   // what is heard, which a pattern nobody changed shares
+  match focus {
+    0 => { step_who(pick, forward) }
+    1 => { dress(pick, around(pt.timbre, HATS[pick & 3], forward), pt.trick) }   // round the row's own hats, so each press is a new one
+    _ => { dress(pick, pt.timbre, around(pt.trick as u8, 6, forward) as sequencer.Trick) }
+  }
+  wear(pick)                                 // the row's sprite shows it as soon as the tiles land
+}
+
 scene Flair {
   voices all
-  hat: u8 = 0                                // the hat and trick being tried, typed as the song stores them
-  trick: sequencer.Trick = .plain
   every frame { run() }
-  on press up when !loading {
-    hat = (hat + 1) % HATS[pick & 3]         // round the row's own hats, so each press is a new one
-    dress(pick, hat, trick)
-    wear(pick)                               // the row's sprite shows it as soon as the tiles land
-  }
-  on press right when !loading {
-    trick = ((trick as u8 + 1) % 6) as sequencer.Trick
-    dress(pick, hat, trick)
-    wear(pick)
-  }
-  on press b { goto Stage seamless fade 4 }
+  on press up { focus = (focus + 2) % 3 }    // the rows: who it is, its hat, its trick
+  on press down { focus = (focus + 1) % 3 }
+  on press a when !loading { flair(true) }
+  on press b when !loading { flair(false) }
+  on press right { shift(true) }             // still the pattern, so a creature is dressed for one after another
+  on press left { shift(false) }
   on press select { goto Options seamless fade 4 }
-  hat = piece.patterns[shown].parts[pick].timbre
-  trick = piece.patterns[shown].parts[pick].trick
+  focus = 0
   show(pick)
   loop { yield }
 }
 
-// ---- Options: the song's key and tempo -------------------------------------------------------
+// ---- Options: the song's slot, key, scale and tempo ----------------------------------------------------
 
 proc options() {
   text "KEY {sequencer.keys[piece.key.root].name}  " at (2, 4)
   text "TEMPO {piece.tempo}  " at (2, 6)
 }
 
-scene Options {
+proc choose(forward: bool) {                 // the focused row's next or previous choice
+  match focus {
+    0 => { change_slot(forward) }
+    1 => { piece.key.root = if forward { (piece.key.root + 1) % 12 } else { (piece.key.root + 11) % 12 } }
+    2 => { piece.key.scale = around(piece.key.scale as u8, 4, forward) as sequencer.Scale }
+    _ => { piece.tempo = if forward { min(piece.tempo + 1, 12) } else { piece.tempo -| 1 } }
+  }
+  options()
+}
+
+scene Options {                              // four rows: song slot, key, scale, tempo
   voices all
   every frame { run() }
-  on press right {
-    piece.key.root = (piece.key.root + 1) % 12
-    options()
-  }
-  on press left {
-    piece.key.root = (piece.key.root + 11) % 12
-    options()
-  }
-  on press up {
-    piece.tempo = min(piece.tempo + 1, 12)
-    options()
-  }
-  on press down {
-    piece.tempo = piece.tempo -| 1
-    options()
-  }
+  on press up { focus = (focus + 3) & 3 }
+  on press down { focus = (focus + 1) & 3 }
+  on press right { choose(true) }
+  on press left { choose(false) }
   on press b { goto Stage seamless fade 4 }
   on press select { goto Stage seamless fade 4 }
+  focus = 0
   options()
   loop { yield }
 }
 
-scene Begin {                                // power-on: the song comes back, and the band starts playing
+scene Begin {                                // power-on: the last slot's song comes back, and the band starts playing
   voices all
-  let loaded = restore(0)
-  if !loaded {
-    reset()
-    piece.lineup[1] = 1                      // Froggy leads and Big Miss Amelia sings harmony; each other row its family's first
-    for i in 0..4 { cast_in(i) }
-  }
-  rewind()                                   // pattern 1, step 1, whatever song came back
+  let known = restore(MEMORY)
+  if !known { slot = 0 }                     // a cartridge that never changed slot opens on the first
+  open_slot(min(slot, 3))
   sequencer.resume(&clock)
   goto Stage seamless
 }
