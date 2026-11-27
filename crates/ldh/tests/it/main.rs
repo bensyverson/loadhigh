@@ -51,6 +51,7 @@ mod measure_report;
 mod measure_s7;
 mod measure_top;
 mod music_rom;
+mod music_sound_rom;
 mod palette_builtin_names;
 mod palette_pin_merges;
 mod picture_tiles_banked;
