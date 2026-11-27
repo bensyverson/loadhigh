@@ -472,3 +472,7 @@ A loop that picks the next row or column and then draws its cells counts both as
 ## 2026-11-27 — Tests that need gbcli skip silently in a worktree unless LDH_GBCLI is set
 
 `support::gbcli()` walks up from the crate to find the sibling gbcli, which a worktree outside `/Users/ben/git/` never reaches, and `example_games()` then returns an empty list: the ROM tests, `measure_display_off`'s pinned figures, the oracle smokes and every example-game corpus test (`emitted_asm_hashes`, `sm83_corpus`, `opt_effects_examples`) pass having checked nothing. Every brief for an agent in a worktree sets `LDH_GBCLI=/opt/homebrew/bin/gbcli` on every `cargo test` and on `scripts/hooks/pre-commit`; an agent that changes codegen without it lands pinned figures that fail only on main.
+
+## 2026-11-27 — Re-freezing the emitted-asm hashes needs both LDH_GBCLI and LDH_FREEZE_ASM_HASHES
+
+`crates/ldh/tests/it/data/emitted-asm-hashes.txt` covers the example games only when gbcli is found; with `LDH_FREEZE_ASM_HASHES` set but no `LDH_GBCLI`, the re-freeze silently leaves the example games out of the file. Any change to a runtime `.asm` an example embeds (stream.asm, maps.asm) moves their hashes, not only `measure_display_off`'s pins.

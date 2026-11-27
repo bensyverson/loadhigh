@@ -85,6 +85,111 @@ Run-jump, stand, ceiling and goto fell by 6 to 17 M each (9,040 to 9,023, 7,506 
 
 **Soundness.** The ldh-oracle warm suite and every `gb_track` pre-release test pass with every step on, as do the pre-release tests of the oracle's loop and branch modules (`copy_loops`, `for_snapshots`, `for_tables`, `lang_for_break`, `lang_pool_chains`, `pool_args`, `pool_spawns`, the `race_*`, `races`, `task_*`, `every_waits`, `shared_waits`, `wait_walks`, `text_waits`, `proc_races_rom`, `sok_tasks`, `cut_tasks`, `raise_awaits`: 120 tests). The new oracle smoke is `gb_track_loops.rs` (for over arrays of records, nested, with branches, calls and a wait inside). The differential fuzzer, ported to `scripts/track_fuzz.py` with `crates/ldh/examples/track_probe.rs` and given nested and counted loops, layout-only back jumps and one-byte skips over register copies, found no hard mismatch over 20,000 programs each with every step on (seed 7: 11,683 changed, 78 soft), off (seed 8: 7,603 changed, 52 soft) and the meet alone (seed 9: 10,008 changed, 65 soft); a soft mismatch is the generator reading A or the flags where the lowering promises them dead.
 
+## 2026-11-27 — Step 4: where the tick goes (leaf a4wpra)
+
+**Headline.** The worst note-start tick (21,676 M, 4,120 over the frame) has no single hot spot. Three findings change step 4's order. First, **34 calls on that tick go through a far-call trampoline into the bank they are already running in**, at 36 M each: 1,224 M, the largest single item. That is a call-site rule, and needs no register work. Second, **178 stores to the expression temporaries are overwritten before anything reads them** (534 M). Third, of the 2,350 M of pointer prologues, only 127 M follow a call: the rest is lost inside call-free stretches of a routine. Rules alone (no allocation) account for about 3,200 M. Holding values in registers across a call-free region, across its jumps, accounts for about 1,500 to 2,000 M more. Whole-routine allocation across calls has almost nothing left to win.
+
+**Method, calibrated.** `scripts/tick_shapes.py` steps every instruction of one tick through `gbcli serve`. It charges each instruction the M-cycles until the next step, and decodes what ran from the ROM's bytes with `scripts/sm83_disasm.py`. The ROM is read because emit_asm prints the *unplaced* text: a banked game's table reads and trampolines differ in the placed build `ldh build` links, and the first attempt to map emit_asm's lines onto the `.map` failed on exactly that. The disassembler agrees with `gbcli opcode` on all 500 opcodes, in text, length and taken and not-taken cycles. The scratch check is frozen as cases in `scripts/test_tick_shapes.py`. It also agrees with the cost table in `crates/ldh-gb/src/sm83/table.rs` on every form cited below. On the traced tick, the measured cost differs from the decoded one at 5 of 9,034 instructions, each an interrupt entry. The steps sum to the tick: 21,676 M, against `--frame-budget`'s 21,676. Per routine, they match gbcli's `--profile` exactly (for example begin 2,117 own, 10,028 with callees; strike 2,098 and 7,767). Shapes are matched on the run's instruction stream (`tick_shapes.classify`; the shape list is `SHAPES` in that file). The candidate counts come from `scripts/tick_candidates.py`, and static site counts from `scripts/rom_shapes.py`.
+
+Reproduce (in a worktree, `gbcli` on PATH):
+
+```
+python3 -I scripts/music_song.py S 4 8 4 2          # and S1 1 1 1 1
+target/debug/ldh build S --out O/music.gb
+python3 -I scripts/rom_ticks.py ticks O/music.gb --worst 5      # 21,676 M from frame 189, 2 frames
+python3 -I scripts/rom_ticks.py profile O/music.gb 1 --from 189 --frames 2
+python3 -I scripts/tick_shapes.py O/music.gb --from 189
+LDH_GBCLI=$(command -v gbcli) python3 -I -B scripts/r7_figures.py W     # coin8 10,421 (tick 8)
+python3 -I scripts/tick_shapes.py W/plat.gb --tick 8 --input W/coin8.input.json
+target/debug/ldh build examples/G --out G/G.gb; python3 -I scripts/rom_shapes.py G/G.gb …
+```
+
+The 1/1/1/1 song's worst tick (21,702 M, frame 312) starts the same four notes, and every figure below is within 45 M of the 4/8/4/2 one's, so only the 4/8/4/2 tick is shown. coin8's tick 8 is driven as `ldh measure` drives it: pokes as tick 8 begins, from the counter's stop to the next. It reads 10,417 M by the steps and 10,418 by `--frame-budget`. r7_figures says 10,421; the trace leaves out the tick's first instruction, at most 4 M.
+
+### (a) By routine, with callees (4/8/4/2, frame 189)
+
+| routine | own M | with callees |
+|---|---|---|
+| sprites.asm phase 6 (`ObjActor`, `ObjAxis`: the hand-written sprite pass) | 2,753 | 2,753 |
+| std.sequencer.begin ×4 | 2,117 | 10,028 |
+| std.sequencer.strike ×4 | 2,098 | 7,767 |
+| std.sequencer.sing ×4 | 1,917 | 4,601 |
+| music.ldh `high` ×4 (the actors' bob) | 1,825 | 1,874 |
+| the `Far<r>` trampolines, 44 entries | 1,584 | — |
+| music.ldh `singing` ×4 | 1,212 | 1,212 |
+| std.sound.pulse ×2 | 1,106 | 1,662 |
+| std.sequencer.tone ×3 | 696 | 816 |
+| music.ldh `run` | 609 | 12,439 |
+| std.sound.period_at ×3 | 579 | 726 |
+| std.sequencer.perform ×4 | 568 | 11,259 |
+| std.sound.noise, settle ×4, `watch`, `FarRead` ×8, step | 384, 375, 357, 356, 342 | |
+| everything else | 3,155 | |
+
+The older profile (project/2026-11-26-music-tick-cost.md ▸ "Where the spike tick is") had begin with callees at 10.8k of 23k. That profile is now stale: today begin with callees is 10,028 of 21,676.
+
+### (b) By code shape
+
+| shape | M | share | where most |
+|---|---|---|---|
+| hand-written runtime (sprites 2,753, `FarRead` 356, sound glue 235, `hDMA` 170, queue, vblank) | 4,406 | 20.3% | irreducible for step 4 |
+| frame load/store: `ld a, [nn]` / `ld [nn], a` (4 M) on a routine's static frame or a global | 3,096 | 14.3% | sing 480, high 368, begin 340 |
+| pointer prologue: `ld hl, P / ld a, [hl+] / ld h, [hl] / (add n) / ld l, a / (jr nc / inc h)`, 8 or 13 M; 215 of them | 2,350 | 10.8% | strike 1,073, begin 448, sing 342 |
+| jumps (jp, jr) | 1,881 | 8.7% | sing 317, high 272, begin 259 |
+| other ALU | 1,760 | 8.1% | high 480, pulse 244 |
+| trampolines (36 M an entry) | 1,584 | 7.3% | |
+| expression temporaries: `ldh` to and from hT0..hWide (3 M) | 1,569 | 7.2% | high 276, singing 276, pulse 228 |
+| field load/store through HL | 790 | 3.6% | |
+| register moves | 724 | 3.3% | |
+| constants (`ld r, n`) | 661 | 3.0% | |
+| call/return | 635 | 2.9% | |
+| arguments: values into the callee's frame (558), pointers `ld a, l / ld [F], a / ld a, h / ld [F+1], a` at 10 M (470) | 1,028 | 4.7% | perform 264, run 160, strike 150 |
+| compare/test | 458 | 2.1% | |
+| HL stepped between fields | 380 | 1.8% | |
+| a constant through a register: `ld a, n / ld c, a / … / ld [hl], c` | 216 | 1.0% | begin 132, strike 72 |
+| I/O, index ×2 in memory | 138 | 0.6% | |
+
+Shape by shape, from the trace, what can go and what it needs:
+
+- **Trampolines into their own bank.** Of 44 trampoline entries, 34 come from a section in the bank the trampoline switches to: run→perform, perform→settle and →begin, begin→strike, strike→sing and →tone, sing→pulse, pulse→period_at, all in bank 1, plus three in bank 2. The trampolines are 1,224 M on the tick. `banks.rs ▸ routine_target` decides far-or-not per callee (`plan.far(ri)`), not per call site. A direct `call` is 3 bytes, the same as `call Far<r>`, so the bank plan's measured sizes do not move. Static sites: music 71 of 335 trampoline calls, rogue 15 of 18, rpg 1 of 2; the other examples have no banks.
+- **Prologues: why each was needed** (on the tick). The reasons:
+
+  | why | count | M |
+  |---|---|---|
+  | first use in the routine's run | 85 | 853 |
+  | HL already held P at another offset (23 in straight code, 12 across a taken jump) | 35 | 435 |
+  | HL was taken by another pointer since (40 straight, 33 across a jump) | 73 | 849 |
+  | HL was taken by other code since | 8 | 86 |
+  | a call since P was loaded | 14 | 127 |
+
+  "HL already held it" is the tracker's three-`inc hl` reach (`track/ind.rs`) and the joins it forgets at. A prologue reads A without using it (`ld a, [hl+]`), so A is dead there. `ld a, l / add n / ld l, a` (4 M) can always replace it, when the record lies in one page. "Taken by another pointer" is `t.env = inst.env`-style code. strike copies five `inst` fields into `t` with a 13 M prologue on each side: 20 such copies on the tick, 600 M, 30 M a byte. With `inst` in DE and `t` in HL, a byte costs about 13.
+- **Temporaries.** 346 stores and 177 loads. By what next touches the same byte, anywhere in the tick, the runtime included: 178 stores (534 M) are overwritten before any read, 165 (495 M) are read by the same run before it calls anything, and 3 are read after a call. Examples: `ldh [hWide], a / add 1 / ldh [hWide], a` (settle); a 16-bit result stored to hT0/hT1 and replaced before anything reads it (step). coin8: 41 dead (123 M), 119 read in the same run (357 M).
+- **Frame bytes reloaded.** 215 loads (860 M) reload a byte this run loaded or stored since its last call. 136 of them do so across a taken jump, so a basic block is too small a region. 218 loads (872 M) are the first since a call. coin8: 220 reloads (880 M; 144 across a jump), 75 firsts. By owner, on the tick: 218 loads from the routine's own frame, 82 from another routine's, 133 from globals.
+- **Stores' fates** (frame bytes; a read through a pointer is missed, so "dead" is an upper bound): of 151 stores to the routine's own frame, 90 are read before a call by the same run, 33 later, 28 never or overwritten first.
+- **Jumps.** 319 executed `jp`s land within `jr`'s reach (1 M less taken or not; 319 M; coin8 139). 74 `jp B` follow a not-taken `jp cc, A`. Laid out with A next, the pair becomes one taken `jp !cc, B`: 7 M to 4, or 3 as a `jr` (about 220 M; coin8 19 sites, about 57). 12 `jp`s land on a `jp` (48 M).
+- **Selection misses.** 34 compares through B and C (`ld b, a / ld a, X / ld c, a / ld a, b / cp c`, 263 M; with a constant on the left, `ld a, X / cp n` and the condition swapped saves about 4 M each, 136 M). 72 constants go through a register to `ld [hl], r` (`ld [hl], n` saves 2 M each, 144 M). 63 `cp $00` (`and a`, 1 M less, 63 M). 106 `inc|dec hl` step within a record (`inc|dec l`, 1 M less when the record lies in one page, 106 M). 41 `ld a, n` reload a constant A already holds (82 M).
+- **Shifts in memory.** 122 `sla|sra|srl|rl|rr [hl]` at 4 M (2 on a register): 244 M on the tick, 228 on coin8 (`platformer.touch`'s `>> 3` on a 16-bit sum, done as `sra [hl] / dec l / rr [hl]` three times).
+- **Calls and arguments.** perform→begin→strike→sing re-pass the same `t`, `inst` and `part` pointers at every level. Each pointer is a prologue in the caller and 10 M of stores, then a prologue in the callee: 47 pointer arguments on the tick. coin8 passes no pointers (80 M of value arguments).
+
+### The open question: whole-routine allocation, or region holding plus selection?
+
+The evidence says region holding plus selection. Holding across a call would help only the 14 prologues (127 M) and the 218 first-loads-after-a-call (872 M). With every register clobbered by a call, keeping a value across one means the callee saves it (`push` 4 M plus `pop` 3 M). That costs more than the 4 M reload it replaces, so on these ticks whole-routine allocation saves at most a few tens of M. Everything else that holding can win lies between two calls of one run. That covers 1,370 M of prologues, the 860 M of frame reloads, the 495 M of temporaries read in the same run, and the shifts in memory. 63% of the reloads and 43% of the re-prologues cross a taken jump, so the region must be a call-free stretch of the routine, carried across its branches as the meet already carries facts, not a basic block. The SM83's spare registers in such a stretch are B, C, D and E, with HL and A busy addressing. That is room for one more pointer or two bytes, which suits region holding and gives graph coloring little to choose between.
+
+### Proposed step 4 leaves, ranked
+
+Savings are on the 4/8/4/2 worst tick (21,676 M; the frame is 17,556) and coin8's tick 8 (10,421 M). The items are not fully additive: jr versus layout share jumps, and a temp that dies needs no register.
+
+1. **Same-bank calls are direct.** At emission, a call whose caller's section the bank plan places in the callee's bank names the entry, not `Far<r>`. Same bytes, so the plan is unchanged. Saves 1,224 M (tick) and 0 (coin8). Risk: low, as long as the measuring build keeps `Far` everywhere and the placed build alone chooses. Needs nothing; it is in `banks.rs`, not the typed list. First.
+2. **Dead stores to the temporaries.** Extend the step-3 solver's liveness with the twelve temp bytes, hT0..hWide, and delete a store no path reads. Saves 534 M (tick) and 123 (coin8). Risk: medium. Every runtime reader of a temp must be in the table (hT6 for `on hit`, hWide for wide compares), and a call or exit reads all of them. Needs: the solver (step 3, landed).
+3. **Re-offset HL instead of a prologue.** When HL holds P at another offset, emit `ld a, l / add n / ld l, a` (A is dead at every prologue), or `inc l`, for any offset, including across the meet's joins. Saves about 295 M (tick: 435 less 4 M a site) and 0 (coin8). Risk: low; needs the record-in-one-page fact the flat form already promises. Needs: track/ind.rs on `Code`.
+4. **Selection rules, each behind a switch:** constant stores `ld [hl], n` (144), compares with the constant on the left (about 136), `cp 0` as `and a` where only Z or C is read (63), `inc l` within a record (106), and a constant A already holds (82). About 530 M on the tick and 10 on coin8. Risk: low. Needs: nothing beyond the typed list. Independent of 1 to 3.
+5. **jr and block layout.** A `jp` in reach becomes a `jr` (319 / 139). A not-taken `jp cc` followed by a `jp` is inverted onto the fall-through block (about 220 / 57). A jump to a jump is threaded (48 / 16). About 590 M on the tick and 210 on coin8. Risk: medium. It changes sizes, so the measuring build must make the same choices or the plan's placement moves. Needs: step 5's emitting `Code` helps; a print-time relaxation does without it.
+6. **A second pointer in DE within a call-free region.** Copies between two pointers and alternating accesses. Up to about 550 M on the tick (849 of re-prologues, less about 4 M a site to step DE), and 0 on coin8. Risk: medium-high: DE's liveness, choosing which pointer, and spilling at calls. Needs: 3, and the solver.
+7. **Region holding of bytes and temporaries in B to E.** Covers frame reloads (215 × 3 = 645 M on the tick; 220 × 3 = 660 on coin8), temps read in the same run (up to 165 × 4 = 660 / 476, likely half when registers are scarce), and 16-bit values shifted in registers rather than memory (244 / 228). About 1,000 to 1,500 M on the tick and 900 to 1,350 on coin8: the biggest lever for coin8 and the other games. Risk: high: real local allocation, with liveness of B to E across branches. Needs: 2, and the solver.
+8. **The first pointer argument in HL** (06 ▸ pass 4). The caller skips its 10 M of stores and the callee its first prologue; the callee spills it (10 M) only if it needs it after a call or after HL is taken. About 300 to 450 M on the tick, 0 on coin8. Risk: medium-high: both sides of every call, and the trampolines' `ld a` clobbers A, not HL. Needs: 6 (a callee that holds the pointer gains most).
+9. **Not proposed: whole-routine allocation across calls.** At most a few tens of M (see above).
+
+Rules 1 to 5 together are about 3,200 M, which brings the tick to about 18,500, still about 900 over the frame. With 6 and 7 the tick falls to about 16,500 to 17,000. Outside step 4, the eight `FarRead` table reads (356 M; `TICKS` and the scales, read from another bank) would go if the bank plan placed small `let` tables with their readers, and the sprite pass's 2,753 M is hand-written runtime.
+
 ## Open questions
 
 > **Answered at step 3 (2026-11-27):** the solver lives in ldh-gb (`sm83/dataflow.rs`) for now; ldh-opt's `live.rs` has not moved onto it (the integrator's call: a crate of its own waits for a second user).

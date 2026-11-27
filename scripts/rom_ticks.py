@@ -4,11 +4,12 @@
 Three views of one ROM built by `ldh build GAME --out DIR/NAME.gb` (its .sym, .map and
 .layout.json beside it), all through gbcli, from boot, in a fresh session of their own:
 
-  ticks   ROM [--frames N] [--from F] [--series]
+  ticks   ROM [--frames N] [--from F] [--series] [--worst K]
                                each logic tick's cost in M-cycles over frames F (default 120)..N (default 420),
                                from gbcli's --frame-budget: a tick ends at the first frame in
                                which the CPU halts. Prints the count, mean, median, p90, worst, the
-                               ticks over the 17,556 M frame, and a histogram in half frames.
+                               ticks over the 17,556 M frame, and a histogram in half frames;
+                               --worst K names the K worst ticks' first frames, for `profile`.
   steps   ROM VAR [--count N]  frames and ticks between changes of the layout's VAR (for the music
                                app, `vars.clock.at`: a step), N changes after the first, from
                                when `vars.clock.playing` (or --start VAR) is 1.
@@ -54,19 +55,33 @@ def address(rom, name):
     return int(layout[name]["address"].lstrip("$"), 16)
 
 
-def ticks(rom, frames, first=120, series=False):
-    session = "rt" + uuid.uuid4().hex[:8]
-    r = boot(rom, session, "--frames", str(frames), "--frame-budget", "--read", "u16[0x%X]" % address(rom, "ticks"))
-    costs, acc = [], 0
-    for f in r["frame_budget"]["frames"][first:]:
+def tick_spans(frames, first):
+    """Each whole tick from frame `first` on, as (M-cycles, its first frame, frames spanned).
+
+    A tick ends in the first frame in which the CPU halts; an LCD-off frame adds nothing.
+    """
+    spans, acc, start = [], 0, None
+    for f in frames[first:]:
+        if start is None:
+            start = f["frame"]
         if f["lcd_off"]:
             continue
         acc += f["active_t"]
         if f["idle_t"] > 0:
-            costs.append(acc // 4)
-            acc = 0
+            spans.append((acc // 4, start, f["frame"] - start + 1))
+            acc, start = 0, None
+    return spans
+
+
+def ticks(rom, frames, first=120, series=False, worst=0):
+    session = "rt" + uuid.uuid4().hex[:8]
+    r = boot(rom, session, "--frames", str(frames), "--frame-budget", "--read", "u16[0x%X]" % address(rom, "ticks"))
+    spans = tick_spans(r["frame_budget"]["frames"], first)
+    costs = [c for c, _, _ in spans]
     if series:
         print("in order:", " ".join(map(str, costs)))
+    for c, at, n in sorted(spans, reverse=True)[:worst]:
+        print("worst: %d M from frame %d, %d frames (profile it: profile ROM 1 --from %d --frames %d)" % (c, at, n, at, n))
     costs.sort()
     n = len(costs)
     print("ticks: %d in %d frames (%.3f frames a tick)" % (n, frames - first, (frames - first) / max(n, 1)))
@@ -140,6 +155,7 @@ def main():
     t.add_argument("--frames", type=int, default=420)
     t.add_argument("--from", dest="first", type=int, default=120, help="the first frame counted (default 120)")
     t.add_argument("--series", action="store_true", help="also print each tick's cost, in order")
+    t.add_argument("--worst", type=int, default=0, help="also print the K worst ticks' first frames and spans")
     s = sub.add_parser("steps")
     s.add_argument("rom")
     s.add_argument("var")
@@ -152,7 +168,7 @@ def main():
     p.add_argument("--from", dest="first", type=int, default=120, help="the frame the profile starts at (default 120)")
     a = ap.parse_args()
     if a.verb == "ticks":
-        ticks(a.rom, a.frames, a.first, a.series)
+        ticks(a.rom, a.frames, a.first, a.series, a.worst)
     elif a.verb == "steps":
         steps(a.rom, a.var, a.count, a.start)
     else:
