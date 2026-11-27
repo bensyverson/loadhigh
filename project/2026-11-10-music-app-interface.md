@@ -42,6 +42,8 @@ Paused, the app is a step editor: walk to a beat, pick a note, press A. **Left a
 
 *Built 2026-11-26* (05-kernel-sequencer.md ▸ the note of that date): paused, a note stops at the bar's last step; A on a step with a note at another row moves that note to the cursor's row and keeps its length; up and down at the top or bottom of the rows leave the note and the cursor where they are; and the cursor does not walk while A is held, so the old "right steps the cursor along as the note grows" is gone.
 
+*Added 2026-11-26* (Ben's clarification, 05's second note of that date): a step that a longer note covers, other than the note's first step, ignores A pressed alone (no new note, and the covering note is not clipped, replaced or moved). With A held there the arrows edit the covering note, not the step: right and left move the note's end (one step each, never below one step, never past the next note or the bar's last step), up and down move it along the scale with the vertical cursor following, and the cursor's step and the note's start stay put. A shortened note may end before the cursor's step, and A keeps editing the note it took hold of on the keydown. Only up and down sound it.
+
 
 ## The screens
 

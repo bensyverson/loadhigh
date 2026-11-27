@@ -42,6 +42,7 @@ var asked: u8 = 0                            // the pattern to turn to at the ne
 var pick: u8 = 0                             // the row picked, 0 to 3
 var close: bool = false                      // the Stage's mode: false the band view, true the creature view
 var place: u8 = 7                            // the row of notes picked in the creature view, 0 to 13
+var grab: u8 = 0                             // the note A took hold of, by its first step plus 1; 0: none. The arrows edit it while A is held
 var worn: u8 = 8                             // the pattern the band is dressed for; 8: none yet
 
 proc reset() {                               // an empty song in C major at 120
@@ -80,6 +81,7 @@ proc turn_to(n: u8) {
     tracks[i].rec = 0
     tracks[i].skip = false
   }
+  grab = 0
 }
 
 proc claim() {                               // before any change: make the pattern shown its own
@@ -125,13 +127,17 @@ proc tap_in(i: u8, row: u8) {                // the note at `row` now, kept on t
     min(row, 13))
 }
 
-proc play_in(i: u8, row: u8) {               // paused: the note at `row` on the step the cursor stands on; one already there keeps its length
+proc play_in(i: u8, row: u8) {               // paused: the note at `row` on the step the cursor stands on; one already there keeps its length, and a longer note's later step is left alone
   let r = i & 3
   let k = sequencer.within(clock.step, clock.size)
-  if piece.patterns[source].parts[r].steps[k].note == 0 {
+  let c = sequencer.cover(piece.patterns[source].parts[r], k, 16)
+  if c == 0 {
     tap_in(i, row)
+    grab = k + 1
     return
   }
+  grab = c                                   // the note A took hold of, by its first step
+  if c != k + 1 { return }                   // under a longer note's later step A drops, moves and sounds nothing; the arrows edit that note's end and pitch
   claim()
   let key = piece.key
   let who = piece.insts[r]
@@ -381,21 +387,23 @@ proc label(row: u8) {                        // a row of the creature view: its 
   text "{sequencer.keys[sequencer.key_of(n)].name}{sequencer.octave_of(n)}" at (0, 4 + row)
 }
 
-fn editing() -> bool {                       // paused, A held on a note: the arrows edit it, and the cursor stays
-  let k = tracks[pick].rec -| 1
-  return close && !clock.playing && held.a && tracks[pick].rec != 0 &&
-    piece.patterns[shown].parts[pick].steps[k & 15].note != 0
+fn editing() -> bool {                       // paused, A held on a note, or on a later step of a longer one: the arrows edit that note, and the cursor stays
+  let k = (grab -| 1) & 15
+  return close && !clock.playing && held.a && grab != 0 &&
+    piece.patterns[source].parts[pick].steps[k].note != 0
 }
 
-proc stretch(forward: bool) {                // the note under A: a step longer, to the step before the next note, or a step shorter, to one
-  let k = (tracks[pick].rec -| 1) & 15
+proc stretch(forward: bool) {                // the note A took hold of: its end a step later, to the step before the next note, or a step sooner, to one step long
+  claim()
+  let k = (grab -| 1) & 15
   let len = piece.patterns[shown].parts[pick].steps[k].len
   sequencer.resize(&piece.patterns[shown].parts[pick], 16, k, if forward { len + 1 } else { len -| 1 })
 }
 
-proc slide(up: bool) {                       // the note under A: to the next or previous degree, within the voice's rows; the cursor goes with it
+proc slide(up: bool) {                       // the note A took hold of: to the next or previous degree, within the voice's rows; the cursor goes with it
+  claim()
   let r = pick & 3
-  let k = (tracks[r].rec -| 1) & 15
+  let k = (grab -| 1) & 15
   let now = piece.patterns[shown].parts[r].steps[k].note -| 1
   let v = r as sound.Voice
   let to = if up { min(now + 1, min(sequencer.top(v), 13)) } else { now -| 1 }
@@ -411,9 +419,12 @@ scene Stage {
   every frame {
     run()
     if close && held.a {
-      sequencer.hold(&piece.patterns[shown].parts[pick], tracks[pick], clock)   // the pattern its tap claimed
+      if clock.playing {                     // paused, the note keeps the length the arrows give it
+        sequencer.hold(&piece.patterns[shown].parts[pick], tracks[pick], clock)   // the pattern its tap claimed
+      }
     } else {
       sequencer.lift(&tracks[pick], clock, pick as sound.Voice)
+      grab = 0
     }
     if close && held.b && clock.playing {    // B held while playing: clear under the playhead
       take_out(pick, clock.at)
