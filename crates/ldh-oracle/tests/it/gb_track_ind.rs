@@ -149,9 +149,11 @@ fn prerelease_what_changes_hl_or_the_pointer_makes_the_prologue_stay() {
         ));
         assert_eq!(prologues(&out), 2, "{between}: {out}");
     }
+    // A label a table names (since leaf Im7MIu's meet, one reached only
+    // from the line before keeps what that line knew: gb_track_meet.rs).
     for between in ["S0_B1:\n", "\tcall Elsewhere\n"] {
         let out = tracked(&format!(
-            "{}\tld c, a\n{between}{}\tld a, [hl]\n\tcp 5\n\tret\n",
+            "{}\tld c, a\n{between}{}\tld a, [hl]\n\tcp 5\n\tret\n\nSECTION \"d\", ROM0\n\tdw S0_B1\n",
             flat(4),
             flat(5)
         ));

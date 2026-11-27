@@ -24,7 +24,7 @@ use super::{Place, State, V};
 use crate::flow::{self, Line};
 
 /// `HL` as the last prologue left it.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, PartialEq, Debug)]
 pub(super) struct At {
     ptr: u16,
     k: u16,
@@ -33,6 +33,13 @@ pub(super) struct At {
     wide: Option<bool>,
     h: V,
     l: V,
+}
+
+impl At {
+    /// The pointer's address.
+    pub(super) fn ptr(&self) -> u16 {
+        self.ptr
+    }
 }
 
 /// A prologue at the head of the lines.
@@ -78,6 +85,11 @@ fn parse(lines: &[&str]) -> Option<Prologue> {
         }
         _ => None,
     }
+}
+
+/// The pointer of the prologue `lines` begin with, if they begin with one.
+pub(super) fn prologue_ptr(lines: &[&str]) -> Option<u16> {
+    parse(lines).map(|p| p.ptr)
 }
 
 impl State {

@@ -218,6 +218,17 @@ pub fn section_source(message: &str) -> Option<SectionSource> {
 #[doc(hidden)]
 pub use track::run as track_code;
 
+/// [`track_code`] where the rest of the program's text is `others`, which
+/// may name the code's labels.
+#[doc(hidden)]
+pub use track::run_in as track_code_in;
+
+/// The register tracker's census of the labels it passes, with its meet
+/// on or off (track/meet.rs; leaf Im7MIu), for the experiment's counting
+/// tool (crates/ldh/examples/track_census.rs) and tests.
+#[doc(hidden)]
+pub use track::{CensusRow, census as track_census};
+
 /// The run of copies a block's ops start with that ldh-gb emits as one
 /// loop, as (ops, bytes) (copy_runs.rs), for its tests.
 #[doc(hidden)]
@@ -432,8 +443,7 @@ fn emit_from(
     }
     let start = a.text.len();
     code(&mut a, p, &file)?;
-    let code_text = a.text.split_off(start);
-    a.text.push_str(&track::run(&peep::run(&code_text)));
+    let code_text = peep::run(&a.text.split_off(start));
     arrays::data(&mut a, p, &file);
     sound::code(&mut a, p, &file);
     music::code(&mut a, p, &file);
@@ -461,6 +471,12 @@ fn emit_from(
     animtiles::data(&mut a, p, &file);
     parts::data(&mut a, p, &file)?;
     sprites::phase6(&mut a, p, &file);
+    // The tracker runs last, so that where branches meet it sees every
+    // place in the program a label may be named (track/meet.rs).
+    let rest = a.text.split_off(start);
+    let tracked = track::run_in(&code_text, &[&a.text, &rest]);
+    a.text.push_str(&tracked);
+    a.text.push_str(&rest);
     Ok((a.text, a.units))
 }
 

@@ -64,12 +64,17 @@ fn prerelease_flags_and_a_are_dead_where_a_block_begins_and_live_at_other_labels
     assert_eq!(prologues(&local), 2, "{local}");
 }
 
+/// A table naming `S0_B1`, so a jump may arrive there from anywhere.
+const TABLE: &str = "\nSECTION \"d\", ROM0\n\tdw S0_B1\n";
+
 #[test]
 #[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
 fn prerelease_a_label_and_a_call_forget_the_registers() {
+    // A label a table names (since leaf Im7MIu's meet, one reached only
+    // from the line before keeps what that line knew: gb_track_meet.rs).
     for between in ["S0_B1:\n", "\tcall Elsewhere\n"] {
         let out = tracked(&format!(
-            "{A1_3}\tld a, [hl]\n{between}{A1_4}\tld a, [hl]\n\tcp 5\n\tret\n"
+            "{A1_3}\tld a, [hl]\n{between}{A1_4}\tld a, [hl]\n\tcp 5\n\tret\n{TABLE}"
         ));
         assert_eq!(prologues(&out), 2, "{between}: {out}");
     }

@@ -466,8 +466,10 @@ fn measure_of_the_platformer_reports_its_gameplay_worst() {
     // `pos += vel` adds through HL without the round trip through hWide.
     // Then leaf nWdjSb's pointer tracking (-174, ldh-gb track/ind.rs): a field
     // read through a pointer after another through the same one steps HL
-    // instead of loading the pointer again.
-    assert_eq!(level["display_off"][0]["m"], 17_425, "{out}");
+    // instead of loading the pointer again. Then leaf Im7MIu's meet (-62,
+    // ldh-gb track/meet.rs): a label whose every way in is a forward jump
+    // in its section or the line before starts from what they agree on.
+    assert_eq!(level["display_off"][0]["m"], 17_363, "{out}");
     assert_eq!(level["ticks"], 19, "{out}");
     assert_ne!(level["worst"]["tick"], 0, "{out}");
     assert!(
@@ -490,7 +492,9 @@ fn measure_of_the_platformer_reports_its_gameplay_worst() {
 /// BMbKFl's in-place wide add (`pos += vel` through HL, with no round trip
 /// through hWide) moved tick 1 to 13,160 and tick 0 to 17,599. Leaf nWdjSb's
 /// pointer tracking (track/ind.rs: HL stepped from one field through a
-/// pointer to the next) moved them to 12,978 and 17,425.
+/// pointer to the next) moved them to 12,978 and 17,425. Leaf Im7MIu's meet
+/// (track/meet.rs: what every way into a label agrees on is kept there)
+/// moved them to 12,940 and 17,363.
 #[test]
 fn measure_prints_a_display_off_tick_under_its_scene() {
     let Some(bin) = gbcli() else {
@@ -518,8 +522,8 @@ fn measure_prints_a_display_off_tick_under_its_scene() {
     assert_eq!(
         out,
         "measured fixtures/programs/plat.ldh on dmg: 4 logic ticks, frame 17,556 M-cycles
-scene Level: worst tick 1, 12,978 M-cycles (73.9%), of 3 ticks
-  display-off tick 0: 17,425 M-cycles (99.3%), exempt
+scene Level: worst tick 1, 12,940 M-cycles (73.7%), of 3 ticks
+  display-off tick 0: 17,363 M-cycles (98.9%), exempt
 scene GameOver: not reached
 "
     );

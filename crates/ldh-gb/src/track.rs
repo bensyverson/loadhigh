@@ -13,9 +13,11 @@
 //! - a load of `A` from a byte it, or another register, already holds;
 //! - a store of a register to a byte that already holds its value.
 //!
-//! What is known is forgotten at every label (a jump may arrive with
-//! anything), after every call, restart and unconditional jump, and at any
-//! instruction this does not model. Only plain bytes are remembered: work
+//! What is known is forgotten after every call, restart and unconditional
+//! jump, at any instruction this does not model, and at every label a jump
+//! may reach from somewhere unseen; a label whose every way in is seen
+//! (the line before, forward jumps in its section) starts from what they
+//! agree on (track/meet.rs). Only plain bytes are remembered: work
 //! RAM at a constant address, the temporaries and hWide, and the owner's
 //! record through `H` equal to `D` as it was at the last label (DE is
 //! always the base of an owner's record in work RAM, patterns.md §1); no
@@ -23,13 +25,34 @@
 //! remembered byte it may share an address with; a store to any other
 //! byte, or through an unknown pointer, forgets them all.
 
+use std::collections::HashMap;
+
 use crate::flow::{self, Args, Line};
 
 mod ind;
+mod meet;
+
+pub use meet::{Row as CensusRow, census};
+
+/// Whether labels meet (meet.rs) when no census says otherwise.
+const MEET: bool = true;
 
 /// Runs the tracker over the scripts' and routines' sections of `code`,
 /// leaving every other section as it is.
 pub fn run(code: &str) -> String {
+    run_in(code, &[])
+}
+
+/// [`run`], where `others` is the rest of the program's text: a label
+/// named there is reached from there, so no meet starts it.
+pub fn run_in(code: &str, others: &[&str]) -> String {
+    let meet = meet::census_meet().unwrap_or(MEET);
+    let mut all = meet::words(code);
+    for text in others {
+        for (w, n) in meet::words(text) {
+            *all.entry(w).or_insert(0) += n;
+        }
+    }
     let lines: Vec<&str> = code.lines().collect();
     let mut out: Vec<String> = Vec::with_capacity(lines.len());
     let mut i = 0;
@@ -41,7 +64,7 @@ pub fn run(code: &str) -> String {
         }
         let section = &lines[start..i];
         if section[0].starts_with("SECTION") && section[0].ends_with(crate::rom0::BANK1) {
-            out.extend(rewrite(section));
+            out.extend(rewrite(section, &all, meet));
         } else {
             out.extend(section.iter().map(|l| (*l).to_owned()));
         }
@@ -121,6 +144,7 @@ fn number(s: &str) -> Option<i64> {
     }
 }
 
+#[derive(Clone)]
 struct State {
     r: [V; 7],
     /// `D` at the last label.
@@ -324,28 +348,62 @@ impl State {
     }
 }
 
-/// The section's lines with the rewrites made.
-fn rewrite(lines: &[&str]) -> Vec<String> {
+/// The section's lines with the rewrites made; with `meet`, a label whose
+/// every predecessor is visible starts from what they agree on. `all`
+/// counts the words of all the code, where a label may be named.
+fn rewrite(lines: &[&str], all: &HashMap<&str, usize>, meet: bool) -> Vec<String> {
     let mut out = Vec::with_capacity(lines.len());
     let mut s = State::new();
+    let joins = meet::scan(lines, all);
+    let mut pending: HashMap<&str, Vec<State>> = HashMap::new(); // jumps' states
+    // Whether the line before may fall into the next.
+    let mut falls = false;
     let mut i = 0;
     while i < lines.len() {
         let line = lines[i];
+        if let Line::Label(name) = flow::parse(line) {
+            out.push(line.to_owned());
+            let mut preds = pending.remove(name).unwrap_or_default();
+            if falls {
+                preds.push(s.clone());
+            }
+            let join = joins.get(name).cloned().unwrap_or_default();
+            let met = (join.visible && !preds.is_empty()).then(|| State::meet(&preds, s.next));
+            if meet::census_meet().is_some() && i > 0 {
+                meet::record(meet::census_row(
+                    lines,
+                    i,
+                    name,
+                    &join,
+                    falls,
+                    &preds,
+                    met.as_ref(),
+                ));
+            }
+            match met {
+                Some(m) if meet => {
+                    let next = s.next;
+                    s = m;
+                    s.next = s.next.max(next);
+                }
+                _ => s.reset(),
+            }
+            // The section's own line starts it; nothing falls into it.
+            falls = i > 0;
+            i += 1;
+            continue;
+        }
         let (op, args) = match flow::parse(line) {
             Line::Quiet => {
                 out.push(line.to_owned());
                 i += 1;
                 continue;
             }
-            Line::Label(_) => {
-                out.push(line.to_owned());
-                s.reset();
-                i += 1;
-                continue;
-            }
+            Line::Label(_) => unreachable!("labels are met above"),
             Line::Insn(op, args) => (op, args),
         };
         if let Some(n) = ind::rewrite(&mut s, &lines[i..], &mut out) {
+            falls = true;
             i += n;
             continue;
         }
@@ -358,6 +416,7 @@ fn rewrite(lines: &[&str]) -> Vec<String> {
                 }
                 out.push(r);
             }
+            falls = true;
             i += 4;
             continue;
         }
@@ -365,12 +424,14 @@ fn rewrite(lines: &[&str]) -> Vec<String> {
             ("ld" | "ldh", (Some("a"), Some(src))) if src.starts_with('[') => {
                 if let Some(v) = s.place(src).and_then(|p| s.known(&p)) {
                     if s.r[A] == v {
+                        falls = true;
                         i += 1;
                         continue;
                     }
                     if let Some(r) = (1..REGS.len()).find(|r| s.r[*r] == v) {
                         out.push(format!("\tld a, {}", REGS[r]));
                         s.r[A] = v;
+                        falls = true;
                         i += 1;
                         continue;
                     }
@@ -380,6 +441,7 @@ fn rewrite(lines: &[&str]) -> Vec<String> {
                 if let (Some(q), Some(p)) = (reg(src), s.place(dst))
                     && s.known(&p) == Some(s.r[q])
                 {
+                    falls = true;
                     i += 1;
                     continue;
                 }
@@ -387,6 +449,12 @@ fn rewrite(lines: &[&str]) -> Vec<String> {
             _ => {}
         }
         out.push(line.to_owned());
+        if let Some(to) = meet::jump_target(op, args)
+            && joins.contains_key(to)
+        {
+            pending.entry(to).or_default().push(s.clone());
+        }
+        falls = !meet::ends_line(op, args);
         s.step(op, args);
         i += 1;
     }

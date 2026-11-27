@@ -273,6 +273,8 @@ rest is the compiler's code for a field through a pointer, which a `ldh-gb` chan
   tracker restarts `HL` at each branch; most of begin, strike and sing is short blocks. Carrying the
   pointer through a join (all predecessors agree) or keeping the two or three live pointers in `BC`
   and `DE`'s spare half are the two forms; both are register allocation.
+
+  > 2026-11-27 (leaf Im7MIu): the first form is built (ldh-gb track/meet.rs, on by default). It took 200 to 250 M off the note-start tick's mean and about 600 M off its worst, and no tick fewer over the frame (2026-11-27-pass-design-provocations.md ▸ the experiment's result).
 - **A copy through two pointers** (`t.env = inst.env`, five of them in `strike`) is two prologues a
   byte, about 31 M against 8 for an absolute copy; `copy_runs.rs` only loops a run from a pointer to
   an absolute place.
