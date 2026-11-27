@@ -289,8 +289,9 @@ fn prerelease_the_scroller_passes_on_both() {
     );
 }
 
-/// The music app (leaf EugCo6) builds, and all 14 of its tests run on the
-/// ROM through all four screens. A sprite's part (M1, M10, M11, M14) and
+/// The music app (leaf EugCo6) builds, and all 27 of its tests run on the
+/// ROM through all four screens (M15 to M27, leaf BodBhJ: holding A on a
+/// note in the paused creature view extends, shortens and moves it). A sprite's part (M1, M10, M11, M14) and
 /// `power_cycle` (M13) run on both since leaf h22o4w; an array's elements
 /// since question 925 (a), compared every tick: M6 reads `tracks[0]`
 /// (it was skipped by name), and M1, M4, M7, M10, M11, M13 and M14 read
@@ -316,6 +317,19 @@ fn prerelease_the_music_app_passes_on_both() {
             ("M12", "pass", ""),
             ("M13", "pass", ""),
             ("M14", "pass", ""),
+            ("M15", "pass", ""),
+            ("M16", "pass", ""),
+            ("M17", "pass", ""),
+            ("M18", "pass", ""),
+            ("M19", "pass", ""),
+            ("M20", "pass", ""),
+            ("M21", "pass", ""),
+            ("M22", "pass", ""),
+            ("M23", "pass", ""),
+            ("M24", "pass", ""),
+            ("M25", "pass", ""),
+            ("M26", "pass", ""),
+            ("M27", "pass", ""),
         ],
         Some(PRERELEASE_WALL_GUARD),
     );

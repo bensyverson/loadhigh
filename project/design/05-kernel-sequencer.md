@@ -241,6 +241,21 @@ proc tap_in(i: u8, row: u8) {                // the note at `row` now, kept on t
     min(row, 13))
 }
 
+proc play_in(i: u8, row: u8) {               // paused: the note at `row` on the step the cursor stands on; one already there keeps its length
+  let r = i & 3
+  let k = sequencer.within(clock.step, clock.size)
+  if piece.patterns[source].parts[r].steps[k].note == 0 {
+    tap_in(i, row)
+    return
+  }
+  claim()
+  let key = piece.key
+  let who = piece.insts[r]
+  let v = r as sound.Voice
+  sequencer.repitch(&piece.patterns[shown].parts[r], 16, v, k, min(row, 13))
+  sequencer.touch(&piece.patterns[shown].parts[r], &tracks[r], key, who, v, k)
+}
+
 proc take_out(i: u8, k: u8) {                // empty a step, or end the note that reaches it; claims nothing if there is none
   let r = i & 3
   if sequencer.cover(piece.patterns[source].parts[r], k, 16) == 0 { return }
@@ -482,6 +497,31 @@ proc label(row: u8) {                        // a row of the creature view: its 
   text "{sequencer.keys[sequencer.key_of(n)].name}{sequencer.octave_of(n)}" at (0, 4 + row)
 }
 
+fn editing() -> bool {                       // paused, A held on a note: the arrows edit it, and the cursor stays
+  let k = tracks[pick].rec -| 1
+  return close && !clock.playing && held.a && tracks[pick].rec != 0 &&
+    piece.patterns[shown].parts[pick].steps[k & 15].note != 0
+}
+
+proc stretch(forward: bool) {                // the note under A: a step longer, to the step before the next note, or a step shorter, to one
+  let k = (tracks[pick].rec -| 1) & 15
+  let len = piece.patterns[shown].parts[pick].steps[k].len
+  sequencer.resize(&piece.patterns[shown].parts[pick], 16, k, if forward { len + 1 } else { len -| 1 })
+}
+
+proc slide(up: bool) {                       // the note under A: to the next or previous degree, within the voice's rows; the cursor goes with it
+  let r = pick & 3
+  let k = (tracks[r].rec -| 1) & 15
+  let now = piece.patterns[shown].parts[r].steps[k].note -| 1
+  let v = r as sound.Voice
+  let to = if up { min(now + 1, min(sequencer.top(v), 13)) } else { now -| 1 }
+  place = to
+  sequencer.repitch(&piece.patterns[shown].parts[r], 16, v, k, to)
+  let key = piece.key
+  let who = piece.insts[r]
+  sequencer.touch(&piece.patterns[shown].parts[r], &tracks[r], key, who, v, k)   // heard at the new pitch
+}
+
 scene Stage {
   voices all                                 // each scene plays all four voices itself
   every frame {
@@ -504,17 +544,29 @@ scene Stage {
       sequencer.resume(&clock)
     }
   }
-  on press right { shift(true) }             // a pattern while playing, a step while paused
-  on press left { shift(false) }
+  on press right {                           // a pattern while playing, a step while paused; A held on a note: it grows
+    if editing() { stretch(true) } else { shift(true) }
+  }
+  on press left {
+    if editing() { stretch(false) } else { shift(false) }
+  }
   on press up {
-    if close { place = min(place + 1, 13) } else { pick = (pick + 3) & 3 }
+    if editing() {
+      slide(true)
+    } else if close {
+      place = min(place + 1, 13)
+    } else { pick = (pick + 3) & 3 }
   }
   on press down {
-    if close { place = place -| 1 } else { pick = (pick + 1) & 3 }
+    if editing() {
+      slide(false)
+    } else if close {
+      place = place -| 1
+    } else { pick = (pick + 1) & 3 }
   }
   on press a {                               // the band view: wake the creature, then open its view; the creature view: a note
     if close {
-      tap_in(pick, place)
+      if clock.playing { tap_in(pick, place) } else { play_in(pick, place) }
     } else if !awake(pick) {
       sit_out(pick, false)
     } else {
@@ -631,7 +683,7 @@ start Begin
 
 Every effect is visible where it happens: `&clock` and `&tracks[i]` are what the engine steps, `piece` is read by the engine and written only by the program's own procs, each of which is a thing the player did with a button.
 
-**The song's shape is the program's** (Revision 39). `std.sequencer` plays parts and knows nothing of patterns, so the program declares its `Song`: eight `Pattern`s of four `sequencer.Part`s, one a voice in the order pulse one, pulse two, wave, noise (the rows Lead, Harmony, Bass and Drums), its key, its tempo as one of the kernel's `TICKS`, the lineup and each row's `Inst`. Its `run` steps the clock and plays the pattern heard, part `i` on voice `i`, and turns to a pattern asked for at the next bar's first tick. **An untouched pattern plays the pattern you arrived from** (rulings ▸ Thirty-sixth round 7): a pattern is `own` or not, and the program keeps `shown`, the pattern on screen, and `source`, the pattern whose notes are heard. Turning to an own pattern makes it the source (`turn_to`); turning to one that is not own leaves the source alone, so the band keeps playing what it was playing. The first change made while such a pattern is shown copies the source into it, 141 bytes, and marks it own (`claim`); `tap_in`, `take_out`, `sit_out` and `dress` claim before they call the kernel, and `take_out` and `sit_out` change nothing, and so claim nothing, when there is nothing to change. Pattern 1 is always own. A key held across a turn of pattern stops writing (`turn_to`), so `hold` writes the pattern its tap claimed. Left and right move the pattern while playing and the step while paused (`shift`, question 87), and the band bops on the first half of every beat (`bop`). **A row's mouth follows its note** (Revision 45): it shows `sing` while its note sounds, `change`, the mouth half closed, for `CLOSING` ticks (4, about half a step at 120 beats a minute) after the note ends, and `rest` after that, so a note struck within those ticks goes from `change` back to `sing`, and a creature that sits out mid-note half-closes its mouth before it sleeps. A row's hat is its part's `timbre`. The creatures are sprites, so their bop and their mouths cost no writes, since all three poses are resident frames; a change of creature, hat or trick copies only the 8 × 16 units that part draws in whose drawing changed, a few ticks' worth, while the song plays on (04 §7 ▸ Sprite parts, ▸ Cost).
+**The song's shape is the program's** (Revision 39). `std.sequencer` plays parts and knows nothing of patterns, so the program declares its `Song`: eight `Pattern`s of four `sequencer.Part`s, one a voice in the order pulse one, pulse two, wave, noise (the rows Lead, Harmony, Bass and Drums), its key, its tempo as one of the kernel's `TICKS`, the lineup and each row's `Inst`. Its `run` steps the clock and plays the pattern heard, part `i` on voice `i`, and turns to a pattern asked for at the next bar's first tick. **An untouched pattern plays the pattern you arrived from** (rulings ▸ Thirty-sixth round 7): a pattern is `own` or not, and the program keeps `shown`, the pattern on screen, and `source`, the pattern whose notes are heard. Turning to an own pattern makes it the source (`turn_to`); turning to one that is not own leaves the source alone, so the band keeps playing what it was playing. The first change made while such a pattern is shown copies the source into it, 141 bytes, and marks it own (`claim`); `tap_in`, `play_in`, `take_out`, `sit_out` and `dress` claim before they call the kernel, and `take_out` and `sit_out` change nothing, and so claim nothing, when there is nothing to change. Pattern 1 is always own. A key held across a turn of pattern stops writing (`turn_to`), so `hold` writes the pattern its tap claimed. Left and right move the pattern while playing and the step while paused (`shift`, question 87), and the band bops on the first half of every beat (`bop`). **A row's mouth follows its note** (Revision 45): it shows `sing` while its note sounds, `change`, the mouth half closed, for `CLOSING` ticks (4, about half a step at 120 beats a minute) after the note ends, and `rest` after that, so a note struck within those ticks goes from `change` back to `sing`, and a creature that sits out mid-note half-closes its mouth before it sleeps. A row's hat is its part's `timbre`. The creatures are sprites, so their bop and their mouths cost no writes, since all three poses are resident frames; a change of creature, hat or trick copies only the 8 × 16 units that part draws in whose drawing changed, a few ticks' worth, while the song plays on (04 §7 ▸ Sprite parts, ▸ Cost).
 
 **What the parts cost the program to write.** A song keeps a hat and the lineup as numbers, and each becomes a row's variant with `as`, `min(pt.timbre, 2) as lead.Hat`, where `min` keeps it below the part's count as the earlier `match`es' last arms did (an `as` past the count stops the interpreter). The kernel's `Trick` and a row's accessories are different enums, so that `match` stays, six arms in each `wear` proc. Flair keeps the trick it is trying as a `sequencer.Trick`, the type the song stores, and starts from the pattern's own. Each part stands on its own line (**Revision 6 (2026-11-10, leaf `loCO0j`; rulings ▸ Thirty-ninth round 2 to 4, [questions 95 to 97](11-open-questions.md), option b each):** the sprites wrapped inside their variant lists, since a line break before `part` ended the declaration; a part's enum could not be written, so `wear` turned each number into a variant with a `match` of up to four arms and Flair turned its trick's number into a `Trick` with a `fn` of six; Flair also started its trick at `plain` whatever the pattern held, so the first press of up re-dressed the row with no trick).
 
@@ -1298,7 +1350,7 @@ fn tone(key: Key, low: u8, place: u8) -> u8 {   // the semitone of a place: 0 is
 }
 ```
 
-**Playing it in** (rulings ▸ Thirty-fifth round 5, Thirty-sixth round 1). The program calls `tap` when the key goes down, `hold` every tick it stays down, and `lift` when it comes up, each with the part being written and the voice's track. `tap` sounds the note at once and stores it on the **nearest step**: the step being played if less than half of it has gone, otherwise the next one. While the key is down the track plays the key and not its written notes, and each new step that begins makes the stored note one step longer and empties the step it grew over. Paused, the same `tap` stores the note on the step the clock stands on, and holding the key while the program moves the clock a step at a time grows it; `put` writes a note of any length. **A part holds one note at a time:** a note written inside a longer one ends the longer one there (`vacate`), so a roll drawn through `cover` and the engine never disagree, round a bar of any size. (A long note written by `put` over later notes leaves them in place; each cuts it short when it starts, in the engine and in `cover` alike.) Tapping a part that is sitting out wakes it. Which part a key writes, and what a turn of pattern does to a key held across it, are the program's: the music app ends the recording at a turn (`turn_to`).
+**Playing it in** (rulings ▸ Thirty-fifth round 5, Thirty-sixth round 1). The program calls `tap` when the key goes down, `hold` every tick it stays down, and `lift` when it comes up, each with the part being written and the voice's track. `tap` sounds the note at once and stores it on the **nearest step**: the step being played if less than half of it has gone, otherwise the next one. While the key is down the track plays the key and not its written notes, and each new step that begins makes the stored note one step longer, unless that step holds a note, which a note never grows over (the 2026-11-26 note below). Paused, the same `tap` stores the note on the step the clock stands on; `put` writes a note of any length. **Editing a note in place** (2026-11-26, leaf `BodBhJ`): `room` is how long the note on a step may be (up to the next note or the bar's last step, never round the bar), `resize` sets its length within that (a note already longer than its room, grown by a key held round the bar, may only shorten), `repitch` moves it to another place keeping its step and length, and `touch` sounds a note already on a step and holds the key there, as `tap` does for a new one; the music app's held-A arrows are these four (`stretch`, `slide`, `play_in`). **A part holds one note at a time:** a note written inside a longer one ends the longer one there (`vacate`), so a roll drawn through `cover` and the engine never disagree, round a bar of any size. (A long note written by `put` over later notes leaves them in place; each cuts it short when it starts, in the engine and in `cover` alike.) Tapping a part that is sitting out wakes it. Which part a key writes, and what a turn of pattern does to a key held across it, are the program's: the music app ends the recording at a turn (`turn_to`).
 
 ```ldh
 // ---- writing notes -----------------------------------------------------------------------
@@ -1342,6 +1394,29 @@ proc clear(inout pt: Part, size: u8, k: u8) {   // empty a step, or end the long
   vacate(&pt, min(k, bar(size) -| 1), size)
 }
 
+fn room(part: Part, k: u8, size: u8) -> u8 {   // the most steps the note at step k may last: up to the next note or the bar's last step, never round the bar
+  let m = bar(size)
+  let at = min(k, m -| 1)
+  var n: u8 = 1
+  while at + n < m max 16 {
+    if part.steps[at + n].note != 0 { return n }
+    n += 1
+  }
+  return n
+}
+
+proc resize(inout pt: Part, size: u8, k: u8, len: u8) {   // set the length of the note at step k: one step at least, its room at most; a note already longer may only shorten
+  let at = min(k, bar(size) -| 1)
+  if pt.steps[at].note == 0 { return }
+  pt.steps[at].len = clamp(len, 1, max(room(pt, at, size), pt.steps[at].len))
+}
+
+proc repitch(inout pt: Part, size: u8, v: sound.Voice, k: u8, place: u8) {   // move the note at step k to a place, keeping its step and length
+  let at = min(k, bar(size) -| 1)
+  if pt.steps[at].note == 0 { return }
+  pt.steps[at].note = min(place, top(v)) + 1
+}
+
 proc tap(inout pt: Part, inout t: Track, c: Clock, key: Key, inst: Inst, v: sound.Voice, place: u8) {   // sound a note now, and keep it on the nearest step
   var k = within(c.step, c.size)
   var later = false
@@ -1365,14 +1440,28 @@ proc tap(inout pt: Part, inout t: Track, c: Clock, key: Key, inst: Inst, v: soun
   strike(&t, key, inst, pt, v)
 }
 
+proc touch(inout pt: Part, inout t: Track, key: Key, inst: Inst, v: sound.Voice, k: u8) {   // paused: sound the note already on step k and hold the key there, keeping its length
+  let at = k & 15
+  let n = pt.steps[at].note
+  if n == 0 { return }
+  pt.resting = false                         // as a tap, a note played in brings the part in
+  t.rec = at + 1
+  t.skip = false
+  t.next = n
+  t.soft = 0
+  t.delay = 0
+  strike(&t, key, inst, pt, v)
+}
+
 proc hold(inout pt: Part, t: Track, c: Clock) {   // every tick the key stays down: the note grows a step at a time
   let r = t.rec
   if r == 0 || (c.playing && !c.fresh) { return }
   let here = if c.playing { c.at & 15 } else { within(c.step, c.size) }
   let n = pt.steps[r -| 1].len
+  if pt.steps[r -| 1].note == 0 { return }   // the note was taken out under the key
   if n >= bar(c.size) || here != ahead(r -| 1, n, c.size) { return }   // only on the step after the note's last
+  if pt.steps[here].note != 0 { return }     // never over the next note
   pt.steps[r -| 1].len = n + 1
-  pt.steps[here] = Step()
 }
 
 proc lift(inout t: Track, c: Clock, v: sound.Voice) {   // the key is up: the note ends with its step
@@ -1443,7 +1532,7 @@ fn octave_of(note: u8) -> u8 {               // note 0 is C1
 
 ### Typing notes
 
-- *The music is read by the engine and written by the editing procs.* `perform` and `preview` take the part, the instrument and the key by value, read in place without a copy (03 ▸ Parameters); `put`, `clear`, `tap`, `hold`, `sit` and `blank` take the part `inout`; `step`, `resume` and `halt` take the clock `inout`, and `perform`, `tap`, `lift`, `preview`, `hush` and `sit` the track.
+- *The music is read by the engine and written by the editing procs.* `perform` and `preview` take the part, the instrument and the key by value, read in place without a copy (03 ▸ Parameters); `put`, `clear`, `resize`, `repitch`, `tap`, `touch`, `hold`, `sit` and `blank` take the part `inout`; `step`, `resume` and `halt` take the clock `inout`, and `perform`, `tap`, `lift`, `preview`, `hush` and `sit` the track.
 - *No argument reads what the call lends.* A call lends one part or one track and reads the rest, so a program that keeps its parts and instruments in one record reads what it passes into a `let` first: the music app's `tap_in` reads `piece.key` and `piece.insts[r]` into `key` and `who` before it lends `&piece.patterns[shown].parts[r]`. Its `run` lends `&tracks[i]` and reads `piece`, two variables.
 - *Passing a track on.* `begin(&t, …)` and `carry(&t, …)` pass an `inout` parameter on, and so do `strike` and `sing`. A `Part` passed by value is 35 bytes read in place.
 - *Nothing in the kernel is a task* (rulings ▸ Thirty-third round, question 66: a task copies its by-value arguments), so no part is ever copied by a call.
@@ -1498,7 +1587,7 @@ There is no bake-off spec for the music app. These are the behaviors the example
 - **K3. The bar loops, and a pattern asked for starts at the next bar.** `step` wraps the clock at its bar's size, and a clock standing past a bar made smaller goes on from its first step (Revision 42); the music app's `run` turns to the pattern asked for on the next bar's first tick, and its `shift` only asks while playing (Revision 39).
 - **K4. An untouched pattern plays the one you came from, and its first change makes it its own.** The music app's: `turn_to` leaves `source` alone for a pattern that is not own; `tap_in`, `take_out`, `sit_out` and `dress` call `claim` before they write; `hold` writes only the pattern its tap claimed, since a turn ends the recording; `take_out` and `sit_out` change nothing, and so claim nothing, when there is nothing to change.
 - **K5. A tapped note sounds at once, lands on the nearest step, and is not struck twice.** `tap` strikes and stores; `skip` covers the case where the stored step is still to come.
-- **K6. A held key makes a longer note, in the pattern and on the step where it was tapped.** `hold` adds a step each time the clock reaches the step after the note's last, playing or walked to while paused; `lift` ends it, and so do the music app's pause and turn of pattern.
+- **K6. A held key makes a longer note, in the pattern and on the step where it was tapped, and never over the next note.** `hold` adds a step each time the clock reaches the step after the note's last, playing or walked to while paused; `lift` ends it, and so do the music app's pause and turn of pattern.
 - **K7. A part sitting out makes no sound and keeps its notes.** `strike` records the note and returns before `sing`; `carry` returns at once; `sit` stops the voice and marks its note unheard, so waking the part mid-note sounds nothing until the next strike (Revision 38).
 - **K8. A new key or scale re-voices the song.** Nothing stores a pitch: `strike` asks `tone` every time.
 - **K9. Each trick does what its row says.** `begin` (echo, swing, sync) and `carry` (arp, bend, swing's late strike).
@@ -1523,6 +1612,8 @@ The bodies were taken from this part's code blocks by a scratch script and run t
 > **Revision 39 (2026-11-14, leaf `V0CEwC`).** The music app's program, the beeper and the waltz each check clean as printed (`ldh check`), and the two small programs' tests pass under `ldh test` as printed, `voices` lines and all: `crates/ldh/tests/it/std_sequencer.rs` ▸ `the_two_programs_check_and_their_tests_pass`. The kernel's own tests run in the suite as before.
 >
 > *Corrected in Revision 42 (review rv88b):* this said the two programs' tests ran with their `voices` lines taken out, since the interpreter did not run a scene setting; the test runs them as printed, and did when this was written.
+
+> **Note (2026-11-26, leaf `BodBhJ`; Ben's hold-A note editing, [the music app's interface](../2026-11-10-music-app-interface.md) ▸ The buttons).** Paused in the creature view, A on an empty step drops a note there on the keydown and A on a step that has one keeps it (its length too) and sounds it, at the row picked; while A is held the arrows edit that note and the cursor does not walk: right a step longer, left a step shorter to one, up and down a degree of the scale with `place` going with it. Four general members join the kernel for it: `room`, `resize`, `repitch` and `touch`. `hold` changed two ways for every caller: a note never grows over the next note (it used to empty the step it grew over, so a held key erased a later note), and a note taken out under the key stops growing (it used to leave a length on an empty step). **Decisions:** (a) paused, a note stops at the bar's last step (`room` does not wrap round the bar), where a note grown while playing still runs on past it into the next loop, as `hold` always did; (b) A on a step that has a note at another place than the cursor's moves the note there (`repitch`), keeping its length, so the cursor and the note agree; (c) at the top and bottom of the view's rows (0 to 13, a drum row 0 to 2, `top`) up and down leave the note and `place` where they are; (d) the cursor stays on the note's step while A is held, so M6 now expects `clock.step == 0` where it expected 1, the cursor having walked right with the note's growth. The app's policy (`editing`, `stretch`, `slide`, `play_in`) is its program's, not the kernel's. Tests: `sequencer_sound.ldh` C14 to C21; the app's M6 and M15 to M27, run on the ROM by `prerelease_the_music_app_passes_on_both`. Not measured: the cost of the new procs (`room` loops at most 15 times).
 
 What that does not show: a clean check proves parsing and names, not types (gotchas 2026-11-10), so the typing notes above are by hand; and no body has been run, by the interpreter or as a ROM. (Before Revision 7 the `voices` declaration was a comment, so it was unparsed.)
 
