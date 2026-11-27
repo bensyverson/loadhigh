@@ -93,6 +93,8 @@ Run-jump, stand, ceiling and goto fell by 6 to 17 M each (9,040 to 9,023, 7,506 
 
 **Headline.** The worst note-start tick (21,676 M, 4,120 over the frame) has no single hot spot. Three findings change step 4's order. First, **34 calls on that tick go through a far-call trampoline into the bank they are already running in**, at 36 M each: 1,224 M, the largest single item. That is a call-site rule, and needs no register work. Second, **178 stores to the expression temporaries are overwritten before anything reads them** (534 M). Third, of the 2,350 M of pointer prologues, only 127 M follow a call: the rest is lost inside call-free stretches of a routine. Rules alone (no allocation) account for about 3,200 M. Holding values in registers across a call-free region, across its jumps, accounts for about 1,500 to 2,000 M more. Whole-routine allocation across calls has almost nothing left to win.
 
+> **Corrected at step 4.6's design (leaf UUXfDd):** holding is about 800 to 1,180 M on the tick and 425 to 560 on coin8, not 1,500 to 2,000. The rows write B and C between most reuses, and D and E cost a save and a restore each time a region runs. See ▸ Step 4.6 ▸ Leaves.
+
 **Method, calibrated.** `scripts/tick_shapes.py` steps every instruction of one tick through `gbcli serve`. It charges each instruction the M-cycles until the next step, and decodes what ran from the ROM's bytes with `scripts/sm83_disasm.py`. The ROM is read because emit_asm prints the *unplaced* text: a banked game's table reads and trampolines differ in the placed build `ldh build` links, and the first attempt to map emit_asm's lines onto the `.map` failed on exactly that. The disassembler agrees with `gbcli opcode` on all 500 opcodes, in text, length and taken and not-taken cycles. The scratch check is frozen as cases in `scripts/test_tick_shapes.py`. It also agrees with the cost table in `crates/ldh-gb/src/sm83/table.rs` on every form cited below. On the traced tick, the measured cost differs from the decoded one at 5 of 9,034 instructions, each an interrupt entry. The steps sum to the tick: 21,676 M, against `--frame-budget`'s 21,676. Per routine, they match gbcli's `--profile` exactly (for example begin 2,117 own, 10,028 with callees; strike 2,098 and 7,767). Shapes are matched on the run's instruction stream (`tick_shapes.classify`; the shape list is `SHAPES` in that file). The candidate counts come from `scripts/tick_candidates.py`, and static site counts from `scripts/rom_shapes.py`.
 
 Reproduce (in a worktree, `gbcli` on PATH):
@@ -193,6 +195,8 @@ Savings are on the 4/8/4/2 worst tick (21,676 M; the frame is 17,556) and coin8'
 5. **jr and block layout.** A `jp` in reach becomes a `jr` (319 / 139). A not-taken `jp cc` followed by a `jp` is inverted onto the fall-through block (about 220 / 57). A jump to a jump is threaded (48 / 16). About 590 M on the tick and 210 on coin8. Risk: medium. It changes sizes, so the measuring build must make the same choices or the plan's placement moves. Needs: step 5's emitting `Code` helps; a print-time relaxation does without it. (Built at step 4.5: 526 M on the tick and 197 on coin8. Of the 418 pairs in the song's code, 405 had A elsewhere or a label on `jp B`, so it needed layout, not a peephole.)
 6. **A second pointer in DE within a call-free region.** Copies between two pointers and alternating accesses. Up to about 550 M on the tick (849 of re-prologues, less about 4 M a site to step DE), and 0 on coin8. Risk: medium-high: DE's liveness, choosing which pointer, and spilling at calls. Needs: 3, and the solver.
 7. **Region holding of bytes and temporaries in B to E.** Covers frame reloads (215 × 3 = 645 M on the tick; 220 × 3 = 660 on coin8), temps read in the same run (up to 165 × 4 = 660 / 476, likely half when registers are scarce), and 16-bit values shifted in registers rather than memory (244 / 228). About 1,000 to 1,500 M on the tick and 900 to 1,350 on coin8: the biggest lever for coin8 and the other games. Risk: high: real local allocation, with liveness of B to E across branches. Needs: 2, and the solver.
+
+   > **Corrected at step 4.6's design (leaf UUXfDd):** these figures assumed a free register at every reuse. Replayed on the traces with the rows' own use of B and C, holding in B and C saves about 205 to 437 M on the tick and 281 to 354 on coin8. D and E add about 109 to 244 and 144 to 203. Shifts in registers are cost-neutral on their own at three bits, since the register form must load and store the value. Leaf 6's 550 holds at about 500. So with 6 and 7 the tick falls to about 18,100 to 18,500, not 16,500 to 17,000. See ▸ Step 4.6 ▸ Leaves.
 8. **The first pointer argument in HL** (06 ▸ pass 4). The caller skips its 10 M of stores and the callee its first prologue; the callee spills it (10 M) only if it needs it after a call or after HL is taken. About 300 to 450 M on the tick, 0 on coin8. Risk: medium-high: both sides of every call, and the trampolines' `ld a` clobbers A, not HL. Needs: 6 (a callee that holds the pointer gains most).
 9. **Not proposed: whole-routine allocation across calls.** At most a few tens of M (see above).
 
@@ -398,6 +402,305 @@ The static census of the 4/8/4/2 song's code (`cargo run -q -p ldh --example emi
 (Measured first on main before steps 4.3 and 4.4: 20,082 → 19,594 on the tick, 10,407 → 10,212 on coin8.)
 
 On the traced tick (`python3 -I scripts/tick_shapes.py OUT/music.gb --from F`, F the worst tick's frame: 307 before, 301 after), jumps fell from 1,881 to 1,391 M, the 320 `jp`s in `jr`'s reach and the 12 `jp`s landing on a `jp` are gone, and of 74 `jp`s after a not-taken conditional jump 19 remain. Alone, threading saves 88 M on the tick but only 21 with the other two on: most of the chains it shortens end at a pair that layout then inverts, or at a jump relax would have shortened anyway. The other R7 scenarios: run-jump 8,874 → 8,678, stand 7,358 → 7,202, ceiling 8,940 → 8,742, goto 8,259 → 8,085, the display-off tick 11,833 → 11,674. The platformer's display-off tick (`measure_display_off.rs`) fell from 17,096 to 16,931 and tick 1 from 12,681 to 12,510; r19-scenes' scene changes (`cli_measure.rs`) by 2 and 1 M. All 71 frozen emitted-asm hashes moved.
+
+## 2026-11-27 — Step 4.6: holding values in registers within a call-free region (leaf UUXfDd)
+
+A design pass. Nothing here is built. The main thread reviews it before any build.
+
+**Headline.** Holding values in registers splits into four leaves. Their estimated savings are on today's worst note-start tick (19,307 M, 1,751 over the 17,556 frame) and on coin8's tick 8 (10,065 M):
+
+1. A second pointer held in DE: about 500 M on the tick, 0 on coin8.
+2. Bytes and temporaries held in B and C, with liveness of B to E: about 200 to 440 M on the tick, 280 to 350 on coin8.
+3. Bytes held in D and E where no pointer holds DE: about 110 to 245 M on the tick, 145 to 205 on coin8.
+4. Two-byte shifts of up to three bits done in B and C: up to about 50 M on the tick and 100 to 150 on coin8. This estimate is uncertain.
+
+Step 4's estimate for bytes and temporaries (leaf 7: 1,000 to 1,500 M on the tick, 900 to 1,350 on coin8) assumed a free register at every reuse. The rows write B and C between most reuses. On the run that ran, a greedy assignment can hold B or C from a frame byte's access to its reload at only 91 of 216 reloads on the tick and 47 of 216 on coin8. D and E are untouched in every routine on both ticks, but they belong to the caller (patterns.md §1: callee-saved), so using them costs `push de` / `pop de` (7 M) each time a region runs. With everything in this section and leaf 4.7, the tick lands at about 17,700 to 18,500 M, so it may still be over the frame.
+
+**Measured again**, on main at 67ca7be8 (steps 4.1 to 4.5 in). The song is `python3 -I scripts/music_song.py DIR 4 8 4 2`, built with `target/debug/ldh build DIR --out OUT/music.gb`; `python3 -I scripts/rom_ticks.py ticks OUT/music.gb --worst 5` gives 19,307 M from frame 301, and `python3 -I scripts/tick_shapes.py OUT/music.gb --from 301 --json T.json` traces it. coin8 comes from `LDH_GBCLI=… python3 -I -B scripts/r7_figures.py W` (10,065 M), traced with `python3 -I scripts/tick_shapes.py W/plat.gb --tick 8 --input W/coin8.input.json --json C.json`. gbcli is 0.2.0. The counts step 4.6 aims at are unchanged by 4.1 to 4.5:
+
+| on the trace | tick | coin8 |
+|---|---|---|
+| prologues after another pointer took `HL` (straight, across a taken jump) | 55 + 18 = 73 (849 M) | 0 |
+| copies of a byte from one pointer to another | 20 (600 M) | 0 |
+| frame-byte loads of a byte the run loaded or stored since its last call (of them across a taken jump) | 216 (119) | 216 (123) |
+| temporaries read back by the same run before a call | 166 (498 M) | 119 (357 M) |
+| shifts on `[hl]` | 122 | 114 |
+
+The register figures below come from three models over those traces (`scripts/README.md`; tested by `scripts/test_hold_models.py`). Each one replays the run that ran:
+
+- `python3 -I scripts/hold_de_model.py T.json`: a pointer in DE.
+- `python3 -I scripts/hold_pairs_model.py T.json --regs bc|bcde [--strict] [--straight]`: bytes, pair by pair, assigned greedily. `--strict` refuses B or C where no write follows before the stretch's end; `--straight` refuses pairs across a taken jump.
+- `python3 -I scripts/shift_model.py T.json`: shifts.
+
+Being replays, they are upper bounds wherever a join is crossed. Step 4.4 found that a trace counts the path that ran, not every way in, and lost every across-a-jump case to that. So each range below runs from straight-line cases only to all cases.
+
+### What B, C, D and E hold today
+
+These were checked in `crates/ldh-gb` and in the song's and every example game's emitted code, the compiled bank-1 sections only: `target/debug/examples/emit_asm DIR > G.asm`, then `python3 -I scripts/reg_census.py G.asm…` for the shape counts and the routines that touch D or E.
+
+- **B and C are row scratch.** patterns.md §1 has "A, BC, HL are scratch and die at every op boundary unless a row says it leaves a result there". Within one op, the rows use them heavily. The song's compiled code holds the following:
+  - **C keeps a stored value across the address prologue** (S2/S4, code.rs ▸ `store_byte`): `ld c, a` / prologue / `ld [hl], c`. There are 2,014 `ld c, a` and 1,047 `ld [hl], c`.
+  - **C holds bin's general row's operand** (arith.rs: 351 `add c`, 202 `adc c`; 06 Revision 180 (2)).
+  - **B and C in compares** (cond.rs: `compare_in_c` loads the right side into C; C8 to C11 bias the high byte into B).
+  - **BC in index arithmetic**: 557 `add hl, bc`, as `ld bc, Table` / `add hl, bc` and as stride multiplies `ld h, b` / `ld l, c` / `add hl, hl` / `add hl, bc`.
+  - **B and C in other rows**: wide.rs's two-byte operations, the shift rows (`sra b` / `rr c`, arith.rs ▸ `shift` for more than 3 bits), and `ld b, a` around scene clears.
+  - **A spawn keeps the new slot in BC** while it loads the arguments (calls.rs ▸ `spawn`; Revision 180 (4)). This holds across a fresh label, which is not an LIR block's.
+  - **An `emit` saves the live temporaries through BC** onto the stack (calls.rs ▸ `save_temps`).
+- **D and E are the base of the current owner's record**, callee-saved (patterns.md §1).
+  - Scripts read them in A1 (`ld h, d` / `ld a, e`), in `kill`'s `[de]`, in `EmitPlace`'s `ld a, e` / `ld a, d`, and in K2 of a Base operand (calls.rs ▸ `addr`).
+  - F1's `for` walk pushes DE and walks the item in it: `ld de, first`, `inc de`, `pop de` (for_pool.rs; Revision 180 (5)). `Op::LeaveFor` pops it.
+  - Spawn defaults and dispatch push DE around loading another slot.
+  - In routines, the only users are F1 walks. Across every example game, the routines that touch DE are the ones with a `for` over a pool (racer 3, rogue 3, scroller 2, shmup 3, sokoban 4). Each saves DE with `push de`. No routine on either traced tick touches DE.
+- **The runtime is entered by a call.** For 4.6 a call is a region's edge, so its register use only has to be modeled at the call, conservatively. For example, `DivU16` keeps DE and clobbers BC, `SavFind` returns a stride in BC, and `Rand0` takes its bounds in B and C.
+
+**What that leaves free.**
+
+- **B and C:** free between rows, and free inside any row that does not use them. Rows written as they are leave them free for little of a stretch, and B is freer than C.
+- **D and E:** free in any stretch of a routine that holds no F1 walk, and in a script between reads of the owner's base. Either way the caller's or owner's value must come back, so using them always costs a save and a restore.
+
+### The region
+
+There are two kinds, and only the second is a new structure.
+
+**For B and C there is no region object.** The tracker's forward solver (track/walk.rs) already is the region. It carries what each register holds across the branches of a section, keeps at a join only what every way in holds (the meet, with `relations`), and forgets at every call, unseen label, relative jump's landing and unmodeled line. A value can be served from B only where the tracker proves that B holds it, so the region of a held byte is exactly the stretch over which the tracker's facts hold. That stretch is call-free by construction.
+
+**For DE the region is explicit.** It needs a single place to save the caller's DE and a restore on every way out, so it is a set of instruction positions in one section with the following shape:
+
+- **One entry point.** This is a position `p` where a stretch begins: the section's start, the instruction after a call, or a label the tracker treats as open. The region is every position reachable from `p` without crossing a barrier.
+- **No way in from outside.** No position in the region is reachable from outside it except through `p`, so no back edge returns to `p`'s block above `p`.
+- **Barriers.** A barrier is any of these:
+  - a call, a restart, a return, `jp hl`, a jump out of the section, or the end of the section;
+  - any line the table does not know, or an Opaque line;
+  - any stack access: `push`, `pop`, `add sp`, `ld sp`, `ld hl, sp + e`. This matters most for the `pop hl` / `push hl` of `saved_hl` (code.rs), which reads the stack's top and would read the pushed DE instead;
+  - any instruction that reads or writes D or E, other than the region's own.
+- **The save and the restore.** `push de` goes at `p`, and `pop de` goes just before each barrier the region reaches.
+- **Joins.** A join reached from outside the region ends it. The way into such a join must be a fall-through or an unconditional jump, with `pop de` placed before it. Otherwise the region drops the block that holds the conditional jump.
+- **Relative jumps.** Nothing is inserted inside a relative jump's reach (`Code::reaches`). Today's `jr nc, @+3` / `inc h` pairs therefore never get a `pop` between them.
+
+The whole of this region's text lies between two calls. That keeps the decision that no allocation spans a call (step 4 ▸ The open question).
+
+### Plant, let the tracker prove, sweep
+
+Every rewrite of a read is the tracker's, which is already fuzzed and reviewed. 4.6 adds only instructions whose effect liveness can check, and deletes what turns out unused:
+
+1. **Plant**, before the tracker's walk. For bytes, insert `ld r, a` right after a frame-byte or temporary access (`ld a, [nn]`, `ld [nn], a`, `ldh a, [n]`, `ldh [n], a`), where r is dead there and a reuse of the byte follows in the stretch. For a pointer, insert the DE region's `push de`, DE's load from the pointer's cell, and each `pop de`. The rewrite of that cell's prologues (below) happens in the tracker, from a new fact.
+2. **The tracker's walk**, unchanged in what it proves.
+   - Its `drops` already turns `ld a, [x]` into `ld a, r` when any register holds `[x]`'s value number (walk.rs ▸ `drops`).
+   - Its meet keeps `B = [x]` at a join where every way in planted or held it.
+   - For DE, it gains one fact beside `ind`: DE holds the pointer in cell X at offset j, with X's form, flat or wide, and reach, as in 4.4's `At`. It also gains the rewrites that use that fact (▸ HL and DE).
+3. **Dead temporary stores**, as now (sm83/temps.rs). A temporary store whose every read is now `ld a, r` becomes dead and is deleted.
+4. **Sweep.** Delete every planted copy whose register is dead after the walk, using the liveness of B to E (below). Remove a DE region, with its push, load and pops, when nothing between the push and the pops reads D or E except the region's own load.
+5. The jump rewrites (jumps.rs), as now.
+
+**Soundness.**
+
+- A copy planted where its register is dead in the original code changes nothing that code reads. Every original read of r after the plant is still preceded by its original write.
+- Each new read is one the tracker proves holds the value.
+- A planted copy that a second plant overwrites only costs the reuse it would have served.
+- A sweep deletes only writes of dead registers.
+- For DE, the push and the pops balance on every way through the region, because it has one entry and no stack access inside. Every way out restores the caller's DE.
+
+### Which values get which register
+
+- **Bytes.** Plant at an access only where a reuse of the same byte is reachable before a call. Choose r among B and C as follows:
+  - r must be dead at the plant.
+  - The first choice is a register the straight-line text does not write before the nearest reuse.
+  - Among those, prefer the one whose next write is farthest. Ties go to B, since C is the store rows' scratch.
+  - Overlaps are settled in text order. A later plant over a live earlier one just loses the earlier reuse; the tracker decides.
+
+  `hold_pairs_model.py`'s greedy, pair by pair, gets the figures in ▸ Leaves.
+- **Temporaries** get the same treatment as bytes. A temporary pays more: the reload saves 2 M, and the store goes once every read is served (3 M), against the 1 M copy.
+- **The pointer in DE.** In a candidate region, score each pointer cell X as follows:
+  - plus, for each X prologue after the first: its cost (10 M flat, 13 wide) minus an A1 from DE (5 M, or 2 for offset 0, plus 2 to 3 for the carry);
+  - plus, for each byte copied from X to another pointer: about 17 M;
+  - minus about 15 M for the push, the load and the pop.
+
+  Hold the best X if its score is positive, and only one pointer per region. Prefer the source of copies, since `[de]` serves only loads and stores of A. The HL pointer stays ind.rs's as now.
+- **D and E for bytes** (leaf 3): the same plant and choice, in a region with no pointer in DE, when the region's estimated byte saving beats its push and pop.
+
+### Liveness of B to E across branches
+
+- **Where it comes from.** Extend `sm83/live.rs ▸ Liveness` from (A, flags) to a register set: A, the flags, B, C, D and E. It is the same backward solver, at the table's exact reads and writes (`Effects::reads`/`writes`), and it already reads on through jumps to the section's labels and round loops. With 4.6's switches off, its answers for A and the flags must be exactly today's.
+- **LIR block labels.** At an LIR block's label (`S<n>_B<m>`), B and C are dead, as A and the flags are now. That is patterns.md §1's existing contract that BC dies at every op boundary, not a new one. D and E pass through the label unchanged. A corpus test checks the contract: from every LIR block label in every example game and fixture program, on every path, the first instruction that touches B or C, before any call, return or jump out, writes it. Fresh labels (`L_318`) are not LIR labels, and a spawn's BC lives across one.
+- **Calls, returns and jumps out.** These read all four registers, conservatively. A call or restart kills B and C. A call also passes D and E unchanged, since the callee saves DE, though 4.6 never holds DE across one. A return reads D and E (callee-saved) and B and C (no contract). A jump out of the section, `jp hl` and the end read all.
+- **Both spellings of a call alike.** The measuring build writes `call Far<r>` where the placed build writes `call r` (step 4.1). Any rule that told a call into compiled code from a call into the runtime would have to classify both spellings alike, or the two builds would plant differently and the plan's sizes would move. `jumps::prerelease_every_placed_section_keeps_its_measured_size` checks the result.
+
+### Spills at region edges and calls
+
+- **Bytes:** no spill at all. The byte stays in memory, which remains the truth: a frame store is never deleted, and a temporary store is deleted only by 4.3's liveness. A call simply ends what the tracker knows. The cost is the planted copies, 1 M and 1 byte each. Each served reload saves 3 M and 2 bytes (`ld a, [nn]` is 3 bytes, `ld a, r` one), so code shrinks where holding pays.
+- **DE:** restore with `pop de` before every barrier. Inside a region the pointer's cell can change: a store to its bytes forgets the DE fact, just as `ind_stored` forgets `ind`. This rests on the same premise rv94-track recorded for `ind`, that pointer cells are frame slots that no pointer addresses.
+
+### HL and DE: step, not swap
+
+The SM83 has no `ex de, hl`. A swap costs 9 M (`push hl` / `ld h, d` / `ld l, e` / `pop de`), so 4.6 never swaps. The pointer in DE is reached in two ways.
+
+- **Through HL, as an A1 from DE.** This is `ld h, d` / `ld a, e` / `add k` / `ld l, a`, 5 M, or `ld h, d` / `ld l, e` for offset 0, 2 M. Where X's form is wide or the offset is past the flat reach, add `jr nc, @+3` / `inc h`. This is the owner-base addressing every script already uses. The tracker's `a1_shortcut` already steps L when H = D and L = E + j, so once DE holds X, X's prologues become A1s and the existing shortcut covers consecutive accesses. A1 with the carry is new to the tracker: today the `jr nc` landing resets it. It needs the same `handled` landing treatment `ind::rewrite` gives a wide prologue. Use this form for any access that needs `[hl]`: a store of a register other than A, ALU on memory, `ld [hl], n`, or a read-modify-write.
+- **Directly through `[de]`, leaving HL on the other pointer.** For `ld a, [hl]` or a store of A through X's prologue, step DE to X + k and use `ld a, [de]` or `ld [de], a`. The steps are:
+  - `inc e` or `dec e`, 1 M, for up to three, only within the flat reach (4.4's `At::reach` rule);
+  - `inc de` or `dec de`, 2 M, for a wide form or past the reach;
+  - `ld a, e` / `add n` / `ld e, a`, 4 M, flat, with the carry pair added for wide. This clobbers A, so a store of A first keeps it in C, as S2 does.
+
+  HL keeps its pointer fact, so the other pointer's next prologue becomes 4.4's re-offset step. That makes the copy `t.f = inst.f` about 6 to 9 M a byte (`ld a, [de]`, `ld [hl], a` or `ld [hl+], a`, and a step on each side) against the 30 M it costs now.
+- **Loading DE at the region's entry.** If HL is not holding a pointer the tracker would keep, use `ld hl, X` / `ld a, [hl+]` / `ld d, [hl]` / `ld e, a` (8 M). Otherwise use `ld a, [X]` / `ld e, a` / `ld a, [X + 1]` / `ld d, a` (10 M), which leaves HL alone. With leaf 4.7, a callee whose first pointer argument arrives in HL can fill DE by `ld d, h` / `ld e, l` (2 M).
+
+### How it composes
+
+- **The tracker** (track.rs, track/walk.rs, track/ind.rs, track/meet.rs).
+  - Planting changes the tracker's input, not its rules, except for two new pieces: the DE fact and the rewrites that use it, and the A1-with-carry landing.
+  - The DE fact joins at a meet as `At::join` does for `ind`.
+  - The tracker's comment "DE is always the base of an owner's record in work RAM" becomes "DE is a record base". That is still sound for `Place::Rec`, which compares H to D's value number at the last label. A held pointer points into work RAM or ROM, never the temporaries: K2 (calls.rs ▸ `addr`) refuses a Tmp, so `Rec` still need not alias `Hram`. A test should pin that.
+  - `drops` picks the first register holding the value, B first, so a held byte is served from B or C ahead of H or L.
+- **The selection rules** (4.2) are rows, so they shape what planting sees.
+  - `compare_in_c` and the store rows write C, which liveness sees.
+  - `const_store` writes `ld [hl], n`. Through a DE-held pointer that is `ld a, n` / `ld [de], a` (4 M) when HL should stay, or an A1 then `ld [hl], n`.
+  - `a_holds` is unaffected.
+  - A later selection step could let rows take a held register as an operand (`add b` for `ld c, a` / … / `add c`). That is the tiling question in ▸ Open questions, not 4.6.
+- **sm83/temps.rs** runs after the walk as now and deletes the stores that held temporaries leave dead. Its rule that an access through BC, DE or HL reads all twelve bytes also covers the new `[de]` accesses. That is sound; it costs at most what 4.3 measured for the pointer rule (39 M on the tick).
+  - The tracker's `Place::Hram` compares temporaries by name. 4.3 found that `hT0 + 8` is `hWide`, so leaf 2 relies more on that spelling being unique per byte. Check that no emitted section writes one byte under two names (no `Tmp` index reaches 8 today), or make `Place::Hram` resolve `temp_byte`.
+- **The jump rewrites** (jumps.rs, thread, layout, relax) run after the sweep and keep every label's ways in, so a region's balance survives them:
+  - A conditional exit's `pop de` sits at the start of a block whose every way in is in the region. That block's first instruction is then no jump, so threading never jumps past the `pop`.
+  - Layout moves a run with its `pop de` inside it.
+  - Relax only shrinks.
+- **The bank plan** (step 4.1's rule). Planting and the DE region change sizes, so they read only their own section's text. Calls are barriers whatever they name, so `call Far<r>` and `call r` give the same choices (above).
+- **Leaf 4.7** (`waj8Ce`, the first pointer argument in HL) is not designed here.
+  - It makes HL live at a call. B to E are not affected, and the region's `pop de` before the call does not touch HL.
+  - A callee that receives its pointer in HL and alternates it with another can hold it in DE from entry at 2 M.
+  - Its savings and leaf 1's overlap on the same pointers (`t`, `inst`, `part` down perform → begin → strike → sing). Measure 4.7 after leaf 1.
+
+### The return-and-jump question (decision fPnNpj)
+
+4.6's liveness meets the same question as fPnNpj. fPnNpj asks whether the temporaries may be assumed dead at a return or a jump into another section. 4.6 asks whether B and C may be assumed dead at a return from a compiled routine, at a call into one, and at a jump out of the section. Without that contract, a copy can be planted only where the original code writes the register again before the stretch's end. With it, more spans qualify. `hold_pairs_model.py` puts the difference (`--strict` against without it) at about 170 M on the tick (B and C: 267 against 437) and 44 M on coin8 (310 against 354). A second share rides on fPnNpj itself: a temporary served from B is deleted only if no call or return follows its last read before an overwrite. That share is up to 150 M of leaf 2's tick figure and 159 of coin8's.
+
+This design changes fPnNpj's options, not its answer:
+
+- **Under (a), a ruling.** The same sentence could name B and C beside the temporaries. Compiled routines return through memory (`Term::Return` is a bare `ret`), and their parameters live in frames, so it is plausible. But pass 4 would break it at calls: register arguments are 4.7's HL now and maybe BC later. So a ruling would have to say "except a callee's argument registers".
+- **Under (b), callee summaries.** One summary over the section's text can carry, per routine, which temporaries and which of B to E it reads before writing, and later whether it reads HL (4.7). That makes (b) cheaper than it looked for temporaries alone.
+
+Leaf 2 does not wait on the decision. It builds with §1's contract at LIR block labels and conservative calls, returns and exits, and records the contract's figure on fPnNpj.
+
+### Switches
+
+These go in track.rs ▸ `Switches`, each on in `DEFAULT` only once measured, off in `OFF`, and named in `crates/ldh/examples/track_probe.rs` and `scripts/track_fuzz.py`:
+
+- `hold_de` (`hold-de`, leaf 1): the DE region and its rewrites.
+- `hold_bytes` (`hold-bytes`, leaf 2): planting in B and C, and the sweep.
+- `hold_de_bytes` (`hold-de-bytes`, leaf 3).
+- `shift_regs` (leaf 4): a row (arith.rs ▸ `shift`), like 4.2's selection switches, so the fuzzer does not reach it.
+
+With all four off, every frozen emitted-asm hash must match main's. The extended liveness must change no answer for A and the flags.
+
+### How to test it
+
+- **Red-first text cases** in `crates/ldh/tests/it/` (a new `track_hold.rs`, a module of `tests/it/main.rs`). Each refusal also asserts a rewrite beside it, as `jumps.rs` does.
+  - DE: a five-field copy between two pointers becomes `ld a, [de]` / `ld [hl], a` with one push and one pop. A call in the middle puts the `pop` before the call. A `saved_hl` (`pop hl` / `push hl`) inside forms no region. So does a way into a later block from outside, and a back edge to the entry. A read of D or E (`ld h, d` of the owner) ends the region before it. A wide pointer steps DE by `inc de`, and a flat one by `inc e` only within its reach. A store to the cell forgets DE. A region whose DE nothing reads is swept away.
+  - Bytes: a reload after both branches loaded the byte becomes `ld a, b`, and one where a branch did not stays. No copy where B is live, meaning read later before any write. An unused copy is swept. A temporary stored, held and read becomes `ld b, a` / `ld a, b` with the store deleted. No plant inside a `jr nc, @+3` reach.
+  - Liveness: B and C dead at an LIR label and not at a fresh one. A call kills B and C. A return reads D and E.
+- **Corpus tests** (warm, around the shared builds):
+  - the B and C contract at LIR labels (above);
+  - no routine reads D or E before writing them except through `push de`;
+  - with the switches off, every frozen hash is main's.
+- **The fuzzer** (`scripts/track_fuzz.py` with `track_probe`). The generator gains reads and writes of B, C, D and E, `[de]` loads and stores, DE-loaded pointers, `push`/`pop` pairs including `pop hl` / `push hl`, and LIR labels that clobber B and C. Generated code must respect the label contract, or a read there counts as soft. The model must check the stack's balance and that the caller's DE comes back. Run 3,000 programs under each switch alone and with the others. The mutants it must catch, each run before the fix:
+  - planting where the register is live;
+  - a region with a second way in;
+  - one exit without its `pop`;
+  - `inc e` past a page;
+  - the DE fact surviving a store to its cell.
+- **Oracle smokes** in `crates/ldh-oracle/tests/it/gb_hold.rs`. The warm smoke covers pointer copies between two records through `inout` parameters, two pointers alternating in a loop and across `if`/`else`, frame bytes reloaded across branches, and temporaries read back, all agreeing with the interpreter with every switch on. Every other test in the module is born `prerelease_`, including `prerelease_every_hold_off_agrees_with_the_interpreter`. Each leaf also runs the pre-release tests of the oracle modules it touches (`gb_track*`, `gb_select`, `gb_jumps`, `copy_loops`, `pool_args`, the `for_*` modules, `lang_pool_chains`) and the bank modules (`jumps::prerelease_every_placed_section_keeps_its_measured_size`, `banks_plan`, `walk_banks`).
+- **Measured** as steps 4.1 to 4.5 were: both songs by `rom_ticks.py ticks` and `steps`, coin8 and the other scenarios by `r7_figures.py`, the display-off pins, and the trace's candidate counts before and after.
+
+### Leaves and estimated savings
+
+| leaf | tick (19,307) | coin8 (10,065) | from |
+|---|---|---|---|
+| 1. a second pointer in DE | about 500 (strike 324, begin 88, sing 81, pulse and noise 15) | 0 | `python3 -I scripts/hold_de_model.py T.json` (`C.json` for coin8): 849 M of re-prologues and 600 M of copies, less A1s, steps and 15 M a region |
+| 2. liveness of B to E; bytes and temporaries in B and C | 205 to 437 | 281 to 354 | `python3 -I scripts/hold_pairs_model.py T.json --regs bc`, with `--strict --straight`, `--straight`, `--strict` and neither (`C.json` for coin8): 205 counts straight-line spans without a contract at exits, 315 straight with one, 267 every span without, and 437 every span with (coin8 281, 307, 310, 354). Each includes the temporary stores that go: song 72 of the 205 and 150 of the 437, coin8 135 of the 281 and 159 of the 354. Those stores go only if 4.3's liveness finds them dead. A call or return after the last read keeps a store live unless the byte is overwritten first, so that part also rides on fPnNpj. Without it, coin8's figure is about 145 to 195 |
+| 3. bytes in D and E where no pointer holds DE | 109 to 244 more | 144 to 203 more | the same with `--regs bcde`, less `--regs bc`, after 7 M a region. On the tick it overlaps leaf 1 in strike, begin and sing |
+| 4. two-byte shifts of up to three bits in B and C | 0 to 50 | 100 to 150 (uncertain) | `python3 -I scripts/shift_model.py C.json` (`T.json` for the tick): on coin8, 19 runs of `>> 3` on a two-byte place (platformer.touch, move_x, move_y, solid_at, Walker) cost 32 M in memory and 32 in B and C alone, since `shift`'s register form loads and stores the value (arith.rs, Errata 71: already used past 3 bits). It gains only where the tracker serves those loads and the next op's reload, about 7 M a run. Step 4's 228 M left out the load and the store |
+
+Step 4's leaf 6, about 550 M, holds at about 500. Its leaf 7, 1,000 to 1,500 on the tick and 900 to 1,350 on coin8, comes to about 300 to 700 on the tick and 425 to 560 on coin8 with leaves 2 and 3, plus leaf 4. Leaves 1 to 3 together come to about 800 to 1,180 M on the tick and 425 to 560 on coin8. Leaf 4.7's 300 to 450 overlaps leaf 1. The tick would land at about 17,700 to 18,500. Whether it fits the frame depends on the across-a-jump share that survives the meet, which only the build can measure.
+
+**The order.**
+
+- Leaf 1 first. It builds the explicit region, which leaf 3 reuses, and needs no new liveness: it saves and restores DE.
+- Leaf 2 builds the liveness of B to E, planting and the sweep. It comes after leaf 1, because both change track/ind.rs and track/walk.rs.
+- Leaf 3 waits on both, and is worth building only if leaf 2's measurement shows the bytes still left after B and C.
+- Leaf 4 is a row in arith.rs, independent. Measure it after leaf 2 as well as alone, since what it gains comes through the tracker.
+
+Leaves 1 and 2 span the tracker's rules, so they get Opus builders and review at each landing. Leaf 4 can go to a Sonnet builder.
+
+Not yet imported. The main thread imports this block under `IdDPyd` (`job import --parent IdDPyd`) after its review; from then on the tracker is the plan.
+
+```yaml
+tasks:
+  - title: "Step 4.6a: hold a second pointer in DE within a call-free region"
+    ref: hold-de
+    desc: |
+      Why: on the music app's worst note-start tick (19,307 M against the 17,556 M frame, main at 67ca7be8), 73 pointer prologues (849 M) reload a pointer another pointer took HL from, and 20 byte copies between two pointers (`t.env = inst.env` in std.sequencer.strike) cost 30 M a byte. Holding the second pointer in DE saves about 500 M on that tick (strike 324, begin 88, sing 81), nothing on coin8. Design: project/2026-11-27-typed-backend-design.md ▸ Step 4.6 (▸ The region, ▸ HL and DE, ▸ Plant, let the tracker prove, sweep).
+
+      What: behind `Switches::hold_de`, a pass before the tracker's walk picks, per call-free region of a bank-1 section, at most one pointer cell X worth holding (its re-prologues and copies against about 15 M for push, load and pop). It plants `push de`, DE's load from X, and `pop de` before every barrier. The tracker gains a fact that DE holds X at offset j, with X's form and reach as 4.4's `At`, joined at a meet like `ind`. It also gains two rewrites: X's prologues as A1 from DE (with the carry form for a wide pointer, and its `jr nc, @+3` landing handled as `ind::rewrite` handles a wide prologue), and loads or stores of A through X as `ld a, [de]` / `ld [de], a` after stepping DE, leaving HL on the other pointer so 4.4's re-offset steps it. A region whose DE nothing reads is swept away after the walk.
+
+      Already decided: no allocation across a call; a call ends every region (design note ▸ Step 4 ▸ The open question). DE is the caller's or owner's base and callee-saved (patterns.md §1), so it is always saved and restored; it is never held across a call even though callees preserve it. Size choices read only the section's own text (Step 4.1's rule).
+
+      The region (the design's definition): one entry point (the section's start, after a call, or an open label), everything reachable from it without crossing a barrier, and no way in from outside except through the entry. Barriers are calls, restarts, returns, `jp hl`, jumps out, unknown or Opaque lines, any stack access (`push`, `pop`, `add sp`, `ld sp`, `ld hl, sp + e`; above all `saved_hl`'s `pop hl` / `push hl`, which reads the stack's top), and any read or write of D or E other than the region's own. A join reached from outside ends the region by a fall-through or unconditional jump with `pop de` before it. Nothing goes inside a relative jump's reach.
+
+      Seams: crates/ldh-gb/src/track.rs (`Switches`, `State`), track/ind.rs (`At`, `rewrite`), track/walk.rs, track/meet.rs, sm83/blocks.rs (`Code`, `reaches`), crates/ldh/examples/track_probe.rs, scripts/track_fuzz.py. Five reviews of steps 4.2 to 4.5 landed fixes in these files; build against the interfaces.
+
+      Out of scope: bytes and temporaries (4.6b), D and E for bytes (4.6c), the first pointer argument in HL (waj8Ce).
+
+      Risks: stack balance on every way through a region; DE's fact surviving a store to X's cell (forget it, as `ind_stored` does); the tracker's "DE is the owner's base" premise, now "a record base" (a held pointer never points at the temporaries: K2 refuses a Tmp; pin it with a test); the bank plan's measured sizes (`jumps::prerelease_every_placed_section_keeps_its_measured_size`).
+    criteria:
+      - "Red-first text cases in crates/ldh/tests/it/track_hold.rs cover the copy, a call mid-region, saved_hl, a second way in, a back edge to the entry, a read of D or E, wide and flat steps of DE, a store to the cell and the sweep, each failing before the code and with the switch off"
+      - "scripts/track_fuzz.py, with DE pointers, [de] accesses and push/pop pairs in its generator and a model that checks the stack and the caller's DE, finds no hard mismatch in 3,000 programs under hold-de alone and with the default switches, and catches the second-way-in, missing-pop and step-past-a-page mutants"
+      - "crates/ldh-oracle/tests/it/gb_hold.rs's smoke agrees with the interpreter with hold_de on, and the touched oracle modules' and bank modules' pre-release tests pass with LDH_GBCLI set"
+      - "The worst note-start tick (both songs) and coin8 are measured with hold_de off and on and recorded in the design note; with it off every frozen emitted-asm hash is main's"
+  - title: "Step 4.6b: liveness of B to E, and bytes and temporaries held in B and C"
+    ref: hold-bytes
+    blockedBy: [hold-de]
+    desc: |
+      Why: on the worst note-start tick 216 frame-byte loads reload a byte the same run loaded or stored since its last call (864 M; 119 across a taken jump) and 166 temporaries are read back before a call; coin8 has 216 and 119. Holding them in B or C saves about 205 to 437 M on the tick and 281 to 354 on coin8 by a replay of the traces. That is far below step 4's 900 to 1,350 for coin8, because the rows write C in nearly every store and B and C in compares and arithmetic. Design: project/2026-11-27-typed-backend-design.md ▸ Step 4.6 (▸ Liveness of B to E, ▸ Which values get which register, ▸ Plant, let the tracker prove, sweep).
+
+      What: (1) sm83/live.rs's `Liveness` extended from A and the flags to a register set (A, flags, B, C, D, E), at the table's exact reads and writes, with A's and the flags' answers unchanged. B and C are dead at an LIR block's label (patterns.md §1's existing contract, as A and the flags are now), D and E pass, and calls, returns and jumps out read all. (2) Behind `Switches::hold_bytes`, a plant before the walk: `ld r, a` after a frame-byte or temporary access with a reuse ahead in the stretch, r in B or C dead there, preferring one the straight-line text does not write before the reuse, then the farthest next write, then B. (3) The tracker serves the reuses as it already does (walk.rs ▸ `drops`). (4) Step 4.3's dead-temporary pass deletes the stores left dead. (5) A sweep deletes every planted copy whose register is dead after the walk.
+
+      Already decided: a call ends what is held; memory stays the truth, and no frame store is deleted. With the switch off, output is byte-identical to main's.
+
+      Seams: crates/ldh-gb/src/sm83/live.rs, track.rs, track/walk.rs, sm83/temps.rs (its position in `run_in`), track_probe and track_fuzz.py. Calls must be classified alike whether written `call Far<r>` (the measuring build) or `call r` (the placed build).
+
+      Open question, not this leaf's to decide: whether B and C may be assumed dead at a return, a call into compiled code and a jump out (about 170 M on the tick and 44 on coin8). It is decision fPnNpj's question in another form; build without it, and record the figure on fPnNpj.
+
+      Risks: the label contract must hold in every program (a corpus test); the tracker's `Place::Hram` compares temporaries by name (`hT0 + 8` is `hWide`), so check that no section spells one byte two ways, or resolve it; across a join the meet keeps a held byte only when every way in holds it, so the across-a-jump share is an upper bound (step 4.4 lost all of its own to this); and up to 150 M of the tick's figure (159 of coin8's) is temporary stores that go only if 4.3's liveness finds them dead, which a call or return after the last read prevents unless the byte is overwritten first.
+    criteria:
+      - "Red-first text cases cover a reload after both branches, a reload where one branch did not load, a live B, the sweep, a held temporary whose store goes, and no plant inside a relative jump's reach; liveness unit cases cover an LIR label, a fresh label, a call and a return"
+      - "A warm corpus test shows that, from every LIR block label of every example game and fixture program, the first instruction touching B or C before a call, return or jump out writes it"
+      - "scripts/track_fuzz.py, with B to E reads and writes and LIR labels in its generator, finds no hard mismatch in 3,000 programs under hold-bytes alone and with the default switches, and catches the plant-where-live mutant"
+      - "gb_hold's smoke still agrees with hold_bytes on; the tick, both songs and coin8 are measured off and on and recorded, with the contract's would-be figure noted on fPnNpj"
+  - title: "Step 4.6c: bytes held in D and E where no pointer holds DE (build only if 4.6b's measurement shows the bytes are still there)"
+    ref: hold-de-bytes
+    blockedBy: [hold-de, hold-bytes]
+    desc: |
+      Why: D and E are untouched by every routine on both traced ticks, so they can hold two more bytes in a region where 4.6a holds no pointer, at push de / pop de (7 M) a region run. The replay puts it at about 109 to 244 M more on the note-start tick (overlapping 4.6a in std.sequencer's strike, begin and sing) and 144 to 203 more on coin8, which holds no pointers. Design: project/2026-11-27-typed-backend-design.md ▸ Step 4.6.
+
+      What: behind `Switches::hold_de_bytes`, 4.6b's plant extended to D and E inside 4.6a's region, chosen when the region's estimated byte saving beats its 7 M. Measure first: if 4.6b's build shows the bytes left after B and C are fewer than the replay says, close this leaf to project/backlog.md with the figure.
+
+      Seams: 4.6a's region and 4.6b's plant and sweep; no new liveness.
+
+      Risks: as 4.6a's (stack balance, the caller's DE), and choosing between a pointer and two bytes in one region.
+    criteria:
+      - "Red-first text cases and the fuzzer (hold-de-bytes alone and with the defaults, 3,000 programs) pass, and gb_hold's smoke agrees with the interpreter with the switch on"
+      - "The tick, both songs and coin8 are measured off and on and recorded in the design note, or the leaf is parked in project/backlog.md with the measurement that parked it"
+  - title: "Step 4.6d: shift a two-byte place by up to three bits in B and C"
+    ref: shift-regs
+    desc: |
+      Why: coin8's tick runs 19 two-byte `>> 3` shifts in memory (`sra [hl]` / `dec l` / `rr [hl]` / `inc l`, 4 M a shift) in platformer.touch, move_x, move_y, solid_at and Walker; the note-start tick runs 122 shifts on `[hl]`, mostly one-byte ones and music.ldh `high`'s three-byte shifts. arith.rs ▸ `shift` already shifts in B and C past three bits (Errata 71). At three bits the register form costs the same as memory on its own (32 M), and it gains only where the tracker serves the loads and the next op's reload of the result, about 7 M a run: perhaps 100 to 150 M on coin8 and up to 50 on the tick. Step 4's 228 M figure left out the load and the store. Design: project/2026-11-27-typed-backend-design.md ▸ Step 4.6 ▸ Leaves.
+
+      What: behind `Switches::shift_regs`, `shift`'s register form for a two-byte place of one to three bits, measured alone and with 4.6b on. Keep the switch on only if it pays on a measured tick.
+
+      Seams: crates/ldh-gb/src/arith.rs ▸ `shift`; a row, so the oracle and emitted-asm tests cover it and the fuzzer does not reach it.
+
+      Out of scope: fusing the shift with the op that computed its operand (selection by tiling, design note ▸ Open questions).
+    criteria:
+      - "Red-first emitted-asm tests show the register form for one to three bits with the switch on and the memory form with it off, and an oracle smoke for signed and unsigned shifts of two-byte places agrees with the interpreter"
+      - "coin8 and the note-start tick are measured off and on (alone and with hold_bytes) and recorded in the design note, with the switch's default set by the measurement"
+```
 
 ## Open questions
 
