@@ -1185,7 +1185,8 @@ ENDR
 ; Column ST_LINE's `cell 16` cells from row ST_AT to ST_END, as many as
 ; the room holds at 2 × (2 + E) a cell (every one on an unbudgeted tick),
 ; each a two-byte entry on each of its two hardware rows, from the
-; gathered ST_BUF. ST_AT left at the first not queued.
+; gathered ST_BUF, opting the group in to tearing as a `cell 8` line's
+; records do (StreamTear). ST_AT left at the first not queued.
 StreamColumn16:
 	ld a, [wStream + ST_END]
 	ld c, a
@@ -1215,6 +1216,7 @@ StreamColumn16:
 	and a
 	ret z
 	ldh [hColumnN], a        ; the cells still to write
+	call StreamTear
 	ld a, [wStream + ST_END] ; the gathered stride, 2 (END − AT0)
 	ld c, a
 	ld a, [wStream + ST_AT0]
@@ -1323,7 +1325,8 @@ FitRow16:
 
 ; Row ST_LINE's `cell 16` cells from column ST_AT to ST_END, a run of
 ; two-byte pairs on each of its two hardware rows: the cells the room
-; holds (FitRow16), then no more. ST_AT left at the first not queued.
+; holds (FitRow16), then no more, opting the group in to tearing
+; (StreamTear). ST_AT left at the first not queued.
 StreamRow16:
 	ld a, [wStream + ST_END]
 	ld c, a
@@ -1338,6 +1341,7 @@ StreamRow16:
 	ret z
 	add a
 	ld [wStream + ST_K], a   ; the run's bytes, 2 n
+	call StreamTear
 	ld a, [wStream + ST_END]
 	ld c, a
 	ld a, [wStream + ST_AT0]

@@ -7,11 +7,12 @@
 
 use gbcli_protocol::Op;
 use ldh_ir::Input;
-use ldh_oracle::gbcli::{Plan, Serve, Symbols};
+use ldh_oracle::compare;
+use ldh_oracle::gbcli::{Plan, Serve, Symbols, run_rom};
 
 use crate::built_roms::build;
 use crate::rv114_probes::{must_agree, ticks};
-use crate::support::{gbcli, workdir};
+use crate::support::{Case, gbcli, interpret, workdir};
 
 /// The first hardware tile map.
 const MAP0: u16 = 0x9800;
@@ -306,4 +307,187 @@ fn prerelease_a_cell_16_ram_map_streams_from_its_shadow_as_the_interpreter() {
     let src = program_in(40, 12, "ram", RAM16);
     let at = every(5, 80, &[1, 2, 3, 7, 21, 41, 51, 79]);
     streams_as_the_interpreter("ram16", &src, 80, &at);
+}
+
+/// A 40 × 40-cell map scrolled by (`dx`, `dy`) a tick for 60 ticks in a
+/// scene that allows tearing, queueing two 128-glyph texts (274 charged
+/// against B = 170) in each tick where `when` holds: groups over B tear,
+/// allowed, and the backlog they leave squeezes the streamer's lines into
+/// the room that is left, or blocks a tick's appends behind the drains
+/// they ask for.
+fn tearing(dx: u8, dy: u8, when: &str) -> String {
+    let rest = format!(
+        "var t: u16 = 0\nscene Level allow tear {{\n  map big\n  every frame {{\n    t += 1\n    if t <= 60 {{\n      camera.x += {dx}\n      camera.y += {dy}\n    }}\n    if {when} {{\n      text \"{a}\" at (0, 0)\n      text \"{b}\" at (0, 4)\n    }}\n  }}\n  wait 9999\n}}\nstart Level\n",
+        a = "A".repeat(128),
+        b = "B".repeat(128),
+    );
+    program(40, 40, &rest)
+}
+
+/// `source` agrees with the interpreter by trace for `n` ticks, having
+/// torn at least once and, with `blocks`, blocked at least once.
+fn tears_as_the_interpreter(name: &str, source: &str, n: u32, blocks: bool) {
+    let Some(bin) = gbcli() else {
+        eprintln!("skipped {name}: no gbcli (set LDH_GBCLI)");
+        return;
+    };
+    let parses = vec![ldh_syntax::check(&format!("{name}.ldh"), source)];
+    let checked = ldh_check::check(&parses);
+    let lir = crate::built_roms::optimized(ldh_lower::lower(&checked).expect("lowers"));
+    let asm = ldh_gb::emit(&lir).expect("emits");
+    let layout = ldh_lower::layout_map(&lir);
+    let work = workdir("streamer16", name);
+    let Some(rom) = build(&bin, &work, name, &asm) else {
+        return;
+    };
+    let sym = std::fs::read_to_string(rom.with_extension("sym")).expect("the ROM's .sym");
+    let plan = Plan::new(&layout, &Symbols::parse(&sym)).expect("the lowered layout");
+    let input = Input::from_json(&ticks(n)).unwrap();
+    let mut serve = Serve::start(&bin, &work, Some((name, &rom))).expect("gbcli serve");
+    let on_rom = run_rom(&mut serve, &plan, &input).expect("the ROM runs");
+    let c = Case {
+        name: name.into(),
+        program: name.into(),
+        input,
+        layout,
+    };
+    let interp = interpret(&c, source);
+    let v = compare(&interp, &on_rom, &plan.scope(), "rom");
+    assert!(v.agrees(), "{name} diverges:\n{v}");
+    let last = interp.last().and_then(|r| r.display).expect("a display");
+    assert!(last.tear > 0, "{name}: no group tore: {last:?}");
+    assert!(
+        !blocks || last.blocked > 0,
+        "{name}: no append blocked: {last:?}"
+    );
+}
+
+/// Review rv229's suspicion (leaf 6oQVhC): the `cell 16` gather paths set
+/// no tear flag, so a streamed group that tore would count as unallowed
+/// on the ROM alone. Torn bursts every sixth tick leave a backlog the
+/// streamer's diagonal lines must fit beside.
+#[test]
+#[ignore = "pre-release: leaf 6oQVhC's probe, which agrees"]
+fn prerelease_a_cell_16_stream_beside_torn_bursts_agrees() {
+    let src = tearing(2, 2, "t % 6 == 0");
+    tears_as_the_interpreter("tear16burst", &src, 70, false);
+}
+
+/// Each of ticks 1 to `n`'s group as the ROM holds it at the tick's stop
+/// (its `wTicks` write, after the streamer and before the publish): the
+/// records it queued (`hPendingCount`) and its flags (`hTickFlags`). None
+/// with no gbcli or RGBDS.
+fn tick_groups(name: &str, source: &str, n: u32) -> Option<Vec<(u8, u8)>> {
+    let bin = gbcli().or_else(|| {
+        eprintln!("skipped {name}: no gbcli (set LDH_GBCLI)");
+        None
+    })?;
+    let parses = vec![ldh_syntax::check(&format!("{name}.ldh"), source)];
+    let checked = ldh_check::check(&parses);
+    let lir = crate::built_roms::optimized(ldh_lower::lower(&checked).expect("lowers"));
+    let asm = ldh_gb::emit(&lir).expect("emits");
+    let layout = ldh_lower::layout_map(&lir);
+    let work = workdir("streamer16", name);
+    let rom = build(&bin, &work, name, &asm)?;
+    let sym = std::fs::read_to_string(rom.with_extension("sym")).expect("the ROM's .sym");
+    let at = |label: &str| {
+        let line = sym
+            .lines()
+            .find(|l| l.split_once(' ').is_some_and(|(_, n)| n.trim() == label))
+            .unwrap_or_else(|| panic!("{name}: no {label} in the .sym"));
+        let (_, addr) = line.split_once(':').expect("a `BB:AAAA` address");
+        format!("u8[${}]", &addr[..4])
+    };
+    let reads = vec![at("hPendingCount"), at("hTickFlags")];
+    let plan = Plan::new(&layout, &Symbols::parse(&sym)).expect("the lowered layout");
+    let mut serve = Serve::start(&bin, &work, Some((name, &rom))).expect("gbcli serve");
+    serve.call(Op::Run(plan.ready())).unwrap();
+    let mut out = Vec::new();
+    for tick in 0..n {
+        serve
+            .call(Op::Run(plan.boundary(tick, Vec::new(), &[]).unwrap()))
+            .unwrap();
+        let body = serve
+            .call(Op::Read(gbcli_protocol::ReadArgs {
+                reads: reads.clone(),
+                since: None,
+                allow_uninit: false,
+            }))
+            .unwrap();
+        let v: Vec<u8> = body
+            .reads
+            .unwrap()
+            .iter()
+            .map(|r| r.value.expect("a byte") as u8)
+            .collect();
+        out.push((v[0], v[1]));
+    }
+    Some(out)
+}
+
+/// queue.asm's group flag for `allow tear` (GROUP_ALLOW_TEAR).
+const GROUP_ALLOW_TEAR: u8 = 1;
+
+/// A streamed line's records opt the tick's group in to tearing in a
+/// scene that allows it, as every write of the scene's does and as the
+/// interpreter's streamer does (stream_lines.rs ▸ catch_up), whatever the
+/// map's cell: the group header's flag, which no trace field shows while
+/// no streamed group tears (leaf 6oQVhC; review rv229). The only writes
+/// here are the streamer's, so a group the ROM queues is the streamer's;
+/// without `allow tear` none is opted in.
+#[test]
+#[ignore = "pre-release: leaf 6oQVhC's probe of a flag no trace shows"]
+fn prerelease_a_streamed_group_opts_in_to_tearing_on_either_cell() {
+    let scene_on = |allow: &str, axis: &str| {
+        format!(
+            "scene Level{allow} {{\n  map big\n  every frame {{ camera.{axis} += 4 }}\n  wait 9999\n}}\nstart Level\n"
+        )
+    };
+    let scene = |allow: &str| scene_on(allow, "x");
+    let cell8 = |rest: &str| {
+        format!(
+            "game Stream8 {{ target: dmg, edition: 1 }}\ntiles ts (a, b, c, d)\nmap big cell 8 legend {{ 'a': a, 'b': b, 'c': c, 'd': d }} \"\"\"\n{}\n\"\"\"\n{rest}",
+            pattern(80, 24)
+        )
+    };
+    let cases = [
+        ("optin16", program(40, 12, &scene(" allow tear")), true),
+        (
+            "optin16rows",
+            program(12, 40, &scene_on(" allow tear", "y")),
+            true,
+        ),
+        ("optin8", cell8(&scene(" allow tear")), true),
+        ("optout16", program(40, 12, &scene("")), false),
+    ];
+    for (name, src, allow) in cases {
+        let Some(groups) = tick_groups(name, &src, 40) else {
+            return;
+        };
+        // Tick 1 is power-on's, display off: its lines go straight to the map.
+        let queued: Vec<_> = groups.iter().skip(1).filter(|(n, _)| *n > 0).collect();
+        assert!(
+            !queued.is_empty(),
+            "{name}: the streamer queued nothing: {groups:?}"
+        );
+        for (k, &(n, flags)) in groups.iter().enumerate().skip(1) {
+            if n > 0 {
+                assert_eq!(
+                    flags & GROUP_ALLOW_TEAR != 0,
+                    allow,
+                    "{name}: tick {}'s group of {n} records, flags {flags:#04x}",
+                    k + 1
+                );
+            }
+        }
+    }
+}
+
+/// The same with the texts queued every tick from 3 to 14, so the backlog
+/// passes the lane's ring and the ticks' appends block, before it drains.
+#[test]
+#[ignore = "pre-release: leaf 6oQVhC's probe, which agrees"]
+fn prerelease_a_cell_16_stream_behind_a_blocked_backlog_agrees() {
+    let src = tearing(2, 1, "t >= 3 && t <= 14");
+    tears_as_the_interpreter("tear16block", &src, 70, true);
 }
