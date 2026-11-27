@@ -989,6 +989,19 @@ fn prerelease_rv134_random_programs_run_the_same_after_every_pass() {
     );
 }
 
+/// The effect check (ldh-opt effects.rs) on the same programs: every
+/// pass keeps each script's and routine's effects, in order.
+#[test]
+#[ignore = "pre-release: random-program sweep of the effect check; the examples and the oracle keep it warm"]
+fn prerelease_rv134_random_programs_keep_their_effects_in_every_pass() {
+    for seed in 0..seeds() {
+        let mut p = random_program(seed);
+        if let Err(v) = ldh_opt::optimize_checked(&mut p, &Passes::all()) {
+            panic!("seed {seed}: {v}");
+        }
+    }
+}
+
 #[test]
 fn rv134_random_programs_run_the_same_after_forwarding_alone() {
     let bad = differ(&Passes::only(&[ldh_opt::Pass::Forward]), 0..seeds());

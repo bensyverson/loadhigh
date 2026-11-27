@@ -61,13 +61,13 @@ fn unit(blocks: &mut [Block], exit: &live::Live, private: &Private, calls: &live
 /// What the block's code so far says: `dst` holds `src`'s value; the
 /// pointer at `ptr` holds `place`'s address.
 #[derive(Default)]
-struct Facts {
+pub(crate) struct Facts {
     copies: Vec<(Operand, Operand)>,
     addrs: Vec<(u16, Operand)>,
 }
 
 /// How dear a read of the operand is on the backend's rows, cheapest 0.
-fn rank(o: &Operand) -> u8 {
+pub(crate) fn rank(o: &Operand) -> u8 {
     match o {
         Operand::Imm { .. } => 0,
         Operand::Tmp { .. } => 1,
@@ -79,7 +79,7 @@ fn rank(o: &Operand) -> u8 {
 }
 
 /// `place` + `offset`, read as `ty`: a field of the place's record.
-fn shifted(place: &Operand, offset: u16, ty: Scalar) -> Option<Operand> {
+pub(crate) fn shifted(place: &Operand, offset: u16, ty: Scalar) -> Option<Operand> {
     Some(match *place {
         Operand::Abs { address, .. } => Operand::Abs {
             address: address.checked_add(offset)?,
@@ -134,11 +134,11 @@ fn aliasing(o: &Operand, private: &Private) -> bool {
 }
 
 impl Facts {
-    fn value_of(&self, o: &Operand) -> Option<&Operand> {
+    pub(crate) fn value_of(&self, o: &Operand) -> Option<&Operand> {
         self.copies.iter().find(|(d, _)| d == o).map(|(_, s)| s)
     }
 
-    fn place_at(&self, ptr: u16) -> Option<&Operand> {
+    pub(crate) fn place_at(&self, ptr: u16) -> Option<&Operand> {
         self.addrs.iter().find(|(p, _)| *p == ptr).map(|(_, x)| x)
     }
 
@@ -165,6 +165,33 @@ impl Facts {
     }
 }
 
+impl Facts {
+    /// What `op` leaves true after it runs, given what was true before.
+    pub(crate) fn advance(&mut self, op: &Op, private: &Private) {
+        match ops::effect(op) {
+            Effect::Barrier => *self = Facts::default(),
+            Effect::State => self.state_changed(private),
+            Effect::None => {}
+        }
+        for w in ops::writes(op) {
+            self.written(&w, private);
+        }
+        match op {
+            Op::Copy { dst, src }
+                if matches!(dst, Operand::Tmp { .. } | Operand::Abs { .. })
+                    && !overlap(dst, src)
+                    && !matches!(src, Operand::Single { .. }) =>
+            {
+                self.copies.push((dst.clone(), src.clone()));
+            }
+            Op::Addr { dst, of } if !matches!(of, Operand::Imm { .. } | Operand::Tmp { .. }) => {
+                self.addrs.push((*dst, of.clone()));
+            }
+            _ => {}
+        }
+    }
+}
+
 /// Whether `o` reads its address through a pointer kept in state.
 fn via_state(o: &Operand, private: &Private) -> bool {
     matches!(o, Operand::Ind { ptr, .. } if memory(&ptr_place(*ptr), private))
@@ -185,27 +212,7 @@ fn propagate(b: &mut Block, private: &Private) -> bool {
             dead.push(i);
         }
         changed |= *op != before;
-        match ops::effect(op) {
-            Effect::Barrier => facts = Facts::default(),
-            Effect::State => facts.state_changed(private),
-            Effect::None => {}
-        }
-        for w in ops::writes(op) {
-            facts.written(&w, private);
-        }
-        match op {
-            Op::Copy { dst, src }
-                if matches!(dst, Operand::Tmp { .. } | Operand::Abs { .. })
-                    && !overlap(dst, src)
-                    && !matches!(src, Operand::Single { .. }) =>
-            {
-                facts.copies.push((dst.clone(), src.clone()));
-            }
-            Op::Addr { dst, of } if !matches!(of, Operand::Imm { .. } | Operand::Tmp { .. }) => {
-                facts.addrs.push((*dst, of.clone()));
-            }
-            _ => {}
-        }
+        facts.advance(op, private);
     }
     let before = b.term.clone();
     ops::term_all_mut(&mut b.term, &mut |o| forward_address(o, &facts));
@@ -218,7 +225,7 @@ fn propagate(b: &mut Block, private: &Private) -> bool {
     changed
 }
 
-fn forward_address(o: &mut Operand, facts: &Facts) {
+pub(crate) fn forward_address(o: &mut Operand, facts: &Facts) {
     if let Operand::Ind { ptr, offset, ty } = *o
         && let Some(place) = facts.place_at(ptr)
         && let Some(at) = shifted(place, offset, ty)
@@ -227,7 +234,7 @@ fn forward_address(o: &mut Operand, facts: &Facts) {
     }
 }
 
-fn replace(o: &mut Operand, slot: ops::Slot, facts: &Facts) {
+pub(crate) fn replace(o: &mut Operand, slot: ops::Slot, facts: &Facts) {
     if let Some(s) = facts.value_of(o)
         && rank(s) <= rank(o)
         && (!matches!(s, Operand::Imm { .. }) || slot == ops::Slot::Source)

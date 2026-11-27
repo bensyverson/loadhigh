@@ -228,12 +228,10 @@ fn shifted(b: &Block, by: u8) -> Block {
     b
 }
 
-/// The routines no code calls any more dropped, every call and the
-/// routines the hardware layer calls renumbered: after every pass, since the later ones read an
-/// inlined routine's frame through its routine (ops::Private).
-pub(crate) fn drop_uncalled(p: &mut Program) {
-    let n = p.routines.len();
-    let hardware: Vec<usize> = (p.sound.iter())
+/// The routines the hardware layer calls: power-on, the field defaults,
+/// the raster fills and the sound driver's.
+pub(crate) fn hardware_routines(p: &Program) -> Vec<usize> {
+    (p.sound.iter())
         .flat_map(|s| s.called_by_hardware())
         .chain(p.power_on)
         .chain(p.field_defaults.iter().map(|d| d.routine))
@@ -242,7 +240,15 @@ pub(crate) fn drop_uncalled(p: &mut Program) {
                 .iter()
                 .flat_map(|r| r.fills.iter().flatten().copied()),
         )
-        .collect();
+        .collect()
+}
+
+/// The routines no code calls any more dropped, every call and the
+/// routines the hardware layer calls renumbered: after every pass, since the later ones read an
+/// inlined routine's frame through its routine (ops::Private).
+pub(crate) fn drop_uncalled(p: &mut Program) {
+    let n = p.routines.len();
+    let hardware = hardware_routines(p);
     let mut live = vec![false; n];
     let mut work: Vec<usize> = p
         .scripts

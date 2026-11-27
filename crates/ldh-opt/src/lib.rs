@@ -20,6 +20,12 @@
 //! holds one address as that place), and a read of a value every write
 //! agrees on may become that constant.
 //!
+//! That is executable: [`optimize_checked`] runs the passes as [`optimize`]
+//! does and, after each, compares every script's and routine's effects
+//! with what they were, naming the first pass, unit and event that
+//! differ (effects.rs says what it compares and what it does not see).
+//! The oracle's and the examples' tests run it; `ldh build` does not.
+//!
 //! A core crate: it does no I/O (design part 07 ▸ Portability).
 
 #![forbid(
@@ -31,6 +37,9 @@
 )]
 
 mod absolute;
+mod effect_form;
+mod effect_graph;
+mod effects;
 mod fold;
 mod forward;
 mod inline;
@@ -42,6 +51,7 @@ mod specialize;
 
 use ldh_ir::lir::Program;
 
+pub use effects::{Checked, Violation, check_pass, check_step, optimize_checked};
 pub use inline::INLINE_OPS;
 
 /// One pass, in 06's order.
@@ -152,34 +162,101 @@ impl Default for Passes {
 ///
 /// [`TEMP_BYTES`]: ldh_ir::lir::TEMP_BYTES
 pub fn optimize(p: &mut Program, passes: &Passes) {
+    let run: Result<(), std::convert::Infallible> = drive(p, passes, &mut |_, p, pass| Ok(pass(p)));
+    let Ok(()) = run;
+}
+
+/// Where in [`optimize`]'s order a pass runs: a pass runs more than once.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Step {
+    pub pass: Pass,
+    pub stage: Stage,
+}
+
+/// Which of a pass's runs a [`Step`] is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Stage {
+    /// The pass runs once.
+    Once,
+    /// Forwarding before inlining, to cut the temporaries calls keep.
+    BeforeInline,
+    /// Round `n` (from 1) of the passes after inlining.
+    Round(usize),
+    /// The routines no call is left to dropped, after every pass.
+    DropUncalled,
+}
+
+impl std::fmt::Display for Step {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}", self.pass.name())?;
+        match self.stage {
+            Stage::Once => Ok(()),
+            Stage::BeforeInline => write!(f, " (before inlining)"),
+            Stage::Round(n) => write!(f, " (round {n})"),
+            Stage::DropUncalled => write!(f, " (dropping uncalled routines)"),
+        }
+    }
+}
+
+/// One pass's run on a program, whether it changed anything.
+type Run<'a> = &'a mut dyn FnMut(&mut Program) -> bool;
+
+/// [`optimize`]'s order, each run of a pass handed to `around`, which
+/// calls it (and may look at the program before and after).
+fn drive<E>(
+    p: &mut Program,
+    passes: &Passes,
+    around: &mut dyn FnMut(Step, &mut Program, Run<'_>) -> Result<bool, E>,
+) -> Result<(), E> {
     let has = |pass| passes.has(pass);
+    let step = |pass, stage| Step { pass, stage };
     if has(Pass::Absolute) {
-        absolute::run(p);
+        around(step(Pass::Absolute, Stage::Once), p, &mut |p| {
+            absolute::run(p)
+        })?;
     }
     if has(Pass::Inline) && has(Pass::Forward) {
-        forward::run(p);
+        around(step(Pass::Forward, Stage::BeforeInline), p, &mut |p| {
+            forward::run(p);
+            false
+        })?;
     }
     if has(Pass::Inline) {
-        inline::run(p);
+        around(step(Pass::Inline, Stage::Once), p, &mut |p| {
+            inline::run(p);
+            false
+        })?;
     }
-    for _ in 0..ROUNDS {
+    for round in 1..=ROUNDS {
         let mut changed = false;
         if has(Pass::Specialize) {
-            changed |= specialize::run(p);
+            changed |= around(step(Pass::Specialize, Stage::Round(round)), p, &mut |p| {
+                specialize::run(p)
+            })?;
         }
         if has(Pass::Fold) {
-            changed |= fold::run(p, has(Pass::Specialize));
+            let specialized = has(Pass::Specialize);
+            changed |= around(step(Pass::Fold, Stage::Round(round)), p, &mut |p| {
+                fold::run(p, specialized)
+            })?;
         }
         if has(Pass::Forward) {
-            forward::run(p);
+            around(step(Pass::Forward, Stage::Round(round)), p, &mut |p| {
+                forward::run(p);
+                false
+            })?;
         }
         if !changed {
             break;
         }
     }
     if has(Pass::Inline) {
-        inline::drop_uncalled(p);
+        around(step(Pass::Inline, Stage::DropUncalled), p, &mut |p| {
+            inline::drop_uncalled(p);
+            false
+        })?;
     }
+    Ok(())
 }
 
 /// The most rounds of the passes after inlining.

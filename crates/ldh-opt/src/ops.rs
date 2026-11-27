@@ -34,6 +34,9 @@ pub struct Private {
     /// By routine index: its frame's private bytes, from its start, when
     /// there are any.
     frames: Vec<Option<FrameSpan>>,
+    /// One bit an address: whether it lies in some frame of `frames`,
+    /// which [`Private::contains`] asks for every operand of every op.
+    bits: Vec<u64>,
 }
 
 impl Private {
@@ -89,11 +92,21 @@ impl Private {
                 }
             }
         }
-        Private { frames }
+        let mut bits = vec![0u64; 1 << 10];
+        for s in frames.iter().flatten() {
+            for a in u32::from(s.address)..u32::from(s.address) + u32::from(s.bytes) {
+                if let Some(word) = bits.get_mut((a >> 6) as usize) {
+                    *word |= 1 << (a & 63);
+                }
+            }
+        }
+        Private { frames, bits }
     }
 
     pub fn contains(&self, a: u16) -> bool {
-        self.frames.iter().flatten().any(|s| within(*s, a))
+        self.bits
+            .get(usize::from(a >> 6))
+            .is_some_and(|w| w >> (a & 63) & 1 == 1)
     }
 
     /// Routine `r`'s frame's private bytes, when it has any.
