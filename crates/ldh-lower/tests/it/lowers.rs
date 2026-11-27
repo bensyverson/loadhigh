@@ -147,12 +147,14 @@ fn bins(p: &lir::Program, op: lir::Arith) -> usize {
         .count()
 }
 
-/// A scalar fixed-point `*` by a constant power of two at most 1 lowers as
-/// a right shift (leaf s0NPO7, the scroller's `(sign(dx) as fx) * 0.5`),
-/// with no product; any other is math32.asm's `Bin` `Mul` (leaf qwbBR9,
-/// which replaced this test's refusal by name).
+/// A scalar fixed-point `*` by a constant power of two lowers as a shift
+/// (leaf s0NPO7, the scroller's `(sign(dx) as fx) * 0.5`: right by a
+/// fraction; leaf dxb8Ne: left by a whole one, `f * 2.0`), with no product;
+/// any other is math32.asm's `Bin` `Mul` (leaf qwbBR9, which replaced this
+/// test's refusal by name). `f * 2.0` was a product until dxb8Ne: the
+/// shift is exact for a whole power of two.
 #[test]
-fn a_fixed_point_product_shifts_only_by_a_power_of_two_at_most_one() {
+fn a_fixed_point_product_shifts_by_a_power_of_two() {
     let program = |line: &str| {
         format!(
             "game G {{ target: dmg, edition: 1 }}\n\
@@ -162,11 +164,17 @@ fn a_fixed_point_product_shifts_only_by_a_power_of_two_at_most_one() {
              start S\n"
         )
     };
-    for line in ["f = f * 0.5", "f = 0.25 * f", "f = f * 1.0"] {
+    for line in [
+        "f = f * 0.5",
+        "f = 0.25 * f",
+        "f = f * 1.0",
+        "f = f * 2.0",
+        "f = 4.0 * f",
+    ] {
         let p = lower_text("halved", &program(line)).unwrap_or_else(|e| panic!("{line}: {e}"));
         assert_eq!(bins(&p, lir::Arith::Mul), 0, "{line}");
     }
-    for line in ["f = f * g", "f = f * 0.75", "f = f * 2.0", "f = f *% g"] {
+    for line in ["f = f * g", "f = f * 0.75", "f = f * 3.0", "f = f *% g"] {
         let p = lower_text("product", &program(line)).unwrap_or_else(|e| panic!("{line}: {e}"));
         assert_eq!(bins(&p, lir::Arith::Mul), 1, "{line}");
     }

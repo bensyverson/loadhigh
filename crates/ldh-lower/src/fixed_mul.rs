@@ -11,8 +11,8 @@ use crate::LowerError;
 use crate::code::Lower;
 
 impl Lower<'_> {
-    /// `lhs * rhs` into `dst`, an `fx` or a `px`: one side folded to 2^-n
-    /// (0 ≤ n ≤ the fraction bits) shifts the other right by n in place;
+    /// `lhs * rhs` into `dst`, an `fx` or a `px`: one side folded to a power of
+    /// two, a fraction or a whole number, shifts the other by it in place;
     /// else the product.
     pub(crate) fn fixed_product(
         &mut self,
@@ -22,10 +22,14 @@ impl Lower<'_> {
         dst: Operand,
     ) -> Result<(), LowerError> {
         let frac = dst.ty().frac();
+        // A constant 2^m, in either direction: its shift left (m ≥ 0) or
+        // right (a fraction), the product being exact for a whole one.
         let shift_of = |e: &ast::Expr| {
             let raw = crate::fold::fold(self.m.p, e)?.raw();
-            let ok = raw > 0 && raw & (raw - 1) == 0 && raw <= 1 << frac;
-            ok.then(|| (frac - raw.trailing_zeros()) as u8)
+            let ok = raw > 0 && raw & (raw - 1) == 0;
+            let bits = dst.ty().bytes() as u32 * 8;
+            ok.then(|| i64::from(raw.trailing_zeros()) - i64::from(frac))
+                .filter(|s| *s < i64::from(bits))
         };
         let (value, n) = match (shift_of(rhs), shift_of(lhs)) {
             (Some(n), _) => (lhs, n),
@@ -49,8 +53,8 @@ impl Lower<'_> {
             o,
             Op::Shift {
                 dst,
-                left: false,
-                n,
+                left: n > 0,
+                n: n.unsigned_abs() as u8,
             },
         );
         Ok(())

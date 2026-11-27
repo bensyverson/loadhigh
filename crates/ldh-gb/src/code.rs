@@ -433,6 +433,7 @@ fn op(a: &mut Asm, cx: &ScriptCx<'_>, op: &Op) -> Result<(), EmitError> {
         Op::StoreAt { array, index, src } => crate::arrays::store(a, *array, index, src)?,
         Op::BandStore { axis, line, src } => crate::raster::store(a, cx.p, *axis, line, src)?,
         Op::Shift { dst, left, n } => crate::arith::shift(a, dst, *left, *n)?,
+        Op::ShiftBy { dst, left, count } => crate::arith::shift_by(a, dst, *left, count)?,
         Op::AddrData { dst, bytes } => {
             let n = match a.data.iter().position(|d| d == bytes) {
                 Some(n) => n,

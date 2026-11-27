@@ -339,26 +339,22 @@ impl Lower<'_> {
             }
             return Ok(t);
         }
+        // A product by a constant: ldh-gb scales it in the registers
+        // (arith.rs ▸ scale), where each doubling and add of a chain here
+        // was a round trip through memory.
         let r = self.temp_of(Scalar::U16, o)?;
         self.op(
             o,
-            Op::Copy {
+            Op::Bin {
+                op: Arith::Mul,
                 dst: r.clone(),
-                src: t.clone(),
+                a: t,
+                b: Operand::Imm {
+                    value: i64::from(stride),
+                    ty: Scalar::U16,
+                },
             },
         );
-        let add = |a: Operand, b: Operand| Op::Bin {
-            op: Arith::Add,
-            dst: r.clone(),
-            a,
-            b,
-        };
-        for bit in (0..15 - stride.leading_zeros()).rev() {
-            self.op(o, add(r.clone(), r.clone()));
-            if stride & (1 << bit) != 0 {
-                self.op(o, add(r.clone(), t.clone()));
-            }
-        }
         Ok(r)
     }
 
@@ -393,6 +389,36 @@ impl Lower<'_> {
             );
             return Ok(vec![dst]);
         }
+        self.stage(found, o)
+    }
+
+    /// A record's chain as its leaves where they lie, read through the
+    /// value cursor and not copied: for an argument passed by its
+    /// address, which is taken as the argument is evaluated (calls.rs ▸
+    /// store_args, scratch_args.rs ▸ address_store), so a later index or
+    /// argument may set the cursor again. The index temporaries are free
+    /// again, as the cursor is set.
+    pub(crate) fn chain_in_place(
+        &mut self,
+        root: &ast::Expr,
+        segs: &[Seg<'_>],
+        o: &Origin,
+    ) -> Result<Vec<Operand>, LowerError> {
+        let mark = self.next_temp;
+        let indexes = self.chain_indexes(segs, o)?;
+        let parts = self.chain_root(root, segs, Cursor::Value, o)?;
+        let found = self.resolve(parts, segs, &indexes, Cursor::Value, o)?;
+        self.next_temp = mark;
+        Ok(found)
+    }
+
+    /// `found`'s leaves copied at once into fresh temporaries, a constant
+    /// as it is.
+    pub(crate) fn stage(
+        &mut self,
+        found: Vec<Operand>,
+        o: &Origin,
+    ) -> Result<Vec<Operand>, LowerError> {
         let mut out = Vec::new();
         for src in found {
             if matches!(src, Operand::Imm { .. }) {

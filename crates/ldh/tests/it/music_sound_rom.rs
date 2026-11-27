@@ -21,7 +21,7 @@ use ldh_oracle::{Comparison, Scope, compare};
 
 use crate::rv102_probes::gbcli;
 
-const APP: &str = "../ldh-interp/tests/it/music_app/music.ldh";
+const APP: &str = "../ldh-interp/tests/it/music_app";
 
 /// A player's keys: each call holds a set for some ticks.
 struct Script {
@@ -325,7 +325,7 @@ fn prerelease_a_wrong_write_in_the_audio_log_is_caught_at_its_tick() {
 /// the ROM built from it writes that row's envelope differently from the
 /// original's.
 fn mutant(dir: &Path) -> PathBuf {
-    let source = std::fs::read_to_string(app()).unwrap();
+    let source = std::fs::read_to_string(app().join("music.ldh")).unwrap();
     let wrong = source.replace(
         "sequencer.Inst(env: sound.Env(level: 15, way: .down, pace: 1), length: 24)",
         "sequencer.Inst(env: sound.Env(level: 14, way: .down, pace: 1), length: 24)",
@@ -334,16 +334,18 @@ fn mutant(dir: &Path) -> PathBuf {
         wrong, source,
         "Froggy's line is where this probe expects it"
     );
-    let from = app().parent().unwrap().join("art");
+    // The app is a folder: its other files and its art come along.
     let to = dir.join("art");
     std::fs::create_dir_all(&to).unwrap();
-    for f in std::fs::read_dir(from).unwrap() {
+    for f in std::fs::read_dir(app().join("art")).unwrap() {
         let f = f.unwrap().path();
         std::fs::copy(&f, to.join(f.file_name().unwrap())).unwrap();
     }
-    let path = dir.join("music.ldh");
-    std::fs::write(&path, wrong).unwrap();
-    path
+    for f in ["draw.ldh", "ui.ldh"] {
+        std::fs::copy(app().join(f), dir.join(f)).unwrap();
+    }
+    std::fs::write(dir.join("music.ldh"), wrong).unwrap();
+    dir.to_path_buf()
 }
 
 #[test]

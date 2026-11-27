@@ -202,6 +202,7 @@ pub fn effect(op: &Op) -> Effect {
         | Op::Cast { .. }
         | Op::Set { .. }
         | Op::Shift { .. }
+        | Op::ShiftBy { .. }
         | Op::Addr { .. }
         | Op::AddrData { .. }
         | Op::TableAddr { .. }
@@ -235,6 +236,7 @@ pub fn reads(op: &Op) -> Vec<&Operand> {
         Op::Set { cond, .. } => cond_reads(cond, &mut v),
         Op::Spawn { args, .. } => v.extend(args.iter().map(|(_, o)| o)),
         Op::Shift { dst, .. } => v.push(dst),
+        Op::ShiftBy { dst, count, .. } => v.extend([dst, count]),
         Op::PropsAt { map, cx, cy, .. } | Op::TileAt { map, cx, cy, .. } => v.extend([map, cx, cy]),
         Op::SetTile {
             map, cx, cy, tile, ..
@@ -299,6 +301,7 @@ pub fn reads_mut(op: &mut Op, f: &mut dyn FnMut(&mut Operand, Slot)) {
     match op {
         Op::Copy { src, .. } => f(src, Slot::Source),
         Op::Cast { src, .. } => f(src, Slot::Other),
+        Op::ShiftBy { count, .. } => f(count, Slot::Other),
         Op::Bin { op, a, b, .. } => {
             f(a, Slot::Other);
             let slot = match op {
@@ -470,6 +473,7 @@ pub fn writes(op: &Op) -> Vec<Operand> {
         | Op::RandSpan { dst, .. }
         | Op::ForIndex { dst, .. }
         | Op::Shift { dst, .. }
+        | Op::ShiftBy { dst, .. }
         | Op::PropsAt { dst, .. }
         | Op::TileAt { dst, .. }
         | Op::LoadAt { dst, .. }
@@ -500,6 +504,7 @@ pub fn dst_mut(op: &mut Op) -> Option<&mut Operand> {
         | Op::Cast { dst, .. }
         | Op::Set { dst, .. }
         | Op::Shift { dst, .. }
+        | Op::ShiftBy { dst, .. }
         | Op::PropsAt { dst, .. }
         | Op::TileAt { dst, .. }
         | Op::LoadAt { dst, .. } => Some(dst),
@@ -553,6 +558,7 @@ fn all_mut_at(op: &mut Op, f: &mut dyn FnMut(&mut Operand), late: bool) {
         | Op::RandSpan { dst, .. }
         | Op::ForIndex { dst, .. }
         | Op::Shift { dst, .. }
+        | Op::ShiftBy { dst, .. }
         | Op::PropsAt { dst, .. }
         | Op::TileAt { dst, .. }
         | Op::LoadAt { dst, .. }

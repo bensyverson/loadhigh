@@ -442,6 +442,7 @@ fn in_range_ok(op: &Op, s: &Operand, d: &Operand, private: &Private) -> bool {
             | Op::Cast { .. }
             | Op::Set { .. }
             | Op::Shift { .. }
+            | Op::ShiftBy { .. }
             | Op::PropsAt { .. }
             | Op::TileAt { .. }
     );

@@ -222,6 +222,64 @@ fn a_parted_sprite_wearing_and_changing_parts_agrees_tick_for_tick() {
     assert!(differ.is_empty(), "ticks that differ: {differ:?}");
 }
 
+/// Leaf dxb8Ne: a tick with no tile waiting to stream does not scan the
+/// sprites' parts (parts.asm ▸ PartsStep's `PT_BUSY`). `PartsStep`'s cost
+/// in tick 40, long after the last tile landed, is a few M-cycles (the
+/// flag's test and return); it was the scan of every part (517 M for
+/// this one sprite, and four parted sprites
+/// of fifteen parts cost the music app 2,586 M a tick).
+#[test]
+fn a_tick_with_no_tile_waiting_does_not_scan_the_parts() {
+    use gbcli_protocol::ProfileArgs;
+    let Some(bin) = gbcli() else {
+        eprintln!("skipped: no gbcli or no RGBDS");
+        return;
+    };
+    let name = "parts-idle";
+    let work = workdir("parts", name);
+    std::fs::write(work.join("lead.pixels"), lead()).unwrap();
+    std::fs::write(work.join("hat.pixels"), hat()).unwrap();
+    let parses = Box::leak(Box::new(vec![ldh_syntax::check("p.ldh", SOURCE)]));
+    let checked = ldh_check::check(parses);
+    let typed = checked.runnable().expect("checks");
+    let plan = ldh_assets::plan(typed, &work);
+    let art = ldh_assets::convert(&bin, &plan, &work.join("art")).expect("art converts");
+    let parts = ldh_assets::parts::parts(typed, &art).expect("composes");
+    let sheets = ldh_assets::sheets(typed, &art, &parts);
+    let lir = crate::built_roms::optimized(
+        ldh_lower::lower_with_parts(&checked, &sheets, &parts).expect("lowers"),
+    );
+    let layout = ldh_lower::layout_map(&lir);
+    let asm = ldh_gb::emit(&lir).expect("emits");
+    let Some(rom) = build(&bin, &work, name, &asm) else {
+        return;
+    };
+    let sym = std::fs::read_to_string(rom.with_extension("sym")).unwrap();
+    let plan = Plan::new(&layout, &Symbols::parse(&sym)).unwrap();
+    let mut serve = Serve::start(&bin, &work, Some((name, &rom))).unwrap();
+    serve.call(Op::Run(plan.ready())).unwrap();
+    let mut cost = None;
+    for tick in 0..=40 {
+        let mut args = plan.boundary(tick, Vec::new(), &[]).unwrap();
+        args.read = Vec::new();
+        if tick == 40 {
+            args.profile = Some(ProfileArgs { top: None });
+        }
+        let made = serve.call(Op::Run(args)).unwrap();
+        if tick == 40 {
+            cost = made
+                .profile
+                .expect("a profile")
+                .routines
+                .into_iter()
+                .find(|r| r.name.as_deref() == Some("PartsStep"))
+                .map(|r| r.inclusive_t / 4);
+        }
+    }
+    let cost = cost.expect("PartsStep ran in the tick");
+    assert!(cost < 40, "PartsStep took {cost} M in an idle tick");
+}
+
 /// The mutation: an interpreter told no scene holds the sprite streams
 /// nothing, its slots unchanged until a cut, and the ROM, which streams,
 /// then differs, so the comparison above sees the stream.

@@ -92,6 +92,35 @@ fn one_place(parts: &[Operand], leaves: &[Leaf]) -> bool {
             .all(|(p, l)| shifted(first, l.rel, l.ty).as_ref() == Some(p))
 }
 
+impl Lower<'_> {
+    /// The leaves of a record argument `e` for a parameter of `leaves`. One
+    /// below a computed index stays where it lies, to be passed by its
+    /// address, rather than copied out of the array into temporaries (two
+    /// copies of the whole record a call: out, then into the frame); if its
+    /// leaves are not one place's after all, or the frame copies it
+    /// (`copied`), or reads are pinned, they are copied out as before.
+    fn argument_parts(
+        &mut self,
+        e: &ast::Expr,
+        leaves: &[Leaf],
+        copied: bool,
+    ) -> Result<Vec<Operand>, LowerError> {
+        if !copied
+            && !self.pin_reads
+            && matches!(e.ty, ast::Type::Record(_))
+            && let Some((root, segs)) = crate::indexed::chain(e)
+            && self.computed(&segs)
+        {
+            let found = self.chain_in_place(root, &segs, &e.origin)?;
+            if one_place(&found, leaves) {
+                return Ok(found);
+            }
+            return self.stage(found, &e.origin);
+        }
+        self.parts(e)
+    }
+}
+
 /// The actor type a reference of type `t` (or an optional one) names.
 pub(crate) fn ref_ty(m: &crate::model::Model<'_>, t: &ast::Type) -> Option<crate::frames::ActorTy> {
     match t {
@@ -268,7 +297,7 @@ impl Lower<'_> {
                         _ if crate::composite::array_of(&e.ty).is_some() => {
                             self.array_arg_parts(e)?
                         }
-                        _ => self.parts(e)?,
+                        _ => self.argument_parts(e, leaves, copied)?,
                     };
                     let from_call = user_call(e).is_some();
                     if parts.iter().all(|p| matches!(p, Operand::Imm { .. })) {

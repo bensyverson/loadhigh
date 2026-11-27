@@ -242,6 +242,14 @@ pub enum Op {
     /// at most the width, past which the result no longer changes;
     /// patterns.md Errata 18, S7's X13).
     Shift { dst: Operand, left: bool, n: u8 },
+    /// [`Op::Shift`] by the count in `count`, a byte at most the width
+    /// (the lowering holds a computed count to it first), read as the op
+    /// starts: `dst` shifts one bit a pass that many times.
+    ShiftBy {
+        dst: Operand,
+        left: bool,
+        count: Operand,
+    },
     /// K11: request sound effect `id` (its index among the program's
     /// `sfx`, from 1) for this tick.
     Play(u8),

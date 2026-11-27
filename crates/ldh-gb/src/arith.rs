@@ -112,6 +112,68 @@ fn mul(a: &mut Asm, dst: &Operand, x: &Operand, b: &Operand) -> Result<(), EmitE
     Ok(())
 }
 
+/// A product's constant side as the multiplier `k` and the other operand:
+/// `x * k` or `k * x`, where the constant folds to a plain number (a
+/// negative one wraps, the low bytes of a product being the same for
+/// signed and unsigned values).
+fn factor<'a>(x: &'a Operand, b: &'a Operand) -> Option<(&'a Operand, u16)> {
+    let imm = |o: &Operand| match o {
+        Operand::Imm { value, .. } => Some(*value as u16),
+        _ => None,
+    };
+    imm(b).map(|k| (x, k)).or_else(|| imm(x).map(|k| (b, k)))
+}
+
+/// `value * k` of one or two bytes, in the registers, by shifts and sums
+/// of the multiplier's bits from its top: a doubling and, for a set bit,
+/// an add of the multiplicand, 1 M each on `A` or 2 M on `HL`, where
+/// `MulU16` takes about 250 M whatever the factor. The product's low
+/// bytes, as `mul`'s are. A byte's chain stays in `A` with the
+/// multiplicand in `C`; a word's runs in `HL` with it in `BC`.
+fn scale(a: &mut Asm, dst: &Operand, value: &Operand, k: u16) -> Result<(), EmitError> {
+    let word = width(dst) == 2;
+    let bits = if word { k } else { k & 0xFF };
+    if bits == 0 {
+        for i in 0..width(dst) {
+            a.op("xor a");
+            store_byte(a, dst, i)?;
+        }
+        return Ok(());
+    }
+    let top = 15 - bits.leading_zeros();
+    if !word {
+        load_byte(a, value, 0);
+        if bits.count_ones() > 1 {
+            a.op("ld c, a");
+        }
+        for bit in (0..top).rev() {
+            a.op("add a");
+            if bits & (1 << bit) != 0 {
+                a.op("add c");
+            }
+        }
+        return store_byte(a, dst, 0);
+    }
+    load_byte(a, value, 0);
+    a.op("ld c, a");
+    load_byte(a, value, 1);
+    a.op("ld b, a");
+    a.op("ld h, b");
+    a.op("ld l, c");
+    for bit in (0..top).rev() {
+        a.op("add hl, hl");
+        if bits & (1 << bit) != 0 {
+            a.op("add hl, bc");
+        }
+    }
+    // `store_byte` kills `C` and `HL`: the high byte waits in `B`.
+    a.op("ld b, h");
+    a.op("ld a, l");
+    store_byte(a, dst, 0)?;
+    a.op("ld a, b");
+    store_byte(a, dst, 1)
+}
+
 /// §4: B1–B6 for one byte; W1, W2 and W7 for a wider value in place.
 /// Errata 18 (S7's X13 in memory): `dst` shifted `n` bits in place, each
 /// bit across its bytes through `HL` (`sla`/`rl` up from the low byte,
@@ -181,6 +243,93 @@ pub(crate) fn shift(a: &mut Asm, dst: &Operand, left: bool, n: u8) -> Result<(),
     Ok(())
 }
 
+/// `dst` shifted in place by the count in `count`, a byte the lowering has
+/// held to the width: `B` counts the passes, one bit each (a loop that
+/// runs `count` times, none for 0). A byte shifts in `A` and a word in
+/// `HL` (`add hl, hl`, or `sra`/`srl` and `rr` from the top), 5 M and
+/// 7 M a bit; a wider value goes through memory a bit at a time, as
+/// [`shift`] does, with the count's loop round it.
+pub(crate) fn shift_by(
+    a: &mut Asm,
+    dst: &Operand,
+    left: bool,
+    count: &Operand,
+) -> Result<(), EmitError> {
+    let w = width(dst);
+    let signed = dst.ty().signed();
+    let (again, test) = (a.fresh(), a.fresh());
+    load_byte(a, count, 0);
+    a.op("ld b, a");
+    match w {
+        1 => {
+            load_byte(a, dst, 0);
+            a.op("inc b");
+            a.op(format!("jr {test}"));
+            a.label(&again);
+            a.op(match (left, signed) {
+                (true, _) => "add a",
+                (false, true) => "sra a",
+                (false, false) => "srl a",
+            });
+            a.label(&test);
+            a.op("dec b");
+            a.op(format!("jr nz, {again}"));
+            store_byte(a, dst, 0)
+        }
+        2 => {
+            load_byte(a, dst, 0);
+            a.op("ld c, a");
+            load_byte(a, dst, 1);
+            a.op("ld h, a");
+            a.op("ld l, c");
+            a.op("inc b");
+            a.op(format!("jr {test}"));
+            a.label(&again);
+            if left {
+                a.op("add hl, hl");
+            } else {
+                a.op(if signed { "sra h" } else { "srl h" });
+                a.op("rr l");
+            }
+            a.label(&test);
+            a.op("dec b");
+            a.op(format!("jr nz, {again}"));
+            // `store_byte` kills `C` and `HL`: the high byte waits in `B`.
+            a.op("ld b, h");
+            a.op("ld a, l");
+            store_byte(a, dst, 0)?;
+            a.op("ld a, b");
+            store_byte(a, dst, 1)
+        }
+        _ => {
+            let first = if left { 0 } else { w - 1 };
+            crate::code::hl_at(a, dst, first)?;
+            a.op("inc b");
+            a.op(format!("jr {test}"));
+            a.label(&again);
+            for i in 0..w {
+                if i > 0 {
+                    a.op(crate::code::step_hl(a, dst, left));
+                }
+                a.op(match (left, i, signed) {
+                    (true, 0, _) => "sla [hl]",
+                    (true, _, _) => "rl [hl]",
+                    (false, 0, true) => "sra [hl]",
+                    (false, 0, false) => "srl [hl]",
+                    (false, _, _) => "rr [hl]",
+                });
+            }
+            for _ in 1..w {
+                a.op(crate::code::step_hl(a, dst, !left));
+            }
+            a.label(&test);
+            a.op("dec b");
+            a.op(format!("jr nz, {again}"));
+            Ok(())
+        }
+    }
+}
+
 /// §4: B1–B6 for one byte; W1, W2 and W7 for a wider value in place.
 pub(crate) fn bin(
     a: &mut Asm,
@@ -209,6 +358,9 @@ pub(crate) fn bin(
         return div(a, op == Arith::Div, dst, x, b);
     }
     if op == Arith::Mul && !dst.ty().fixed() && width(dst) <= 2 {
+        if let Some((value, k)) = factor(x, b) {
+            return scale(a, dst, value, k);
+        }
         return mul(a, dst, x, b);
     }
     if matches!(op, Arith::SatAdd | Arith::SatSub) {
@@ -330,8 +482,10 @@ pub(crate) fn multiplies(p: &ldh_ir::lir::Program) -> bool {
                 ldh_ir::lir::Op::Bin {
                     op: ldh_ir::lir::Arith::Mul,
                     dst,
-                    ..
+                    a,
+                    b,
                 } if !crate::math32::is_wide(ldh_ir::lir::Arith::Mul, dst)
+                    && factor(a, b).is_none()
             )
         })
 }

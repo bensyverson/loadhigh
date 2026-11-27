@@ -2,11 +2,11 @@
 //! 9; patterns.md Errata 131): the count is never masked, and a count at
 //! or past the width gives 0 for `<<` and the sign for `>>` (ldh-tables
 //! convert.rs ▸ shl, shr), so the count is held to the width first, then
-//! the value shifts one bit a pass while the counter is above 0. A shift
+//! one `ShiftBy` shifts the value a bit a pass for that many. A shift
 //! by a constant is one `Shift` of that many bits (expr.rs).
 
 use ldh_ir::ast::{self, Origin};
-use ldh_ir::lir::{Arith, Compare, Cond, Op, Operand, Term};
+use ldh_ir::lir::{Compare, Cond, Op, Operand, Term};
 use ldh_tables::Scalar;
 
 use crate::LowerError;
@@ -46,8 +46,6 @@ impl Lower<'_> {
         let counter = self.temp_of(Scalar::U8, o)?;
         let wide = self.new_block(o);
         let narrow = self.new_block(o);
-        let head = self.new_block(o);
-        let body = self.new_block(o);
         let done = self.new_block(o);
         // Past the width the value no longer changes, so the counter is
         // the count held to the width, in one byte.
@@ -77,7 +75,7 @@ impl Lower<'_> {
                 },
             },
         );
-        self.finish(o, Term::Goto(head));
+        self.finish(o, Term::Goto(done));
         self.enter(narrow);
         let src = count;
         if cty == Scalar::U8 {
@@ -97,46 +95,16 @@ impl Lower<'_> {
                 },
             );
         }
-        self.finish(o, Term::Goto(head));
-        self.enter(head);
-        self.finish(
-            o,
-            Term::If {
-                cond: Cond::Compare {
-                    op: Compare::Ne,
-                    a: counter.clone(),
-                    b: Operand::Imm {
-                        value: 0,
-                        ty: Scalar::U8,
-                    },
-                },
-                then: body,
-                otherwise: done,
-            },
-        );
-        self.enter(body);
+        self.finish(o, Term::Goto(done));
+        self.enter(done);
         self.op(
             o,
-            Op::Shift {
+            Op::ShiftBy {
                 dst: work.clone(),
                 left,
-                n: 1,
+                count: counter,
             },
         );
-        self.op(
-            o,
-            Op::Bin {
-                op: Arith::Sub,
-                dst: counter.clone(),
-                a: counter,
-                b: Operand::Imm {
-                    value: 1,
-                    ty: Scalar::U8,
-                },
-            },
-        );
-        self.finish(o, Term::Goto(head));
-        self.enter(done);
         if work != dst {
             self.op(o, Op::Copy { dst, src: work });
         }

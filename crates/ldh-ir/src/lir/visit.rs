@@ -56,6 +56,10 @@ macro_rules! visit {
                             f(dst);
                             $cond(cond, f);
                         }
+                        Op::ShiftBy { dst, count, .. } => {
+                            f(dst);
+                            f(count);
+                        }
                         Op::Spawn { args, ok, at, .. } => {
                             for (_, o) in args {
                                 f(o);

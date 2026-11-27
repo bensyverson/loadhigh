@@ -44,6 +44,7 @@ DEF PT_BIT EQU 7        ; 1 << PT_PART
 DEF PT_MASK EQU 8       ; the slot's mask, shifted
 DEF PT_I EQU 9          ; the parts left to fold
 DEF PT_BANK EQU 10      ; the bank mapped before the store's
+DEF PT_BUSY EQU 11      ; 1 when some part may have tiles left: set where they are set, cleared by a pass that finds none
 
 MACRO PARTS_MAP
 IF DEF(PARTS_BANKED)
@@ -114,6 +115,8 @@ PartsSetBody:
 	add c
 	call PartsWordAt        ; HL = its tiles left
 	ld [hl], b
+	ld a, 1
+	ld [wPartsTmp + PT_BUSY], a
 	ret
 .reload
 	ld a, PD_PARTS
@@ -234,6 +237,8 @@ PartsSeamless::
 	call PartsWordAt        ; HL = the first part's tiles left
 	pop af
 	ld [hl], a
+	ld a, 1
+	ld [wPartsTmp + PT_BUSY], a
 .next
 	inc b
 	ld a, b
@@ -245,6 +250,11 @@ PartsSeamless::
 ; Last in phase 6: the waiting tiles in the room the tick's other writes
 ; leave. Every register dies.
 PartsStep::
+	ld a, [wPartsTmp + PT_BUSY]
+	and a
+	ret z                   ; no part has a tile left: the scan below would find none
+	xor a
+	ld [wPartsTmp + PT_BUSY], a ; set again by each part still waiting
 	ldh a, [hBacklog]       ; the backlog, the tick's charges, and its
 	ld l, a                 ; header's H unless they hold it already
 	ldh a, [hBacklog + 1]
@@ -297,6 +307,8 @@ PartsStep::
 	and a
 	jr z, .nextPart
 	ld b, a                 ; B = the tiles left
+	ld a, 1
+	ld [wPartsTmp + PT_BUSY], a
 	ld a, [wPartsTmp + PT_ROOM]
 	cp b
 	jr c, .some
