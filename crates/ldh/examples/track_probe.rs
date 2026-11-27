@@ -1,0 +1,62 @@
+//! The register tracker over programs read from stdin, for the
+//! differential fuzzer (scripts/track_fuzz.py; leaf g1BPEM).
+//!
+//! Usage: `cargo run -q -p ldh --example track_probe -- [SWITCHES]`.
+//! Programs on stdin are separated by a line `=====`; each is tracked
+//! (ldh_gb::track_code) and printed, the outputs separated by `=====`
+//! lines. SWITCHES is `default` (what the compiler runs), `off` (every
+//! step off), `all`, or a comma list of the steps to turn on: `meet`,
+//! `loops`, `relations`, `hl`, `live`.
+
+use std::io::Read;
+
+use ldh_gb::{TrackSwitches, track_code, track_with};
+
+fn switches(arg: Option<&str>) -> Result<TrackSwitches, String> {
+    let off = TrackSwitches {
+        meet: false,
+        loops: false,
+        relations: false,
+        hl_steps: false,
+        live_flow: false,
+    };
+    match arg {
+        None | Some("default") => Ok(TrackSwitches::DEFAULT),
+        Some("off") => Ok(off),
+        Some("all") => Ok(TrackSwitches {
+            meet: true,
+            loops: true,
+            relations: true,
+            hl_steps: true,
+            live_flow: true,
+        }),
+        Some(list) => list.split(',').try_fold(off, |mut sw, name| {
+            match name {
+                "meet" => sw.meet = true,
+                "loops" => sw.loops = true,
+                "relations" => sw.relations = true,
+                "hl" => sw.hl_steps = true,
+                "live" => sw.live_flow = true,
+                other => return Err(format!("no step {other:?}")),
+            }
+            Ok(sw)
+        }),
+    }
+}
+
+fn main() {
+    let arg = std::env::args().nth(1);
+    let sw = switches(arg.as_deref()).unwrap_or_else(|e| {
+        eprintln!("track_probe: {e}");
+        std::process::exit(2);
+    });
+    let mut input = String::new();
+    std::io::stdin()
+        .read_to_string(&mut input)
+        .expect("reading stdin");
+    let outs: Vec<String> = input
+        .split("\n=====\n")
+        .map(|p| track_with(sw, || track_code(p)))
+        .collect();
+    print!("{}", outs.join("=====\n"));
+}

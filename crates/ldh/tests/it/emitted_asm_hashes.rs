@@ -7,7 +7,10 @@
 //!
 //! The file is written, not read, with `LDH_FREEZE_ASM_HASHES=<path>` set:
 //! run it on the commit whose output is the reference. Anything that
-//! changes the emitted text on purpose re-freezes it and says so.
+//! changes the emitted text on purpose re-freezes it and says so. Leaf
+//! g1BPEM re-froze it with the tracker's forward solver on (14 of the 71
+//! programs changed); with Switches::DEFAULT set to the meet alone every
+//! hash was main's.
 
 use crate::asm_corpus::{example_games, fixture_programs, root};
 

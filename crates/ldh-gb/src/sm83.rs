@@ -12,14 +12,16 @@
 use std::fmt;
 
 mod blocks;
+mod dataflow;
 mod effects;
 mod live;
 mod parse;
 mod table;
 
 pub use blocks::{Block, Code, Edge, Entry, Kind, ends_line, kind};
+pub use dataflow::{Analysis, Direction, NoFixpoint, Solution, order, solve};
 pub use effects::{Effects, FlagEffect, Flags, Flow, MemClass, RegSet, Use};
-pub use live::live;
+pub use live::{Liveness, live};
 pub use parse::{parse_line, parse_text, print_text};
 pub use table::{Cost, Divergence, FLOW_DIVERGENCES, Which};
 

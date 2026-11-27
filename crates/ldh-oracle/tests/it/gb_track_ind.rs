@@ -136,12 +136,9 @@ fn prerelease_what_changes_hl_or_the_pointer_makes_the_prologue_stay() {
         flat(5)
     ));
     assert_eq!(prologues(&low), 2, "cell stored to: {low}");
-    for between in [
-        "\tinc hl\n",
-        "\tld hl, $C000\n",
-        "\tld l, b\n",
-        "\tpop hl\n",
-    ] {
+    // `inc hl` here was a change until leaf g1BPEM followed `HL` through
+    // it (ldh's tests/it/track_loops.rs); `inc h` still is.
+    for between in ["\tinc h\n", "\tld hl, $C000\n", "\tld l, b\n", "\tpop hl\n"] {
         let out = tracked(&format!(
             "{}\tld c, a\n{between}{}\tld a, [hl]\n\tcp 5\n\tret\n",
             flat(4),

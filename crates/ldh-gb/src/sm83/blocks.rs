@@ -1,7 +1,8 @@
 //! A section's items in blocks: each with its label, the edges out, and
 //! how something outside may enter it. This is what the register tracker's
-//! meet (track/meet.rs) used to scan out of the text; here it is structure
-//! the passes read.
+//! meet (track/meet.rs) used to scan out of the text; the tracker's
+//! forward solver (track/walk.rs) and liveness (live.rs) run over these
+//! blocks and edges.
 //!
 //! Items stay in one flat list, so a pass can look ahead across a block's
 //! end, and a block is a range of it. An `@`-relative jump has an edge to
@@ -84,6 +85,8 @@ pub struct Block {
     /// For a label, how it may be entered.
     pub entry: Entry,
     pub edges: Vec<Edge>,
+    /// Where a relative jump lands.
+    pub landing: bool,
 }
 
 /// A section's items, blocks and the labels' entry facts.
@@ -92,6 +95,10 @@ pub struct Code {
     pub items: Vec<Item>,
     pub blocks: Vec<Block>,
     entries: HashMap<String, Entry>,
+    /// Some line that stays Opaque mentions `@`, so it may be a relative
+    /// jump whose landing nothing here can place: every label counts as
+    /// within its reach.
+    pub opaque_relative: bool,
 }
 
 fn plain(name: &str) -> bool {
@@ -116,12 +123,21 @@ impl Code {
         for (i, k) in kinds.iter().enumerate() {
             match k {
                 Kind::Label(name) => {
-                    let exported = matches!(&items[i], Item::Label { exported: true, .. });
+                    // A column-0 line that is no typed label (`Ex:: ` with a
+                    // trailing space stays Opaque) may be anything,
+                    // exported included.
+                    let odd = !matches!(
+                        &items[i],
+                        Item::Label {
+                            exported: false,
+                            ..
+                        }
+                    );
                     at.insert(name, i);
                     entries.insert(
                         (*name).to_owned(),
                         Entry {
-                            odd: !plain(name) || exported,
+                            odd: !plain(name) || odd,
                             ..Entry::default()
                         },
                     );
@@ -161,12 +177,15 @@ impl Code {
                 tainted[lo..hi.min(items.len()).max(lo)].fill(true);
             }
         }
+        let opaque_relative = items
+            .iter()
+            .any(|i| matches!(i, Item::Opaque(s) if s.starts_with(['\t', ' ']) && s.contains('@')));
         for (name, e) in &mut entries {
             // Its own line, its jumps, and nothing else anywhere.
             let n = uses.get(name.as_str()).copied().unwrap_or(0);
             let as_jump = jumps.get(name.as_str()).copied().unwrap_or(0);
             e.named = n > 1 + as_jump;
-            e.tainted = tainted[at[name.as_str()]];
+            e.tainted = tainted[at[name.as_str()]] || opaque_relative;
             e.visible = !(e.back || e.named || e.tainted || e.odd);
         }
         let mut blocks = blocks_of(&items, &kinds, &at);
@@ -179,6 +198,7 @@ impl Code {
             items,
             blocks,
             entries,
+            opaque_relative,
         }
     }
 
@@ -186,6 +206,24 @@ impl Code {
     /// section.
     pub fn entry(&self, name: &str) -> Option<&Entry> {
         self.entries.get(name)
+    }
+
+    /// For each relative jump whose landing the table's sizes place, the
+    /// items between the two that a change of size would move it past:
+    /// (the jump, the first, one past the last). None for a relative jump
+    /// whose landing is not placed.
+    pub fn reaches(&self) -> Vec<Option<(usize, usize, usize)>> {
+        let kinds: Vec<Kind<'_>> = self.items.iter().map(kind).collect();
+        let mut out = Vec::new();
+        for (j, k) in kinds.iter().enumerate() {
+            let Kind::Insn(insn) = k else { continue };
+            let Some(d) = insn.relative() else { continue };
+            out.push(
+                landing(&self.items, &kinds, j, d)
+                    .map(|l| if l > j { (j, j + 1, l) } else { (j, l, j) }),
+            );
+        }
+        out
     }
 
     /// The block that begins at item `i`.
@@ -299,6 +337,7 @@ fn blocks_of(items: &[Item], kinds: &[Kind<'_>], at: &HashMap<&str, usize>) -> V
             label,
             entry: Entry::default(),
             edges,
+            landing: lands.values().any(|l| *l == start),
         });
     }
     blocks

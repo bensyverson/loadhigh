@@ -1,0 +1,335 @@
+"""Differential fuzz of ldh-gb's register tracker against a small SM83 model.
+
+Generates random bank-1 sections (loads and stores of work RAM and HRAM,
+A1 and pointer prologues, `inc hl`/`dec hl`, forward branches, loops with
+back edges, nested loops, layout-only back jumps, `@+3` skips, labels a
+table names), runs each through the tracker (crates/ldh/examples/
+track_probe.rs) and runs the original and the tracked text on the model
+from the same random memory and registers. A HARD mismatch (memory, or B
+to L at the end) is a bug; a soft one (A or the flags at the end) is the
+generator breaking the lowering's promise that neither is live where an
+LIR block's label begins, which the tracker relies on.
+
+Ported from the tracker reviewer's scratch fuzzer (leaf g1BPEM).
+
+usage: python3 -I scripts/track_fuzz.py SEED COUNT [SWITCHES]
+SWITCHES as track_probe takes them: default, off, all, or a comma list of
+meet, loops, relations, hl, live. Exits 1 on any hard mismatch.
+"""
+import random
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+BIN = ROOT / "target" / "debug" / "examples" / "track_probe"
+
+VARS = [0xC010, 0xC011, 0xC012]
+HEADER = '\nSECTION "t", ROMX, BANK[1]\nS0_B0:'
+STEPS = 100_000
+
+
+def gen(rng):
+    lines = []
+    pending = []  # labels jumped to, not yet placed
+    placed = []  # labels placed, for layout-only back jumps
+    nxt = [1]
+    named = []
+    depth = [0]
+
+    def newlabel(plain=False):
+        n = nxt[0]
+        nxt[0] += 1
+        return f"Lp{n}" if plain else f"S0_B{n}"
+
+    def jump_to():
+        if pending and rng.random() < 0.5:
+            return rng.choice(pending)
+        lab = newlabel()
+        pending.append(lab)
+        return lab
+
+    def straight():
+        """An op with no jump to a label."""
+        r = rng.random()
+        if r < 0.08:
+            return [f"\tld a, [${rng.choice(VARS):04X}]"]
+        if r < 0.16:
+            return [f"\tld [${rng.choice(VARS):04X}], a"]
+        if r < 0.20:
+            return [f"\tld b, {rng.randrange(4)}"]
+        if r < 0.24:
+            return [f"\tld a, {rng.randrange(4)}"]
+        if r < 0.28:
+            return [rng.choice(["\tld a, b", "\tld b, a"])]
+        if r < 0.34:  # A1
+            return ["\tld h, d", "\tld a, e", f"\tadd {rng.randrange(0, 12)}", "\tld l, a"]
+        if r < 0.42:  # wide prologue
+            k = rng.randrange(0, 14)
+            if k == 0:
+                return ["\tld hl, $CC00", "\tld a, [hl+]", "\tld h, [hl]", "\tld l, a"]
+            return ["\tld hl, $CC00", "\tld a, [hl+]", "\tld h, [hl]", f"\tadd {k}", "\tld l, a", "\tjr nc, @+3", "\tinc h"]
+        if r < 0.50:  # flat prologue
+            k = rng.randrange(0, 14)
+            if k == 0:
+                return ["\tld hl, $CC02", "\tld a, [hl+]", "\tld h, [hl]", "\tld l, a"]
+            return ["\tld hl, $CC02", "\tld a, [hl+]", "\tld h, [hl]", f"\tadd {k}", "\tld l, a"]
+        if r < 0.57:
+            return [rng.choice(["\tld a, [hl]", "\tld [hl], a", f"\tld [hl], {rng.randrange(4)}", "\tld b, [hl]", "\tld [hl], b"])]
+        if r < 0.63:
+            return [rng.choice(["\tinc l", "\tdec l", "\tinc hl", "\tdec hl", "\tinc hl", "\tdec hl"])]
+        if r < 0.66:
+            return [f"\tld hl, ${rng.choice(VARS):04X}"]
+        if r < 0.68:
+            return [rng.choice(["\tld a, [hl+]", "\tld [hl+], a"])]
+        if r < 0.71:  # change a pointer's cell
+            cell, top = rng.choice([(0xCC00, 0xF0), (0xCC02, 0x40)])
+            if rng.random() < 0.67:
+                return [f"\tld a, {rng.randrange(0, top)}", f"\tld [${cell:04X}], a"]
+            return [f"\tld a, {0xD0 + rng.randrange(3)}", f"\tld [${cell + 1:04X}], a"]
+        if r < 0.74:  # change a byte without A
+            return [f"\tld hl, ${rng.choice(VARS):04X}", rng.choice(["\tinc [hl]", "\tdec [hl]"])]
+        if r < 0.77:
+            return [f"\tadd {rng.randrange(3)}"]
+        if r < 0.79:
+            return [rng.choice(["\txor a", "\tcp a"])]
+        if r < 0.84:  # a skip over one byte, the way the lowering writes it
+            return [f"\tcp {rng.randrange(3)}", rng.choice(["\tjr z, @+3", "\tjr nz, @+3"]),
+                    rng.choice(["\tinc a", "\tdec a", "\tinc b", "\tinc l", "\tld b, a", "\tld a, b", "\txor a"])]
+        if r < 0.88:
+            n = rng.randrange(4)
+            return [rng.choice([f"\tldh [hT0 + {n}], a", f"\tldh a, [hT0 + {n}]", f"\tldh [hWide + {n}], a", f"\tldh a, [hWide + {n}]"])]
+        return ["\tnop"]
+
+    def loop():
+        """A loop counted in a byte of its own, with branches in its body."""
+        d = depth[0]
+        depth[0] += 1
+        counter = f"$C0F{d:X}"
+        plain = rng.random() < 0.3
+        top = newlabel(plain)
+        out = [f"\tld a, {rng.randrange(1, 4)}", f"\tld [{counter}], a", top + ":"]
+        if not plain:
+            out.append(rng.choice(["\tld a, 1", "\tld a, [$C010]", "\tld a, b"]))
+        for _ in range(rng.randrange(1, 6)):
+            r = rng.random()
+            if r < 0.15 and depth[0] < 3:
+                out += loop()
+            elif r < 0.30:
+                skip = newlabel()
+                out += [f"\tcp {rng.randrange(3)}", rng.choice([f"\tjr z, {skip}", f"\tjp nz, {skip}"])]
+                out += straight()
+                out += [skip + ":", rng.choice(["\tld a, 1", "\tld a, [$C011]", "\tld a, b"])]
+            else:
+                out += straight()
+        out += [f"\tld a, [{counter}]", "\tdec a", f"\tld [{counter}], a", f"\tjr nz, {top}"]
+        depth[0] -= 1
+        return out
+
+    for _ in range(rng.randrange(8, 40)):
+        r = rng.random()
+        if pending and r < 0.22:
+            lab = pending.pop(rng.randrange(len(pending)))
+            lines.append(lab + ":")
+            placed.append(lab)
+            lines.append(rng.choice(["\tld a, 1", "\tld a, [$C010]", "\tld a, b"]))
+        elif r < 0.26:
+            lab = newlabel()
+            lines.append(lab + ":")
+            lines.append(rng.choice(["\tld a, 1", "\tld a, [$C010]", "\tld a, b"]))
+            if rng.random() < 0.5:
+                named.append(lab)
+        elif r < 0.36:
+            lines += loop()
+        elif r < 0.44:
+            t = jump_to()
+            lines += [f"\tcp {rng.randrange(3)}", rng.choice([f"\tjr z, {t}", f"\tjp nz, {t}", f"\tjp z, {t}", f"\tjr nz, {t}"])]
+        elif r < 0.46:
+            lines.append(f"\tjp {jump_to()}")
+        elif r < 0.49:
+            # The block order's back edge: jump ahead to a block that jumps
+            # back to a join placed first, and no loop.
+            join, ahead, after = newlabel(), newlabel(), newlabel()
+            lines += [f"\tjp {ahead}", join + ":", rng.choice(["\tld a, 1", "\tld a, [$C010]"])]
+            lines += straight()
+            lines += [f"\tjp {after}", ahead + ":", "\tld a, [$C011]"]
+            lines += straight()
+            lines += [f"\tjp {join}", after + ":", "\tld a, b"]
+        else:
+            lines += straight()
+    for lab in pending:
+        lines.append(lab + ":")
+        lines.append(rng.choice(["\tld a, 1", "\tld a, [hl]"]))
+    lines.append("\tret")
+    text = HEADER + "\n" + "\n".join(lines)
+    for lab in named:
+        text += f'\n\nSECTION "d{lab}", ROM0\n\tdw {lab}'
+    return text
+
+
+class CPU:
+    def __init__(self, text, mem, regs, flags):
+        self.mem = bytearray(mem)
+        self.r = dict(regs)
+        self.z, self.c = flags
+        sec = text.split('\nSECTION "d')[0]
+        self.ops = []
+        self.labels = {}
+        for ln in sec.splitlines():
+            if ln.startswith("SECTION") or not ln.strip():
+                continue
+            if not ln.startswith("\t"):
+                self.labels[ln.strip().rstrip(":")] = len(self.ops)
+            else:
+                self.ops.append(ln.strip())
+
+    def hl(self):
+        return (self.r["h"] << 8) | self.r["l"]
+
+    def sethl(self, v):
+        self.r["h"] = (v >> 8) & 255
+        self.r["l"] = v & 255
+
+    def val(self, s):
+        if s in self.r:
+            return self.r[s]
+        if s.startswith("$"):
+            return int(s[1:], 16)
+        return int(s)
+
+    def addr(self, x):
+        if x in ("[hl]", "[hl+]"):
+            return self.hl()
+        m = re.match(r"\[(hT0|hWide) \+ (\d+)\]", x)
+        if m:
+            return (0xFF90 if m.group(1) == "hT0" else 0xFFA0) + int(m.group(2))
+        return int(x[2:-1], 16)
+
+    def run(self):
+        pc = 0
+        for _ in range(STEPS):
+            ins = self.ops[pc]
+            pc += 1
+            op, _, rest = ins.partition(" ")
+            args = [x.strip() for x in rest.split(", ")] if rest else []
+            r = self.r
+            if op == "ret":
+                return True
+            if op == "nop":
+                continue
+            if op in ("ld", "ldh"):
+                d, s = args
+                if d == "hl":
+                    self.sethl(self.val(s))
+                elif d.startswith("["):
+                    self.mem[self.addr(d)] = self.val(s) & 255
+                    if d == "[hl+]":
+                        self.sethl(self.hl() + 1)
+                elif s.startswith("["):
+                    r[d] = self.mem[self.addr(s)]
+                    if s == "[hl+]":
+                        self.sethl(self.hl() + 1)
+                else:
+                    r[d] = self.val(s) & 255
+                continue
+            if op in ("add", "sub", "cp"):
+                n = self.val(args[0])
+                a = r["a"]
+                res = a + n if op == "add" else a - n
+                self.c = 1 if (res > 255 or res < 0) else 0
+                self.z = 1 if (res & 255) == 0 else 0
+                if op != "cp":
+                    r["a"] = res & 255
+                continue
+            if op == "xor":
+                r["a"] = 0
+                self.z, self.c = 1, 0
+                continue
+            if op in ("inc", "dec"):
+                x = args[0]
+                dlt = 1 if op == "inc" else -1
+                if x == "hl":
+                    self.sethl((self.hl() + dlt) & 0xFFFF)
+                    continue
+                if x == "[hl]":
+                    v = (self.mem[self.hl()] + dlt) & 255
+                    self.mem[self.hl()] = v
+                else:
+                    v = r[x] = (r[x] + dlt) & 255
+                self.z = 1 if v == 0 else 0
+                continue
+            if op in ("jr", "jp"):
+                cc, t = args if len(args) == 2 else (None, args[0])
+                ok = (cc is None or (cc == "z" and self.z) or (cc == "nz" and not self.z)
+                      or (cc == "nc" and not self.c) or (cc == "c" and self.c))
+                if ok:
+                    if t == "@+3":
+                        pc += 1
+                    else:
+                        pc = self.labels[t]
+                continue
+            raise ValueError("unmodeled " + ins)
+        return False
+
+
+def initial(rng):
+    mem = bytearray(65536)
+    for a in range(0xC000, 0xE000):
+        mem[a] = rng.randrange(4)
+    for a in range(0xFF90, 0xFFB0):
+        mem[a] = rng.randrange(4)
+    mem[0xCC00] = rng.choice([rng.randrange(256), 0xF0 + rng.randrange(16), 0xFF, 0xFE])
+    mem[0xCC01] = 0xD0 + rng.randrange(3)
+    mem[0xCC02] = rng.randrange(0, 0x40)
+    mem[0xCC03] = 0xD0 + rng.randrange(3)
+    regs = dict(a=rng.randrange(4), b=rng.randrange(4), c=rng.randrange(4), d=0xC1,
+                e=rng.randrange(0, 40), h=0xC1, l=rng.randrange(256))
+    return mem, regs, (rng.randrange(2), rng.randrange(2))
+
+
+def main():
+    if len(sys.argv) < 3:
+        print(__doc__)
+        return 2
+    seed, count = int(sys.argv[1]), int(sys.argv[2])
+    switches = sys.argv[3] if len(sys.argv) > 3 else "default"
+    subprocess.run(["cargo", "build", "-q", "-p", "ldh", "--example", "track_probe"], cwd=ROOT, check=True)
+    rng = random.Random(seed)
+    progs = [gen(rng) for _ in range(count)]
+    p = subprocess.run([str(BIN), switches], input="\n=====\n".join(progs), capture_output=True, text=True, check=True)
+    outs = p.stdout.split("=====\n")
+    assert len(outs) == len(progs), (len(outs), len(progs))
+    hard = soft = changed = endless = 0
+    for i, (src, out) in enumerate(zip(progs, outs)):
+        out = out.rstrip("\n")
+        if out != src.rstrip("\n"):
+            changed += 1
+        for t in range(4):
+            mem, regs, flags = initial(random.Random(seed * 1000 + i * 7 + t))
+            c1, c2 = CPU(src, mem, regs, flags), CPU(out, mem, regs, flags)
+            ok1, ok2 = c1.run(), c2.run()
+            if not ok1 and not ok2:
+                endless += 1
+                break
+            bad_hard = ok1 != ok2 or c1.mem != c2.mem or any(c1.r[k] != c2.r[k] for k in "bcdehl")
+            bad_soft = c1.r["a"] != c2.r["a"] or (c1.z, c1.c) != (c2.z, c2.c)
+            if bad_hard or bad_soft:
+                kind = "HARD" if bad_hard else "soft"
+                hard += bad_hard
+                soft += not bad_hard
+                if bad_hard or soft <= 2:
+                    print(f"--- {kind} mismatch prog {i} trial {t}")
+                    print(src)
+                    print("--- tracked")
+                    print(out)
+                    regs_diff = [(k, c1.r[k], c2.r[k]) for k in "abcdehl" if c1.r[k] != c2.r[k]]
+                    mem_diff = [hex(a) for a in range(65536) if c1.mem[a] != c2.mem[a]][:8]
+                    print("regs", regs_diff, "flags", (c1.z, c1.c), (c2.z, c2.c), "mem", mem_diff)
+                break
+    print(f"programs {count} changed {changed} hard {hard} soft {soft} endless {endless} switches {switches}")
+    return 1 if hard else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

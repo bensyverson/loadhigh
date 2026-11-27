@@ -98,12 +98,15 @@ mod rv243_probes;
 mod rv245_probes;
 mod rv246_probes;
 mod rv249_probes;
+mod rv_typed_probes;
 mod save_glyphs;
 mod shot_holds;
 mod sm83_blocks;
 mod sm83_corpus;
+mod sm83_dataflow;
 mod sm83_table;
 mod song_seam;
+mod track_loops;
 
 mod rv164_probes;
 mod rv172_probes;

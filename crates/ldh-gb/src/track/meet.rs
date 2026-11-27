@@ -8,24 +8,27 @@
 //! label from inside its section. The label forgets as before when it is
 //! also reached any other way, or may be: named anywhere else in the
 //! program's text (a call, a table, a `LOW`/`HIGH` resume address, another
-//! section, so a `jp hl` or the runtime), named by a later jump (a back
-//! edge), a local or exported label, a column-0 line that is no plain
-//! label, or within reach of an `@`-relative jump, which lands without a
-//! label to name it.
+//! section, so a `jp hl` or the runtime), a local or exported label, a
+//! column-0 line that is no plain label, or within reach of an
+//! `@`-relative jump, which lands without a label to name it; and, with
+//! Switches::loops off, named by a later jump (a back edge). With it on,
+//! the forward solver's fixpoint (walk.rs) gives a back edge's way in.
 //!
 //! A fact relates a register, a byte or `HL`'s pointer to a constant or to
 //! another fact of the same state through a value number, so a meet that
 //! keeps only the facts every predecessor holds identically is sound
-//! whatever a number stood for on each path, and a number it mints is past
-//! every number the section has used. What it loses: numbers minted after
+//! whatever a number stood for on each path; the numbers it mints are its
+//! region's own (track.rs ▸ State). What that loses: numbers minted after
 //! the branch differ between paths, so a byte each path loaded alike is
-//! not known at the join. In practice what survives is constants, D and E
-//! (the owner's record), and what was known before the branch.
+//! not known at the join. With Switches::relations the meet keeps it: it
+//! groups the places (registers, the base, the bytes every way knows) by
+//! the values each way holds, and places every way holds equal, or a
+//! constant apart, share a new number.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
 
-use super::{Place, State};
+use super::{Place, State, V};
 use crate::sm83::{Entry, Item, Kind, Operand, kind};
 
 /// Whether a jump's target is `@`-relative: it lands inside the straight
@@ -49,21 +52,46 @@ pub(super) fn words(text: &str) -> HashMap<&str, usize> {
     n
 }
 
+/// A place a meet relates: a register, the base, or a remembered byte.
+#[derive(Clone, PartialEq, Debug)]
+enum Loc {
+    Reg(usize),
+    Base,
+    Mem(Place),
+}
+
 impl State {
-    /// What every one of `preds` agrees on, numbering on from `next`.
-    pub(super) fn meet(preds: &[State], next: u32) -> State {
+    fn at_loc(&self, l: &Loc) -> Option<V> {
+        match l {
+            Loc::Reg(r) => Some(self.r[*r]),
+            Loc::Base => Some(self.base),
+            Loc::Mem(p) => self.known(p),
+        }
+    }
+
+    /// What every one of `preds` agrees on, at the region numbered from
+    /// `base`. With `relations`, a set of places every way in holds equal
+    /// (or a constant apart) stays so, under a number of its own, though
+    /// each way numbers it differently: on each way the relation holds of
+    /// that way's values, so it holds of whichever came. Without, only
+    /// facts every way holds identically survive, and a register they
+    /// disagree on holds its slot's number.
+    pub(super) fn meet(preds: &[State], base: u64, relations: bool) -> State {
+        if relations {
+            return State::meet_related(preds, base);
+        }
         let mut s = preds[0].clone();
-        s.next = next;
+        s.next = base + super::SLOTS;
         for p in &preds[1..] {
             for r in 0..s.r.len() {
                 if s.r[r] != p.r[r] {
-                    s.r[r] = s.fresh();
+                    s.r[r] = V::Plus(base + r as u64, 0);
                 }
             }
             s.mem.retain(|(q, v)| p.known(q) == Some(*v));
             if s.base != p.base {
                 s.mem.retain(|(q, _)| !matches!(q, Place::Rec(_)));
-                s.base = s.fresh();
+                s.base = V::Plus(base + super::SLOTS - 1, 0);
             }
             if s.ind != p.ind {
                 s.ind = None;
@@ -71,6 +99,62 @@ impl State {
         }
         // A pointer whose `HL` the meet lost is dropped where it is read
         // (ind.rs ▸ `ind_here` checks `HL`).
+        s
+    }
+
+    fn meet_related(preds: &[State], base: u64) -> State {
+        let first = &preds[0];
+        let same_base = preds.iter().all(|p| p.base == first.base);
+        let mut locs: Vec<Loc> = (0..first.r.len()).map(Loc::Reg).collect();
+        locs.push(Loc::Base);
+        for (q, _) in &first.mem {
+            // A byte of the record is keyed by a number: only the same
+            // byte when every way has the same base.
+            let keyed = !matches!(q, Place::Rec(_)) || same_base;
+            if keyed && preds.iter().all(|p| p.known(q).is_some()) {
+                locs.push(Loc::Mem(q.clone()));
+            }
+        }
+        // Each class's number and the values every way holds for it.
+        let mut classes: Vec<(u64, Vec<V>)> = Vec::new();
+        let mut next = base;
+        let mut value = |vals: Vec<V>| -> V {
+            if vals.iter().all(|v| *v == vals[0]) {
+                return vals[0];
+            }
+            for (n, rep) in &classes {
+                let d = vals[0].minus(rep[0]);
+                if d.is_some() && vals.iter().zip(rep).all(|(v, r)| v.minus(*r) == d) {
+                    return V::Plus(*n, d.unwrap_or(0));
+                }
+            }
+            let n = next;
+            next += 1;
+            classes.push((n, vals));
+            V::Plus(n, 0)
+        };
+        let mut s = first.clone();
+        s.mem.clear();
+        for l in locs {
+            let vals: Vec<V> = preds.iter().filter_map(|p| p.at_loc(&l)).collect();
+            let v = value(vals);
+            match l {
+                Loc::Reg(r) => s.r[r] = v,
+                Loc::Base => s.base = v,
+                Loc::Mem(q) => s.mem.push((q, v)),
+            }
+        }
+        s.next = next;
+        // `HL`'s pointer survives where every way holds the same pointer
+        // and offset with `HL` unchanged since, as `HL` is now.
+        s.ind = first
+            .ind
+            .filter(|at| {
+                preds
+                    .iter()
+                    .all(|p| p.ind.is_some_and(|b| b.same_place(at) && p.holds(&b)))
+            })
+            .map(|at| at.at(s.r[super::H], s.r[super::L]));
         s
     }
 }

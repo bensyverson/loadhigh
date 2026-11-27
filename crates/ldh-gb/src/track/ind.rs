@@ -15,22 +15,31 @@
 //! stays. Like A1's shortcut it needs the flags its `add` sets dead, and
 //! sets `A` (which the prologue leaves equal to `L`) only when it is read.
 //!
+//! With Switches::hl_steps, a bare `inc hl` or `dec hl` moves what is
+//! known by one (track.rs ▸ `step`), and the next prologue steps `HL`
+//! from there by whole `inc hl`/`dec hl`s only, since the offset may then
+//! lie outside the record a flat form promises stays on its page.
+//!
 //! What is known is dropped wherever track.rs drops its registers, and at
 //! a store to either byte of the pointer. A store through `HL` leaves it:
 //! a pointer's cell is a frame slot of the routine that reads it, which no
 //! pointer the program passes can address.
 
 use super::{Place, State, V};
-use crate::sm83::{Ind, Insn, Item, Mnemonic, Operand, R8, R16, live};
+use crate::sm83::{Ind, Insn, Item, Mnemonic, Operand, R8, R16};
 
-/// `HL` as the last prologue left it.
+/// `HL` as the last prologue left it: the pointee plus `k`.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(super) struct At {
     ptr: u16,
-    k: u16,
+    k: i32,
     /// Whether the pointee may cross a page (the prologue's form): None
     /// for an offset of 0, whose form says nothing.
     wide: Option<bool>,
+    /// Moved by `inc hl` or `dec hl` since the prologue: `k` may lie past
+    /// the record, where a step of `L` alone could miss a page's carry, so
+    /// steps from here are whole 16-bit ones.
+    moved: bool,
     h: V,
     l: V,
 }
@@ -40,12 +49,23 @@ impl At {
     pub(super) fn ptr(&self) -> u16 {
         self.ptr
     }
+
+    /// The same pointer and offset, with `HL` now the values `h` and `l`.
+    pub(super) fn at(self, h: V, l: V) -> At {
+        At { h, l, ..self }
+    }
+
+    /// Whether `other` is the same pointer, offset and form, whatever
+    /// numbers `HL` has in each.
+    pub(super) fn same_place(&self, other: &At) -> bool {
+        self.at(other.h, other.l) == *other
+    }
 }
 
 /// A prologue at the head of the items.
 struct Prologue {
     ptr: u16,
-    k: u16,
+    k: i32,
     wide: Option<bool>,
     len: usize,
 }
@@ -102,10 +122,10 @@ fn parse(items: &[Item]) -> Option<Prologue> {
             else {
                 return None;
             };
-            let k: u16 = k.0.parse().ok()?;
+            let k: i32 = k.0.parse().ok()?;
             // A pointee past 255 bytes into a page adds the high byte too
             // (`ld a, h` / `adc`): not this prologue.
-            if k > 0xFF
+            if !(0..=0xFF).contains(&k)
                 || more
                     .first()
                     .is_some_and(|m| is(m, Insn::ld_r(R8::A, R8::H)))
@@ -147,8 +167,24 @@ impl State {
 
     /// The last prologue's `HL`, when nothing has changed it or the pointer.
     fn ind_here(&self, ptr: u16) -> Option<At> {
-        self.ind
-            .filter(|at| at.ptr == ptr && self.r[super::H] == at.h && self.r[super::L] == at.l)
+        self.ind.filter(|at| at.ptr == ptr && self.holds(at))
+    }
+
+    /// Whether `HL` is still what `at` says.
+    pub(super) fn holds(&self, at: &At) -> bool {
+        self.r[super::H] == at.h && self.r[super::L] == at.l
+    }
+
+    /// What `HL` points at after `inc hl` (`d` 1) or `dec hl` (-1), when
+    /// the last prologue's `HL` is still in it (before the step's new
+    /// numbers are minted).
+    pub(super) fn ind_moved(&self, d: i32) -> Option<At> {
+        let at = self.ind.filter(|at| self.holds(at))?;
+        Some(At {
+            k: at.k + d,
+            moved: true,
+            ..at
+        })
     }
 }
 
@@ -179,20 +215,29 @@ fn step_by(d: i32, wide: bool) -> Option<Vec<Insn>> {
 
 /// If the items begin with a prologue, emits it (or what stands for it)
 /// to `out`, updates what is known, and returns the items it covered.
-pub(super) fn rewrite(s: &mut State, items: &[Item], out: &mut Vec<Item>) -> Option<usize> {
+/// `may_change(n)` says whether the first `n` items may be replaced, and
+/// `live(n, a)` whether `A` (`a`) or the flags are live before item `n`.
+pub(super) fn rewrite(
+    s: &mut State,
+    items: &[Item],
+    out: &mut Vec<Item>,
+    may_change: impl Fn(usize) -> bool,
+    live: impl Fn(usize, bool) -> bool,
+) -> Option<usize> {
     let p = parse(items)?;
-    let after = &items[p.len..];
+    let after = p.len;
     let cur = s.ind_here(p.ptr);
-    let steps = cur.and_then(|c| {
+    let steps = cur.filter(|_| may_change(p.len)).and_then(|c| {
         if live(after, false) {
             return None;
         }
         let wide = match (c.wide, p.wide) {
             (Some(true), Some(false)) | (Some(false), Some(true)) => return None,
+            _ if c.moved => true,
             (Some(true), _) | (_, Some(true)) | (None, None) => true,
             _ => false,
         };
-        let mut rep = step_by(i32::from(p.k) - i32::from(c.k), wide)?;
+        let mut rep = step_by(p.k - c.k, wide)?;
         if live(after, true) && rep.last().is_none_or(|l| *l != ld_l_a()) {
             rep.push(Insn::ld_r(R8::A, R8::L));
         }
@@ -213,6 +258,7 @@ pub(super) fn rewrite(s: &mut State, items: &[Item], out: &mut Vec<Item>) -> Opt
         ptr: p.ptr,
         k: p.k,
         wide,
+        moved: false,
         h: s.r[super::H],
         l: s.r[super::L],
     });

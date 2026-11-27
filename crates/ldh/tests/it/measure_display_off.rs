@@ -469,7 +469,10 @@ fn measure_of_the_platformer_reports_its_gameplay_worst() {
     // instead of loading the pointer again. Then leaf Im7MIu's meet (-62,
     // ldh-gb track/meet.rs): a label whose every way in is a forward jump
     // in its section or the line before starts from what they agree on.
-    assert_eq!(level["display_off"][0]["m"], 17_363, "{out}");
+    // Then leaf g1BPEM's forward solver (-5, ldh-gb track/walk.rs): loop
+    // heads and layout-only back edges meet too, at the fixpoint, and the
+    // meet keeps equalities each way in holds under its own numbers.
+    assert_eq!(level["display_off"][0]["m"], 17_358, "{out}");
     assert_eq!(level["ticks"], 19, "{out}");
     assert_ne!(level["worst"]["tick"], 0, "{out}");
     assert!(
@@ -494,7 +497,9 @@ fn measure_of_the_platformer_reports_its_gameplay_worst() {
 /// pointer tracking (track/ind.rs: HL stepped from one field through a
 /// pointer to the next) moved them to 12,978 and 17,425. Leaf Im7MIu's meet
 /// (track/meet.rs: what every way into a label agrees on is kept there)
-/// moved them to 12,940 and 17,363.
+/// moved them to 12,940 and 17,363. Leaf g1BPEM's forward solver (loop
+/// heads and layout-only back edges meet at its fixpoint, and the meet
+/// keeps equalities by relation) moved them to 12,927 and 17,358.
 #[test]
 fn measure_prints_a_display_off_tick_under_its_scene() {
     let Some(bin) = gbcli() else {
@@ -522,8 +527,8 @@ fn measure_prints_a_display_off_tick_under_its_scene() {
     assert_eq!(
         out,
         "measured fixtures/programs/plat.ldh on dmg: 4 logic ticks, frame 17,556 M-cycles
-scene Level: worst tick 1, 12,940 M-cycles (73.7%), of 3 ticks
-  display-off tick 0: 17,363 M-cycles (98.9%), exempt
+scene Level: worst tick 1, 12,927 M-cycles (73.6%), of 3 ticks
+  display-off tick 0: 17,358 M-cycles (98.9%), exempt
 scene GameOver: not reached
 "
     );

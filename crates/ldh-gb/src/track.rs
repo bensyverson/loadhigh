@@ -14,10 +14,12 @@
 //! - a store of a register to a byte that already holds its value.
 //!
 //! What is known is forgotten after every call, restart and unconditional
-//! jump, at any instruction this does not model, and at every label a jump
-//! may reach from somewhere unseen; a label whose every way in is seen
-//! (the line before, forward jumps in its section) starts from what they
-//! agree on (track/meet.rs). Only plain bytes are remembered: work
+//! jump, at any instruction this does not model, at a relative jump's
+//! landing, and at every label a jump may reach from somewhere unseen; a
+//! label whose every way in is seen (the line before, jumps in its
+//! section) starts from what they agree on (track/meet.rs), and with
+//! loops on a label a later jump reaches too, at the fixpoint of the
+//! forward solver (track/walk.rs). Only plain bytes are remembered: work
 //! RAM at a constant address, the temporaries and hWide, and the owner's
 //! record through `H` equal to `D` as it was at the last label (DE is
 //! always the base of an owner's record in work RAM, patterns.md §1); no
@@ -27,20 +29,77 @@
 //!
 //! It reads the typed instructions and blocks of sm83, not their text.
 
-use std::collections::HashMap;
-
-use crate::sm83::{
-    Code, Ind, Insn, Item, Kind, Mnemonic, Operand, Plain, R8, R16, ends_line, kind, live,
-    parse_text, print_text,
-};
+use crate::sm83::{Ind, Insn, Item, Mnemonic, Operand, Plain, R8, R16, parse_text, print_text};
 
 mod ind;
 mod meet;
+mod walk;
 
 pub use meet::{Row as CensusRow, census};
 
-/// Whether labels meet (meet.rs) when no census says otherwise.
-const MEET: bool = true;
+/// Which of the tracker's steps run, each measured on and off
+/// (project/2026-11-27-typed-backend-design.md ▸ Step 3).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Switches {
+    /// A label whose every way in is seen starts from what they agree on
+    /// (meet.rs).
+    pub meet: bool,
+    /// With `meet`, so does a label a later jump reaches (a loop's head,
+    /// or a join the block order placed first), at the fixpoint of the
+    /// forward solver.
+    pub loops: bool,
+    /// The meet keeps an equality every way in holds, though each way
+    /// numbers the value differently: `A` equal to a byte, `L` to `E`
+    /// plus some `k` (meet.rs).
+    pub relations: bool,
+    /// ind.rs follows `HL` through a bare `inc hl` or `dec hl`.
+    pub hl_steps: bool,
+    /// Whether `A` and the flags are live comes from the backward solver
+    /// at the table's exact uses, not a look-ahead that stops at a jump.
+    pub live_flow: bool,
+}
+
+impl Switches {
+    /// What the compiler runs.
+    pub const DEFAULT: Switches = Switches {
+        meet: true,
+        loops: true,
+        relations: true,
+        hl_steps: true,
+        live_flow: true,
+    };
+    /// Every step off: the tracker as it was before the meet.
+    pub const OFF: Switches = Switches {
+        meet: false,
+        loops: false,
+        relations: false,
+        hl_steps: false,
+        live_flow: false,
+    };
+}
+
+thread_local! {
+    static SWITCHES: std::cell::Cell<Option<Switches>> = const { std::cell::Cell::new(None) };
+}
+
+/// Runs `f` with the tracker's switches set to `sw` on this thread (for
+/// tests, measurement and the differential fuzzer's driver).
+pub fn with_switches<R>(sw: Switches, f: impl FnOnce() -> R) -> R {
+    let before = SWITCHES.with(|s| s.replace(Some(sw)));
+    let r = f();
+    SWITCHES.with(|s| s.set(before));
+    r
+}
+
+/// The switches in force: [`with_switches`]'s, else the default, with a
+/// running census's meet.
+fn switches() -> Switches {
+    let mut sw = SWITCHES.with(|s| s.get()).unwrap_or(Switches::DEFAULT);
+    if let Some(m) = meet::census_meet() {
+        sw.meet = m;
+    }
+    sw
+}
 
 /// Runs the tracker over the scripts' and routines' sections of `code`,
 /// leaving every other section as it is.
@@ -51,7 +110,7 @@ pub fn run(code: &str) -> String {
 /// [`run`], where `others` is the rest of the program's text: a label
 /// named there is reached from there, so no meet starts it.
 pub fn run_in(code: &str, others: &[&str]) -> String {
-    let meet = meet::census_meet().unwrap_or(MEET);
+    let sw = switches();
     let mut all = meet::words(code);
     for text in others {
         for (w, n) in meet::words(text) {
@@ -70,7 +129,7 @@ pub fn run_in(code: &str, others: &[&str]) -> String {
         let section = &items[start..i];
         match &section[0] {
             Item::Section(header) if header.ends_with(crate::rom0::BANK1) => {
-                out.extend(rewrite(section, &all, meet));
+                out.extend(walk::rewrite(section, &all, sw));
             }
             _ => out.extend(section.iter().cloned()),
         }
@@ -83,7 +142,7 @@ pub fn run_in(code: &str, others: &[&str]) -> String {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum V {
     Const(u8),
-    Plus(u32, u8),
+    Plus(u64, u8),
 }
 
 impl V {
@@ -162,27 +221,47 @@ fn post(o: &Operand) -> Option<&'static Operand> {
     matches!(o, Operand::Ind(Ind::HlInc | Ind::HlDec)).then_some(&HL_BYTE)
 }
 
-#[derive(Clone)]
+/// What is known at a point. Value numbers are minted per region
+/// (walk.rs): a region starting at item `i` numbers from `i * STRIDE`,
+/// its first numbers standing for values where the region begins (a
+/// register's slot, or a class of places the meet found equal), so
+/// walking a region again from the same state mints the same numbers and
+/// the solver can reach a fixpoint.
+#[derive(Clone, PartialEq, Debug)]
 struct State {
     r: [V; 7],
     /// `D` at the last label.
     base: V,
     mem: Vec<(Place, V)>,
-    next: u32,
+    next: u64,
     /// What `HL` holds, when the last `rarg` prologue set it (ind.rs).
     ind: Option<ind::At>,
+    /// Whether `inc hl` / `dec hl` move `ind` (Switches::hl_steps).
+    hl_steps: bool,
 }
 
+/// How far apart regions' numbers start: an item mints at most 15 (a
+/// reset, and a landing's reset, at 7 each), a meet one for each of its
+/// places.
+const STRIDE: u64 = 1 << 32;
+/// A boundary's numbers: one for each register and one for the base.
+const SLOTS: u64 = 8;
+
 impl State {
-    fn new() -> State {
+    /// Nothing known where the region numbered from `base` begins.
+    fn boundary(base: u64, hl_steps: bool) -> State {
         let mut s = State {
             r: [V::Const(0); 7],
             base: V::Const(0),
             mem: Vec::new(),
-            next: 0,
+            next: base + SLOTS,
             ind: None,
+            hl_steps,
         };
-        s.reset();
+        for (i, r) in s.r.iter_mut().enumerate() {
+            *r = V::Plus(base + i as u64, 0);
+        }
+        s.base = s.r[D];
         s
     }
 
@@ -302,6 +381,11 @@ impl State {
                     Operand::R8(r) => self.r[*r as usize] = self.r[*r as usize].plus(k),
                     Operand::Ind(Ind::Hl) => self.store(x, None),
                     Operand::R16(R16::Sp) => {}
+                    Operand::R16(R16::Hl) if self.hl_steps => {
+                        let at = self.ind_moved(if insn.op == Inc { 1 } else { -1 });
+                        self.forget_pair(x);
+                        self.ind = at.map(|a| a.at(self.r[H], self.r[L]));
+                    }
                     _ => self.forget_pair(x),
                 }
             }
@@ -374,125 +458,6 @@ impl State {
     }
 }
 
-/// The section's items with the rewrites made; with `meet`, a label whose
-/// every predecessor is visible starts from what they agree on. `all`
-/// counts the words of all the code, where a label may be named.
-fn rewrite(section: &[Item], all: &HashMap<&str, usize>, meet: bool) -> Vec<Item> {
-    let code = Code::build(section.to_vec(), all);
-    let items = &code.items;
-    let mut out = Vec::with_capacity(items.len());
-    let mut s = State::new();
-    let mut pending: HashMap<&str, Vec<State>> = HashMap::new(); // jumps' states
-    // Whether the line before may fall into the next.
-    let mut falls = false;
-    let mut i = 0;
-    while i < items.len() {
-        let item = &items[i];
-        let insn = match kind(item) {
-            Kind::Label(name) => {
-                out.push(item.clone());
-                let mut preds = pending.remove(name).unwrap_or_default();
-                if falls {
-                    preds.push(s.clone());
-                }
-                let join = code.entry(name).cloned().unwrap_or_default();
-                let met = (join.visible && !preds.is_empty()).then(|| State::meet(&preds, s.next));
-                if meet::census_meet().is_some() && i > 0 {
-                    meet::record(meet::census_row(
-                        items,
-                        i,
-                        name,
-                        &join,
-                        falls,
-                        &preds,
-                        met.as_ref(),
-                    ));
-                }
-                match met {
-                    Some(m) if meet => {
-                        let next = s.next;
-                        s = m;
-                        s.next = s.next.max(next);
-                    }
-                    _ => s.reset(),
-                }
-                // The section's own line starts it; nothing falls into it.
-                falls = i > 0;
-                i += 1;
-                continue;
-            }
-            Kind::Quiet => {
-                out.push(item.clone());
-                i += 1;
-                continue;
-            }
-            Kind::Insn(insn) => insn,
-            // Code this does not model: kept, and nothing known after it.
-            Kind::Other => {
-                out.push(item.clone());
-                falls = true;
-                s.reset();
-                i += 1;
-                continue;
-            }
-        };
-        if let Some(n) = ind::rewrite(&mut s, &items[i..], &mut out) {
-            falls = true;
-            i += n;
-            continue;
-        }
-        if let Some(k) = a1_at(&items[i..])
-            && let Some(rep) = a1_shortcut(&s, k, &items[i + 4..])
-        {
-            for r in rep {
-                s.step(&r);
-                out.push(Item::Insn(r));
-            }
-            falls = true;
-            i += 4;
-            continue;
-        }
-        match (insn.op, insn.x.as_ref(), insn.y.as_ref()) {
-            (Mnemonic::Ld | Mnemonic::Ldh, Some(Operand::R8(R8::A)), Some(src)) if bracket(src) => {
-                if let Some(v) = s.place(src).and_then(|p| s.known(&p)) {
-                    if s.r[A] == v {
-                        falls = true;
-                        i += 1;
-                        continue;
-                    }
-                    if let Some(r) = (1..R8::ALL.len()).find(|r| s.r[*r] == v) {
-                        out.push(Item::Insn(Insn::ld_r(R8::A, R8::ALL[r])));
-                        s.r[A] = v;
-                        falls = true;
-                        i += 1;
-                        continue;
-                    }
-                }
-            }
-            (Mnemonic::Ld | Mnemonic::Ldh, Some(dst), Some(src)) if bracket(dst) => {
-                if let (Some(q), Some(p)) = (reg(src), s.place(dst))
-                    && s.known(&p) == Some(s.r[q])
-                {
-                    falls = true;
-                    i += 1;
-                    continue;
-                }
-            }
-            _ => {}
-        }
-        out.push(item.clone());
-        if let Some(to) = insn.jump_target()
-            && code.entry(&to.0).is_some()
-        {
-            pending.entry(to.0.as_str()).or_default().push(s.clone());
-        }
-        falls = !ends_line(insn);
-        s.step(insn);
-        i += 1;
-    }
-    out
-}
-
 /// `k` when `items` start with A1 for `k`.
 fn a1_at(items: &[Item]) -> Option<u8> {
     let [h, a, add, l, ..] = items else {
@@ -516,12 +481,13 @@ fn a1_at(items: &[Item]) -> Option<u8> {
 
 /// What stands for A1 for `k` when `HL` already points into the base's
 /// record: `None` when it must stay (the flags its `add` sets are read).
-fn a1_shortcut(s: &State, k: u8, after: &[Item]) -> Option<Vec<Insn>> {
-    if s.r[H] != s.r[D] || live(after, false) {
+/// `live` says whether `A` (true) or the flags are live after it.
+fn a1_shortcut(s: &State, k: u8, live: impl Fn(bool) -> bool) -> Option<Vec<Insn>> {
+    if s.r[H] != s.r[D] || live(false) {
         return None;
     }
     let delta = s.r[E].plus(k).minus(s.r[L])?;
-    let a_live = live(after, true);
+    let a_live = live(true);
     let l = Operand::R8(R8::L);
     let mut rep: Vec<Insn> = match delta {
         0 => vec![],

@@ -236,6 +236,12 @@ pub use track::run_in as track_code_in;
 #[doc(hidden)]
 pub use track::{CensusRow, census as track_census};
 
+/// The register tracker's switches (track.rs ▸ Switches), set for a
+/// closure on this thread, for tests, measurement and the differential
+/// fuzzer's driver (crates/ldh/examples/track_probe.rs).
+#[doc(hidden)]
+pub use track::{Switches as TrackSwitches, with_switches as track_with};
+
 /// The run of copies a block's ops start with that ldh-gb emits as one
 /// loop, as (ops, bytes) (copy_runs.rs), for its tests.
 #[doc(hidden)]
