@@ -242,6 +242,12 @@ pub use track::{CensusRow, census as track_census};
 #[doc(hidden)]
 pub use track::{Switches as TrackSwitches, with_switches as track_with};
 
+/// The sections the register tracker solved without loops because it
+/// found no fixpoint with them (track/walk.rs), for the test that no
+/// example game falls back.
+#[doc(hidden)]
+pub use track::fallbacks as track_fallbacks;
+
 /// The run of copies a block's ops start with that ldh-gb emits as one
 /// loop, as (ops, bytes) (copy_runs.rs), for its tests.
 #[doc(hidden)]

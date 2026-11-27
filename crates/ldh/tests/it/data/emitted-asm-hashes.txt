@@ -4,8 +4,8 @@ df9591ca9738f9a0    24073 das.ldh (measuring)
 7d72d4d0a122623e    23108 event.ldh (plain)
 928f024348c0aac3    23300 event.ldh (marked)
 39e09aa33dd411ce    24102 event.ldh (measuring)
-e18c211573bc17c4   133746 plat.ldh (plain)
-3d4094567933be84   140712 plat.ldh (marked)
+1b0726d167d6aecc   133740 plat.ldh (plain)
+eea30af1280f7f6a   140706 plat.ldh (marked)
 d41f285b5311bdfe   134496 plat.ldh (measuring)
 d2d7bf43ca84994e    71436 pong.ldh (plain)
 89fad4ff46ad716d    73131 pong.ldh (marked)
@@ -60,7 +60,7 @@ aa9524d7c4153e07   222329 examples/haiku-platformer
 668c9de9265768da   297559 examples/haiku-rogue
 237e0a9d1f623d67   180039 examples/haiku-shmup
 2017c2da641205db   240638 examples/paint
-069c58470149e67b   149955 examples/platformer
+a486864d84abaf27   149949 examples/platformer
 c52032e9ed7fe115   100197 examples/pong
 148a2d2aedbb5a66   223595 examples/racer
 ca048abfe7b6b76c   147838 examples/raycaster

@@ -22,12 +22,13 @@
 //! the fixpoint a region's input holds no number its own walk mints, and
 //! a number in any input stands for one instance of its value.
 
+use std::cell::RefCell;
 use std::collections::HashMap;
 
 use super::{A, R8, State, Switches, a1_at, a1_shortcut, bracket, ind, meet, reg};
 use crate::sm83::{
-    Analysis, Code, Direction, Insn, Item, Kind, Liveness, Mnemonic, Operand, ends_line, kind,
-    live, order, solve,
+    Analysis, Code, Direction, Insn, Item, Kind, Liveness, Mnemonic, Operand, Solution, ends_line,
+    kind, live, order, solve,
 };
 
 /// Where `A` and the flags are live, as the tracker asks.
@@ -62,7 +63,12 @@ struct Section<'a> {
     look: Look<'a>,
     sw: Switches,
     regions: Vec<Region>,
-    by_label: HashMap<&'a str, usize>,
+    /// The region each label's item starts.
+    region_of: HashMap<usize, usize>,
+    /// Each region's successors, for the visiting order (`successors`).
+    succs: Vec<Vec<usize>>,
+    /// Whether some region of the section may jump or fall into it.
+    seen: Vec<bool>,
     /// Items where a relative jump lands.
     landings: Vec<bool>,
     /// Relative jumps' reaches (Code::reaches).
@@ -78,7 +84,7 @@ impl<'a> Section<'a> {
         };
         let mut landings = vec![false; code.items.len() + 1];
         let mut regions: Vec<Region> = Vec::new();
-        let mut by_label = HashMap::new();
+        let mut region_of = HashMap::new();
         for b in &code.blocks {
             if b.landing {
                 landings[b.start] = true;
@@ -89,8 +95,8 @@ impl<'a> Section<'a> {
                 }
                 let open = match b.label.as_deref() {
                     _ if regions.is_empty() => true,
-                    Some(name) => {
-                        by_label.insert(name, regions.len());
+                    Some(_) => {
+                        region_of.insert(b.start, regions.len());
                         let e = &b.entry;
                         e.named || e.tainted || e.odd || (e.back && !sw.loops)
                     }
@@ -108,15 +114,31 @@ impl<'a> Section<'a> {
         if let Some(last) = regions.last_mut() {
             last.end = code.items.len();
         }
-        Section {
+        let mut sec = Section {
             code,
             look,
             sw,
             regions,
-            by_label,
+            region_of,
+            succs: Vec::new(),
+            seen: Vec::new(),
             landings,
             reaches: code.reaches(),
+        };
+        sec.succs = successors(&sec);
+        sec.seen = vec![false; sec.regions.len()];
+        for s in sec.succs.iter().flatten() {
+            sec.seen[*s] = true;
         }
+        sec
+    }
+
+    /// The region the `jp` or `jr` at item `i` names, if one of this
+    /// section's labels starts it.
+    fn target(&self, i: usize) -> Option<usize> {
+        self.code
+            .target(i)
+            .and_then(|l| self.region_of.get(&l).copied())
     }
 
     /// The region's numbering base.
@@ -233,9 +255,7 @@ impl<'a> Section<'a> {
                 continue;
             }
             out.push(item.clone());
-            if let Some(to) = insn.jump_target()
-                && let Some(&t) = self.by_label.get(to.0.as_str())
-            {
+            if let Some(t) = self.target(i) {
                 send(t, s.clone());
             }
             falls = !ends_line(insn);
@@ -286,12 +306,14 @@ impl Analysis for Section<'_> {
         if !self.sw.meet || self.regions[r].open {
             return Some(self.boundary(r));
         }
-        // A label no way in seen reaches starts from nothing, as before.
-        Some(if from.is_empty() {
-            self.boundary(r)
-        } else {
-            State::meet(from, self.base(r), self.sw.relations)
-        })
+        if from.is_empty() {
+            // A label no way in seen reaches starts from nothing, as
+            // before; one only the section's regions reach waits for
+            // them, so a fact one of them has not yet sent never stands in
+            // for it.
+            return (!self.seen[r]).then(|| self.boundary(r));
+        }
+        Some(State::meet(from, self.base(r), self.sw.relations))
     }
 
     fn transfer(&self, r: usize, input: &State, send: &mut dyn FnMut(usize, State)) {
@@ -309,21 +331,35 @@ pub(super) fn rewrite(section: &[Item], all: &HashMap<&str, usize>, sw: Switches
     }
     let mut sec = Section::new(&code, sw);
     let n = sec.regions.len();
-    let succs = successors(&sec);
-    let ord = order(&succs, &[0], Direction::Forward);
-    let sol = match solve(&sec, &ord) {
-        Ok(sol) => sol,
-        Err(_) => {
-            // No fixpoint: without loops the graph the meets see has no
-            // cycle, so this one settles.
+    // Without loops every way in a meet sees comes from an earlier line,
+    // so in text order the first sweep settles, as the single pass before
+    // the solver did.
+    let text: Vec<usize> = (0..n).collect();
+    let solved = if sw.loops {
+        // Depth-first from every region something unseen may enter (the
+        // section's line has no successor of its own).
+        let entries: Vec<usize> = (0..n)
+            .filter(|r| sec.regions[*r].open || !sec.seen[*r])
+            .collect();
+        let ord = order(&sec.succs, &entries, Direction::Forward);
+        solve(&sec, &ord).or_else(|_| {
+            fell_back(&code);
             sec = Section::new(&code, Switches { loops: false, ..sw });
-            solve(&sec, &ord).expect("an acyclic graph settles")
-        }
+            solve(&sec, &text)
+        })
+    } else {
+        solve(&sec, &text)
     };
+    // Were even that not to settle, every label forgets.
+    let sol = solved.unwrap_or_else(|_| Solution {
+        input: vec![None; n],
+        from: vec![Vec::new(); n],
+    });
     let census = meet::census_meet().is_some();
     let mut out = Vec::with_capacity(code.items.len());
     let mut falls = false;
     for r in 0..n {
+        // A region nothing reached is dead code, or entered from unseen.
         let input = sol.input[r].clone().unwrap_or_else(|| sec.boundary(r));
         let start = sec.regions[r].start;
         if census
@@ -331,7 +367,10 @@ pub(super) fn rewrite(section: &[Item], all: &HashMap<&str, usize>, sw: Switches
             && let Kind::Label(name) = kind(&code.items[start])
         {
             let preds = &sol.from[r];
-            let join = code.entry(name).cloned().unwrap_or_default();
+            let join = code
+                .block_at(start)
+                .map(|b| b.entry.clone())
+                .unwrap_or_default();
             let meets = !sec.regions[r].open;
             let met = (meets && !preds.is_empty())
                 .then(|| State::meet(preds, sec.base(r), sec.sw.relations));
@@ -350,8 +389,55 @@ pub(super) fn rewrite(section: &[Item], all: &HashMap<&str, usize>, sw: Switches
     out
 }
 
+thread_local! {
+    static FALLBACKS: RefCell<Option<Vec<String>>> = const { RefCell::new(None) };
+}
+
+/// Notes, for [`fallbacks`], that `code`'s section found no fixpoint with
+/// loops on and was solved without them.
+fn fell_back(code: &Code) {
+    FALLBACKS.with(|f| {
+        if let Some(v) = f.borrow_mut().as_mut() {
+            v.push(
+                code.items
+                    .first()
+                    .map(|i| i.to_string())
+                    .unwrap_or_default(),
+            );
+        }
+    });
+}
+
+/// Runs `f`, returning with its result the header of every section on
+/// this thread that found no fixpoint with loops on (Switches::loops) and
+/// fell back to the tracker without them.
+pub fn fallbacks<R>(f: impl FnOnce() -> R) -> (R, Vec<String>) {
+    let before = FALLBACKS.with(|c| c.replace(Some(Vec::new())));
+    let r = f();
+    let got = FALLBACKS.with(|c| c.replace(before)).unwrap_or_default();
+    (r, got)
+}
+
+/// Whether the region of items `start..end` may fall into the next, as
+/// `walk` finds: its last item that emits code is no unconditional jump
+/// or return, nor the section's own line.
+fn falls_through(items: &[Item], start: usize, end: usize) -> bool {
+    (start..end)
+        .rev()
+        .find_map(|i| match kind(&items[i]) {
+            Kind::Quiet => None,
+            Kind::Insn(insn) => Some(!ends_line(insn)),
+            Kind::Label(_) => Some(i > 0),
+            Kind::Other => Some(true),
+        })
+        .unwrap_or(true)
+}
+
 /// Each region's successors, for the visiting order: the regions its
-/// jumps name and the next, when it may fall into it.
+/// jumps name and the next, when it may fall into it. An edge to the next
+/// region after a `jp` or `ret` would let depth-first search reach a
+/// region before its real predecessors, so the order would not be
+/// reverse postorder.
 fn successors(sec: &Section<'_>) -> Vec<Vec<usize>> {
     let items = &sec.code.items;
     sec.regions
@@ -359,14 +445,9 @@ fn successors(sec: &Section<'_>) -> Vec<Vec<usize>> {
         .enumerate()
         .map(|(r, region)| {
             let mut s: Vec<usize> = (region.start..region.end)
-                .filter_map(|i| match kind(&items[i]) {
-                    Kind::Insn(insn) => insn
-                        .jump_target()
-                        .and_then(|t| sec.by_label.get(t.0.as_str()).copied()),
-                    _ => None,
-                })
+                .filter_map(|i| sec.target(i))
                 .collect();
-            if r + 1 < sec.regions.len() {
+            if r + 1 < sec.regions.len() && falls_through(items, region.start, region.end) {
                 s.push(r + 1);
             }
             s

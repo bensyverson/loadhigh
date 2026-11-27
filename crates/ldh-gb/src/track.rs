@@ -36,6 +36,7 @@ mod meet;
 mod walk;
 
 pub use meet::{Row as CensusRow, census};
+pub use walk::fallbacks;
 
 /// Which of the tracker's steps run, each measured on and off
 /// (project/2026-11-27-typed-backend-design.md ▸ Step 3).

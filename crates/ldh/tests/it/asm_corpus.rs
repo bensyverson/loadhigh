@@ -4,7 +4,27 @@
 //! and the byte-identity check (emitted_asm_hashes.rs).
 
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
+
+/// The sections whose register tracker fell back to loops off while the
+/// corpora were built (ldh-gb track/walk.rs), by program.
+static FALLBACKS: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+/// Runs `f`, the emission of `name`, noting the sections that fell back.
+fn noting<R>(name: &str, f: impl FnOnce() -> R) -> R {
+    let (r, got) = ldh_gb::track_fallbacks(f);
+    let mut all = FALLBACKS.lock().expect("the fallbacks");
+    all.extend(got.into_iter().map(|s| format!("{name}: {s}")));
+    r
+}
+
+/// Every section of the fixture programs and example games whose register
+/// tracker found no fixpoint with loops on and fell back to loops off.
+pub fn fallbacks() -> Vec<String> {
+    fixture_programs();
+    example_games();
+    FALLBACKS.lock().expect("the fallbacks").clone()
+}
 
 pub fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -34,14 +54,17 @@ fn build_fixture_programs() -> Vec<(String, String)> {
         let mut lir = ldh_lower::lower(&checked).unwrap_or_else(|e| panic!("{name}: {e}"));
         ldh_opt::optimize(&mut lir, &ldh_opt::Passes::all());
         for (how, asm) in [
-            ("plain", ldh_gb::emit(&lir).map_err(|e| format!("{e:?}"))),
+            (
+                "plain",
+                noting(&name, || ldh_gb::emit(&lir)).map_err(|e| format!("{e:?}")),
+            ),
             (
                 "marked",
-                ldh_gb::emit_marked(&lir).map_err(|e| format!("{e:?}")),
+                noting(&name, || ldh_gb::emit_marked(&lir)).map_err(|e| format!("{e:?}")),
             ),
             (
                 "measuring",
-                ldh_gb::emit_measuring(&lir)
+                noting(&name, || ldh_gb::emit_measuring(&lir))
                     .map(|b| b.asm)
                     .map_err(|e| format!("{e:?}")),
             ),
@@ -91,8 +114,10 @@ fn build_example_games() -> Vec<(String, String)> {
         let loaded = ldh::game::load(at, None).unwrap_or_else(|e| panic!("{at}: {}", e.message));
         let checked =
             ldh::game::check(at, &loaded).unwrap_or_else(|e| panic!("{at}: {}", e.message));
-        let (_, asm) = ldh::build::lower_and_emit(&gbcli, at, &checked, &ldh_opt::Passes::all())
-            .unwrap_or_else(|e| panic!("{at}: {}", e.message));
+        let (_, asm) = noting(at, || {
+            ldh::build::lower_and_emit(&gbcli, at, &checked, &ldh_opt::Passes::all())
+        })
+        .unwrap_or_else(|e| panic!("{at}: {}", e.message));
         out.push((format!("examples/{name}"), asm));
     }
     out

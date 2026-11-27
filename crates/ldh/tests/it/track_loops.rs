@@ -95,6 +95,33 @@ fn a_join_the_block_order_placed_first_starts_from_its_one_way_in() {
     assert!(off.contains("S0_B1:\n\tld a, [$C010]\n"), "{off}");
 }
 
+/// Joins the block order placed backwards, eighty deep: each block jumps
+/// to the one before it in the text. In reverse postorder from the
+/// section's entries one sweep settles them; in text order each sweep
+/// would carry the fact one block further, past the solver's cap, and the
+/// section would be solved with loops off, where every block forgets.
+#[test]
+fn a_chain_the_block_order_placed_backwards_settles_in_reverse_postorder() {
+    let n = 80;
+    let mut body = format!("\tld a, 1\n\tld [$C010], a\n\tjp P{n}\n");
+    body += "P1:\n\tld a, [$C010]\n\tld [$C020], a\n\tret\n";
+    for k in 2..=n {
+        body += &format!("P{k}:\n\tld b, {k}\n\tjp P{}\n", k - 1);
+    }
+    let on = tracked(&body, LOOPS);
+    assert!(on.contains("P1:\n\tld [$C020], a\n"), "{on}");
+}
+
+/// Blocks only each other reach, never the section's entries, are dead:
+/// they send nothing, so the live join they jump to keeps what its one
+/// live way in knows. Run from nothing, they would make it forget.
+#[test]
+fn dead_blocks_do_not_weaken_the_join_they_jump_to() {
+    let body = "\tld a, 1\n\tld [$C010], a\n\tjp L\nD1:\n\tjp D2\nD2:\n\tjp z, D1\n\tjp L\nL:\n\tld a, [$C010]\n\tld [$C020], a\n\tret\n";
+    let on = tracked(body, LOOPS);
+    assert!(on.contains("L:\n\tld [$C020], a\n"), "{on}");
+}
+
 /// The pointer's `HL` round a loop: each turn starts with `HL` at offset
 /// 4, so the prologue for offset 5 steps it; the loop's second prologue
 /// leaves `HL` at 6 on the way round, and the head must not believe 4.
@@ -303,4 +330,13 @@ fn liveness_through_a_jump_back_finds_a_read_at_the_head() {
     );
     let on = tracked(&body, ALL);
     assert_eq!(on.matches("\tadd 3\n").count(), 2, "{on}");
+}
+
+/// No section of a fixture program or an example game finds no fixpoint
+/// with loops on (which would solve it again with loops off, silently):
+/// review rv-solver F1 found the platformer's `move_y` did.
+#[test]
+fn no_fixture_program_or_example_game_falls_back_to_loops_off() {
+    let fell = crate::asm_corpus::fallbacks();
+    assert!(fell.is_empty(), "{}", fell.join("\n"));
 }

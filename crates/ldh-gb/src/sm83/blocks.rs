@@ -94,7 +94,12 @@ pub struct Block {
 pub struct Code {
     pub items: Vec<Item>,
     pub blocks: Vec<Block>,
+    /// Each label's entry, by its full name (a local label's under its
+    /// scope, `Fa.next`).
     entries: HashMap<String, Entry>,
+    /// For each item that is a `jp`/`jr` naming a label of the section,
+    /// that label's item.
+    targets: Vec<Option<usize>>,
     /// Some line that stays Opaque mentions `@`, so it may be a relative
     /// jump whose landing nothing here can place: every label counts as
     /// within its reach.
@@ -111,13 +116,42 @@ pub fn ends_line(insn: &Insn) -> bool {
     Effects::of(insn).is_some_and(|e| e.flow.ends_line())
 }
 
+/// Each item's label scope: the last label before it, or at it, that is
+/// not local. RGBDS reads `.next` there as `Scope.next`.
+fn scopes<'a>(kinds: &[Kind<'a>]) -> Vec<&'a str> {
+    let mut scope = "";
+    kinds
+        .iter()
+        .map(|k| {
+            if let Kind::Label(name) = k
+                && !name.starts_with('.')
+            {
+                scope = name;
+            }
+            scope
+        })
+        .collect()
+}
+
+/// `name` in full where `scope` is the scope: a local label is its
+/// scope's.
+fn full_name(name: &str, scope: &str) -> String {
+    if name.starts_with('.') {
+        format!("{scope}{name}")
+    } else {
+        name.to_owned()
+    }
+}
+
 impl Code {
     /// The blocks of `items`. `uses` counts each word's occurrences in all
     /// the text that may name a label: this section's and every other the
     /// program has.
     pub fn build(items: Vec<Item>, uses: &HashMap<&str, usize>) -> Code {
         let kinds: Vec<Kind<'_>> = items.iter().map(kind).collect();
-        let mut at: HashMap<&str, usize> = HashMap::new();
+        let scope = scopes(&kinds);
+        // Each label's item and entry, by full name.
+        let mut at: HashMap<String, usize> = HashMap::new();
         let mut entries: HashMap<String, Entry> = HashMap::new();
         let mut insns: Vec<usize> = Vec::new();
         for (i, k) in kinds.iter().enumerate() {
@@ -133,9 +167,10 @@ impl Code {
                             ..
                         }
                     );
-                    at.insert(name, i);
+                    let full = full_name(name, scope[i]);
+                    at.insert(full.clone(), i);
                     entries.insert(
-                        (*name).to_owned(),
+                        full,
                         Entry {
                             odd: !plain(name) || odd,
                             ..Entry::default()
@@ -148,18 +183,21 @@ impl Code {
         }
         // Uses as a jump target, and the lines an `@`-relative jump may land
         // among.
-        let mut jumps: HashMap<&str, usize> = HashMap::new();
+        let mut jumps: HashMap<String, usize> = HashMap::new();
+        let mut targets = vec![None; items.len()];
         let mut tainted = vec![false; items.len()];
         for (k, &i) in insns.iter().enumerate() {
             let Kind::Insn(insn) = kinds[i] else { continue };
-            if let Some(to) = insn.jump_target()
-                && let Some(&l) = at.get(to.0.as_str())
-            {
-                *jumps.entry(to.0.as_str()).or_insert(0) += 1;
-                if l < i
-                    && let Some(e) = entries.get_mut(to.0.as_str())
-                {
-                    e.back = true;
+            if let Some(to) = insn.jump_target() {
+                let full = full_name(&to.0, scope[i]);
+                if let Some(&l) = at.get(&full) {
+                    targets[i] = Some(l);
+                    *jumps.entry(full.clone()).or_insert(0) += 1;
+                    if l < i
+                        && let Some(e) = entries.get_mut(&full)
+                    {
+                        e.back = true;
+                    }
                 }
             }
             if let Some(d) = insn.relative() {
@@ -185,12 +223,14 @@ impl Code {
             let n = uses.get(name.as_str()).copied().unwrap_or(0);
             let as_jump = jumps.get(name.as_str()).copied().unwrap_or(0);
             e.named = n > 1 + as_jump;
-            e.tainted = tainted[at[name.as_str()]] || opaque_relative;
+            e.tainted = tainted[at[name]] || opaque_relative;
             e.visible = !(e.back || e.named || e.tainted || e.odd);
         }
-        let mut blocks = blocks_of(&items, &kinds, &at);
+        let mut blocks = blocks_of(&items, &kinds, &targets);
         for b in &mut blocks {
-            if let Some(e) = b.label.as_ref().and_then(|l| entries.get(l)) {
+            if let Some(l) = &b.label
+                && let Some(e) = entries.get(&full_name(l, scope[b.start]))
+            {
                 b.entry = e.clone();
             }
         }
@@ -198,14 +238,29 @@ impl Code {
             items,
             blocks,
             entries,
+            targets,
             opaque_relative,
         }
     }
 
-    /// How the label `name` may be entered; None for no label of this
-    /// section.
+    /// How the label `name` may be entered, a local label by its full name
+    /// (`Fa.next`) or, written as it is (`.next`), the section's last of
+    /// that name; None for no label of this section.
     pub fn entry(&self, name: &str) -> Option<&Entry> {
-        self.entries.get(name)
+        self.entries.get(name).or_else(|| {
+            let b = self
+                .blocks
+                .iter()
+                .rev()
+                .find(|b| b.label.as_deref() == Some(name))?;
+            Some(&b.entry)
+        })
+    }
+
+    /// The item of the label of this section that the `jp` or `jr` at item
+    /// `i` names, a local label in the jump's own scope.
+    pub fn target(&self, i: usize) -> Option<usize> {
+        self.targets.get(i).copied().flatten()
     }
 
     /// For each relative jump whose landing the table's sizes place, the
@@ -265,7 +320,7 @@ fn landing(items: &[Item], kinds: &[Kind<'_>], i: usize, n: i64) -> Option<usize
     }
 }
 
-fn blocks_of(items: &[Item], kinds: &[Kind<'_>], at: &HashMap<&str, usize>) -> Vec<Block> {
+fn blocks_of(items: &[Item], kinds: &[Kind<'_>], targets: &[Option<usize>]) -> Vec<Block> {
     // Where a block begins: a label, the item after a branch, a landing.
     let mut starts = vec![false; items.len() + 1];
     starts[0] = true;
@@ -303,14 +358,11 @@ fn blocks_of(items: &[Item], kinds: &[Kind<'_>], at: &HashMap<&str, usize>) -> V
         let next = (n + 1 < begins.len()).then_some(n + 1);
         let fall = next.map(Edge::Fall);
         let mut edges = Vec::new();
-        match last.and_then(|(j, i)| Some((j, i, Effects::of(i)?))) {
-            Some((j, insn, e)) if e.flow.branches() => {
+        match last.and_then(|(j, i)| Some((j, Effects::of(i)?))) {
+            Some((j, e)) if e.flow.branches() => {
                 let to = match lands.get(&j) {
                     Some(l) => block_of(*l),
-                    None => insn
-                        .jump_target()
-                        .and_then(|t| at.get(t.0.as_str()))
-                        .and_then(|l| block_of(*l)),
+                    None => targets[j].and_then(block_of),
                 };
                 let jump = |f: fn(usize) -> Edge| to.map_or(Edge::Out, f);
                 match e.flow {

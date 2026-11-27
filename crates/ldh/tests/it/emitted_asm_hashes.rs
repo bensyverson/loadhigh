@@ -10,7 +10,9 @@
 //! changes the emitted text on purpose re-freezes it and says so. Leaf
 //! g1BPEM re-froze it with the tracker's forward solver on (14 of the 71
 //! programs changed); with Switches::DEFAULT set to the meet alone every
-//! hash was main's.
+//! hash was main's. Leaf RzIs6l re-froze three (plat.ldh plain and marked,
+//! examples/platformer): the platformer's `move_y` no longer falls back
+//! to loops off, so two loads of `[$C191]` read C instead.
 
 use crate::asm_corpus::{example_games, fixture_programs, root};
 

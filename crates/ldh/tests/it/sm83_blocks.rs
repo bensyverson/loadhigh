@@ -86,3 +86,30 @@ fn how_a_label_may_be_entered_is_read_off_the_jumps_and_the_other_text() {
     let c = Code::build(others, &uses);
     assert!(c.entry("S0_B2").unwrap().named && !c.entry("S0_B2").unwrap().visible);
 }
+
+/// A local label is its global label's (RGBDS scopes `.next` under the
+/// last plain label before it), so a jump to `.next` reaches its own
+/// scope's, not the section's last `.next` (review rv-solver F3).
+#[test]
+fn a_jump_to_a_local_label_reaches_its_own_scopes() {
+    let c = code(
+        "Fa:\n\tjr nz, .next\n\tret\n.next:\n\tret\nFb:\n\tjr .next\n.next:\n\tret\nFc:\n\tjp Fa.next\n",
+    );
+    let locals: Vec<usize> = c
+        .blocks
+        .iter()
+        .enumerate()
+        .filter(|(_, b)| b.label.as_deref() == Some(".next"))
+        .map(|(i, _)| i)
+        .collect();
+    let [fa_next, fb_next] = locals[..] else {
+        panic!("{locals:?}")
+    };
+    assert_eq!(edges(&c, "Fa")[0], Edge::Cond(fa_next));
+    assert_eq!(edges(&c, "Fb"), [Edge::Jump(fb_next)]);
+    // Written out in full, the global label names the scope.
+    assert_eq!(edges(&c, "Fc"), [Edge::Jump(fa_next)]);
+    // `Fc`'s jump is a later line's: a back edge to `Fa.next` alone.
+    assert!(c.blocks[fa_next].entry.back && !c.blocks[fb_next].entry.back);
+    assert!(c.entry("Fa.next").unwrap().back && !c.entry("Fb.next").unwrap().back);
+}
