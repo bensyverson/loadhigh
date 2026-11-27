@@ -189,8 +189,14 @@ fn only_call_targets_differ(on: &str, off: &str) {
 }
 
 /// A real game's measuring build, plan and placed assembly, as `ldh
-/// build` makes them (crates/ldh/src/build_banks.rs), in `work`.
-fn placed(bin: &Path, at: &str, work: &Path) -> (Program, Banked, BankPlan) {
+/// build` makes them (crates/ldh/src/build_banks.rs), in `work`, with
+/// the sources its assembly includes; the measuring build's map is
+/// `work/measure.map`.
+pub(crate) fn placed(
+    bin: &Path,
+    at: &str,
+    work: &Path,
+) -> (Program, Banked, BankPlan, Vec<ldh_ir::lir::AsmSource>) {
     let loaded = ldh::game::load(at, None).unwrap_or_else(|e| panic!("{at}: {}", e.message));
     let checked = ldh::game::check(at, &loaded).unwrap_or_else(|e| panic!("{at}: {}", e.message));
     let lowered = ldh::build::lower_and_emit_from(bin, at, &checked, &ldh_opt::Passes::all(), None)
@@ -204,7 +210,7 @@ fn placed(bin: &Path, at: &str, work: &Path) -> (Program, Banked, BankPlan) {
     let map = std::fs::read_to_string(rom.with_extension("map")).unwrap();
     let plan =
         ldh_gb::plan_banks(&lowered.lir, &banked, &map).unwrap_or_else(|e| panic!("{at}: {e:?}"));
-    (lowered.lir, banked, plan)
+    (lowered.lir, banked, plan, lowered.sources)
 }
 
 /// The music app's and the example games' placed assembly: no call goes
@@ -222,7 +228,7 @@ fn no_placed_call_goes_through_a_trampoline_into_its_own_bank() {
         ("rogue", "../../examples/rogue"),
         ("rpg", "../../examples/rpg"),
     ] {
-        let (p, banked, plan) = placed(&bin, at, &tmp.join(name));
+        let (p, banked, plan, _) = placed(&bin, at, &tmp.join(name));
         let asm = ldh_gb::emit_banked(&p, &plan).unwrap();
         let mut direct = 0;
         for (section, unit) in &banked.units {

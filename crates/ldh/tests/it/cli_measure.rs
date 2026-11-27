@@ -123,13 +123,15 @@ fn measure_prints_one_line_per_scene() {
     let (out, err) = text(&o);
     assert_eq!(o.status.code(), Some(0), "{out}{err}");
     // Tick 0 is A's worst: the scene script's three spawns run in it.
+    // Leaf Y0tol5's jumps (ldh-gb jumps.rs) took 2 M and 1 M off the
+    // scene changes (1,235 and 1,165 before).
     assert_eq!(
         out,
         "measured fixtures/programs/r19-scenes.ldh on dmg: 30 logic ticks, frame 17,556 M-cycles
 scene A: worst tick 0, 747 M-cycles (4.3%), of 19 ticks
-  scene change at tick 10 to B: 1,235 M-cycles (7.0%), exempt
+  scene change at tick 10 to B: 1,233 M-cycles (7.0%), exempt
 scene B: worst tick 11, 600 M-cycles (3.4%), of 9 ticks
-  scene change at tick 20 to A: 1,165 M-cycles (6.6%), exempt
+  scene change at tick 20 to A: 1,164 M-cycles (6.6%), exempt
 "
     );
     assert!(err.is_empty(), "{err}");

@@ -46,6 +46,7 @@ mod fuzz;
 mod haiku_divergences;
 mod hram_kernels;
 mod hugedriver;
+mod jumps;
 mod max_letters;
 mod measure_cut_wait;
 mod measure_display_off;

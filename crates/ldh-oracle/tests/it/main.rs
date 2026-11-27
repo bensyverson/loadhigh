@@ -43,6 +43,7 @@ mod for_tables;
 mod frame_casts;
 mod frame_pages;
 mod full_drain;
+mod gb_jumps;
 mod gb_rows;
 mod gb_select;
 mod gb_track;

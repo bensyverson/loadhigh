@@ -87,6 +87,16 @@ pub struct Switches {
     /// on reads before it is overwritten is deleted, after the tracker's
     /// rewrites (sm83/temps.rs; leaf Ed4VPL).
     pub dead_temps: bool,
+    /// A not-taken `jp cc, A` before `jp B` becomes one `jp !cc, B`, with
+    /// A's run of code moved after it when nothing falls into it
+    /// (jumps/layout.rs).
+    pub layout: bool,
+    /// A jump to a label whose first instruction is a jump goes straight
+    /// to where that one goes (jumps/thread.rs).
+    pub thread: bool,
+    /// A `jp` to a label of its own section within reach is a `jr`
+    /// (jumps/relax.rs).
+    pub relax: bool,
 }
 
 impl Switches {
@@ -104,6 +114,9 @@ impl Switches {
         cp_zero: true,
         a_holds: true,
         dead_temps: true,
+        layout: true,
+        thread: true,
+        relax: true,
     };
     /// Every step off: the tracker as it was before the meet.
     pub const OFF: Switches = Switches {
@@ -119,6 +132,9 @@ impl Switches {
         cp_zero: false,
         a_holds: false,
         dead_temps: false,
+        layout: false,
+        thread: false,
+        relax: false,
     };
 }
 

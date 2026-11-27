@@ -46,6 +46,7 @@ mod fonts;
 mod for_pool;
 mod hud;
 pub mod hugedriver;
+mod jumps;
 mod kernel_words;
 mod lifecycle;
 mod map_data;
@@ -245,6 +246,13 @@ pub use track::{CensusRow, census as track_census};
 /// fuzzer's driver (crates/ldh/examples/track_probe.rs).
 #[doc(hidden)]
 pub use track::{Switches as TrackSwitches, with_switches as track_with};
+
+/// The jump rewrites (jumps.rs: layout, threading and `jr`) over
+/// hand-written code, for their tests and the differential fuzzer's
+/// driver: only sections in the scripts' bank are rewritten, under the
+/// switches [`track_with`] sets.
+#[doc(hidden)]
+pub use jumps::run as jumps_code;
 
 /// The sections the register tracker solved without loops because it
 /// found no fixpoint with them (track/walk.rs), for the test that no
@@ -508,6 +516,10 @@ fn emit_from(
     // place in the program a label may be named (track/meet.rs).
     let rest = a.text.split_off(start);
     let tracked = track::run_in(&code_text, &[&a.text, &rest]);
+    // After the tracker, so that it never meets a `jr` or a moved run
+    // (jumps.rs). Each choice reads only its own section's text, which
+    // the measuring and placed builds emit alike (Step 4.1's rule).
+    let tracked = jumps::run(&tracked);
     a.text.push_str(&tracked);
     a.text.push_str(&rest);
     Ok((a.text, a.units))

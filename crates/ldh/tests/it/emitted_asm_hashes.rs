@@ -27,6 +27,10 @@
 //! game but adventure; music is in neither corpus): a store to hT0..hWide
 //! no way on reads is deleted (ldh-gb sm83/temps.rs), and no other line
 //! changes.
+//! Leaf Y0tol5 re-froze it with step 4.5's jump rewrites on (all 71
+//! changed: every program has an `if` or a jump in reach of its label);
+//! with `layout`, `thread` and `relax` off every hash was the one before
+//! (steps 4.3 and 4.4 on).
 
 use crate::asm_corpus::{example_games, fixture_programs, root};
 

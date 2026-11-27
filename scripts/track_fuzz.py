@@ -3,10 +3,12 @@
 Generates random bank-1 sections (loads and stores of work RAM and HRAM,
 A1 and pointer prologues, `inc hl`/`dec hl`, forward branches, loops with
 back edges, nested loops, layout-only back jumps, `@+3` skips, labels a
-table names, and the expression temporaries: stores and loads of hT0 and
+table names, the expression temporaries: stores and loads of hT0 and
 hWide under every spelling the emitter writes, through HL and `[c]`, and
-calls of a routine that reads every one), runs each through the tracker (crates/ldh/examples/
-track_probe.rs) and runs the original and the tracked text on the model
+calls of a routine that reads every one, `jp cc, A` / `jp B` pairs with A
+next or out of line, and chains of jumps to jumps), runs each through the
+tracker and the jump rewrites (crates/ldh/examples/track_probe.rs) and
+runs the original and the rewritten text on the model
 from the same random memory and registers. A HARD mismatch (memory, or B
 to L at the end) is a bug; a soft one (A or the flags at the end) is the
 generator breaking the lowering's promise that neither is live where an
@@ -16,7 +18,8 @@ Ported from the tracker reviewer's scratch fuzzer (leaf g1BPEM).
 
 usage: python3 -I scripts/track_fuzz.py SEED COUNT [SWITCHES]
 SWITCHES as track_probe takes them: default, off, all, or a comma list of
-meet, loops, relations, hl, reoffset, live, a-holds, temps. Exits 1 on any hard mismatch.
+meet, loops, relations, hl, reoffset, live, a-holds, temps, layout,
+thread, relax. Exits 1 on any hard mismatch.
 
 Pointer cells: $CC00 holds a pointee that may cross a page (the wide
 form, offsets up to 255); $CC02 one low in its page (flat, offsets up to
@@ -49,6 +52,7 @@ def gen(rng):
     nxt = [1]
     named = []
     depth = [0]
+    outline = []  # labels of out-of-line blocks a pair or a chain jumps to
 
     def newlabel(plain=False):
         n = nxt[0]
@@ -188,7 +192,51 @@ def gen(rng):
         depth[0] -= 1
         return out
 
+    def out_of_line():
+        """The out-of-line blocks so far, after a jump around them: each
+        does a little and jumps on, or is a link of a chain of jumps, a
+        conditional one now and then, which no jump may thread through."""
+        around = newlabel()
+        out = [f"\tjp {around}"]
+        while outline:
+            lab, link = outline.pop(rng.randrange(len(outline)))
+            out.append(lab + ":")
+            if link is None:
+                out += straight()
+                out.append(f"\tjp {jump_to()}")
+            elif rng.random() < 0.3:
+                out += [f"\tjp {rng.choice(['z', 'nz', 'c', 'nc'])}, {link}", f"\tjp {jump_to()}"]
+            else:
+                out.append(f"\tjp {link}")
+        out += [around + ":", "\tld a, b"]
+        return out
+
     for _ in range(rng.randrange(8, 40)):
+        r = rng.random()
+        if r < 0.06:
+            # A conditional pair: `jp cc, A` / `jp B`, A next or out of line.
+            a = newlabel()
+            cc = rng.choice(["z", "nz", "c", "nc"])
+            lines += [f"\tcp {rng.randrange(3)}", rng.choice([f"\tjp {cc}, {a}", f"\tjr {cc}, {a}"]), f"\tjp {jump_to()}"]
+            if rng.random() < 0.3:
+                lines += [a + ":", rng.choice(["\tld a, 1", "\tld a, [$C010]", "\tld a, b"])]
+            else:
+                outline.append((a, None))
+            continue
+        if r < 0.09:
+            # A jump into a chain of jumps, out of line.
+            first = newlabel()
+            hop = first
+            for _ in range(rng.randrange(1, 3)):
+                nxt_hop = newlabel()
+                outline.append((hop, nxt_hop))
+                hop = nxt_hop
+            outline.append((hop, jump_to()))
+            lines += [f"\tcp {rng.randrange(3)}", rng.choice([f"\tjp z, {first}", f"\tjp nc, {first}", f"\tjp {first}"])]
+            continue
+        if outline and r < 0.12:
+            lines += out_of_line()
+            continue
         r = rng.random()
         if pending and r < 0.22:
             lab = pending.pop(rng.randrange(len(pending)))
@@ -219,6 +267,8 @@ def gen(rng):
             lines += [f"\tjp {join}", after + ":", "\tld a, b"]
         else:
             lines += straight()
+    if outline:
+        lines += out_of_line()
     for lab in pending:
         lines.append(lab + ":")
         lines.append(rng.choice(["\tld a, 1", "\tld a, [hl]"]))
@@ -276,6 +326,8 @@ class CPU:
     def run(self):
         pc = 0
         for _ in range(STEPS):
+            if pc >= len(self.ops):
+                return None  # fell off the end: a rewrite lost a jump
             ins = self.ops[pc]
             pc += 1
             op, _, rest = ins.partition(" ")

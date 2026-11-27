@@ -3,16 +3,18 @@
 //!
 //! Usage: `cargo run -q -p ldh --example track_probe -- [SWITCHES]`.
 //! Programs on stdin are separated by a line `=====`; each is tracked
-//! (ldh_gb::track_code) and printed, the outputs separated by `=====`
+//! (ldh_gb::track_code), then given the jump rewrites (ldh_gb::jumps_code)
+//! as the compiler does, and printed, the outputs separated by `=====`
 //! lines. SWITCHES is `default` (what the compiler runs), `off` (every
 //! step off), `all`, or a comma list of the steps to turn on: `meet`,
-//! `loops`, `relations`, `hl`, `reoffset`, `live`, `a-holds`, `temps`. The
-//! selection rules the rows make (Switches::const_store and the compares)
-//! do not reach text tracked here.
+//! `loops`, `relations`, `hl`, `reoffset`, `live`, `a-holds`, `temps`,
+//! `layout`, `thread`, `relax`. The selection rules the rows make
+//! (Switches::const_store and the compares) do not reach text tracked
+//! here.
 
 use std::io::Read;
 
-use ldh_gb::{TrackSwitches, track_code, track_with};
+use ldh_gb::{TrackSwitches, jumps_code, track_code, track_with};
 
 fn switches(arg: Option<&str>) -> Result<TrackSwitches, String> {
     let off = TrackSwitches::OFF;
@@ -28,6 +30,9 @@ fn switches(arg: Option<&str>) -> Result<TrackSwitches, String> {
             live_flow: true,
             a_holds: true,
             dead_temps: true,
+            layout: true,
+            thread: true,
+            relax: true,
             ..off
         }),
         Some(list) => list.split(',').try_fold(off, |mut sw, name| {
@@ -40,6 +45,9 @@ fn switches(arg: Option<&str>) -> Result<TrackSwitches, String> {
                 "live" => sw.live_flow = true,
                 "a-holds" => sw.a_holds = true,
                 "temps" => sw.dead_temps = true,
+                "layout" => sw.layout = true,
+                "thread" => sw.thread = true,
+                "relax" => sw.relax = true,
                 other => return Err(format!("no step {other:?}")),
             }
             Ok(sw)
@@ -59,7 +67,7 @@ fn main() {
         .expect("reading stdin");
     let outs: Vec<String> = input
         .split("\n=====\n")
-        .map(|p| track_with(sw, || track_code(p)))
+        .map(|p| track_with(sw, || jumps_code(&track_code(p))))
         .collect();
     print!("{}", outs.join("=====\n"));
 }

@@ -474,7 +474,7 @@ A loop that picks the next row or column and then draws its cells counts both as
 
 ## 2026-11-27 — Re-freezing the emitted-asm hashes needs both LDH_GBCLI and LDH_FREEZE_ASM_HASHES
 
-`crates/ldh/tests/it/data/emitted-asm-hashes.txt` covers the example games only when gbcli is found; with `LDH_FREEZE_ASM_HASHES` set but no `LDH_GBCLI`, the re-freeze silently leaves the example games out of the file. Any change to a runtime `.asm` an example embeds (stream.asm, maps.asm) moves their hashes, not only `measure_display_off`'s pins.
+`crates/ldh/tests/it/data/emitted-asm-hashes.txt` covers the example games only when gbcli is found; with `LDH_FREEZE_ASM_HASHES` set but no `LDH_GBCLI`, the re-freeze silently leaves the example games out of the file. Its value is the path it writes, not a flag: `LDH_FREEZE_ASM_HASHES=1` writes a file named `1` in `crates/ldh/` and leaves the data file as it was; pass the data file's absolute path. Any change to a runtime `.asm` an example embeds (stream.asm, maps.asm) moves their hashes, not only `measure_display_off`'s pins.
 
 ## 2026-11-27 — An ldh-opt step that moves frame stores is checked against the frame bytes private before it
 

@@ -477,8 +477,10 @@ fn measure_of_the_platformer_reports_its_gameplay_worst() {
     // through C alone or swapped, `and a` for `cp 0`, and a constant A
     // holds not loaded again. Then leaf Ed4VPL's dead temporary stores
     // (-237, ldh-gb sm83/temps.rs): a store to hT0..hWide no way on reads
-    // is deleted.
-    assert_eq!(level["display_off"][0]["m"], 17_096, "{out}");
+    // is deleted. Then leaf Y0tol5's jumps (-165, ldh-gb jumps.rs): a jump
+    // to a jump threaded, a conditional pair inverted onto A's code laid
+    // out after it, and `jr` where a label is in reach.
+    assert_eq!(level["display_off"][0]["m"], 16_931, "{out}");
     assert_eq!(level["ticks"], 19, "{out}");
     assert_ne!(level["worst"]["tick"], 0, "{out}");
     assert!(
@@ -510,7 +512,9 @@ fn measure_of_the_platformer_reports_its_gameplay_worst() {
 /// swapped, `and a` for `cp 0`, a constant A holds not loaded again)
 /// moved them to 12,910 and 17,333. Leaf Ed4VPL's dead temporary stores
 /// (sm83/temps.rs: a store to hT0..hWide no way on reads is deleted) moved
-/// them to 12,681 and 17,096.
+/// them to 12,681 and 17,096. Leaf Y0tol5's jumps (threading, the
+/// conditional pairs inverted onto A's code laid out after them, `jr` in
+/// reach) moved them to 12,510 and 16,931.
 #[test]
 fn measure_prints_a_display_off_tick_under_its_scene() {
     let Some(bin) = gbcli() else {
@@ -538,8 +542,8 @@ fn measure_prints_a_display_off_tick_under_its_scene() {
     assert_eq!(
         out,
         "measured fixtures/programs/plat.ldh on dmg: 4 logic ticks, frame 17,556 M-cycles
-scene Level: worst tick 1, 12,681 M-cycles (72.2%), of 3 ticks
-  display-off tick 0: 17,096 M-cycles (97.4%), exempt
+scene Level: worst tick 1, 12,510 M-cycles (71.3%), of 3 ticks
+  display-off tick 0: 16,931 M-cycles (96.4%), exempt
 scene GameOver: not reached
 "
     );
