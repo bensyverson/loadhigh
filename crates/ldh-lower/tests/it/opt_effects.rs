@@ -560,3 +560,66 @@ fn fold_taking_a_loops_first_test_keeps_the_loops_effects() {
         "folding took the first test"
     );
 }
+
+// The check's cost grows with the program, not with its paths.
+
+/// `n` diamonds in a row, each storing to state in both arms (the arms
+/// store different places), then a return: `2^n` paths, `3n + 1` blocks.
+fn diamonds(n: usize) -> Vec<Block> {
+    let mut blocks = Vec::new();
+    for i in 0..n {
+        let head = 3 * i;
+        blocks.push(block(
+            vec![],
+            Term::If {
+                cond: ldh_ir::lir::Cond::Truthy(abs(0xC000, U8)),
+                then: head + 1,
+                otherwise: head + 2,
+            },
+        ));
+        blocks.push(block(vec![store(0xC010 + i as u16)], goto(head + 3)));
+        blocks.push(block(vec![store(0xC090 + i as u16)], goto(head + 3)));
+    }
+    blocks.push(block(vec![emit(1)], Term::Return));
+    blocks
+}
+
+#[test]
+fn many_diamonds_in_a_script_are_checked_in_the_size_of_the_program() {
+    let before = program(diamonds(60), vec![]);
+    let mut after = before.clone();
+    // The last diamond narrows to its first arm.
+    after.scripts[0].blocks[3 * 59].term = Term::Goto(3 * 59 + 1);
+    let c = accepted(&before, &after);
+    assert!(c.skipped.is_empty(), "{:?}", c.skipped);
+}
+
+#[test]
+fn many_diamonds_in_a_routine_called_many_times_are_checked_in_the_size_of_the_program() {
+    let callee = routine("diamonds", diamonds(40), 0xC100, 4);
+    let calls = |n: usize| {
+        let mut blocks = Vec::new();
+        for i in 0..n {
+            // Each call returns to a different place in the script.
+            blocks.push(block(
+                vec![call(0, 0), store(0xC200 + i as u16)],
+                goto(i + 1),
+            ));
+        }
+        blocks.push(block(vec![], Term::Return));
+        blocks
+    };
+    let before = program(calls(30), vec![callee]);
+    let mut after = before.clone();
+    after.routines[0].blocks[0].term = Term::Goto(2);
+    let c = accepted(&before, &after);
+    assert!(c.skipped.is_empty(), "{:?}", c.skipped);
+}
+
+#[test]
+fn a_dropped_store_in_the_last_of_many_diamonds_is_still_refused() {
+    let before = program(diamonds(60), vec![]);
+    let mut after = before.clone();
+    after.scripts[0].blocks[3 * 59 + 1].ops.clear();
+    refused(&before, &after);
+}

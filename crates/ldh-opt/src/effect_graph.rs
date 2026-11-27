@@ -176,10 +176,16 @@ impl Graph {
                         }
                         _ => false,
                     };
-                    alike || {
-                        let (p1, p2) = (self.then(&rb, b1), self.then(&rb, b2));
-                        self.refines(after, p1) || self.refines(after, p2)
-                    }
+                    // The stores `before` has taken only grow as it goes
+                    // down an arm, so a store `after`'s run lacks ends the
+                    // search: without this a branch `after` did not take
+                    // is searched to its end, along every path.
+                    let reachable = rb.iter().all(|e| ra.contains(e));
+                    alike
+                        || reachable && {
+                            let (p1, p2) = (self.then(&rb, b1), self.then(&rb, b2));
+                            self.refines(after, p1) || self.refines(after, p2)
+                        }
                 }
                 _ => false,
             };

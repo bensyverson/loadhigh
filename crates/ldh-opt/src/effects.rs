@@ -112,6 +112,12 @@ pub fn optimize_checked(p: &mut Program, passes: &Passes) -> Result<Checked, Vio
     drive(p, passes, &mut |step, p, run| {
         let before = p.clone();
         let changed = run(p);
+        // A pass that left the program as it was kept every effect, and
+        // the facts it held still hold.
+        if known.is_some() && *p == before {
+            total.steps += 1;
+            return Ok(changed);
+        }
         let (mut checked, after) = check_known(&before, p, known.take()).map_err(|mut v| {
             v.step = Some(step);
             v
