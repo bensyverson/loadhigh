@@ -40,6 +40,7 @@ Analysis and prototype tooling, in Python and shell. It is not the toolchain, wh
 
 - `adventure_fonts.py`: the adventure's two fonts in `examples/adventure/assets/fonts/`, imported from Misaki's BDF through `gbcli font import` with each font's character list; the fixed one's Latin is keyed from Misaki's full-width forms, and its menu cursor drawn. `test_adventure_fonts.py` fails when a font holds anything but its list.
 - `creature_art.py`: the music app's creature sheets in `examples/music/art/`, written from scratch text grids, checked (four shades, whole frames) and drawn as a contact sheet; `assemble` writes the per-family sheets the music app's sprites read into `crates/ldh-interp/tests/it/music_app/art/`, and `test_creature_art.py` fails when they fall behind the art. `test_creature_editor.py` tests `examples/music/art/editor.html`'s pure functions.
+- `music_fonts.py` (with `ttf_raster.py`, a standard-library TrueType rasterizer): the music app's fonts in `examples/music/fonts/` from the mockup's Google Fonts, at the mockup's sizes: Tiny5 as `labels.yaff`, Pixelify and Jersey as tile-art PNG sheets (taller than a `.yaff`'s 8 rows). `test_music_fonts.py` tests both.
 - `plat_art.py`: the platformer's placeholder sprite and tile art in `fixtures/programs/assets/`, and each example game's in `examples/<game>/assets/` (the RPG's hero, world tiles and three 48x48 foe portraits included).
 
 ## Models of std and the hardware
