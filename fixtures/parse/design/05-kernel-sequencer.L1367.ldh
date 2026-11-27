@@ -39,6 +39,29 @@ proc clear(inout pt: Part, size: u8, k: u8) {   // empty a step, or end the long
   vacate(&pt, min(k, bar(size) -| 1), size)
 }
 
+fn room(part: Part, k: u8, size: u8) -> u8 {   // the most steps the note at step k may last: up to the next note or the bar's last step, never round the bar
+  let m = bar(size)
+  let at = min(k, m -| 1)
+  var n: u8 = 1
+  while at + n < m max 16 {
+    if part.steps[at + n].note != 0 { return n }
+    n += 1
+  }
+  return n
+}
+
+proc resize(inout pt: Part, size: u8, k: u8, len: u8) {   // set the length of the note at step k: one step at least, its room at most; a note already longer may only shorten
+  let at = min(k, bar(size) -| 1)
+  if pt.steps[at].note == 0 { return }
+  pt.steps[at].len = clamp(len, 1, max(room(pt, at, size), pt.steps[at].len))
+}
+
+proc repitch(inout pt: Part, size: u8, v: sound.Voice, k: u8, place: u8) {   // move the note at step k to a place, keeping its step and length
+  let at = min(k, bar(size) -| 1)
+  if pt.steps[at].note == 0 { return }
+  pt.steps[at].note = min(place, top(v)) + 1
+}
+
 proc tap(inout pt: Part, inout t: Track, c: Clock, key: Key, inst: Inst, v: sound.Voice, place: u8) {   // sound a note now, and keep it on the nearest step
   var k = within(c.step, c.size)
   var later = false
@@ -62,14 +85,28 @@ proc tap(inout pt: Part, inout t: Track, c: Clock, key: Key, inst: Inst, v: soun
   strike(&t, key, inst, pt, v)
 }
 
+proc touch(inout pt: Part, inout t: Track, key: Key, inst: Inst, v: sound.Voice, k: u8) {   // paused: sound the note already on step k and hold the key there, keeping its length
+  let at = k & 15
+  let n = pt.steps[at].note
+  if n == 0 { return }
+  pt.resting = false                         // as a tap, a note played in brings the part in
+  t.rec = at + 1
+  t.skip = false
+  t.next = n
+  t.soft = 0
+  t.delay = 0
+  strike(&t, key, inst, pt, v)
+}
+
 proc hold(inout pt: Part, t: Track, c: Clock) {   // every tick the key stays down: the note grows a step at a time
   let r = t.rec
   if r == 0 || (c.playing && !c.fresh) { return }
   let here = if c.playing { c.at & 15 } else { within(c.step, c.size) }
   let n = pt.steps[r -| 1].len
+  if pt.steps[r -| 1].note == 0 { return }   // the note was taken out under the key
   if n >= bar(c.size) || here != ahead(r -| 1, n, c.size) { return }   // only on the step after the note's last
+  if pt.steps[here].note != 0 { return }     // never over the next note
   pt.steps[r -| 1].len = n + 1
-  pt.steps[here] = Step()
 }
 
 proc lift(inout t: Track, c: Clock, v: sound.Voice) {   // the key is up: the note ends with its step
