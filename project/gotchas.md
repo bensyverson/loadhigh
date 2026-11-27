@@ -438,3 +438,7 @@ ldh-gb embeds each kernel with `include_str!`, so `ldh build` run from `target/d
 ## 2026-11-24 — gbcli's `drawn.frame` counts from the run's start, and a tick's picture is two frames after its stop
 
 `RasterFrameScroll.frame` is relative to the `run --raster` call (0 at its first line), not the absolute VBlank count, and a stop splits a frame into two entries (one ending a run, `first_line` past 0 at the next). A tick's picture is the second visible frame to complete after its stop, so a test's line read (`show_at`, `scroll_x_at`) is answered two ticks later (crates/ldh/src/test_rom_lines.rs, 07 Revision 1922); matching "the frame after the stop" by index reads the previous tick's picture. Separately, `ldh test --on rom` of a file whose program has no scene (`ldh test examples/rogue/rogue.ldh --on both`, a lone module file) panics at test_rom.rs `machine` (`lir.scenes[lir.start]`): pass the folder.
+
+## 2026-11-26 — A background tile id's data is not at `$8000 + 16 × id`
+
+Since leaf `Nl77o3` the ROM runs LCDC bit 4 clear: background ids 0 to 127 lie at `$9000`, 128 to 255 at `$8800`, and objects keep `$8000–$87FF` (06 Revision 1927). A test or tool that pokes or reads a glyph, tileset or canvas tile at `0x8000 + 16 × id` reads an object's tile or nothing, and reads as "the ROM draws blank" (window_screens.rs, banks.rs and five more did). Use `ldh_ir::lir::background_address` (`background_runs` for a range, which splits at 127|128) or ldh-oracle's `read_background_tiles`; `object_address` is the `$8000`-based one.

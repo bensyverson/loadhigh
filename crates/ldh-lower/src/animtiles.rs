@@ -27,9 +27,7 @@ fn unsupported(what: String) -> LowerError {
     }
 }
 
-/// The tile data of a tile `slot`, from the video memory's start.
-const TILE_BLOCK: u32 = 0x8000;
-const TILE_BYTES: u32 = 16;
+const TILE_BYTES: u32 = lir::TILE_BYTES as u32;
 
 /// The program's tile animation, None where no scene runs a declaration.
 /// `maps` and `runs` are the lowering's (maps.rs), whose `first_tile` and
@@ -110,7 +108,10 @@ fn scene_set(
             .map(|list| {
                 let slot = u32::from(first.first_tile) + u32::from(list[0]) * per_kind;
                 AnimBase {
-                    dest: (TILE_BLOCK + slot * TILE_BYTES) as u16,
+                    // A kind's tiles are one run in video memory: a `cell 16`
+                    // tileset an animation animates starts at a multiple of 4
+                    // ids (maps.rs), and ids 127 and 128 split no multiple.
+                    dest: lir::background_address(slot as u8),
                     bytes: (per_kind * TILE_BYTES) as u8,
                     frames: list.iter().map(|&k| source(k)).collect(),
                 }

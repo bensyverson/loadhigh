@@ -19,3 +19,4 @@ mod sav_slots;
 mod stamps;
 mod tone_pitch;
 mod trace_bands;
+mod vram;

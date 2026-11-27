@@ -33,8 +33,8 @@ pub struct Picture {
     /// Its size in tiles, each at most the hardware map's side.
     pub width: u8,
     pub height: u8,
-    /// The video-memory tile number of its first tile, in the block
-    /// objects and the background share (`$8000`); its tiles follow.
+    /// The background id of its first tile; its tiles follow (an id's data
+    /// lies at [`super::background_address`]).
     pub first_tile: u16,
     /// Its tiles' data, 16 bytes a tile; empty when no art was given.
     pub tiles: Vec<u8>,

@@ -38,9 +38,9 @@ DEF STOP_GROUP EQU 2
 DEF GROUP_ALLOW_TEAR EQU 1
 DEF GROUP_EXEMPT EQU 2  ; a seamless start's first tick: never a tear (seamless.asm)
 IF DEF(SPRITES)
-DEF LCDC_SHOWN EQU $97  ; LCD on, BG tile data at $8000, BG map $9800, 8x16 objects on, BG on
+DEF LCDC_SHOWN EQU $87  ; LCD on, BG tile data at $8800 (bit 4 clear), BG map $9800, 8x16 objects on, BG on
 ELSE
-DEF LCDC_SHOWN EQU $91  ; LCD on, BG tile data at $8000, BG map $9800, BG on
+DEF LCDC_SHOWN EQU $81  ; LCD on, BG tile data at $8800 (bit 4 clear), BG map $9800, BG on
 ENDC
 
 SECTION "queue.asm:@LINE@:hram", HRAM

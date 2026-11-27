@@ -210,12 +210,20 @@ CvTrickleOne:
 	add hl, hl
 	add hl, hl
 	add hl, hl              ; the tile's 16 bytes in
-	ld a, [wCvDesc + CV_VRAM]
-	add l
-	ld e, a
-	ld a, [wCvDesc + CV_VRAM + 1]
-	adc h
-	ld d, a                 ; DE = its slot in video memory
+	ld a, [wCvDesc + CV_FIRST]
+	add b                   ; the tile's background id
+	swap a                  ; LCDC bit 4 is clear: ids 128 to 255 lie at
+	ld e, a                 ; $8800, ids 0 to 127 at $9000
+	and $0F
+	or $80
+	bit 3, a
+	jr nz, .high
+	or $10
+.high
+	ld d, a
+	ld a, e
+	and $F0
+	ld e, a                 ; DE = its slot in video memory
 	ld a, [wCvDesc + CV_BUF]
 	add l
 	ld l, a

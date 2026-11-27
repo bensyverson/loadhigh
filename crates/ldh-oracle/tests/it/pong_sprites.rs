@@ -85,8 +85,8 @@ fn prerelease_pong_with_art_links_phase_6_and_the_dma() {
         "DEF OBJ_FLIP EQU 9",
         "DEF OBJ_VISIBLE EQU 11",
         "DEF OAM_BYTES EQU 160",
-        // 25 glyphs, so the sheets start at tile 26: $8000 + 26 × 16.
-        "DEF SPRITE_VRAM EQU $81A0",
+        // The sheets start at the objects' tile 0: $8000.
+        "DEF SPRITE_VRAM EQU $8000",
         "Phase6:",
         "P6_0:",
         "SpritesInit:",
@@ -121,15 +121,15 @@ fn prerelease_a_flipped_frame_mirrors_its_columns_and_x_flips() {
             .collect::<Vec<_>>()
             .join("\n")
     };
-    // db 4 × count, then dy + 16, dx + 8, tile, attributes. The tiles are
-    // 26 on: $1A, $1C, $1E, $20.
+    // db 4 × count, then dy + 16, dx + 8, tile, attributes. The paddle's
+    // tiles are the objects' own block's 0 on: $00, $02, $04, $06.
     assert_eq!(
         table("Sheet0_F0"),
-        "\tdb $10, $10, $08, $1A, $00, $10, $10, $1C, $00, $20, $08, $1E, $00, $20, $10, $20\n\tdb $20"
+        "\tdb $10, $10, $08, $00, $00, $10, $10, $02, $00, $20, $08, $04, $00, $20, $10, $06\n\tdb $20"
     );
     assert_eq!(
         table("Sheet0_X0"),
-        "\tdb $10, $10, $10, $1A, $20, $10, $08, $1C, $20, $20, $10, $1E, $20, $20, $08, $20\n\tdb $00"
+        "\tdb $10, $10, $10, $00, $20, $10, $08, $02, $20, $20, $10, $04, $20, $20, $08, $06\n\tdb $00"
     );
 }
 

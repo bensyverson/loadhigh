@@ -1,14 +1,15 @@
 //! The program's sprites (04 §7 ▸ Sprites; 09 ▸ Shared types across the
 //! seam: video-memory placement is the lowering's): each kind's sheet, from
-//! the art the host converted, its tiles placed past the game font's
-//! glyphs (a glyph's number is its tile, tile 0 is kept blank, and the
-//! background and objects share the `$8000` block), and the shadow OAM phase 6 builds, 160 bytes
-//! on a page past the write queue, which DMA copies from (06 ▸ Memory
-//! layout). A kind whose sheet the host gave no art for draws nothing, as
+//! the art the host converted, its tiles placed from object tile 0 (the
+//! objects' own block, `$8000-$87FF`; the background's ids are numbered
+//! apart, past the blank tile and the font, and lie at `$8800-$97FF`: 06 ▸
+//! Memory layout ▸ VRAM, Revision 1927), and the shadow OAM phase 6 builds,
+//! 160 bytes on a page past the write queue, which DMA copies from (06 ▸
+//! Memory layout). A kind whose sheet the host gave no art for draws nothing, as
 //! the interpreter draws nothing for an image it was not given (ldh-interp
 //! oam.rs ▸ table).
 
-use ldh_ir::lir::{FIRST_GLYPH, Object, PartsArt, Sheet, SheetArt, SpriteParts, Sprites, Symbol};
+use ldh_ir::lir::{Object, PartsArt, Sheet, SheetArt, SpriteParts, Sprites, Symbol};
 use ldh_target::Profile;
 
 use crate::LowerError;
@@ -27,8 +28,8 @@ fn unsupported(what: String) -> LowerError {
     }
 }
 
-/// The sprites of `m` from `art`, the font taking `glyphs` tiles; None
-/// when no kind draws a sheet whose art was given. A parted sprite whose
+/// The sprites of `m` from `art`; None when no kind draws a sheet whose
+/// art was given. A parted sprite whose
 /// composed art `parts` holds keeps it, with its look's word and the
 /// scenes that hold it (sprite_looks.rs), for its slots' stream.
 pub(crate) fn place(
@@ -36,7 +37,6 @@ pub(crate) fn place(
     statics: &Statics,
     art: &[SheetArt],
     parts: &[PartsArt],
-    glyphs: usize,
     profile: &Profile,
 ) -> Result<Option<Sprites>, LowerError> {
     let mut sheets: Vec<&SheetArt> = Vec::new();
@@ -59,11 +59,14 @@ pub(crate) fn place(
     if sheets.is_empty() {
         return Ok(None);
     }
-    let block = usize::from(profile.vram.tiles_per_map);
+    // An object names its tile in a byte, so 256 ids; the ids from
+    // `object_tiles` up read the background's own tile data, which
+    // `share_ids` keeps free of it.
+    let block = usize::from(profile.vram.object_ids);
     let tile_bytes = usize::from(profile.vram.tile_bytes);
-    // Past the blank tile and the glyphs (1 to `glyphs`), on an even tile
-    // for 8x16 objects: 2 at the least.
-    let first = (usize::from(FIRST_GLYPH) + glyphs).next_multiple_of(2);
+    // From tile 0, an even tile for 8x16 objects: the block is the
+    // objects' alone, so no tile is kept blank in it.
+    let first = 0usize;
     let mut tiles = Vec::new();
     let mut placed = Vec::new();
     let mut parted = Vec::new();
@@ -72,7 +75,7 @@ pub(crate) fn place(
         let count = s.tiles.len().div_ceil(tile_bytes).next_multiple_of(2);
         if base + count > block {
             return Err(unsupported(format!(
-                "sprite tiles past the {block} the object block holds ({glyphs} glyphs, then the sheets from tile {first}; sheet `{}` ends at tile {})",
+                "sprite tiles past the {block} an object can address (the sheets from object tile 0; sheet `{}` ends at tile {})",
                 s.name,
                 base + count
             )));
@@ -137,6 +140,32 @@ pub(crate) fn place(
         objects: profile.oam.sprites,
         parts: parted,
     }))
+}
+
+/// Refuses a program whose object tiles run past the objects' own block
+/// of `object_tiles` where the background's ids do too: object id `n` of
+/// that block's end or more reads the data of background id `n`, so the
+/// two may share only if the background stops short of it. `background_end`
+/// is the one past the background's last id (blank tile, font, maps,
+/// pictures, canvases).
+pub(crate) fn share_ids(
+    sprites: Option<&Sprites>,
+    background_end: usize,
+    profile: &Profile,
+) -> Result<(), LowerError> {
+    let Some(s) = sprites else {
+        return Ok(());
+    };
+    let own = usize::from(profile.vram.object_tiles);
+    let tile_bytes = usize::from(profile.vram.tile_bytes);
+    let end = usize::from(s.first_tile) + s.tiles.len() / tile_bytes;
+    if end > own && background_end > own {
+        return Err(unsupported(format!(
+            "sprite tiles past the {own} the object block holds ({end} object tiles) beside background tiles past id {}: object ids from {own} up read the background's own tiles, so a program with more than {own} sprite tiles keeps its background (blank tile, font, maps, pictures, canvases) to {own} tiles",
+            own - 1
+        )));
+    }
+    Ok(())
 }
 
 /// Parted sprite `pa` on the ROM, its slots from tile `first_tile`.

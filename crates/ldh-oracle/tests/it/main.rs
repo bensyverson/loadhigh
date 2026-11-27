@@ -277,6 +277,7 @@ mod text_ints;
 mod text_stages;
 mod text_waits;
 mod tile_art;
+mod tile_blocks;
 mod union_pages;
 mod voices;
 mod wait_walks;

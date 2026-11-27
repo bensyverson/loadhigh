@@ -12,7 +12,7 @@
 ; the display-off flush lands, TwFree): a tile new to the tick 16 + E, the
 ; line's newly reached map cells a byte each, E more for the first. Then
 ; each line's touched tiles are queued as 16-byte entries of tile data at
-; $8000 + 16 × tile, and after them its newly reached cells as one map
+; the tile's address (ids 128 to 255 at $8800, 0 to 127 at $9000), and after them its newly reached cells as one map
 ; write (Revision 1156), so a cell never shows an owned tile before the
 ; tick that draws it. Line i of the page owns tiles VT_OWNED + 20i on; ▼
 ; is typed at `max` at column 19's left edge of the last row once the
@@ -894,7 +894,12 @@ VtTile:
 	ld a, d
 	and $0F
 	or $80
-	ld [hl+], a             ; the destination, $8000 + 16 × the tile
+	bit 3, a
+	jr nz, .high
+	or $10
+.high
+	ld [hl+], a             ; the destination: LCDC bit 4 is clear, so
+	                        ; ids 128 to 255 lie at $8800, 0 to 127 at $9000
 	ld a, LOW(CopyEven0 - 5 * 8)
 	ld [hl+], a
 	ld a, HIGH(CopyEven0 - 5 * 8)

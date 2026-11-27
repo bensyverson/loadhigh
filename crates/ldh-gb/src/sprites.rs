@@ -13,8 +13,8 @@ use crate::asm::{Asm, hex};
 
 /// OAM DMA copies 160 bytes, 40 objects of 4.
 const DMA_OBJECTS: u8 = 40;
-/// The `$8000` block's first tile, which objects and the background share
-/// (LCDC bit 4 set).
+/// The objects' tile block, `$8000-$87FF`: objects always read `$8000`-based
+/// ids, whatever LCDC bit 4 gives the background.
 const TILE_BLOCK: u32 = 0x8000;
 const TILE_BYTES: u32 = 16;
 /// OAM attribute bits: an object's X and Y flips.

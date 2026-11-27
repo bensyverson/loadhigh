@@ -578,20 +578,22 @@ fn lower_once(
     let (maps, map_tiles, tile_runs) =
         crate::maps::maps(m.p, &shadows, &logs, glyphs, tileset_art)?;
     let anim_tiles = crate::animtiles::lir(&m, &maps, &tile_runs)?;
-    let sprites = crate::sprites::place(&m, &statics, art, parts, glyphs + map_tiles, profile)?;
-    // The pictures a `blit` draws, past the sprites' tiles (blits.rs).
+    let sprites = crate::sprites::place(&m, &statics, art, parts, profile)?;
+    // The pictures a `blit` draws, past the maps' tiles: background ids,
+    // which the objects' block does not touch (blits.rs).
     let tile_bytes = usize::from(profile.vram.tile_bytes);
-    let pictures_from = sprites
-        .as_ref()
-        .map_or(usize::from(lir::FIRST_GLYPH) + glyphs + map_tiles, |s| {
-            usize::from(s.first_tile) + s.tiles.len() / tile_bytes
-        });
+    let pictures_from = usize::from(lir::FIRST_GLYPH) + glyphs + map_tiles;
     let pictures = crate::blits::place(m.p, &code, picture_art, pictures_from, tile_bytes)?;
     // The canvases' tile slots, past the pictures' (canvases.rs).
     let canvases_from = (pictures.iter())
         .map(|p| usize::from(p.first_tile) + p.tiles.len() / tile_bytes)
         .fold(pictures_from, usize::max);
     let canvases = crate::canvases::lir(&statics.canvases, &union.canvases, canvases_from)?;
+    let background_end = canvases
+        .iter()
+        .map(|c| usize::from(c.first_tile) + usize::from(c.tiles()))
+        .fold(canvases_from, usize::max);
+    crate::sprites::share_ids(sprites.as_ref(), background_end, profile)?;
     let stamps = crate::stamps::place(m.p, art)?;
     let saves = crate::saves::saves(&m, &statics, &canvases)?;
     let mut pictures = pictures;

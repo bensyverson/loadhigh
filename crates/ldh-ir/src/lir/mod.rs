@@ -34,6 +34,7 @@ mod text_store;
 mod text_waits;
 mod tilesets;
 mod visit;
+mod vram;
 
 use serde::{Deserialize, Serialize};
 
@@ -71,6 +72,10 @@ pub use text_waits::{
     var_type_address,
 };
 pub use tilesets::{StripSize, TileRun, TilesetArt};
+pub use vram::{
+    BACKGROUND_TILES, OBJECT_TILES, TILE_BYTES, TILE_DATA, TILE_DATA_BYTES, background_address,
+    background_runs, object_address,
+};
 
 /// The tile a background map cell never written shows: kept blank (all
 /// shade 0) as the interpreter draws such a cell, so nothing else is

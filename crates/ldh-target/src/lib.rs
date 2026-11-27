@@ -164,8 +164,13 @@ pub struct Maps {
 pub struct Vram {
     /// Tile slots in all, background, window and sprites together.
     pub tiles: u16,
-    /// Tiles one background map can index.
+    /// Tiles one background map can index: the background's own ids.
     pub tiles_per_map: u16,
+    /// The objects' own tiles: the ids no background tile shares.
+    pub object_tiles: u16,
+    /// The ids an object's tile byte names; the ones from `object_tiles`
+    /// up read the background's tile data.
+    pub object_ids: u16,
     /// The bytes of one tile's data.
     pub tile_bytes: u16,
     /// Where slot 0's data lies; the slots follow one another.

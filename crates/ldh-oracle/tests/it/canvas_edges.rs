@@ -15,7 +15,7 @@
 //! with the display off, lands them: each case starts with none dirty.
 
 use ldh_ir::Input;
-use ldh_oracle::gbcli::{Plan, Serve, Symbols, read_memory, run_rom};
+use ldh_oracle::gbcli::{Plan, Serve, Symbols, read_background_tiles, read_memory, run_rom};
 
 use crate::built_roms::build;
 use crate::rv114_probes::{must_agree, ticks};
@@ -427,7 +427,8 @@ start S
         );
         let bytes = u32::from(c.bytes());
         let buffer = read_memory(&mut serve, c.buffer, bytes).expect("the buffer");
-        let slots = read_memory(&mut serve, 0x8000 + c.first_tile * 16, bytes).expect("the slots");
+        let slots = read_background_tiles(&mut serve, c.first_tile, usize::from(c.tiles()))
+            .expect("the slots");
         assert!(buffer.iter().any(|b| *b != 0), "{}: drawn", c.name);
         assert_eq!(slots, buffer, "{}: its slots hold its buffer", c.name);
     }

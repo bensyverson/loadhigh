@@ -255,7 +255,7 @@ fn the_rom_holds_a_declared_fonts_glyphs_at_their_numbers() {
     let dir = game("vram");
     let (code, out) = ldh(&bin, &dir, &["build", "f.ldh", "--out", "f.gb"]);
     assert_eq!(code, Some(0), "{out}");
-    let tile = |n: u16| format!("[${:04X}]", 0x8000 + 16 * n);
+    let tile = |n: u8| format!("[${:04X}]", ldh_ir::lir::background_address(n));
     let reads = [tile(1), tile(14), tile(15), tile(16), tile(24)];
     let mut args: Vec<&str> = vec!["run", "f.gb", "--session", "fonts", "--frames", "30"];
     for r in &reads {

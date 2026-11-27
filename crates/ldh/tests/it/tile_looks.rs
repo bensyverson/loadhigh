@@ -20,10 +20,18 @@ use crate::rv102_probes::gbcli;
 fn vram(lir: &ldh_ir::lir::Program) -> Vec<u8> {
     let mut v = vec![0u8; TILE_DATA_LEN as usize];
     for r in &lir.tile_runs {
-        let at = usize::from(r.first) * 16;
-        v[at..at + r.tiles.len()].copy_from_slice(&r.tiles);
+        for (address, at, n) in ldh_ir::lir::background_runs(u16::from(r.first), r.tiles.len() / 16)
+        {
+            let to = usize::from(address - ldh::test_rom_look::TILE_DATA);
+            v[to..to + n * 16].copy_from_slice(&r.tiles[at * 16..(at + n) * 16]);
+        }
     }
     v
+}
+
+/// Where background tile `id`'s 16 bytes start in the tile data window.
+fn offset(id: u8) -> usize {
+    usize::from(ldh_ir::lir::background_address(id) - ldh::test_rom_look::TILE_DATA)
 }
 
 fn lowered() -> Option<(ldh::build::Lowered, ldh_ir::ast::Program)> {
@@ -135,7 +143,7 @@ fn a_never_written_cell_is_held_blank_in_a_program_with_no_write_queue_too() {
         m
     };
     let mut data = vec![0u8; TILE_DATA_LEN as usize];
-    data[16..32].copy_from_slice(&[
+    data[offset(1)..offset(1) + 16].copy_from_slice(&[
         0xF0, 0, 0xF0, 0, 0xFC, 0, 0xFC, 0, 0xF3, 0, 0xF3, 0, 0, 0, 0, 0,
     ]);
     let path = diverged(looks.cells(3, &[(0x9800, None)], &logo, &data));

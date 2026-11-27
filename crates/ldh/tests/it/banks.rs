@@ -175,7 +175,8 @@ fn a_banked_games_tileset_is_in_a_bank_and_loaded_at_power_on() {
         "200",
     ]);
     assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
-    let o = gb(&["view", "memory", "$8010", "32", "--session", "banked-tiles"]);
+    // Background id 1 lies at $9010 (LCDC bit 4 clear).
+    let o = gb(&["view", "memory", "$9010", "32", "--session", "banked-tiles"]);
     let text = String::from_utf8_lossy(&o.stdout).into_owned();
     // Tile 1 (kind 0) solid black, tile 2 (kind 1) not blank and not it.
     assert!(

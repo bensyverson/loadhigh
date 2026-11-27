@@ -42,9 +42,9 @@ pub struct ArtObject {
 /// whose art was given.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Sprites {
-    /// The video-memory tile number the sheets' data starts at, in the
-    /// block objects and the background share (`$8000`), past the game
-    /// font's glyphs, whose numbers are their tiles.
+    /// The object tile id the sheets' data starts at, in the objects' own
+    /// block (`$8000`-based; 0 as the lowering places them), numbered
+    /// apart from the background's ids (06 ▸ Memory layout ▸ VRAM).
     pub first_tile: u16,
     /// Every sheet's tile data in sheet order, each sheet starting on an
     /// even tile (an 8x16 object's top tile is even).

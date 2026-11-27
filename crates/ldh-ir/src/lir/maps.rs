@@ -25,8 +25,8 @@ pub struct Map {
     /// reads in place of [`Map::cells`]; None for a map read from ROM.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shadow: Option<u16>,
-    /// The tile its tile kind 0 shows; kind `k` shows tile `first_tile +
-    /// k`, past the font's glyphs (tile 0 stays blank).
+    /// The background id its tile kind 0 shows; kind `k` shows id
+    /// `first_tile + k`, past the font's glyphs (id 0 stays blank).
     pub first_tile: u8,
     /// An `edits N` map's log; None for a map with none.
     #[serde(default, skip_serializing_if = "Option::is_none")]

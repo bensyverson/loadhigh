@@ -11,15 +11,16 @@
 
 use ldh_interp::{Art, Cell, RomOutcome, cell_tile};
 use ldh_ir::ast::{self, AssetData};
-use ldh_ir::lir::Program;
+use ldh_ir::lir::{self, Program, background_address};
 
 use crate::test_rom_reads::{at, hex_bytes};
 
-/// The `$8000` block of tile data both the background and the objects
-/// read, the only one the ROM uses.
-pub const TILE_DATA: u16 = 0x8000;
-/// The block's 256 tiles' bytes.
-pub const TILE_DATA_LEN: u32 = 0x1000;
+/// Where the tile data starts: `$8000-$97FF`, which holds the objects'
+/// 128 tiles and the background's 256 (a background id's place is
+/// [`background_address`]).
+pub const TILE_DATA: u16 = lir::TILE_DATA;
+/// The tile data's bytes.
+pub const TILE_DATA_LEN: u32 = lir::TILE_DATA_BYTES;
 /// The bytes of one tile.
 const TILE: usize = 16;
 
@@ -60,15 +61,18 @@ impl Looks {
             let Some(set) = sets.iter().find(|s| s.name == *name) else {
                 continue;
             };
-            let from = usize::from(*first) * TILE;
             for (i, want) in set.tiles.chunks(TILE).enumerate() {
-                let got = data.get(from + i * TILE..from + (i + 1) * TILE);
+                let Ok(id) = u8::try_from(usize::from(*first) + i) else {
+                    continue;
+                };
+                let from = usize::from(background_address(id) - TILE_DATA);
+                let got = data.get(from..from + TILE);
                 if got != Some(want) {
                     return Err(diverged(
                         0,
                         format!(
                             "tileset {name}'s tile {i} at power-on (tile data ${:04X})",
-                            usize::from(TILE_DATA) + from + i * TILE
+                            usize::from(TILE_DATA) + from
                         ),
                         want,
                         got.unwrap_or(&[]),
@@ -104,7 +108,7 @@ impl Looks {
             let (Some(want), Some(tile)) = (want, at(maps, a)) else {
                 continue;
             };
-            let from = usize::from(tile) * TILE;
+            let from = usize::from(background_address(tile) - TILE_DATA);
             let got = data.get(from..from + TILE).unwrap_or(&[]);
             if got != want {
                 return Err(diverged(

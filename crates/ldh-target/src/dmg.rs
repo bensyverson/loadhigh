@@ -21,11 +21,15 @@ pub(crate) const PROFILE: Profile = Profile {
         // $9800 and $9C00 (Pan Docs ▸ Tile Maps).
         base: 0x9800,
     },
-    // $8000-$97FF holds 384 tiles; a map's byte indexes 256 of them
-    // (06 ▸ Budgets).
+    // $8000-$97FF holds 384 tiles. LCDC bit 4 clear gives the background
+    // 256 of them (ids 128 to 255 at $8800, 0 to 127 at $9000) and the
+    // objects 128 of their own ($8000-$87FF), 384 in all (06 ▸ Memory
+    // layout ▸ VRAM, Revision 1927).
     vram: Vram {
         tiles: 384,
         tiles_per_map: 256,
+        object_tiles: 128,
+        object_ids: 256,
         // 8 × 8 pixels of 2 bits (Pan Docs ▸ Tile Data).
         tile_bytes: 16,
         base: 0x8000,

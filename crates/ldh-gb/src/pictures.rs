@@ -2,9 +2,9 @@
 //! blit.asm's loop, each picture's cells as ROM data, and `PicturesInit`,
 //! which copies the blitted pictures' tiles into video memory at start-up
 //! with the LCD off, as SpritesInit copies the sheets' (ldh-lower
-//! blits.rs places them past the sprites').
+//! blits.rs places them past the maps' tiles, in the background's ids).
 
-use ldh_ir::lir::{BlitPicture, Op, Operand, Program};
+use ldh_ir::lir::{BlitPicture, Op, Operand, Program, background_runs};
 
 use crate::EmitError;
 use crate::asm::{Asm, hex};
@@ -14,10 +14,8 @@ use crate::code::load_byte;
 /// blit.asm, embedded after the write queue's layer.
 pub(crate) const BLIT: &str = include_str!("blit.asm");
 
-/// The `$8000` block's first tile, which objects and the background share
-/// (LCDC bit 4 set), and a tile's bytes.
-const TILE_BLOCK: u32 = 0x8000;
-const TILE_BYTES: u32 = 16;
+/// A tile's bytes.
+const TILE_BYTES: usize = ldh_ir::lir::TILE_BYTES as usize;
 
 fn label(i: usize) -> String {
     format!("BlitPicture{i}")
@@ -153,7 +151,7 @@ pub(crate) fn data(a: &mut Asm, p: &Program, file: &str) {
         .pictures
         .iter()
         .filter(|x| !x.tiles.is_empty())
-        .map(|x| u32::from(x.first_tile))
+        .map(|x| x.first_tile)
         .min()
         .unwrap_or(0);
     let mut pictures: Vec<_> = p.pictures.iter().filter(|x| !x.tiles.is_empty()).collect();
@@ -171,27 +169,28 @@ pub(crate) fn data(a: &mut Asm, p: &Program, file: &str) {
         a.op("ld [rROMB0], a");
     }
     a.op("ld hl, PictureTiles");
-    a.op(format!(
-        "ld de, {}",
-        hex((TILE_BLOCK + TILE_BYTES * first) as u16)
-    ));
-    a.op(format!("ld bc, {total}"));
+    // Ids 127 and 128 lie apart in video memory, so a run crossing them
+    // is two copies, HL carrying on from one to the next.
+    for (address, _, tiles) in background_runs(first, total / TILE_BYTES) {
+        a.op(format!("ld de, {}", hex(address)));
+        a.op(format!("ld bc, {}", tiles * TILE_BYTES));
+        a.op("call .copy");
+    }
+    if banked {
+        a.op("pop af");
+        a.op("ldh [hCurBank], a");
+        a.op("ld [rROMB0], a");
+    }
+    a.op("ret");
     a.label(".copy");
     a.op("ld a, b");
     a.op("or c");
-    a.op(if banked { "jr z, .done" } else { "ret z" });
+    a.op("ret z");
     a.op("ld a, [hl+]");
     a.op("ld [de], a");
     a.op("inc de");
     a.op("dec bc");
     a.op("jr .copy");
-    if banked {
-        a.label(".done");
-        a.op("pop af");
-        a.op("ldh [hCurBank], a");
-        a.op("ld [rROMB0], a");
-        a.op("ret");
-    }
     if banked {
         a.unit_section((file, 1, "picture tiles"), "ROMX", Unit::PictureTiles);
     } else {

@@ -43,7 +43,7 @@ DEF CV_ROWS EQU 5       ; db its height in tiles
 DEF CV_TILES EQU 6      ; dw its tiles
 DEF CV_DBYTES EQU 8     ; db the dirty bits' bytes
 DEF CV_LAST EQU 9       ; db the last dirty byte's bits that are tiles
-DEF CV_VRAM EQU 10      ; dw tile 0's address in video memory
+DEF CV_FIRST EQU 10     ; dw tile 0's background id (its data's address: CvTrickleOne)
 DEF CV_WIDTH EQU 12     ; db its width in pixels
 DEF CV_HEIGHT EQU 13    ; db its height in pixels
 DEF CV_STRIDE EQU 14    ; dw a column of tiles' bytes, rows × 16

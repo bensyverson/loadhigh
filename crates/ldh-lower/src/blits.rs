@@ -8,7 +8,8 @@
 //! picture's index among the program's pictures (03 ▸ Asset handles; 06 ▸
 //! Optimization passes specializes a fixed one). Each picture a `blit`
 //! names, or a computed handle could name, has its tiles placed in video
-//! memory past the sprites' ([`place`]), from the art the host converted
+//! memory past the maps' tiles, in the background's ids ([`place`]), from
+//! the art the host converted
 //! (ldh-assets' `pictures`); one with no art shows the blank tile in every
 //! cell, as the interpreter draws a picture it holds no art for.
 

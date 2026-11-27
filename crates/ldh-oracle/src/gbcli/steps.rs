@@ -162,6 +162,23 @@ pub fn read_memory(serve: &mut Serve, at: u16, len: u32) -> Result<Vec<u8>, Harn
     view_memory(serve, at, len, true)
 }
 
+/// The data of `tiles` background tiles from id `first`, one after the
+/// other, where the ROM stands: ids 0 to 127 lie at `$9000` and 128 to
+/// 255 at `$8800` (LCDC bit 4 clear), so a range across 127 and 128 is
+/// two reads.
+pub fn read_background_tiles(
+    serve: &mut Serve,
+    first: u16,
+    tiles: usize,
+) -> Result<Vec<u8>, HarnessError> {
+    let mut out = Vec::with_capacity(tiles * usize::from(ldh_ir::lir::TILE_BYTES));
+    for (address, _, n) in ldh_ir::lir::background_runs(first, tiles) {
+        let bytes = n as u32 * u32::from(ldh_ir::lir::TILE_BYTES);
+        out.extend(read_memory(serve, address, bytes)?);
+    }
+    Ok(out)
+}
+
 /// The cartridge's save RAM made `bytes` where the ROM stands, from its
 /// first byte, as a `.sav` of it holds them (a test's `sav`, 07 ▸ `ldh
 /// test`): gbcli pokes each 8 KiB bank by its `sram:` offset, the backing

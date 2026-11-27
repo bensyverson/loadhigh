@@ -35,14 +35,15 @@ fn hero() -> SheetArt {
     }
 }
 
-/// F1: a game that draws sprites and writes no text has no glyphs, so its
-/// sheets start at tile 0. The background map, cleared to zeros at
-/// start-up (runtime.asm ▸ Start) and never written, shows tile 0 in
-/// every cell, so the whole screen shows the first sheet's top-left tile,
-/// where the interpreter shows shade 0 (ldh-interp frame.rs: "A cell never
-/// written shows shade 0"). Seen on the ROM: every 8x8 cell of a probe
-/// game's screen is the sprite's tile.
-/// Passes since leaf mMADUX: tile 0 stays blank, the sheets start at 2.
+/// F1: the background map, cleared to zeros at start-up (runtime.asm ▸
+/// Start) and never written, shows background tile 0 in every cell, which
+/// must stay blank: the interpreter shows shade 0 there (ldh-interp
+/// frame.rs: "A cell never written shows shade 0"). Seen on the ROM when
+/// the sheets shared tile 0 with the background: every 8x8 cell of a probe
+/// game's screen was the sprite's tile. Kept blank since leaf mMADUX by
+/// starting the sheets at 2; since leaf Nl77o3 by the blocks: objects read
+/// `$8000-$87FF` and the background's tile 0 lies at `$9000`, so a sheet
+/// starts at object tile 0 and the background's tile 0 is nobody's.
 #[test]
 fn rv121_sprites_without_text_leave_tile_0_to_the_background() {
     let parses = vec![ldh_syntax::check("notext.ldh", NO_TEXT)];
@@ -51,9 +52,15 @@ fn rv121_sprites_without_text_leave_tile_0_to_the_background() {
     let p = ldh_lower::lower_with_art(&checked, &[hero()]).unwrap();
     let s = p.sprites.as_ref().expect("the game draws its sheet");
     assert!(p.font.is_empty());
+    assert_eq!(s.first_tile, 0, "objects have a block of their own");
+    // The tile every unwritten background cell shows is background id 0,
+    // at $9000, where no object tile is.
     assert!(
-        s.first_tile > 0,
-        "the sheets start at tile {}, the tile every unwritten background cell shows",
-        s.first_tile
+        s.first_tile + (s.tiles.len() / 16) as u16 <= 128,
+        "the sheets lie within the objects' $8000-$87FF"
+    );
+    assert_eq!(
+        ldh_ir::lir::background_address(ldh_ir::lir::BLANK_TILE),
+        0x9000
     );
 }

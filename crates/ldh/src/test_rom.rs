@@ -188,7 +188,7 @@ impl RomCompanion {
                         let tile = self.facts.owned_tile(n).ok_or_else(|| {
                             RomOutcome::Error(format!("owned tile {n}, which the ROM has none of"))
                         })?;
-                        let at = 0x8000 + 16 * u16::from(tile);
+                        let at = ldh_ir::lir::background_address(tile);
                         let got = read_memory(&mut run.serve, at, 16).map_err(error)?;
                         let want: Vec<u8> = rows.iter().flat_map(|&r| [r, r]).collect();
                         if got != want {

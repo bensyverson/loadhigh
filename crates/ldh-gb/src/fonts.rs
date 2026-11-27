@@ -1,10 +1,11 @@
 //! Declared fixed fonts (04 §7 ▸ Fonts in text; 09 ▸ Fonts, Where glyphs
 //! live): each font run's tiles, loaded at power-on with the display off
-//! at its glyph numbers (glyph n at tile n, rv121 F1; stored as rows, each
+//! at its glyph numbers (glyph n is background id n, rv121 F1, lying where
+//! LCDC bit 4 clear puts it: ldh-ir `lir::background_address`; stored as rows, each
 //! written to both bit planes, font_rows.asm), and each run's remap
 //! table for [`ldh_ir::lir::TextPiece::Remap`] (fonts.asm ▸ TextRemap).
 
-use ldh_ir::lir::{Program, TextPiece};
+use ldh_ir::lir::{Program, TextPiece, background_runs};
 
 use crate::asm::{Asm, hex};
 use crate::banks::Unit;
@@ -15,10 +16,10 @@ pub(crate) const FONTS: &str = include_str!("fonts.asm");
 /// font_rows.asm, embedded where a run's tiles load as stored rows.
 pub(crate) const ROWS: &str = include_str!("font_rows.asm");
 
-/// The `$8000` block's first tile, where glyph numbers count from.
-const TILE_BLOCK: u32 = 0x8000;
 /// The bytes of one tile.
-const TILE_BYTES: u32 = 16;
+const TILE_BYTES: u32 = ldh_ir::lir::TILE_BYTES as u32;
+/// The rows stored for one tile (each written to both bit planes).
+const ROWS_PER_TILE: usize = 8;
 
 /// Font run `run`'s remap table's label.
 pub(crate) fn remap_label(run: u8) -> String {
@@ -90,18 +91,21 @@ pub(crate) fn init(a: &mut Asm, p: &Program) {
             a.op("ld [rROMB0], a");
         }
         a.op(format!("ld hl, {}", tiles_label(i)));
-        a.op(format!(
-            "ld de, {}",
-            hex((TILE_BLOCK + TILE_BYTES * u32::from(run.first)) as u16)
-        ));
-        match rows(&run.tiles) {
-            Some(r) => {
-                a.op(format!("ld bc, {}", r.len()));
-                a.op("call CopyRows2bpp");
-            }
-            None => {
-                a.op(format!("ld bc, {}", run.tiles.len()));
-                a.op("call CopyTiles");
+        // A run whose glyph ids cross 127 and 128 lies in two places; HL
+        // carries on from one copy to the next.
+        let tiles = run.tiles.len() / TILE_BYTES as usize;
+        let stored = rows(&run.tiles);
+        for (address, _, n) in background_runs(run.first, tiles) {
+            a.op(format!("ld de, {}", hex(address)));
+            match &stored {
+                Some(_) => {
+                    a.op(format!("ld bc, {}", n * ROWS_PER_TILE));
+                    a.op("call CopyRows2bpp");
+                }
+                None => {
+                    a.op(format!("ld bc, {}", n * TILE_BYTES as usize));
+                    a.op("call CopyTiles");
+                }
             }
         }
         if banked {

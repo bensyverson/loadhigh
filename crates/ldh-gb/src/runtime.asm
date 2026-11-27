@@ -156,7 +156,7 @@ ENDC
 ENDC
 	call ProgramInit        ; copies the tiles with the display off in every program
 IF !DEF(QUEUE)
-	ld a, $91               ; the boot ROM's LCDC: LCD on, BG on, tile data at $8000
+	ld a, $81               ; LCD on, BG on, BG tile data at $8800 (bit 4 clear: objects keep $8000)
 	ldh [rLCDC], a
 ENDC
 IF DEF(SOUND)

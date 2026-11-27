@@ -70,7 +70,7 @@ fn a_bases_address_and_frames_follow_the_tilesets_tiles() {
     let water = &p.anim_tiles.as_ref().unwrap().sets[0].decls[0];
     let b = &water.bases[0];
     // The base is kind 1 (w1): its tile is the tileset's first plus 1.
-    assert_eq!(b.dest, 0x8000 + (first + 1) * 16);
+    assert_eq!(b.dest, lir::background_address((first + 1) as u8));
     assert_eq!(b.bytes, 16);
     // Frames w1, w2, w3 are kinds 1, 2, 3 of the tileset's run.
     let run = p.tile_runs.iter().position(|r| u16::from(r.first) == first);
@@ -106,7 +106,7 @@ fn a_cell_16_base_is_one_64_byte_entry_and_its_tileset_starts_at_a_multiple_of_4
     assert_eq!(b.bytes, 64);
     assert_eq!(b.dest % 64, 0, "{:#x}", b.dest);
     // Kinds are four tiles each: t1 is kind 1, four tiles on.
-    assert_eq!(b.dest, 0x8000 + (u16::from(p.maps[0].first_tile) + 4) * 16);
+    assert_eq!(b.dest, lir::background_address(p.maps[0].first_tile + 4));
 }
 
 #[test]

@@ -1,12 +1,12 @@
 //! Tilesets on the ROM (04 §7 ▸ Scene start; 09 ▸ Shared types across the
 //! seam): each map tileset's tiles, loaded at power-on with the display
-//! off at the tile its maps' `first_tile` names, as a font's glyphs are
+//! off at the background id its maps' `first_tile` names, as a font's glyphs are
 //! (fonts.rs), so every cell of a map shows the pixels the interpreter
 //! draws. All of a game's tilesets are resident, each in the slots the
 //! lowering gave it (ldh-lower maps.rs), so a scene change swaps no tile
 //! data.
 
-use ldh_ir::lir::Program;
+use ldh_ir::lir::{Program, background_runs};
 
 use crate::asm::{Asm, hex};
 use crate::banks::Unit;
@@ -14,10 +14,8 @@ use crate::banks::Unit;
 /// tile_copy.asm, embedded where a font's or a tileset's tiles load.
 pub(crate) const TILE_COPY: &str = include_str!("tile_copy.asm");
 
-/// The `$8000` block's first tile, where tile numbers count from.
-const TILE_BLOCK: u32 = 0x8000;
 /// The bytes of one tile.
-const TILE_BYTES: u32 = 16;
+const TILE_BYTES: u32 = ldh_ir::lir::TILE_BYTES as u32;
 
 fn label(run: usize) -> String {
     format!("TilesetTiles{run}")
@@ -46,12 +44,15 @@ pub(crate) fn init(a: &mut Asm, p: &Program) {
             a.op("ld [rROMB0], a");
         }
         a.op(format!("ld hl, {}", label(i)));
-        a.op(format!(
-            "ld de, {}",
-            hex((TILE_BLOCK + TILE_BYTES * u32::from(run.first)) as u16)
-        ));
-        a.op(format!("ld bc, {}", run.tiles.len()));
-        a.op("call CopyTiles");
+        // A run whose ids cross 127 and 128 lies in two places; HL carries
+        // on from one copy to the next.
+        for (address, _, tiles) in
+            background_runs(u16::from(run.first), run.tiles.len() / TILE_BYTES as usize)
+        {
+            a.op(format!("ld de, {}", hex(address)));
+            a.op(format!("ld bc, {}", tiles * TILE_BYTES as usize));
+            a.op("call CopyTiles");
+        }
         if banked {
             a.op("pop af");
             a.op("ldh [hCurBank], a");

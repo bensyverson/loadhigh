@@ -94,9 +94,6 @@ Fns:
     the highest place a voice takes: three drums, or TOP
   fn cover(part: Part, k: u8, size: u8) -> u8
     the step whose note sounds at step k, plus 1; 0 if none does
-  fn room(part: Part, k: u8, size: u8) -> u8
-    the most steps the note at step k may last: up to the next note or the bar's
-    last step, never round the bar
   fn sounding(t: Track) -> bool
   fn key_of(note: u8) -> u8
     which of the twelve, 0 to 11
@@ -136,18 +133,9 @@ Procs:
     write a note at step k
   proc clear(inout pt: Part, size: u8, k: u8)
     empty a step, or end the longer note that reaches it
-  proc resize(inout pt: Part, size: u8, k: u8, len: u8)
-    set the length of the note at step k: one step at least, its room at most; a
-    note already longer may only shorten
-  proc repitch(inout pt: Part, size: u8, v: sound.Voice, k: u8, place: u8)
-    move the note at step k to a place, keeping its step and length
   proc tap(inout pt: Part, inout t: Track, c: Clock, key: Key, inst: Inst, v:
       sound.Voice, place: u8)
     sound a note now, and keep it on the nearest step
-  proc touch(inout pt: Part, inout t: Track, key: Key, inst: Inst, v:
-      sound.Voice, k: u8)
-    paused: sound the note already on step k and hold the key there, keeping its
-    length
   proc hold(inout pt: Part, t: Track, c: Clock)
     every tick the key stays down: the note grows a step at a time
   proc lift(inout t: Track, c: Clock, v: sound.Voice)

@@ -125,7 +125,7 @@ pub(crate) fn data(a: &mut Asm, p: &Program, file: &str) {
         a.op(format!("db {}, {}", c.cols, c.rows));
         a.op(format!("dw {tiles}"));
         a.op(format!("db {}, ${last:02X}", c.dirty_bytes()));
-        a.op(format!("dw {}", hex(0x8000 + c.first_tile * 16)));
+        a.op(format!("dw {}", c.first_tile));
         a.op(format!(
             "db {}, {}",
             u16::from(c.cols) * 8,

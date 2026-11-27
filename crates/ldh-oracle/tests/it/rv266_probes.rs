@@ -147,7 +147,9 @@ fn prerelease_fuzz_random_canvas_programs_agree() {
 // interpreter's `queue_dirty` (crates/ldh-interp/src/canvas.rs).
 
 use ldh_ir::Input;
-use ldh_oracle::gbcli::{Plan, Serve, Symbols, read_memory, run_rom_observed};
+use ldh_oracle::gbcli::{
+    Plan, Serve, Symbols, read_background_tiles, read_memory, run_rom_observed,
+};
 
 use crate::built_roms::build;
 use crate::support::{Case, gbcli, interpret, workdir};
@@ -458,7 +460,7 @@ fn landed(name: &str, src: &str, n: u32) -> Option<String> {
             last.push((
                 read_memory(s, c.dirty, u32::from(c.tiles().div_ceil(8)) + 2)?,
                 read_memory(s, c.buffer, bytes)?,
-                read_memory(s, 0x8000 + c.first_tile * 16, bytes)?,
+                read_background_tiles(s, c.first_tile, usize::from(c.tiles()))?,
             ));
         }
         Ok(())

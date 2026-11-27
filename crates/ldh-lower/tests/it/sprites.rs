@@ -1,6 +1,6 @@
 //! Leaf FMJucd: the sprites a host's converted art gives the lowering
-//! (`ldh_lower::lower_with_art`): each kind's sheet, its tiles placed past
-//! the game font's glyphs on even tiles, and the shadow OAM on a page past
+//! (`ldh_lower::lower_with_art`): each kind's sheet, its tiles placed from
+//! the objects' own tile 0 on even tiles, and the shadow OAM on a page past
 //! the write queue, which a program drawing sprites has even when it
 //! writes no text (the frame publication carries the OAM, 06 ▸ Interrupts
 //! step 2). A kind whose sheet has no art draws nothing; with no art the
@@ -52,12 +52,13 @@ fn pong_art() -> Vec<SheetArt> {
 }
 
 #[test]
-fn pong_with_its_art_places_each_sheet_past_the_font_on_even_tiles() {
+fn pong_with_its_art_places_each_sheet_from_object_tile_0_on_even_tiles() {
     let p = checked_lower("pong", &source("pong"), &pong_art()).unwrap();
     let s = p.sprites.as_ref().expect("Pong draws sprites");
-    // 25 glyphs (tiles 1 to 25, tile 0 blank), so the sheets start at 26.
+    // 25 glyphs take background ids 1 to 25; the objects' block is its own,
+    // so the sheets start at its tile 0.
     assert_eq!(p.font.len(), 25);
-    assert_eq!(s.first_tile, 26);
+    assert_eq!(s.first_tile, 0);
     assert_eq!(s.tiles.len(), 6 * 16);
     assert_eq!(s.kinds, vec![Some(0), Some(1)], "Paddle, then Ball");
     let paddle = &s.sheets[0];
@@ -66,8 +67,8 @@ fn pong_with_its_art_places_each_sheet_past_the_font_on_even_tiles() {
         ("paddle", 8, 32)
     );
     let tiles = |f: &[Object]| f.iter().map(|o| (o.dx, o.dy, o.tile)).collect::<Vec<_>>();
-    assert_eq!(tiles(&paddle.frames[0]), vec![(0, 0, 26), (0, 16, 28)]);
-    assert_eq!(tiles(&s.sheets[1].frames[0]), vec![(0, 0, 30)]);
+    assert_eq!(tiles(&paddle.frames[0]), vec![(0, 0, 0), (0, 16, 2)]);
+    assert_eq!(tiles(&s.sheets[1].frames[0]), vec![(0, 0, 4)]);
     assert_eq!((s.screen_width, s.screen_height, s.objects), (160, 144, 40));
 }
 
@@ -123,17 +124,16 @@ fn a_program_that_draws_sprites_and_writes_no_text_gets_the_queue() {
     let p = checked_lower("g", NO_TEXT, &art).unwrap();
     assert!(p.queue.is_some(), "the frame's publication carries the OAM");
     let s = p.sprites.as_ref().unwrap();
-    // No glyphs: the sheet starts at tile 2, the first even tile past the
-    // blank tile 0 (rv121 F1's ruling), and two kinds share it.
-    assert_eq!(s.first_tile, 2);
+    // The sheet starts at object tile 0 (the background's blank tile 0 is
+    // a different tile, rv121 F1), and two kinds share it.
+    assert_eq!(s.first_tile, 0);
     assert_eq!(s.sheets.len(), 1);
     assert_eq!(s.kinds, vec![Some(0), Some(0)]);
 }
 
-/// Two glyphs take tiles 1 and 2 (tile 0 blank), so the sheets start at
-/// the next even tile, 4.
+/// Two glyphs take background ids 1 and 2, which move no sheet.
 #[test]
-fn two_glyphs_put_the_sheets_at_tile_4() {
+fn two_glyphs_leave_the_sheets_at_tile_0() {
     let art = vec![sheet("dot", 8, 16, 2, vec![object(0, 0, 0)])];
     let text = NO_TEXT.replace(
         "  loop { wait 1 }",
@@ -141,7 +141,7 @@ fn two_glyphs_put_the_sheets_at_tile_4() {
     );
     let p = checked_lower("g", &text, &art).unwrap();
     assert_eq!(p.font.len(), 2);
-    assert_eq!(p.sprites.unwrap().first_tile, 4);
+    assert_eq!(p.sprites.unwrap().first_tile, 0);
 }
 
 #[test]
@@ -153,13 +153,13 @@ fn a_sheet_of_an_odd_tile_count_is_padded_to_an_even_one() {
     let p = checked_lower("pong", &source("pong"), &art).unwrap();
     let s = p.sprites.unwrap();
     assert_eq!(s.tiles.len(), 6 * 16);
-    assert_eq!(s.sheets[1].frames[0][0].tile, 30);
+    assert_eq!(s.sheets[1].frames[0][0].tile, 4);
 }
 
 #[test]
 fn sprite_tiles_past_the_object_block_are_refused_by_name() {
     let art = vec![
-        sheet("paddle", 8, 32, 240, vec![object(0, 0, 0)]),
+        sheet("paddle", 8, 32, 258, vec![object(0, 0, 0)]),
         sheet("ball", 8, 16, 2, vec![object(0, 0, 0)]),
     ];
     let e = checked_lower("pong", &source("pong"), &art).unwrap_err();

@@ -90,22 +90,23 @@ pub(crate) fn screen_differences_with(
     };
     run_rom(&mut serve, &plan, &input).unwrap();
     // The font's glyphs, in the tile data the background and the window
-    // read ($8000 on, LCDC bit 4), each row in both planes (shade 3).
+    // read (LCDC bit 4 clear: ids 0 to 127 at $9000, 128 up at $8800), each
+    // row in both planes (shade 3).
     let bytes: Vec<u8> = lir
         .font
         .iter()
         .flat_map(|&c| glyph_rows(c).into_iter().flat_map(|b| [b, b]))
         .collect();
-    if !bytes.is_empty() {
-        serve
-            .call(Op::Write(WriteArgs {
-                writes: vec![WriteArg {
-                    kind: WriteKind::Poke,
-                    target: format!("${:04X}", 0x8000 + 16 * u16::from(lir::FIRST_GLYPH)),
-                    bytes,
-                }],
-            }))
-            .unwrap();
+    let writes: Vec<WriteArg> = lir::background_runs(u16::from(lir::FIRST_GLYPH), lir.font.len())
+        .into_iter()
+        .map(|(address, at, n)| WriteArg {
+            kind: WriteKind::Poke,
+            target: format!("${address:04X}"),
+            bytes: bytes[at * 16..(at + n) * 16].to_vec(),
+        })
+        .collect();
+    if !writes.is_empty() {
+        serve.call(Op::Write(WriteArgs { writes })).unwrap();
     }
     let tag = format!("after-{ticks}");
     crate::rv168_probes::shot(&mut serve, &work, &tag);
