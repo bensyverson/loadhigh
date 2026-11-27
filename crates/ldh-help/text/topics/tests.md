@@ -17,7 +17,7 @@ runs the same inputs on it.
   set gold = 77            write any var or field before going on; before
                            the first tick, it lands before the scene's tick 0
   seed 7                   the random seed
-  sav "slot0.sav"          load a battery-save file, beside the .ldh
+  sav "slot0.sav"          load a save file, a path from the .ldh's folder, never absolute
   power_cycle              restart; only the save memory survives
 
 Test-only reads: scroll_x_at(line) and scroll_y_at(line) give the scroll a
@@ -78,5 +78,5 @@ test T1 "a press buys one" in Shop {
 }
 ```
 
-Codes: D-SAV-SPELLING, D-TEST-ONLY, D-TEST-WAITS
+Codes: D-SAV-ABSOLUTE, D-SAV-SPELLING, D-TEST-ONLY, D-TEST-WAITS
 See also: input, saving, raster

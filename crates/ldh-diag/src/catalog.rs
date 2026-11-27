@@ -611,6 +611,10 @@ catalog! {
         "sram is spelled sav in a test",
         "write sav (ldh fix rewrites it)",
         [];
+    SavAbsolute = "D-SAV-ABSOLUTE", Never,
+        "sav \"{path}\" is an absolute path, which only one machine has",
+        "write the path from this file's folder, such as sav \"saves/slot0.sav\"; .. reaches a folder games share",
+        [("path", "/tmp/slot0.sav")];
     CondSpelling = "D-COND-SPELLING", Always,
         "{written} is spelled {canonical}",
         "write {canonical} (ldh fix rewrites it)",

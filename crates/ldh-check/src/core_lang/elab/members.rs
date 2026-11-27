@@ -128,6 +128,10 @@ impl<'a> Elab<'a, '_> {
                     .collect::<Vec<_>>();
                 Err(self.unknown_named(&format!("{written}.{}", f.text), &near, at))
             }
+            Type::Ring(..) => {
+                let written = self.text(e.origin);
+                Err(self.ring_field(written, f.text, at))
+            }
             Type::Kind(_) | Type::Protocol(_) if f.text == "alive" => {
                 Ok((Box::new(TKind::Alive), Type::BOOL))
             }
@@ -414,6 +418,38 @@ impl<'a> Elab<'a, '_> {
             .expect("08's template for D-UNKNOWN-NAME")
         };
         self.report(d)
+    }
+
+    /// D-UNKNOWN-NAME for `written.member`, a ring's member read as a
+    /// field: every member of a ring is a call (03 ▸ ring), so the nearest
+    /// name is the call, `r.size()` for `r.size`.
+    fn ring_field(&mut self, written: &str, member: &str, at: Origin) -> Reported {
+        let name = format!("{written}.{member}");
+        let calls = crate::ring_method::CALLS;
+        let (near, remedy) = if calls.contains(&member) {
+            (
+                vec![format!("{name}()")],
+                format!("a ring's {member} is a call: write {name}()"),
+            )
+        } else {
+            let near = crate::nearest::closest(member, calls.iter().copied())
+                .into_iter()
+                .map(|m| format!("{written}.{m}()"))
+                .collect();
+            (near, crate::ring_method::MEMBERS_REMEDY.to_owned())
+        };
+        let d = if near.is_empty() {
+            self.catalog_also(Code::UnknownName, at, &[("name", &name)])
+        } else {
+            let joined = near.join(", ");
+            Diagnostic::from_catalog(
+                Code::UnknownName,
+                self.span(at.file.0, at.span),
+                &[("name", &name), ("nearest", &joined)],
+            )
+            .expect("08's template for D-UNKNOWN-NAME")
+        };
+        self.report(d.with_remedy(remedy))
     }
 
     /// D-UNKNOWN-NAME for `.member` at `at` where `ty`, a known type with

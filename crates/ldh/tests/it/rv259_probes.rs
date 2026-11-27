@@ -271,10 +271,12 @@ fn ldh_check_reads_no_sav_file() {
     assert_eq!(code, Some(0), "{text}");
 }
 
-/// An absolute `sav` path is read as given (Path::join keeps an absolute
-/// path whole), which 07 Revision 1536 does not say. Pins what happens.
+/// An absolute `sav` path is refused at `ldh check` (rulings ▸
+/// Hundred-twenty-eighth round 4, amending 07 Revision 1536, which read it
+/// as given): a test that passes on one machine only is no checked-in test.
+/// `ldh test` stops at the check, so the file is never read.
 #[test]
-fn an_absolute_sav_path_is_read_as_given() {
+fn an_absolute_sav_path_is_refused_at_check() {
     let typed = typed_of(GAME_8K);
     let elsewhere = scratch("abs-file", &[("good.sav", good_save(&typed, 777))]);
     let path = elsewhere.join("good.sav");
@@ -283,7 +285,26 @@ fn an_absolute_sav_path_is_read_as_given() {
         path.to_string_lossy()
     );
     let dir = scratch("abs", &[("g.ldh", format!("{GAME_8K}{test}").into_bytes())]);
-    let (code, text) = ldh(&dir, &["test", "g.ldh"], None);
+    for (verb, want) in [("check", 1), ("test", 4)] {
+        let (code, text) = ldh(&dir, &[verb, "g.ldh"], None);
+        assert_eq!(code, Some(want), "{verb}: {text}");
+        assert!(text.contains("D-SAV-ABSOLUTE"), "{verb}: {text}");
+    }
+}
+
+/// `..` is allowed in a `sav` path, so games can share a fixtures folder.
+#[test]
+fn a_sav_path_may_climb_out_of_the_files_folder() {
+    let typed = typed_of(GAME_8K);
+    let test = "test A \"up\" {\n  sav \"../fixtures/good.sav\"\n  tick 2\n  expect loaded && best == 777\n}\n";
+    let dir = scratch(
+        "dotdot",
+        &[
+            ("game/g.ldh", format!("{GAME_8K}{test}").into_bytes()),
+            ("fixtures/good.sav", good_save(&typed, 777)),
+        ],
+    );
+    let (code, text) = ldh(&dir.join("game"), &["test", "g.ldh"], None);
     assert_eq!(code, Some(0), "{text}");
 }
 

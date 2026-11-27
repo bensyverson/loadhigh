@@ -114,6 +114,7 @@ mod raster;
 mod recycle;
 mod renames;
 mod ring_method;
+mod sav_absolute;
 mod save_ram;
 mod save_slots;
 mod saved_tags;

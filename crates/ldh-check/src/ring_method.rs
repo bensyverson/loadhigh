@@ -8,6 +8,12 @@
 pub const RING_WRITES: &[&str] = &["push", "pop", "clear"];
 pub const RING_READS: &[&str] = &["size", "top"];
 
+/// Every member of a ring, each a call, in 03's order (03 ▸ ring).
+pub(crate) const CALLS: &[&str] = &["push", "pop", "top", "size", "clear"];
+
+/// The remedy for a ring member that is no call: what a ring has.
+pub(crate) const MEMBERS_REMEDY: &str = "a ring has push, pop, top, size and clear, each a call";
+
 /// D-OPTIONAL-RESULT's remedy where local `name` would hold `value`, a
 /// ring's `T?` (rulings ▸ Seventy-third round 7: unwrapped by `let … else`,
 /// 03:40, or given a default), `default` the default for `T` where one

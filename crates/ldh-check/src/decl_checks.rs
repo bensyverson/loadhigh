@@ -100,6 +100,7 @@ impl<'a> Decls<'a, '_> {
                 self.label = format!("test {name}");
                 self.test_scene(item);
                 self.test_seed_zero(item);
+                self.test_sav_absolute(item);
             }
             ItemKind::Record => {
                 self.label = format!("record {name}");
@@ -465,6 +466,28 @@ impl<'a> Decls<'a, '_> {
             let d = Diagnostic::from_catalog(Code::RngSeedZero, span.clone(), &[("stream", name)])
                 .expect("08's template, filled with its holes");
             self.push(crate::test_seed_zero::seed_1(d, span, t.text(source)));
+        }
+    }
+
+    /// D-SAV-ABSOLUTE at each `sav` of test `item` whose path is absolute
+    /// (rulings ▸ Hundred-twenty-eighth round 4; a test's statements stand
+    /// only at the top of its block, as `test_seed_zero` reads).
+    fn test_sav_absolute(&mut self, item: &Item<'a>) {
+        for s in item.script() {
+            let node = s.syntax();
+            let sav = node.words().next().map(|w| w.text) == Some("sav");
+            if s.kind() != ldh_syntax::ast::StmtKind::Test || !sav {
+                continue;
+            }
+            let Some(t) = node.tokens().find(|t| t.kind == TokenKind::String) else {
+                continue;
+            };
+            let path = crate::sav_absolute::value(t.text(node.source));
+            if let Some(d) =
+                crate::sav_absolute::diagnostic(self.parse.span(t.start, t.end()), &path)
+            {
+                self.push(d);
+            }
         }
     }
 

@@ -103,6 +103,7 @@ ldh help <CODE> shows one code's page:
   D-LOGIC-SPELLING                 error    {word} is spelled {op} in LoadHigh
   D-RANGE-SPELLING                 error    ... is spelled ..= in LoadHigh
   D-SAV-SPELLING                   error    sram is spelled sav in a test
+  D-SAV-ABSOLUTE                   error    sav "{path}" is an absolute path, which only one machine has
   D-COND-SPELLING                  error    {written} is spelled {canonical}
   D-ELSE-ON-NEW-LINE               error    {word} must share a line with the }} before it
   D-MAP-EDITS-OVERFLOW             error    map {map} recorded {edits} edits; capacity {capacity}

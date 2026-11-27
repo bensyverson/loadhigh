@@ -312,13 +312,33 @@ impl<'a> Elab<'a, '_> {
                 Some(None) => Err(self.seed_past_u16(node, at)),
                 None => Err(parser()),
             },
-            "sav" => Ok(TestStmt::Sav(token_string(node))),
+            "sav" => {
+                let path = token_string(node);
+                match self.sav_absolute(node, &path) {
+                    Some(r) => Err(r),
+                    None => Ok(TestStmt::Sav(path)),
+                }
+            }
             "power_cycle" => Ok(TestStmt::PowerCycle),
             _ => Err(self.defect(
                 at,
                 format!("not yet elaborated: the test statement {first}"),
             )),
         }
+    }
+
+    /// D-SAV-ABSOLUTE at `node`'s `sav` string, the path `path`, where it
+    /// is absolute (rulings ▸ Hundred-twenty-eighth round 4).
+    #[inline(never)]
+    fn sav_absolute(&mut self, node: Node<'a>, path: &str) -> Option<Reported> {
+        let t = node.tokens().find(|t| t.kind == TokenKind::String)?;
+        let at = self.token_origin(ldh_ir::ast::Span {
+            start: t.start as u32,
+            end: t.end() as u32,
+        });
+        let span = self.span(at.file.0, at.span);
+        let d = crate::sav_absolute::diagnostic(span, path)?;
+        Some(self.report(d))
     }
 
     /// D-RNG-SEED-ZERO at a test's `seed 0` (rulings ▸ Seventy-first round
@@ -407,7 +427,5 @@ fn token_of<'a>(node: Node<'a>, kind: TokenKind) -> Option<&'a str> {
 /// escapes read (review rv62 F4: `"dir\\one.sav"` is the path `dir\one.sav`,
 /// and `"a\""` ends in a quote).
 fn token_string(node: Node<'_>) -> String {
-    let text = token_of(node, TokenKind::String).unwrap_or_default();
-    let inner = text.strip_prefix('"').unwrap_or(text);
-    crate::glyphs::decoded(inner.strip_suffix('"').unwrap_or(inner))
+    crate::sav_absolute::value(token_of(node, TokenKind::String).unwrap_or_default())
 }
