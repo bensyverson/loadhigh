@@ -4,7 +4,8 @@
 Three views of one ROM built by `ldh build GAME --out DIR/NAME.gb` (its .sym, .map and
 .layout.json beside it), all through gbcli, from boot, in a fresh session of their own:
 
-  ticks   ROM [--frames N]     each logic tick's cost in M-cycles over frames 120..N (default 420),
+  ticks   ROM [--frames N] [--from F] [--series]
+                               each logic tick's cost in M-cycles over frames F (default 120)..N (default 420),
                                from gbcli's --frame-budget: a tick ends at the first frame in
                                which the CPU halts. Prints the count, mean, median, p90, worst, the
                                ticks over the 17,556 M frame, and a histogram in half frames.
@@ -53,20 +54,22 @@ def address(rom, name):
     return int(layout[name]["address"].lstrip("$"), 16)
 
 
-def ticks(rom, frames):
+def ticks(rom, frames, first=120, series=False):
     session = "rt" + uuid.uuid4().hex[:8]
     r = boot(rom, session, "--frames", str(frames), "--frame-budget", "--read", "u16[0x%X]" % address(rom, "ticks"))
     costs, acc = [], 0
-    for f in r["frame_budget"]["frames"][120:]:
+    for f in r["frame_budget"]["frames"][first:]:
         if f["lcd_off"]:
             continue
         acc += f["active_t"]
         if f["idle_t"] > 0:
             costs.append(acc // 4)
             acc = 0
+    if series:
+        print("in order:", " ".join(map(str, costs)))
     costs.sort()
     n = len(costs)
-    print("ticks: %d in %d frames (%.3f frames a tick)" % (n, frames - 120, (frames - 120) / max(n, 1)))
+    print("ticks: %d in %d frames (%.3f frames a tick)" % (n, frames - first, (frames - first) / max(n, 1)))
     print("mean %d M, median %d M, p90 %d M, worst %d M" % (sum(costs) // n, costs[n // 2], costs[int(n * 0.9)], costs[-1]))
     print("over a frame (%d M): %d of %d" % (FRAME_M, sum(1 for c in costs if c > FRAME_M), n))
     hist = collections.Counter(min(9, int(c / FRAME_M * 2)) for c in costs)
@@ -135,6 +138,8 @@ def main():
     t = sub.add_parser("ticks")
     t.add_argument("rom")
     t.add_argument("--frames", type=int, default=420)
+    t.add_argument("--from", dest="first", type=int, default=120, help="the first frame counted (default 120)")
+    t.add_argument("--series", action="store_true", help="also print each tick's cost, in order")
     s = sub.add_parser("steps")
     s.add_argument("rom")
     s.add_argument("var")
@@ -146,7 +151,7 @@ def main():
     p.add_argument("--frames", type=int, default=300)
     a = ap.parse_args()
     if a.verb == "ticks":
-        ticks(a.rom, a.frames)
+        ticks(a.rom, a.frames, a.first, a.series)
     elif a.verb == "steps":
         steps(a.rom, a.var, a.count, a.start)
     else:

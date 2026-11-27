@@ -2,35 +2,55 @@
 // 2026-11-10-music-app-interface.md ▸ The screens, Open 3). ui.ldh's map is the band view with no
 // notes, so a start draws what never changes at once.
 //
-// A tick's drawing is a few cells, because the program's own tick is long and every cell costs
-// (`ldh measure`): a cell is decided once and written once, and only if it differs from `seen`,
-// the tile number each map cell shows. `watch` finds what changed since its last look, and says
-// what to draw again as the smallest piece that holds it:
-//   `ev`: a column of one creature's roll, for a step whose note changed and for the two columns
-//   the playhead left and entered; `side`: the first four cells of a row, the cursor and the Z in
-//   the band view, a note's name in the creature view; `need`: a whole row, the banner, the
-//   header, and every row at a change of view.
-// What a creature's roll shows is `bc` in the band view, the tile for each cell but for the tint
-// of the playhead, and `nt` and `fl` in both, made by `refresh` when a button went down, the
-// playhead moved with a key held, or the pattern turned. While the band plays untouched that is a
-// few comparisons a tick, and a slow sweep (`heal`) draws every row over in the end.
-// A write is a queue entry, so a tick writes at most WRITES_A_TICK cells; a piece it stopped in
-// stays to draw. ui.ldh's tiles are written by scripts/music_ui.py from the mockup's rules and
-// the fonts in examples/music/fonts/.
+// The band plays at 120 bpm on the ROM only while every tick fits a frame, and the program's own tick
+// takes most of one (project/2026-11-26-music-tick-cost.md), so a tick that plays untouched draws a
+// handful of cells. A cell is decided once and written once, and only if it differs from `seen`, the
+// tile number each map cell shows; nothing is looked at twice, because each kind of piece keeps the
+// place it stopped, and the tick that ran out of room goes on from there. `watch` finds what changed
+// since its last look and marks the smallest piece that holds it:
+//   the playhead: the tint moves from the step it was drawn at to the step the playhead is at, the new
+//   one first (`tc`, `pu`); a playhead that outruns the drawing skips the steps between, and a cell
+//   drawn from there on agrees with `tc`, so no step is left tinted;
+//   columns: a step's column of the roll, for the creatures that changed in it, in a ring `ring`
+//   with a mask `mk` of who is to draw, and a sweep of all of them (`ca`) at a change of view;
+//   `side`: the first four cells of a row, the cursor and the Z in the band view, a note's name in
+//   the creature view; `need`: a whole row, the banner, the header, and every row at a change of view.
+// What a creature's roll shows is `bc` in the band view, the tile for each cell but for the tint of
+// the playhead, and `nt` and `fl` in both, made by `refresh` (a creature a tick, whole, while the song
+// is being worked on, four steps of one on a tick that drew nothing otherwise) when a button went
+// down, the playhead moved with a key held, or the pattern turned. While the band plays untouched a
+// tick draws CALM_WRITES cells at most, fewer the more creatures sing, since each sounding track
+// costs the sequencer's tick a little, and a step is 32 cells of the playhead's two columns, so a
+// song with all four singing sees its playhead hop. After a touch (`burst`) the rates are BUSY_* until what the touch left is drawn.
+// A tick that drew nothing does a little of a slow sweep (`heal`) that draws every row over in the
+// end. ui.ldh's tiles are written by scripts/music_ui.py from the mockup's rules and the fonts in
+// examples/music/fonts/.
 use std.sequencer
 
-let CALM_CELLS: u8 = 8                       // cells looked at each tick for the playhead: the program's own tick is already long
-let BUSY_CELLS: u8 = 16                      // and for a while after a change, when the song is being worked on
-let WRITES_A_TICK: u8 = 16                   // cells written each tick: a write is a queue entry of its own, and a tick's queue is small
+let CALM_LOOKS: u8 = 6                       // cells looked at each tick while the song plays untouched: the program's own tick is already long
+let CALM_WRITES: u8[5] = [5, 5, 4, 3, 2]    // and cells written, a queue entry each, by how many creatures are singing: each costs the tick about as much as a cell does
+let STEP_WRITES: u8 = 2                      // and on the tick a step begins: none where a creature sings, which may have notes to start besides
+let BUSY_LOOKS: u8 = 16                      // for a while after a change, when the song is being worked on
+let BUSY_WRITES: u8 = 16
 let ALL_ROWS: u32 = 262143                   // a bit for each of the map's 18 rows
 let BAND_ROWS: u32 = 262140                  // and for the band view's 16 roll rows
+let CBIT: u8[4] = [1, 2, 4, 8]               // a creature's bit in a mask
 var seen: u8[360]                            // the tile number each map cell shows, row by row
 var need: u32 = 262143                       // the rows to draw again, a bit each
 var side: u32 = 0                            // the rows whose first four cells to draw again
-var ev: u16[4]                               // each creature's roll columns to draw again, a bit each
+var mk: u8[16]                               // step k's creatures to draw again, a bit each; 0 where none
+var ring: u8[16]                             // the steps with a mask, in the order they were marked
+var rh: u8 = 0                               // the ring's first and how many it holds
+var rn: u8 = 0
+var ca: u8 = 16                              // a sweep of every column: the next step; 16 when done
+var tc: u8 = 255                             // the step the playhead's tint is drawn in, which every cell drawn is drawn by; 255: none
+var pu: u8 = 255                             // the step it left, still to wipe
+var pj: bool = false                         // and that wipe is the next column
+var pw: bool = false                         // the playhead moved: the tint is to move
 var bc: u8[256]                              // the band view's roll cell of creature i, tile row ty, step k, at i * 64 + ty * 16 + k: its place in BAND but for the playhead's tint
 var nt: u8[64]                               // creature i's step k, at i * 16 + k: the place plus 1 of the note that covers it, 0 if none
 var fl: u8[64]                               // and what the step is of it: bit 0 its first, bit 1 its last
+var ton: bool[14]                            // each note row of the creature view is the key's tonic
 var rs: bool[4]                              // each creature sits this pattern out, as drawn
 var bsig: u16 = 0                            // what the banner shows, apart from the play mark
 var hsig: u16 = 0                            // and the header
@@ -41,12 +61,45 @@ var play_seen: bool = false
 var pick_seen: u8 = 0
 var place_seen: u8 = 255
 var down_before: u8 = 0                      // the buttons that were down last tick
-var burst: u8 = 0                            // ticks more to draw at the busy rate
+var burst: bool = false                      // the song is being worked on, or a view just came: draw at the busy rate until what that left is drawn
 var sweep: u8 = 0                            // ticks, to look again at one creature and one row now and then
 var heal: u8 = 0                             // which, round the four creatures and the eighteen rows
+var due: bool = false                        // the sweep wants a tick that drew nothing
 var spent: u8 = 0                            // cells written this tick
 var looked: u8 = 0                           // cells looked at this tick
-var short: bool = false                      // this piece has a cell the tick had no room to write
+var look_to: u8 = 6                          // this tick's room for both
+var write_to: u8 = 5
+var ph: u8 = 0                               // the playhead this tick
+var wk: u8 = 255                             // the column in progress: its step, its creatures still to draw,
+var wm: u8 = 0
+var wi: u8 = 0                               // the creature it is on and its next cell
+var wt: u8 = 0
+var wx: u8 = 0                               // the column on the map, and in progress the cell's row, its place in `seen`, and in the band view its place in `bc`
+var cy: u8 = 0
+var cat: u16 = 0
+var ci: u8 = 0
+var wbg: u8 = 0                              // the column's tint in the band view; in the creature view the picked note's place plus 1, which of its steps it is
+var cn: u8 = 0
+var chd: bool = false
+var cpart: u8 = 0
+var c8: u8 = 0                               // and the beat's mark
+var sy: u8 = 255                             // the side in progress: its row and next cell
+var sx: u8 = 0
+var ry: u8 = 255                             // the row in progress: its row and next cell
+var rx: u8 = 0
+var rq: u8 = 0                               // creatures whose notes are to refresh, a bit each
+var rf: u8 = 255                             // the one in progress, its next step and what it carries on
+var rk: u8 = 0
+var r_note: u8 = 0
+var r_left: u8 = 0
+var r_any: bool = false
+var r_redo: bool = false
+var lb_y: u8 = 255                           // the row `lids` is the name cells of
+var lids: u8[4]
+var hw: u8 = 0                               // the creature view's header row: the creature's name, the role and the costume
+var hr: u8 = 0
+var hc: u8 = 0
+var hcost: u8 = 0
 
 fn playhead() -> u8 { return if clock.playing { clock.at } else { clock.step } }
 
@@ -70,50 +123,85 @@ proc cells(i: u8, k: u8, n: u8, f: u8) {     // creature i's step k holds note n
   }
 }
 
-proc refresh(i: u8) {                        // creature i's notes and rest as drawn, from the pattern heard: the columns that changed are to draw again
+proc mark(k: u8, m: u8) {                    // the creatures in m are to draw step k's column again
+  if k >= ca { return }                      // the sweep of every column has yet to reach it
+  let was = mk[k]
+  if was == 0 {
+    ring[(rh + rn) & 15] = k
+    rn += 1
+  }
+  mk[k] = was | m
+}
+
+proc mark_all(i: u8) {
+  for k in 0..16 { mark(k, CBIT[i]) }
+}
+
+proc refresh_start(i: u8) {                  // creature i's notes and rest as drawn, from the pattern heard: begun here, a few steps a tick by `refresh_run`
   let pt = piece.patterns[source].parts[i]
-  let b = i << 4
   let redo = rs[i] != pt.resting
   rs[i] = pt.resting
-  var changed = redo
+  r_any = redo
   if redo {
-    ev[i] = 65535
+    mark_all(i)
     side = side | rows_of(i)
   }
-  var note: u8 = 0
-  var left: u8 = 0
+  r_note = 0
+  r_left = 0
   var j: u8 = 16                             // a note that runs past the bar's end goes on from its start
   while j > 0 && pt.steps[j - 1].note == 0 max 16 { j -= 1 }
   if j > 0 {
     let len = if pt.steps[j - 1].len > 1 { pt.steps[j - 1].len } else { 1 }
     if len + j > 17 {
-      note = pt.steps[j - 1].note
-      left = len + j - 17
+      r_note = pt.steps[j - 1].note
+      r_left = len + j - 17
     }
   }
-  for k in 0..16 {
+  r_redo = redo
+  rf = i
+  rk = 0
+  rq = rq & (255 - CBIT[i])
+}
+
+proc refresh_run(n: u8) {                    // up to n steps of the creature in progress
+  let i = rf
+  let pt = piece.patterns[source].parts[i]
+  let b = i << 4
+  var k = rk
+  let to = min(k + n, 16)
+  while k < to max 16 {
     var f: u8 = 0
-    var n: u8 = 0
+    var m: u8 = 0
     let st = pt.steps[k].note
     if st != 0 {
-      note = st
-      left = if pt.steps[k].len > 1 { pt.steps[k].len } else { 1 }
+      r_note = st
+      r_left = if pt.steps[k].len > 1 { pt.steps[k].len } else { 1 }
       f = 1
     }
-    if left > 0 {
-      left -= 1
-      n = note
-      f += if left == 0 { 2 } else { 0 }
+    if r_left > 0 {
+      r_left -= 1
+      m = r_note
+      f += if r_left == 0 { 2 } else { 0 }
     }
-    if redo || nt[b + k] != n || fl[b + k] != f {
-      nt[b + k] = n
+    if r_redo || nt[b + k] != m || fl[b + k] != f {
+      nt[b + k] = m
       fl[b + k] = f
-      cells(i, k, n, f)
-      ev[i] = ev[i] | ((1 as u16) << k)
-      changed = true
+      cells(i, k, m, f)
+      mark(k, CBIT[i])
+      r_any = true
     }
+    k += 1
   }
-  if changed { burst = 12 }
+  rk = k
+  if k == 16 {
+    rf = 255
+    if r_any { burst = true }
+  }
+}
+
+proc refresh(i: u8) {                        // all of creature i's steps now
+  refresh_start(i)
+  refresh_run(16)
 }
 
 proc sign() {                                // what the banner and the header show, as the song stands
@@ -136,27 +224,31 @@ proc sign() {                                // what the banner and the header s
 
 proc watch() {                               // every tick: what the song or the buttons did since the last look
   let at = playhead()
-  var down: u8 = (held.a as u8) + ((held.b as u8) << 1) + ((held.up as u8) << 2) +
-    ((held.down as u8) << 3)
-  down += ((held.left as u8) << 4) + ((held.right as u8) << 5) + ((held.start as u8) << 6) +
-    ((held.select as u8) << 7)
+  ph = at
+  var down: u8 = 0
+  if held.a { down = 1 }
+  if held.b { down += 2 }
+  if held.up { down += 4 }
+  if held.down { down += 8 }
+  if held.left { down += 16 }
+  if held.right { down += 32 }
+  if held.start { down += 64 }
+  if held.select { down += 128 }
   let fresh = (down & (down ^ down_before)) != 0
   down_before = down
   let turned = shown != shown_seen || source != source_seen
-  if turned {
+  if turned {                                // every creature's notes, a creature a tick
     shown_seen = shown
     source_seen = source
-    for i in 0..4 { refresh(i) }
+    rq = 15
+    burst = true
   } else if fresh || (at != at_seen && (held.a || held.b)) {   // a key held writes at each step, the playhead moving
-    refresh(pick)
+    rq = rq | CBIT[pick]
+    burst = true
   }
   sweep = (sweep + 1) & 31
-  if sweep == 0 {                            // now and then: one creature's notes, the banner, and one row to draw over
-    refresh(heal & 3)
-    need = need | ((1 as u32) << (heal % 18))
-    heal = if heal == 35 { 0 } else { heal + 1 }
-  }
-  if turned || fresh || sweep == 0 { sign() }
+  if sweep == 0 { due = true }
+  if turned || fresh { sign() }
   if clock.playing != play_seen {
     play_seen = clock.playing
     if !close { need = need | 3 }
@@ -171,35 +263,30 @@ proc watch() {                               // every tick: what the song or the
     place_seen = place
   }
   if at != at_seen {
-    var two: u16 = (1 as u16) << at
-    if at_seen != 255 { two = two | ((1 as u16) << at_seen) }
-    for i in 0..4 { ev[i] = ev[i] | two }
+    pw = true
     at_seen = at
   }
 }
 
 // ---- a cell -------------------------------------------------------------------------------------
 
-proc put(x: u8, y: u8, id: u8) {             // draw a cell if it differs; past the tick's writes it waits for the next look
-  let at = ((y as u16) << 4) + ((y as u16) << 2) + (x as u16)
+proc put_at(x: u8, y: u8, at: u16, id: u8) { // draw a cell if it differs: the caller has room for it, and knows where `seen` has it
   looked += 1
   if seen[at] != id {
-    if spent < WRITES_A_TICK {
-      seen[at] = id
-      settile(stage, x, y, K[id])
-      spent += 1
-    } else {
-      short = true
-    }
+    seen[at] = id
+    settile(stage, x, y, K[id])
+    spent += 1
   }
 }
 
-fn tonic(place: u8) -> bool { return place % sequencer.size_of(piece.key.scale) == 0 }
+proc put(x: u8, y: u8, id: u8) {
+  put_at(x, y, ((y as u16) << 4) + ((y as u16) << 2) + (x as u16), id)
+}
 
-fn creature_id(p: u8, k: u8, at: u8, lit: bool) -> u8 {   // the creature view's roll cell of the picked creature, note row p, step k
+fn creature_id(p: u8, k: u8) -> u8 {         // the creature view's roll cell of the picked creature, note row p, step k
   var bg: u8 = 0
-  if lit { bg = 16 }
-  if k == at { bg = 32 }
+  if ton[p] { bg = 16 }
+  if k == tc { bg = 32 }
   if k > 0 && (k & 3) == 0 { bg += 8 }
   var part: u8 = 0
   let b = (pick << 4) + k
@@ -210,33 +297,106 @@ fn creature_id(p: u8, k: u8, at: u8, lit: bool) -> u8 {   // the creature view's
   return CREATURE[bg + part]
 }
 
-// ---- a column -----------------------------------------------------------------------------------
-
-proc column(i: u8, k: u8) {                  // creature i's roll at step k: four cells in the band view, fourteen, if it is the picked one, in the creature view
-  let at = playhead()
-  if close {
-    if i != pick { return }
-    for r in 0..14 {
-      let p = 13 - r
-      put(4 + k, 4 + r, creature_id(p, k, at, tonic(p)))
-    }
-    return
-  }
-  let bg: u8 = if k == at { 64 } else if k > 0 && (k & 3) == 0 { 32 } else { 0 }
-  let b = (i << 6) + k
-  for t in 0..4 { put(4 + k, 2 + (i << 2) + t, BAND[bc[b + (t << 4)] + bg]) }
+fn band_id(i: u8, ty: u8, k: u8) -> u8 {     // the band view's roll cell of creature i, tile row ty, step k
+  let bg: u8 = if k == tc { 64 } else if k > 0 && (k & 3) == 0 { 32 } else { 0 }
+  return BAND[bc[(i << 6) + (ty << 4) + k] + bg]
 }
 
-proc paint_columns() {                       // the columns to draw again, while the tick has cells left
-  let limit = if burst > 0 { BUSY_CELLS } else { CALM_CELLS }
-  for i in 0..4 {
-    while ev[i] != 0 && looked < limit max 16 {
-      var k: u8 = 0
-      while (ev[i] & ((1 as u16) << k)) == 0 max 16 { k += 1 }
-      short = false
-      column(i, k)
-      if short { return }
-      ev[i] = ev[i] ^ ((1 as u16) << k)
+// ---- a column -----------------------------------------------------------------------------------
+
+proc take_column() {                         // the next column to draw: the playhead's, the marked ones, then the sweep of all of them; `wk` is 255 if none
+  wk = 255
+  while wk == 255 max 40 {
+    if pj {                                  // the step the tint left
+      pj = false
+      if pu < ca {                           // (a step the sweep has yet to reach it draws as it should)
+        wk = pu
+        wm = if close { CBIT[pick] } else { 15 }
+      }
+    } else if pw {                           // the playhead moved: the tint goes to its step, and every cell drawn from here agrees; a move still under way is not left half done, so a playhead that outruns the drawing skips the steps between
+      pw = false
+      if tc != ph {
+        pu = tc
+        tc = ph
+        pj = true
+        if ph < ca {
+          wk = ph
+          wm = if close { CBIT[pick] } else { 15 }
+        }
+      }
+    } else if rn > 0 {
+      let k = ring[rh]
+      rh = (rh + 1) & 15
+      rn -= 1
+      var m = mk[k]
+      mk[k] = 0
+      if close { m = m & CBIT[pick] }
+      if m != 0 {
+        wk = k
+        wm = m
+      }
+    } else if ca < 16 {
+      wk = ca
+      wm = if close { CBIT[pick] } else { 15 }
+      ca += 1
+    } else { return }
+    wi = 0
+    wt = 0
+  }
+}
+
+proc paint_columns() {                       // the columns to draw, while the tick has room
+  while looked < look_to && spent < write_to max 40 {
+    if wk == 255 {
+      take_column()
+      if wk == 255 { return }
+      wx = 4 + wk
+      if close {
+        let b = (pick << 4) + wk
+        let f = fl[b]
+        cn = nt[b]
+        cpart = if f == 3 { 4 } else if f == 1 { 1 } else if f == 2 { 3 } else { 2 }
+        c8 = if wk > 0 && (wk & 3) == 0 { 8 } else { 0 }
+        chd = wk == tc
+        cy = 4
+        cat = 80 + (wx as u16)
+      } else {
+        wt = 4                               // no creature yet
+      }
+    }
+    if close {
+      let p = 13 - wt
+      var bg: u8 = if chd { 32 } else if ton[p] { 16 } else { 0 }
+      bg += c8
+      if cn == p + 1 { bg += cpart }
+      put_at(wx, cy, cat, CREATURE[bg])
+      cy += 1
+      cat += 20
+      wt += 1
+      if wt == 14 { wk = 255 }
+    } else {
+      if wt == 4 {                           // the next creature in the mask
+        while (wm & 1) == 0 max 4 {
+          wm = wm >> 1
+          wi += 1
+        }
+        wt = 0
+        wbg = if wk == tc { 64 } else if wk > 0 && (wk & 3) == 0 { 32 } else { 0 }
+        ci = (wi << 6) + wk
+        cy = 2 + (wi << 2)
+        cat = (((cy as u16) << 4) + ((cy as u16) << 2)) + (wx as u16)
+      }
+      put_at(wx, cy, cat, BAND[bc[ci] + wbg])
+      cy += 1
+      cat += 20
+      wt += 1
+      if wt == 4 {
+        wm = wm >> 1
+        wi += 1
+        if wm == 0 { wk = 255 }
+      } else {
+        ci += 16
+      }
     }
   }
 }
@@ -247,133 +407,150 @@ fn number_at(x: u8, y: u8) -> u8 {           // the pattern number, top right, a
   return NUMERALS[(min(shown, 7) << 2) + (y << 1) + (x - 18)]
 }
 
-proc banner(y: u8) {                         // the band view's row 0 or 1
-  for x in 0..20 {
-    var id = BAR
-    if x < WORD_LEN[0] {                     // the song's name
-      id = if y == 1 { BOTTOM[WORD_AT[0] + x] } else { TOP[WORD_AT[0] + x] }
-    } else if x >= 8 && x < 16 {             // dots: the pattern shown large, the changed ones medium, the rest small
-      var size: u8 = 2
-      if piece.patterns[x - 8].own { size = 1 }
-      if x - 8 == shown { size = 0 }
-      id = DOTS[(size << 1) + y]
-    } else if x == 16 && clock.playing {
-      id = PLAY[y]
-    } else if x >= 18 {
-      id = number_at(x, y)
-    }
-    put(x, y, id)
+proc banner_cell(x: u8, y: u8) {             // the band view's row 0 or 1
+  var id = BAR
+  if x < WORD_LEN[0] {                       // the song's name
+    id = if y == 1 { BOTTOM[WORD_AT[0] + x] } else { TOP[WORD_AT[0] + x] }
+  } else if x >= 8 && x < 16 {               // dots: the pattern shown large, the changed ones medium, the rest small
+    var size: u8 = 2
+    if piece.patterns[x - 8].own { size = 1 }
+    if x - 8 == shown { size = 0 }
+    id = DOTS[(size << 1) + y]
+  } else if x == 16 && clock.playing {
+    id = PLAY[y]
+  } else if x >= 18 {
+    id = number_at(x, y)
   }
+  put(x, y, id)
 }
 
-proc band_side(y: u8) {                      // a band row's creature's cell: the cursor, or a Z where it sleeps
+proc band_side(x: u8, y: u8) {               // a band row's creature's cell: the cursor, or a Z where it sleeps
   let i = (y - 2) >> 2
-  let ty = (y - 2) & 3
-  let picked = i == pick
-  for x in 0..3 { put(x, y, 0) }
-  if rs[i] && ty < 2 {                       // asleep: a Z, then a z
-    put(3, y, SLEEP[ty + if picked { 2 } else { 0 }])
+  if x < 3 {
+    put(x, y, 0)
   } else {
-    put(3, y, if picked { CURSOR } else { 0 })
-  }
-}
-
-proc band_row(y: u8) {                       // map rows 2 to 17: four creatures of four tile rows
-  band_side(y)
-  let at = playhead()
-  let i = (y - 2) >> 2
-  let ty = (y - 2) & 3
-  for k in 0..16 {
-    let bg: u8 = if k == at { 64 } else if k > 0 && (k & 3) == 0 { 32 } else { 0 }
-    put(4 + k, y, BAND[bc[(i << 6) + (ty << 4) + k] + bg])
-  }
-}
-
-proc header(y: u8) {                         // the creature view's rows 0 to 3
-  let w = 1 + FIRST[pick] + min(piece.lineup[pick], SIZE[pick] -| 1)     // the creature's name, after the song's
-  let r = ROLE_AT[pick]
-  let c = piece.patterns[source].parts[pick].trick as u8
-  let costume_at = 5 + ROLE_LEN[pick]
-  for x in 0..20 {
-    var id = BAR
-    if x < 4 {
-      id = GROUND
-    } else if y < 2 {
-      if x >= 18 {
-        id = number_at(x, y)
-      } else if x - 4 < WORD_LEN[w] {
-        id = if y == 1 { BOTTOM[WORD_AT[w] + x - 4] } else { TOP[WORD_AT[w] + x - 4] }
-      }
-    } else if y == 2 {                       // the voice, the role and the costume
-      if x == 4 {
-        id = HEAD_VOICE[pick]
-      } else if x < costume_at {
-        id = ROLE[r + x - 5]
-      } else if x - costume_at < COSTUME_LEN[c] {
-        id = COSTUME[COSTUME_AT[c] + x - costume_at]
-      }
+    let ty = (y - 2) & 3
+    let picked = i == pick
+    if rs[i] && ty < 2 {                     // asleep: a Z, then a z
+      put(3, y, SLEEP[ty + if picked { 2 } else { 0 }])
+    } else {
+      put(3, y, if picked { CURSOR } else { 0 })
     }
-    put(x, y, id)
   }
+}
+
+proc header_cell(x: u8, y: u8) {             // the creature view's rows 0 to 3
+  if x == 0 {
+    hw = 1 + FIRST[pick] + min(piece.lineup[pick], SIZE[pick] -| 1)     // the creature's name, after the song's
+    hr = ROLE_AT[pick]
+    hc = piece.patterns[source].parts[pick].trick as u8
+    hcost = 5 + ROLE_LEN[pick]
+  }
+  var id = BAR
+  if x < 4 {
+    id = GROUND
+  } else if y < 2 {
+    if x >= 18 {
+      id = number_at(x, y)
+    } else if x - 4 < WORD_LEN[hw] {
+      id = if y == 1 { BOTTOM[WORD_AT[hw] + x - 4] } else { TOP[WORD_AT[hw] + x - 4] }
+    }
+  } else if y == 2 {                         // the voice, the role and the costume
+    if x == 4 {
+      id = HEAD_VOICE[pick]
+    } else if x < hcost {
+      id = ROLE[hr + x - 5]
+    } else if x - hcost < COSTUME_LEN[hc] {
+      id = COSTUME[COSTUME_AT[hc] + x - hcost]
+    }
+  }
+  put(x, y, id)
 }
 
 let LETTER: u8[12] = [3, 3, 4, 4, 5, 6, 6, 7, 7, 1, 1, 2]    // a note's letter as LABEL counts glyphs: A is 1
 let SHARPED: bool[12] = [false, true, false, true, false, false, true, false, true, false, true,
   false]
 
-proc label(y: u8, p: u8) {                   // a note row's name in the dark column: "C4" or "F#5", the picked one pointed at
-  let n = sequencer.tone(piece.key, piece.insts[pick].low, p)
-  let k = sequencer.key_of(n)
-  let style: u8 = if p == place { 2 } else if tonic(p) { 1 } else { 0 }
-  let base = style << 4
-  let digit = 8 + min(sequencer.octave_of(n), 7)
-  put(0, y, LABEL[base + LETTER[k]])
-  if SHARPED[k] {
-    put(1, y, LABEL[base + 8])
-    put(2, y, LABEL[base + digit])
-  } else {
-    put(1, y, LABEL[base + digit])
-    put(2, y, LABEL[base])
+proc label_cell(x: u8, y: u8) {              // a note row's name in the dark column: "C4" or "F#5", the picked one pointed at
+  if lb_y != y {                             // its four cells are made once a tick
+    lb_y = y
+    let p = 17 - y
+    let n = sequencer.tone(piece.key, piece.insts[pick].low, p)
+    let k = sequencer.key_of(n)
+    let style: u8 = if p == place { 2 } else if ton[p] { 1 } else { 0 }
+    let base = style << 4
+    let digit = 8 + min(sequencer.octave_of(n), 7)
+    lids[0] = LABEL[base + LETTER[k]]
+    if SHARPED[k] {
+      lids[1] = LABEL[base + 8]
+      lids[2] = LABEL[base + digit]
+    } else {
+      lids[1] = LABEL[base + digit]
+      lids[2] = LABEL[base]
+    }
+    lids[3] = if style == 2 { ARROW } else { LABEL[base] }
   }
-  put(3, y, if style == 2 { ARROW } else { LABEL[base] })
+  put(x, y, lids[x])
 }
 
-proc creature_row(y: u8) {                   // map rows 4 to 17: fourteen notes, the highest on top
-  let p = 13 - (y - 4)
-  label(y, p)
-  let at = playhead()
-  let lit = tonic(p)
-  for k in 0..16 { put(4 + k, y, creature_id(p, k, at, lit)) }
+proc cell(x: u8, y: u8) {                    // the cell at column x of map row y, as the view draws it
+  if close {
+    if y < 4 {
+      header_cell(x, y)
+    } else if x < 4 {
+      label_cell(x, y)
+    } else {
+      put(x, y, creature_id(17 - y, x - 4))
+    }
+  } else if y < 2 {
+    banner_cell(x, y)
+  } else if x < 4 {
+    band_side(x, y)
+  } else {
+    put(x, y, band_id((y - 2) >> 2, (y - 2) & 3, x - 4))
+  }
 }
 
 proc paint_sides() {                         // the rows whose first four cells are to draw again
-  if side == 0 { return }
-  for y in 2..18 {
-    if looked >= BUSY_CELLS { return }
-    if (side & ((1 as u32) << y)) != 0 {
-      short = false
-      if close {
-        if y >= 4 { label(y, 17 - y) }
-      } else {
-        band_side(y)
+  while looked < look_to && spent < write_to max 40 {
+    if sy == 255 {
+      if side == 0 { return }
+      var m = side
+      var y: u8 = 0
+      while (m & 1) == 0 max 18 {
+        m = m >> 1
+        y += 1
       }
-      if !short { side = side ^ ((1 as u32) << y) }
+      side = side & (side - 1)
+      if !close || y >= 4 {
+        sy = y
+        sx = 0
+      }
+    } else {
+      if close { label_cell(sx, sy) } else { band_side(sx, sy) }
+      sx += 1
+      if sx == 4 { sy = 255 }
     }
   }
 }
 
-proc paint_rows() {                          // the first row to draw again, if the tick has cells left
-  if need == 0 { return }
-  for y in 0..18 {
-    if looked >= BUSY_CELLS { return }
-    if (need & ((1 as u32) << y)) != 0 {
-      short = false
-      if close {
-        if y < 4 { header(y) } else { creature_row(y) }
-      } else {
-        if y < 2 { banner(y) } else { band_row(y) }
+proc paint_rows() {                          // the first row to draw again, while the tick has room
+  while looked < look_to && spent < write_to max 40 {
+    if ry == 255 {
+      if need == 0 { return }
+      var m = need
+      var y: u8 = 0
+      while (m & 1) == 0 max 18 {
+        m = m >> 1
+        y += 1
       }
-      if !short { need = need ^ ((1 as u32) << y) }
+      need = need & (need - 1)
+      ry = y
+      rx = 0
+    } else {
+      cell(rx, ry)
+      rx += 1
+      if rx == 20 { ry = 255 }
     }
   }
 }
@@ -381,15 +558,23 @@ proc paint_rows() {                          // the first row to draw again, if 
 // ---- the scene's calls --------------------------------------------------------------------------
 
 proc redraw() {                              // a change of view: the band view's columns and sides, or every row of the creature view, drawn from what they show now
-  burst = 120
+  burst = true
+  for k in 0..16 { mk[k] = 0 }
+  rn = 0
+  wk = 255
+  sy = 255
+  ry = 255
+  pj = false
+  pw = false
+  tc = playhead()                            // what the cells drawn from here show is the tint where the playhead is
   if close {
     need = ALL_ROWS
     side = 0
-    for i in 0..4 { ev[i] = 0 }
+    ca = 16
   } else {
     need = 3
     side = BAND_ROWS
-    for i in 0..4 { ev[i] = 65535 }
+    ca = 0
   }
 }
 
@@ -407,6 +592,15 @@ proc start_drawing(part: u8) {               // the scene's first four ticks, a 
     fl[(part << 4) + k] = 0
   }
   rs[part] = false
+  if part == 0 {                             // the key's tonic rows, which the view's cells read: it changes only in the options
+    let size = sequencer.size_of(piece.key.scale)
+    for p in 0..14 { ton[p] = false }
+    var p: u8 = 0
+    while p < 14 max 14 {
+      ton[p] = true
+      p += size
+    }
+  }
   if part == 3 {
     at_seen = 255
     shown_seen = 8
@@ -415,16 +609,65 @@ proc start_drawing(part: u8) {               // the scene's first four ticks, a 
     place_seen = 255
     down_before = 0
     play_seen = clock.playing
+    rq = 0
+    rf = 255
     redraw()
+    if !close {                              // the map starts as the band view with no notes and no playhead: nothing in the roll to draw until a note is found
+      ca = 16
+      tc = 255
+      pw = true
+    }
+  }
+}
+
+proc idle() {                                // a tick that drew nothing: a little of the slow sweep, one piece a tick
+  if rf != 255 {
+    refresh_run(4)
+  } else if rq != 0 {
+    var i: u8 = 0
+    while (rq & CBIT[i]) == 0 max 4 { i += 1 }
+    refresh_start(i)
+  } else if due {
+    due = false
+    rq = rq | CBIT[heal & 3]
+    need = need | ((1 as u32) << (heal % 18))
+    heal = if heal == 35 { 0 } else { heal + 1 }
+    sign()
   }
 }
 
 proc paint_some() {                          // every tick: what changed, then the sides, the columns and the rows to draw again
   spent = 0
   looked = 0
+  lb_y = 255
   watch()
+  if burst {
+    look_to = BUSY_LOOKS
+    write_to = BUSY_WRITES
+  } else {
+    look_to = CALM_LOOKS
+    var singers: u8 = 0
+    if tracks[0].note != 0 { singers += 1 }
+    if tracks[1].note != 0 { singers += 1 }
+    if tracks[2].note != 0 { singers += 1 }
+    if tracks[3].note != 0 { singers += 1 }
+    write_to = CALM_WRITES[singers]
+    if clock.fresh { write_to = if singers == 0 { STEP_WRITES } else { 0 } }
+  }
+  if burst {                                 // work in hand: the notes are refreshed a creature a tick, whole
+    if rf == 255 && rq != 0 {
+      var i: u8 = 0
+      while (rq & CBIT[i]) == 0 max 4 { i += 1 }
+      refresh_start(i)
+    }
+    if rf != 255 { refresh_run(16) }
+  }
   paint_sides()
   paint_columns()
   paint_rows()
-  if burst > 0 { burst -= 1 }
+  if burst {
+    if rn == 0 && wk == 255 && ca >= 16 && need == 0 && side == 0 && ry == 255 && sy == 255 && rq == 0 && rf == 255 { burst = false }
+  } else if looked == 0 && !clock.fresh {
+    idle()
+  }
 }

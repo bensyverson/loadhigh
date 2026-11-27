@@ -457,3 +457,14 @@ Since leaf `Nl77o3` the ROM runs LCDC bit 4 clear: background ids 0 to 127 lie a
 ## 2026-11-27 — A tall Pixelify glyph that reads as another letter may be center sampling, not a decoder bug
 
 The music app's names sheets drew B as G and H as N (leaf ShlMyH). The TrueType decoder (glyf, gvar) was right: every glyph matches woodcase's own render at 112 px to within 2 px. Pixelify at 14 and 16 px is off its own pixel grid, so sampling only a pixel's center falls inside a 0.5 px notch or bridges a 0.7 px gap; `scripts/music_fonts.py` now samples the names' pixel area (`AREA`). Check geometry at a large size against `woodcase shot` of a one-glyph .umbra before blaming a decoder.
+## 2026-11-27 — The music app's empty default song hides most of the tick: a song with notes costs 3k to 14k more
+
+`ldh build` of the music app plays the default song, which has no notes, so `rom_ticks.py ticks` there reads a floor of 10.5k M a tick (no drawing at all); with notes in all four rows the same ROM with drawing off runs 13k a tick, and a tick that starts two or three notes at once 22k to 25k (`sequencer.carry`/`settle`/`begin`, `singing`, a `DivU16` a tick), over the 17,556 frame before a single cell is drawn. A tempo or budget measured only on the default song is optimistic: build a copy whose `defaults()` sets notes (leaf phzzlw's scratch variants did, `steps[k].note`/`.len` for each creature) and measure that too. draw.ldh's `CALM_WRITES` is by how many `tracks[i].note` are nonzero for this reason.
+
+## 2026-11-27 — A `while … max N` counts every pass, and a bool cast in a sum costs about 60 M
+
+A loop that picks the next row or column and then draws its cells counts both as passes: draw.ldh's `paint_columns` first ran with `max 17` (16 cells and a pick) and stopped at tick 6 with `LoopBound`; give it room for the picks too. And `(held.a as u8) + ((held.b as u8) << 1) + …` over eight buttons cost 720 M a tick as `watch`'s first lines, where eight `if held.x { down += k }` cost 340: the compiler passes a cast through hT0 temporaries, a branch is a load and a jump.
+
+## 2026-11-27 — music_sound_rom's mutant copied a fixed list of the app's files
+
+`prerelease_a_rom_that_writes_another_envelope_diverges_at_the_first_such_write` copied `draw.ldh` and `ui.ldh` into its mutant folder and so failed with "solo is not declared" since the screens commit added screens.ldh, pick.ldh, flair.ldh and opts.ldh; it lists them now. A folder-wide program is built from every `.ldh` in it, so a test that copies a game's files by name goes stale with each file the game gains.

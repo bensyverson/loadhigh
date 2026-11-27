@@ -2311,3 +2311,68 @@ test M57 "the creature view's costume is the trick of the pattern heard: a patte
   expect close
   expect tile_at(stage, 8, 2) == K[COSTUME[COSTUME_AT[1]]]
 }
+
+test M58 "a playhead the drawing cannot keep up with leaves no step tinted: with all four rows singing a tick draws two cells, and when the band stops the one step tinted is the step it stands on" {
+  tick 60
+  set piece.patterns[0].parts[0].steps[0].note = 8
+  set piece.patterns[0].parts[0].steps[0].len = 16
+  set piece.patterns[0].parts[1].steps[0].note = 6
+  set piece.patterns[0].parts[1].steps[0].len = 16
+  set piece.patterns[0].parts[2].steps[0].note = 4
+  set piece.patterns[0].parts[2].steps[0].len = 16
+  set piece.patterns[0].parts[3].steps[0].note = 1
+  set piece.patterns[0].parts[3].steps[0].len = 16
+  tick 400
+  expect tracks[0].note != 0 && tracks[1].note != 0 && tracks[2].note != 0 && tracks[3].note != 0
+  press start
+  tick 80
+  expect !clock.playing
+  expect clock.step == 13
+  expect tile_at(stage, 4, 3) != K[BAND[0]] && tile_at(stage, 4, 8) != K[BAND[0]] &&
+    tile_at(stage, 4, 12) != K[BAND[0]] && tile_at(stage, 4, 17) != K[BAND[0]]
+  expect tile_at(stage, 4, 5) == K[BAND[128]] && tile_at(stage, 5, 5) == K[BAND[128]] &&
+    tile_at(stage, 6, 5) == K[BAND[128]] && tile_at(stage, 7, 5) == K[BAND[128]] &&
+    tile_at(stage, 8, 5) == K[BAND[160]] && tile_at(stage, 9, 5) == K[BAND[128]] &&
+    tile_at(stage, 10, 5) == K[BAND[128]] && tile_at(stage, 11, 5) == K[BAND[128]] &&
+    tile_at(stage, 12, 5) == K[BAND[160]] && tile_at(stage, 13, 5) == K[BAND[128]] &&
+    tile_at(stage, 14, 5) == K[BAND[128]] && tile_at(stage, 15, 5) == K[BAND[128]] &&
+    tile_at(stage, 16, 5) == K[BAND[160]] && tile_at(stage, 17, 5) == K[BAND[192]] &&
+    tile_at(stage, 18, 5) == K[BAND[128]] && tile_at(stage, 19, 5) == K[BAND[128]]
+  expect tile_at(stage, 4, 15) == K[BAND[0]] && tile_at(stage, 5, 15) == K[BAND[0]] &&
+    tile_at(stage, 6, 15) == K[BAND[0]] && tile_at(stage, 7, 15) == K[BAND[0]] &&
+    tile_at(stage, 8, 15) == K[BAND[32]] && tile_at(stage, 9, 15) == K[BAND[0]] &&
+    tile_at(stage, 10, 15) == K[BAND[0]] && tile_at(stage, 11, 15) == K[BAND[0]] &&
+    tile_at(stage, 12, 15) == K[BAND[32]] && tile_at(stage, 13, 15) == K[BAND[0]] &&
+    tile_at(stage, 14, 15) == K[BAND[0]] && tile_at(stage, 15, 15) == K[BAND[0]] &&
+    tile_at(stage, 16, 15) == K[BAND[32]] && tile_at(stage, 17, 15) == K[BAND[64]] &&
+    tile_at(stage, 18, 15) == K[BAND[0]] && tile_at(stage, 19, 15) == K[BAND[0]]
+}
+
+test M59 "a change of view over a band that plays draws the playhead where it is, in either view, and no other step is tinted" {
+  tick 100
+  press a
+  tick 90
+  expect close
+  press start
+  tick 60
+  expect clock.step == 9
+  expect tile_at(stage, 4, 4) == K[CREATURE[0]] && tile_at(stage, 5, 4) == K[CREATURE[0]] &&
+    tile_at(stage, 6, 4) == K[CREATURE[0]] && tile_at(stage, 7, 4) == K[CREATURE[0]] &&
+    tile_at(stage, 8, 4) == K[CREATURE[8]] && tile_at(stage, 9, 4) == K[CREATURE[0]] &&
+    tile_at(stage, 10, 4) == K[CREATURE[0]] && tile_at(stage, 11, 4) == K[CREATURE[0]] &&
+    tile_at(stage, 12, 4) == K[CREATURE[8]] && tile_at(stage, 13, 4) == K[CREATURE[32]] &&
+    tile_at(stage, 14, 4) == K[CREATURE[0]] && tile_at(stage, 15, 4) == K[CREATURE[0]] &&
+    tile_at(stage, 16, 4) == K[CREATURE[8]] && tile_at(stage, 17, 4) == K[CREATURE[0]] &&
+    tile_at(stage, 18, 4) == K[CREATURE[0]] && tile_at(stage, 19, 4) == K[CREATURE[0]]
+  press select
+  tick 90
+  expect !close
+  expect tile_at(stage, 4, 15) == K[BAND[0]] && tile_at(stage, 5, 15) == K[BAND[0]] &&
+    tile_at(stage, 6, 15) == K[BAND[0]] && tile_at(stage, 7, 15) == K[BAND[0]] &&
+    tile_at(stage, 8, 15) == K[BAND[32]] && tile_at(stage, 9, 15) == K[BAND[0]] &&
+    tile_at(stage, 10, 15) == K[BAND[0]] && tile_at(stage, 11, 15) == K[BAND[0]] &&
+    tile_at(stage, 12, 15) == K[BAND[32]] && tile_at(stage, 13, 15) == K[BAND[64]] &&
+    tile_at(stage, 14, 15) == K[BAND[0]] && tile_at(stage, 15, 15) == K[BAND[0]] &&
+    tile_at(stage, 16, 15) == K[BAND[32]] && tile_at(stage, 17, 15) == K[BAND[0]] &&
+    tile_at(stage, 18, 15) == K[BAND[0]] && tile_at(stage, 19, 15) == K[BAND[0]]
+}

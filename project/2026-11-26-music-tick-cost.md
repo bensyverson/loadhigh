@@ -116,3 +116,75 @@ gbcli run --dir DIR --session s --frames 300 --profile --top 90 --read 'u16[0xC0
 
 `python3 -I scripts/rom_ticks.py ticks|steps|profile` produced the tables above (the base ROM was built from
 b4785699's tree, the after ROM from this leaf's).
+
+## Leaf phzzlw: the drawing spread (base commit 3c5c8c02, 2026-11-27)
+
+Option A, done in `crates/ldh-interp/tests/it/music_app/draw.ldh` alone (music.ldh and 05's block are
+untouched). A tick that plays untouched now draws at most `CALM_WRITES` cells, and no piece of
+drawing is looked at twice:
+
+- **The playhead is a move of one tint, not two redraws.** `tc` is the step the tint is drawn at, and
+  every cell any path draws agrees with it (`band_id`, `creature_id`), so no step is left tinted. A
+  move draws the new step's column, then wipes the old (`pw`, `pj`, `pu`: 32 cells a step in the band
+  view, 28 in the creature view); a playhead that outruns the drawing skips the steps between instead
+  of queueing stale columns.
+- **Columns, sides and rows keep the place they stopped.** `paint_columns` draws a column's cells
+  with running indexes (no `y * 20 + x`, no `<< k`), the sides and rows are cell spans (`sy/sx`,
+  `ry/rx`), `put_at` has no `short` and nothing is re-looked at. A changed step is a bit in `mk[k]`
+  and an entry in a 16-slot ring; a change of view sweeps `ca` over the 16 steps.
+- **`refresh` is resumable** (`refresh_start`, `refresh_run`): a pattern turn or the startup refreshes a
+  creature a tick (`rq`), a held key or a press the picked one at once, and the slow sweep (`heal`) four
+  steps of one creature on a tick that drew nothing. The startup no longer marks every column, since
+  ui.ldh's map is already the band view with no notes.
+- **The rate follows the load.** `burst` (a touch, a change of view, a changed note) draws 16 cells a tick
+  until what it left is drawn; otherwise `CALM_WRITES[singers]` is 5, 5, 4, 3, 2 cells for 0 to 4 rows
+  with a note sounding (`tracks[i].note`), none on the tick a step begins while any sings, since that
+  tick starts the notes. Each sounding row costs the sequencer's tick about 0.7k M, a cell about 1k.
+
+Measured with `scripts/rom_ticks.py` on `ldh build`'s ROM of the music app (default song, no key
+pressed; `ticks` over frames 120 to 420, `steps` over 48 steps; before is 3c5c8c02's tree):
+
+| | before | after |
+|---|---|---|
+| ticks in 300 frames | 195 | 300 |
+| mean, median, p90, worst (M) | 18,445, 12,091, 33,994, 43,757 | 15,445, 15,371, 16,279, 16,820 |
+| over a frame | 88 of 195 | 0 of 300 |
+| frames a step (`steps vars.clock.at`) | 11.69 (min 9, max 16) | 7.469 over 99 steps after the first, which is 13 (`--count 100`) |
+| startup, `ticks --from 0 --frames 120`: ticks over a frame | 36 of 54 | 12 of 81 |
+| the creature view playing (`var close: bool = true` build) | not measured | mean 12,733, worst 15,040, 0 over |
+| Chooser, Flair, Options at rest (`goto` from Begin; `--from 300 --frames 600`) | | worst 12,039, 7,971, 6,454 |
+
+`tests/it/music_ticks_rom.rs ▸ prerelease_timing_the_music_app_plays_untouched_a_tick_every_frame` holds
+the ROM to it (no lagging frame and a tick a frame from frame 120; with 3c5c8c02's draw.ldh it fails
+with 105 lagging frames).
+
+How long a change of view takes to draw (ticks until nothing is left to draw, the interpreter, `expect
+within N` with each file's own state; a scratch driver, not kept):
+
+| | before | after |
+|---|---|---|
+| power-on | 29 | 13 |
+| band view to the creature view | 32 | 27 |
+| the creature view back | 26 | 24 |
+| a pattern turn, default song (nothing to draw) | 3 | 5 |
+| a pattern turn between two patterns with notes in every row | 29 | 28 |
+| Stage to Chooser, Flair, Options (their stream and screens.ldh, unchanged) | 44, 53, 29 | 44, 53, 29 |
+
+The default song's pattern turn takes two ticks more because the four creatures are refreshed one a
+tick, where it was all four in one tick of 35k M.
+
+### What this does not reach
+
+- **A song with notes is over a frame whatever is drawn.** The default song is empty. With notes in the
+  four rows (`defaults()` filled in a scratch build; every `EVERY` steps a note of that length) and
+  drawing turned off, `rom_ticks.py ticks`: floor 13.4k M a tick (mean) against 10.3k, and the ticks
+  that start two or three notes 21k to 25k M: 10 of 290 ticks over a frame for notes every 4, 8, 4, 2
+  steps, 35 of 265 for a note every step (`sequencer.carry`, `settle`, `begin`, `singing`, a `DivU16`
+  a tick). With the drawing on, 12 of 288 and 42 of 258, and the step 7.72 frames without drawing and
+  7.84 with it (sparse), 8.47 and 8.67 (every step). So 120 bpm needs either the note-start
+  work cut (std.sequencer and the sound kernel, not the app) or the step clock counting frames
+  (option B, a decision for Ben).
+- **The screens' paints are as they were.** Chooser, Flair and Options draw nothing while the band
+  plays untouched, so their idle ticks are the floor above; the paint after a scene begins or a button
+  is 16 cells a tick, 28k to 38k M (a pick_cell costs 1.1k M with its callees), which this leaf did not
+  spread, because spreading it lengthens the scene change it was told not to.

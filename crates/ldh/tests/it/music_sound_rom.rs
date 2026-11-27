@@ -341,7 +341,14 @@ fn mutant(dir: &Path) -> PathBuf {
         let f = f.unwrap().path();
         std::fs::copy(&f, to.join(f.file_name().unwrap())).unwrap();
     }
-    for f in ["draw.ldh", "ui.ldh"] {
+    for f in [
+        "draw.ldh",
+        "ui.ldh",
+        "screens.ldh",
+        "pick.ldh",
+        "flair.ldh",
+        "opts.ldh",
+    ] {
         std::fs::copy(app().join(f), dir.join(f)).unwrap();
     }
     std::fs::write(dir.join("music.ldh"), wrong).unwrap();
