@@ -22,6 +22,7 @@
 use std::path::{Path, PathBuf};
 
 use ldh_gbcli::measure::MeasureError;
+use ldh_help::ErrorCode;
 use ldh_interp::{Companion, Measure, Observation, RomOutcome};
 use ldh_ir::{Address, Button, Layout, TraceRecord, ast, lir};
 use ldh_oracle::gbcli::{Plan, Serve, Steps, Symbols, pokes_between, read_memory, write_save_ram};
@@ -675,6 +676,13 @@ pub fn build_for_tests(
         }
     };
     let (lir, art) = built;
+    if lir.scenes.get(lir.start).is_none() {
+        return Err(CliError::new(
+            ErrorCode::BadRequest,
+            format!("{path} has no scene to start, so there is no ROM to test it on"),
+            "pass the game's folder, which holds the scene, instead of one of its module files",
+        ));
+    }
     let Some(typed) = checked.runnable() else {
         return Ok(out);
     };

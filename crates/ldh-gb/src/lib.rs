@@ -435,8 +435,18 @@ fn emit_from(
     if text_store::any(p) {
         embed(&mut a, text_store::STORE);
     }
-    if arith::divides(p) {
-        embed(&mut a, arith::DIV);
+    let divisions = arith::divisions(p);
+    if !divisions.is_empty() {
+        embed(&mut a, arith::DIV_WORDS);
+    }
+    for (d, text) in [
+        (arith::Division::U16, arith::DIV_U16),
+        (arith::Division::U8, arith::DIV_U8),
+        (arith::Division::S16, arith::DIV_S16),
+    ] {
+        if divisions.contains(&d) {
+            embed(&mut a, text);
+        }
     }
     if rand_streams::any(p) {
         embed(&mut a, rand_streams::RAND_STREAMS);

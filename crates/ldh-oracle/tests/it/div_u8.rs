@@ -105,3 +105,60 @@ start S
     );
     must_agree("divu8-pairs", &src, &ticks(300));
 }
+
+/// Leaf Xn2mgk: div.asm's routines are linked by use, not all together.
+fn routines(name: &str, src: &str) -> [bool; 3] {
+    let asm = lowered(name, src).expect("emits").1;
+    let has = |label: &str| asm.lines().any(|l| l == format!("{label}::"));
+    [has("DivU8"), has("DivU16"), has("DivS16")]
+}
+
+#[test]
+fn only_the_division_routines_a_program_calls_are_linked() {
+    // [DivU8, DivU16, DivS16]
+    assert_eq!(
+        routines("LinkBytes", &source("u8", "LinkBytes")),
+        [true, false, false],
+        "bytes only"
+    );
+    assert_eq!(
+        routines("LinkWords", &source("u16", "LinkWords")),
+        [false, true, false],
+        "words only"
+    );
+    let both = "game LinkBoth { target: dmg, edition: 1 }
+var a: u8 = 200
+var b: u8 = 7
+var q: u8 = 0
+var wa: u16 = 2000
+var wb: u16 = 7
+var wq: u16 = 0
+scene S {
+  every frame {
+    q = a / b
+    wq = wa / wb
+  }
+  loop { yield }
+}
+start S
+";
+    assert_eq!(routines("LinkBoth", both), [true, true, false], "both");
+    // A signed division runs DivS16, which calls DivU16 on the magnitudes.
+    assert_eq!(
+        routines(
+            "LinkSigned",
+            &source("i8", "LinkSigned").replace("= 200", "= -100")
+        ),
+        [false, true, true],
+        "signed"
+    );
+    let none = "game LinkNone { target: dmg, edition: 1 }
+var n: u8 = 0
+scene S {
+  every frame { n += 1 }
+  loop { yield }
+}
+start S
+";
+    assert_eq!(routines("LinkNone", none), [false, false, false], "none");
+}

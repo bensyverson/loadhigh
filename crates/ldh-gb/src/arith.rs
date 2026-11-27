@@ -19,8 +19,49 @@ fn arith_mnemonic(op: Arith, first: bool) -> Option<&'static str> {
         _ => return None,
     })
 }
-/// The division routine's assembly, embedded where a `Div` or `Rem` is.
-pub(crate) const DIV: &str = include_str!("div.asm");
+/// The division words (`hDivN`, `hDivD`, `hDivR`), embedded where any
+/// division routine is.
+pub(crate) const DIV_WORDS: &str = include_str!("div_words.asm");
+/// `DivU16`, embedded where a word is divided or a signed division runs.
+pub(crate) const DIV_U16: &str = include_str!("div_u16.asm");
+/// `DivU8`, embedded where a byte is divided.
+pub(crate) const DIV_U8: &str = include_str!("div_u8.asm");
+/// `DivS16`, embedded where a signed integer is divided.
+pub(crate) const DIV_S16: &str = include_str!("div_s16.asm");
+
+/// The routine a `Bin` `op` into `dst` by `b` calls: None for anything
+/// that is not a division, a wide one (math32.asm) and B7's power of two.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Division {
+    U8,
+    U16,
+    S16,
+}
+
+impl Division {
+    pub(crate) fn of(op: Arith, dst: &Operand, b: &Operand) -> Option<Division> {
+        if !matches!(op, Arith::Div | Arith::Rem) || crate::math32::is_wide(op, dst) {
+            return None;
+        }
+        if op == Arith::Rem
+            && width(dst) == 1
+            && !dst.ty().signed()
+            && let Operand::Imm { value, .. } = b
+            && *value > 0
+            && (*value & (*value - 1)) == 0
+        {
+            return None;
+        }
+        if !dst.ty().signed() && width(dst) <= 2 {
+            return Some(if width(dst) == 1 {
+                Division::U8
+            } else {
+                Division::U16
+            });
+        }
+        (dst.ty().integer() && width(dst) <= 2).then_some(Division::S16)
+    }
+}
 
 /// Unsigned `x / b` or `x % b` of one or two bytes through div.asm's
 /// `DivU16` (patterns.md Errata 43): both into its words, the high byte 0
@@ -357,7 +398,7 @@ pub(crate) fn bin(
         a.op(format!("and {}", value - 1));
         return store_byte(a, dst, 0);
     }
-    if matches!(op, Arith::Div | Arith::Rem) && !dst.ty().signed() && width(dst) <= 2 {
+    if Division::of(op, dst, b).is_some_and(|d| d != Division::S16) {
         return div(a, op == Arith::Div, dst, x, b);
     }
     if op == Arith::Mul && !dst.ty().fixed() && width(dst) <= 2 {
@@ -451,24 +492,27 @@ pub(crate) fn bin(
     Ok(())
 }
 
-/// Whether the program divides one or two integer bytes (a `Div` or a
-/// `Rem` other than B7's power of two), so needs div.asm.
-pub(crate) fn divides(p: &ldh_ir::lir::Program) -> bool {
-    p.scripts
+/// The division routines the program calls, `DivS16` taking `DivU16` with it.
+pub(crate) fn divisions(p: &ldh_ir::lir::Program) -> Vec<Division> {
+    let mut found = Vec::new();
+    for op in p
+        .scripts
         .iter()
         .flat_map(|s| &s.blocks)
         .chain(p.routines.iter().flat_map(|r| &r.blocks))
         .flat_map(|b| &b.ops)
-        .any(|op| {
-            matches!(
-                op,
-                ldh_ir::lir::Op::Bin {
-                    op: op @ (ldh_ir::lir::Arith::Div | ldh_ir::lir::Arith::Rem),
-                    dst,
-                    ..
-                } if !crate::math32::is_wide(*op, dst)
-            )
-        })
+    {
+        if let ldh_ir::lir::Op::Bin { op, dst, b, .. } = op
+            && let Some(d) = Division::of(*op, dst, b)
+            && !found.contains(&d)
+        {
+            found.push(d);
+        }
+    }
+    if found.contains(&Division::S16) && !found.contains(&Division::U16) {
+        found.push(Division::U16);
+    }
+    found
 }
 
 /// Whether the program multiplies one or two integer bytes (a `Mul`), so

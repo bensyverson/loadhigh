@@ -154,3 +154,11 @@ test S1 "a save keeps the seed and the hero, and continuing grows the same world
   expect lair_x == 44 && lair_y == 7
   expect tile_at(world, 44, 7) == land.stairs
 }
+
+test G9 "a world grown around a hero standing in the lair's compound still builds" in World {
+  set seed = 4
+  set hx = 45
+  set hy = 7
+  expect within 300: world_ready
+  expect tile_at(world, 44, 7) == land.stairs
+}

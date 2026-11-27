@@ -140,6 +140,7 @@ mod test_on_rom_power;
 mod test_on_rom_reads;
 mod test_rom_frames;
 mod test_sav;
+mod test_sceneless;
 mod test_tick_frames;
 mod test_variable_fonts;
 mod test_within_drain;

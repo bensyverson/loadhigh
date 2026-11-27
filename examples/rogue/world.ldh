@@ -74,6 +74,7 @@ task compound() {
         settile(world, x, y, land.floor)
       }
     }
+    yield
   }
   settile(world, lair_x - 3, lair_y - 3, land.torch1)
   settile(world, lair_x + 3, lair_y - 3, land.torch1)
