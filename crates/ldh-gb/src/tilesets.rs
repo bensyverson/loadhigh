@@ -17,7 +17,7 @@ pub(crate) const TILE_COPY: &str = include_str!("tile_copy.asm");
 /// The bytes of one tile.
 const TILE_BYTES: u32 = ldh_ir::lir::TILE_BYTES as u32;
 
-fn label(run: usize) -> String {
+pub(crate) fn label(run: usize) -> String {
     format!("TilesetTiles{run}")
 }
 
@@ -31,6 +31,16 @@ pub(crate) fn copy_needed(p: &Program) -> bool {
 /// mapped around the copy, the caller's mapped again after (as a
 /// trampoline does).
 pub(crate) fn init(a: &mut Asm, p: &Program) {
+    // Scoped tilesets load with their scenes (tile_scopes.asm): here only
+    // the start scene's, so power-on's video memory holds the tiles its
+    // first frame shows (its scene start loads them again, with the
+    // display still off).
+    if p.tile_scopes.is_some() {
+        a.op(format!("ld a, {}", p.start));
+        a.op("ld [wScene], a");
+        a.op("call SceneTiles");
+        return;
+    }
     let banked = a.bank.banked();
     for (i, run) in p.tile_runs.iter().enumerate() {
         if run.tiles.is_empty() {

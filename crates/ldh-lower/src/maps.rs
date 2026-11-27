@@ -7,6 +7,7 @@
 
 use ldh_ir::ast::{self, Arg, AssetData, AssetId, Builtin, Callee, Origin};
 use ldh_ir::lir::{self, Op, Operand};
+use ldh_ir::tile_slots::TileSlots;
 use ldh_tables::Scalar;
 
 use crate::LowerError;
@@ -27,22 +28,20 @@ pub(crate) fn handle(p: &ast::Program, a: AssetId) -> Option<usize> {
 
 /// Every map asset of `p`, in declaration order, as LIR data, with the
 /// `shadows` of the `ram` maps scenes show and the `logs` of the `edits`
-/// maps; and the tiles the maps'
-/// tilesets take past the font's `glyphs` (each tileset's kinds in order,
-/// from the first tile past the glyphs; tile 0 stays blank), as a count
-/// and, for each tileset whose art the host gave in `art`, the run the
-/// ROM loads.
+/// maps; and, for each tileset whose art the host gave in `art`, the run
+/// of its tiles the ROM loads, one a tileset in placement order. The
+/// tilesets' slots are ldh-ir's ([`TileSlots`], made with the same `base`,
+/// the first tile past the blank tile and the font's glyphs): a map's
+/// `first_tile` is its tileset's slot, a `cell 16` map's kind taking four
+/// tiles (patterns.md Errata 36).
 pub(crate) fn maps(
     p: &ast::Program,
     shadows: &[(AssetId, u16)],
     logs: &[(AssetId, lir::EditLog)],
-    glyphs: usize,
+    base: usize,
+    slots: &TileSlots,
     art: &[lir::TilesetArt],
-) -> Result<(Vec<lir::Map>, usize, Vec<lir::TileRun>), LowerError> {
-    // Each tileset's first tile and its maps' cell size: a `cell 16`
-    // map's kind takes four tiles (patterns.md Errata 36).
-    let mut tilesets: Vec<(AssetId, usize, u8)> = Vec::new();
-    let mut tiles = 0;
+) -> Result<(Vec<lir::Map>, Vec<lir::TileRun>), LowerError> {
     if p.tile_props.len() > 8 {
         return Err(unsupported(format!(
             "{} tile properties (the flag byte `props_at` reads holds 8)",
@@ -71,42 +70,35 @@ pub(crate) fn maps(
             .assets
             .get(m.tileset.index())
             .map_or(0, |t| t.members.len());
-        let per_kind = usize::from((m.cell / 8).max(1)).pow(2);
-        let base = match tilesets.iter().find(|(t, _, _)| *t == m.tileset) {
-            Some(&(_, _, c)) if c != m.cell => {
-                return Err(unsupported(format!(
-                    "map `{}`'s tileset drawn by maps of two cell sizes",
-                    d.name
-                )));
-            }
-            Some(&(_, b, _)) => b,
-            None => {
-                let mut b = usize::from(lir::FIRST_GLYPH) + glyphs + tiles;
-                // A `cell 16` tileset a tile animation animates starts at
-                // a multiple of 4 tiles, so each base's 64 bytes lie
-                // within one page and a step is one queue entry
-                // (ldh-interp animtiles.rs).
-                if per_kind == 4 && animated(p, m.tileset) {
-                    let pad = b.next_multiple_of(4) - b;
-                    b += pad;
-                    tiles += pad;
-                }
-                tilesets.push((m.tileset, b, m.cell));
-                tiles += kinds * per_kind;
-                b
-            }
-        };
-        let first_tile = u8::try_from(base)
+        let (index, set) = slots
+            .sets
+            .iter()
+            .enumerate()
+            .find(|(_, s)| s.tileset == m.tileset)
+            .ok_or_else(|| LowerError::Internal("a map's tileset with no slots".into()))?;
+        let first_tile = u8::try_from(base + set.offset)
             .ok()
-            .filter(|&b| usize::from(b) + kinds * per_kind <= 256)
+            .filter(|&b| usize::from(b) + set.tiles <= 256)
             .ok_or_else(|| {
+                // A scoped scene's tiles are the ones it holds, so the
+                // scene is what the refusal names.
+                let scene = slots
+                    .scenes
+                    .iter()
+                    .position(|held| held.contains(&index))
+                    .map(|s| format!("scene `{}`'s", p.scenes[s].name));
                 unsupported(format!(
-                    "map `{}`'s tiles past the 256 one background map indexes",
+                    "{} tiles (map `{}`'s tileset) past the 256 one background map indexes",
+                    scene.unwrap_or_else(|| format!("map `{}`'s", d.name)),
                     d.name
                 ))
             })?;
-        if !runs.iter().any(|r: &lir::TileRun| r.first == first_tile)
-            && let Some(run) = tile_run(p, m.tileset, first_tile, kinds * per_kind, art)
+        let held = !slots.scoped || slots.scenes.iter().any(|s| s.contains(&index));
+        if held
+            && !runs
+                .iter()
+                .any(|r: &lir::TileRun| r.tileset == tile_name(p, m.tileset))
+            && let Some(run) = tile_run(p, m.tileset, first_tile, set.tiles, art)
         {
             runs.push(run);
         }
@@ -157,14 +149,71 @@ pub(crate) fn maps(
     if out.len() > 128 {
         return Err(unsupported("more than 128 maps".into()));
     }
-    Ok((out, tiles, runs))
+    Ok((out, runs))
 }
 
-/// Whether some `animtiles` animates tileset `tileset`.
-fn animated(p: &ast::Program, tileset: AssetId) -> bool {
+/// The program word the cartridge keeps the scoped tilesets' load and
+/// stream state in (ldh-gb tile_scopes.asm's TS_ offsets).
+pub(crate) const TILES: (&str, u16) = ("wTiles", 26);
+
+/// Whether the program's tilesets are scoped to scenes (the first slot
+/// does not matter to that).
+pub(crate) fn scoped(m: &crate::model::Model<'_>) -> bool {
+    ldh_ir::tile_slots::place(m.p, usize::from(lir::FIRST_GLYPH)).is_ok_and(|s| s.scoped)
+}
+
+/// What ldh-ir's slot placement refuses, as the lowering says it.
+pub(crate) fn slot_error(_p: &ast::Program, e: &ldh_ir::tile_slots::SlotError) -> LowerError {
+    use ldh_ir::tile_slots::{MAX_SCENE_SETS, SlotError};
+    match e {
+        SlotError::CellSizes { map } => unsupported(format!(
+            "map `{map}`'s tileset drawn by maps of two cell sizes"
+        )),
+        SlotError::TooManySets { scene, sets } => unsupported(format!(
+            "scene `{scene}` holds {sets} tilesets (the cartridge keeps a list of {MAX_SCENE_SETS} for each scene)"
+        )),
+    }
+}
+
+/// Tileset `tileset`'s declared name.
+fn tile_name(p: &ast::Program, tileset: AssetId) -> &str {
     p.assets
+        .get(tileset.index())
+        .map_or("", |a| a.name.as_str())
+}
+
+/// The tilesets scoped to scenes, as the ROM loads and streams them: each
+/// slot set's first tile (its first map's, which `maps` checked fits a
+/// byte), tiles and run, and the sets each scene (walk order) holds. None
+/// where the tilesets are all resident.
+pub(crate) fn scopes(
+    m: &crate::model::Model<'_>,
+    base: usize,
+    slots: &TileSlots,
+    runs: &[lir::TileRun],
+) -> Option<lir::TileScopes> {
+    if !slots.scoped {
+        return None;
+    }
+    let sets = slots
+        .sets
         .iter()
-        .any(|a| matches!(&a.data, AssetData::AnimTiles(t) if t.tileset == tileset))
+        .map(|s| {
+            let name = tile_name(m.p, s.tileset);
+            lir::SlotSet {
+                tileset: name.to_owned(),
+                // Checked by `maps` for every tileset a scene holds; one
+                // none holds is never loaded.
+                first: u8::try_from(base + s.offset).unwrap_or(0),
+                tiles: s.tiles as u16,
+                run: runs.iter().position(|r| r.tileset == name),
+            }
+        })
+        .collect();
+    let scenes = (0..m.scenes.len())
+        .map(|si| slots.scenes[m.scenes[si].index()].clone())
+        .collect();
+    Some(lir::TileScopes { sets, scenes })
 }
 
 /// Tileset `tileset`'s run of `count` tiles loaded at `first`, from its

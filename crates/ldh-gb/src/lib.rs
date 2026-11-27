@@ -81,6 +81,7 @@ mod targets;
 mod text;
 mod text_store;
 mod text_waits;
+mod tile_scopes;
 mod tilesets;
 mod track;
 mod var_waits;
@@ -306,6 +307,7 @@ fn emit_from(
     camera::constants(&mut a, p);
     cuts::constants(&mut a, p)?;
     seamless::constants(&mut a, p)?;
+    tile_scopes::constants(&mut a, p)?;
     bg_pal::constants(&mut a, p);
     canvases::constants(&mut a, p)?;
     animtiles::constants(&mut a, p)?;
@@ -379,6 +381,7 @@ fn emit_from(
     }
     cuts::layers(&mut a, p, &file);
     seamless::layer(&mut a, p, &file)?;
+    tile_scopes::embed(&mut a, p);
     if shadows::any(p) {
         embed(&mut a, shadows::SHADOWS);
     }
@@ -446,6 +449,7 @@ fn emit_from(
     text::data(&mut a, p, &file);
     fonts::data(&mut a, p, &file);
     tilesets::data(&mut a, p, &file);
+    tile_scopes::data(&mut a, p, &file)?;
     hud::data(&mut a, p, &file);
     raster::data(&mut a, p, &file);
 

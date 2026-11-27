@@ -317,6 +317,11 @@ pub(crate) fn picture(a: &mut Asm, p: &Program, file: &str) {
     a.op("ret z");
     a.op("xor a");
     a.op("ldh [hPicture], a");
+    if crate::tile_scopes::any(p) {
+        // The scene's tilesets, loaded before its map is drawn from them
+        // (tile_scopes.asm).
+        a.op("call SceneTiles");
+    }
     a.op("ld a, [wScene]");
     for (si, s) in p.scenes.iter().enumerate() {
         if s.map.is_some() {

@@ -92,7 +92,9 @@ fn scene_set(
         return Ok(None);
     };
     let per_kind = u32::from(first.tiles) * u32::from(first.tiles);
-    let run = runs.iter().position(|r| r.first == first.first_tile);
+    let run = runs
+        .iter()
+        .position(|r| r.tileset == m.p.assets[tileset.index()].name);
     let source = |kind: u16| match run {
         Some(run) => AnimSource::Run {
             run,

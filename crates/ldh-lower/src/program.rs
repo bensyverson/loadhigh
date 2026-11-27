@@ -575,8 +575,15 @@ fn lower_once(
     let glyphs = font.len() + owned.map_or(0, |o| usize::from(o.len));
     let shadows = crate::scene_maps::shadows(&shown, &union.shadows);
     let logs = crate::edit_logs::placed_logs(&m, &statics)?;
-    let (maps, map_tiles, tile_runs) =
-        crate::maps::maps(m.p, &shadows, &logs, glyphs, tileset_art)?;
+    // The tilesets' slots, scoped to scenes once they total more than the
+    // background holds (ldh-ir tile_slots.rs).
+    let tile_base = usize::from(lir::FIRST_GLYPH) + glyphs;
+    let slots =
+        ldh_ir::tile_slots::place(m.p, tile_base).map_err(|e| crate::maps::slot_error(m.p, &e))?;
+    let (maps, tile_runs) =
+        crate::maps::maps(m.p, &shadows, &logs, tile_base, &slots, tileset_art)?;
+    let map_tiles = slots.width;
+    let tile_scopes = crate::maps::scopes(&m, tile_base, &slots, &tile_runs);
     let anim_tiles = crate::animtiles::lir(&m, &maps, &tile_runs)?;
     let sprites = crate::sprites::place(&m, &statics, art, parts, profile)?;
     // The pictures a `blit` draws, past the maps' tiles: background ids,
@@ -809,6 +816,7 @@ fn lower_once(
         sprites,
         maps,
         tile_runs,
+        tile_scopes,
         anim_tiles,
         pictures,
         canvases,

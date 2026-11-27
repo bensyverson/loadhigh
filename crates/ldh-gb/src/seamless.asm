@@ -124,6 +124,9 @@ SeamStart:
 	ld a, ST_LOADING
 	ld [wSeam + SEAM_STAGE], a
 .seamless
+IF DEF(TSTREAM)
+	call TilesSeam          ; the new scene's tilesets the old does not hold (tile_scopes.asm)
+ENDC
 	or 1                    ; NZ
 	ret
 .cut
@@ -179,6 +182,13 @@ SeamTick:
 	ld a, [wSeam + SEAM_STAGE]
 	cp ST_LOADING
 	jr nz, .loading
+IF DEF(TSTREAM)
+	ld a, [wTiles + TS_POS]
+	ld b, a
+	ld a, [wTiles + TS_N]
+	cp b
+	jr nz, .loading         ; tiles still to queue: not landed (tile_scopes.asm)
+ENDC
 	ld a, [wSeam + SEAM_MARK]
 	cp 2
 	jr z, .whole

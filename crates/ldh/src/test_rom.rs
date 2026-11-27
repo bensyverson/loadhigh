@@ -408,7 +408,7 @@ impl Companion for RomCompanion {
         // that runs none, or pokes first, still checks where the ROM starts.
         judge(&self.scope, power_on, &ready)?;
         let tiles = read_memory(&mut serve, TILE_DATA, TILE_DATA_LEN).map_err(error)?;
-        self.looks.power_on(&tiles)?;
+        self.looks.power_on(&tiles, &power_on.scene)?;
         self.run = Some(Run {
             serve,
             steps,

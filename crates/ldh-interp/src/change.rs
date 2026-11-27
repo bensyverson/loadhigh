@@ -5,10 +5,10 @@
 //! take the room each tick's other writes leave, last in phase 6; and N
 //! fade-in ticks. Until it is whole another `goto` changes nothing.
 //!
-//! The stream set is the compiler's (06 ▸ Streaming in the trace: one
-//! function in ldh-lower's placement, which is not built), so a run is
-//! given it by its host, as a tile count for each pair of scenes a change
-//! joins; a pair it does not list streams no tile (open question 475).
+//! The stream set is the compiler's (06 ▸ Streaming in the trace): one
+//! function, ldh-ir's tile slots, which the ROM's loads read too, gives a
+//! tile count for each pair of scenes; a host may give its own for a pair
+//! ([`Placement::stream_sets`], which wins; open question 475).
 //! The fade's shifts are traced; the interpreter has no palettes to shift.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -21,11 +21,15 @@ use crate::model::Model;
 use crate::queue::Append;
 
 /// What the compiler's placement decides that a run reads, given by its
-/// host (open question 475); what it leaves out streams nothing.
+/// host (open question 475); what it leaves out of a part's tiles streams
+/// nothing, and of the stream sets is the shared tile slots'.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Placement {
     /// Each seamless change's stream set, as the tiles it streams, keyed
-    /// by the old scene's name and the new one's.
+    /// by the old scene's name and the new one's. A pair left out takes
+    /// the shared tile slots' count (ldh-ir tile_slots.rs), the one the
+    /// ROM streams, so a host that gives none has the compiler's; a pair
+    /// given here wins.
     pub stream_sets: BTreeMap<(String, String), u32>,
     /// The tiles each part of a sprite draws in, keyed by the sprite's
     /// name and the part's (04 §7 ▸ Sprite parts ▸ What the build stores).
@@ -158,7 +162,15 @@ pub fn started(model: &Model<'_>, world: &mut World<'_>, from: usize, to: usize)
         model.scenes[from].name.to_owned(),
         model.scenes[to].name.to_owned(),
     );
-    world.stream_left = world.placement.stream_sets.get(&key).copied().unwrap_or(0);
+    // The host's table wins for a pair it names; else the shared slots'
+    // (ldh-ir tile_slots.rs), which the ROM streams, so a run with no ROM
+    // and no art (`ldh run`) holds `loading` as long as the cartridge does.
+    world.stream_left = world
+        .placement
+        .stream_sets
+        .get(&key)
+        .copied()
+        .unwrap_or_else(|| shared_stream(model, from, to));
     crate::parts::set_started(model, world, from, to);
     if world.change.is_none_or(|c| !c.blocks()) {
         world.change = Some(Change {
@@ -166,6 +178,14 @@ pub fn started(model: &Model<'_>, world: &mut World<'_>, from: usize, to: usize)
             stage: Stage::Loading { landed: false },
         });
     }
+}
+
+/// The tiles of the change from scene `from` to scene `to` that the
+/// shared tile slots stream: the new scene's tilesets the old one does not
+/// hold, none while every tileset is resident.
+fn shared_stream(model: &Model<'_>, from: usize, to: usize) -> u32 {
+    ldh_ir::tile_slots::place(model.typed, usize::from(ldh_ir::lir::FIRST_GLYPH))
+        .map_or(0, |slots| slots.stream_tiles(from, to) as u32)
 }
 
 /// A scene start through a cut: no change is in progress after it.

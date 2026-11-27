@@ -36,6 +36,13 @@ map and first draws cost nothing. After that a tick may write only about
 170 bytes of tiles (ldh help drawing). goto ends the scene's scripts and
 actors, but the screen keeps the old picture until you draw over it.
 
+Tilesets total 255 tiles or fewer: all load at power-on. Past that each scene
+holds its own, so scenes may total more than 255 (none may need more): a cut
+start loads the scene's, and goto seamless streams the new scene's through
+the write queue while loading is true (W-SEAMLESS-STREAMS without a fade). A
+tileset two scenes show is not streamed between them. ldh budget lists each
+scene's tiles.
+
 Traps: the statement after goto never runs (W-UNREACHABLE). A scene with no
 map that writes no background in its first tick shows the last scene's
 picture. One press cannot both start and pause: the press that ran the
@@ -71,5 +78,5 @@ scene Play {
 start Title
 ```
 
-Codes: W-SCENE-INHERITS-SCREEN, W-UNREACHABLE, D-SCENE-NOT-CURRENT, D-SCENE-SETTING-IN-ACTOR, D-MAP-OUTSIDE-SCENE, L-VAR-RESET-IN-SCENE
+Codes: W-SCENE-INHERITS-SCREEN, W-SEAMLESS-STREAMS, W-UNREACHABLE, D-SCENE-NOT-CURRENT, D-SCENE-SETTING-IN-ACTOR, D-MAP-OUTSIDE-SCENE, L-VAR-RESET-IN-SCENE
 See also: actors, drawing, waiting, traps

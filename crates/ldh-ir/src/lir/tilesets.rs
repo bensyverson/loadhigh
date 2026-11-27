@@ -47,3 +47,33 @@ pub struct StripSize {
     pub width: u32,
     pub height: u32,
 }
+
+/// Where one tileset's tiles lie when the program's tilesets are scoped to
+/// scenes (04 §7 ▸ Tile data under `seamless`; [`crate::tile_slots`]).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SlotSet {
+    /// The tileset's declared name.
+    pub tileset: String,
+    /// The background id of its first tile; kind `k` of a `cell 8`
+    /// tileset is at `first + k`.
+    pub first: u8,
+    /// Its tiles, all of which a load or a stream moves.
+    pub tiles: u16,
+    /// Its art in [`super::Program::tile_runs`]; None where the host gave
+    /// none, whose tiles are loaded and streamed blank.
+    pub run: Option<usize>,
+}
+
+/// The tilesets scoped to scenes: a game whose tilesets total more than
+/// the background's ids hold. No tileset is loaded at power-on; a scene
+/// start through a cut loads the scene's, with the display off, and a
+/// seamless one streams those the old scene does not hold through the
+/// write queue ([`crate::tile_slots::TileSlots::stream_sets`]). None for
+/// a game whose tilesets are all resident.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TileScopes {
+    pub sets: Vec<SlotSet>,
+    /// By scene (an index of [`super::Program::scenes`]), the indices of
+    /// `sets` it holds.
+    pub scenes: Vec<Vec<usize>>,
+}

@@ -107,6 +107,7 @@ mod scene_maps;
 mod scratch_args;
 mod script_refs;
 mod seamless;
+mod seamless_streams;
 mod settings;
 mod sfx_handles;
 mod shares;
@@ -154,6 +155,7 @@ mod written;
 
 pub use error::{LowerError, WramHalf, WramOverrun};
 pub use layout_map::{layout_map, path_in_scene};
+pub use seamless_streams::{SeamlessStream, seamless_streams};
 pub use sprite_looks::holds;
 /// WRAM's placement, for its tests (rv197_probes.rs).
 #[doc(hidden)]

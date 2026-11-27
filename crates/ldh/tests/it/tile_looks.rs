@@ -72,7 +72,9 @@ fn the_tiles_a_rom_loads_at_power_on_are_the_arts() {
         "the LIR loads the tileset"
     );
     let looks = looks_of(&lowered, &typed);
-    looks.power_on(&vram(&lowered.lir)).expect("agrees");
+    looks
+        .power_on(&vram(&lowered.lir), "Level")
+        .expect("agrees");
 }
 
 #[test]
@@ -85,7 +87,7 @@ fn a_rom_that_never_loaded_a_tilesets_art_diverges_at_power_on() {
     // pixels.
     let mut forgot = lowered.lir.clone();
     forgot.tile_runs.clear();
-    let path = diverged(looks.power_on(&vram(&forgot)));
+    let path = diverged(looks.power_on(&vram(&forgot), "Level"));
     assert!(path.contains("tileset ts"), "{path}");
 }
 

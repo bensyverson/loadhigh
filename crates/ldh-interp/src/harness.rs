@@ -113,8 +113,12 @@ impl<'g, 'f, 'a> Harness<'g, 'f, 'a> {
             let world = &self.interp.world;
             // Each cell as it is drawn: an animated base shows the frame
             // its tile data holds (animtiles.rs).
+            // A seamless change's tiles still streaming are not yet the
+            // art's, so none is held to it until the change has landed.
+            let loading = world.change.is_some_and(|c| c.loading());
             let cells = crate::observe::screen_cells(&self.interp.model, world, &[])
                 .into_iter()
+                .filter(|_| !loading)
                 .map(|(a, c)| (a, c.map(|c| world.screen.drawn(c))))
                 .collect();
             if let Err(end) = rom.look(self.ticks, cells) {

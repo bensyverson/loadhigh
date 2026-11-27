@@ -18,6 +18,7 @@ use serde::Serialize;
 
 use crate::args::UsageError;
 use crate::budget_canvas::CanvasBudget;
+use crate::budget_tiles::TileBudget;
 use crate::check::FileRev;
 use crate::error::CliError;
 use crate::measure::thousands;
@@ -132,6 +133,8 @@ struct Found {
     stack: u32,
     /// The canvases' tiles by scene and save bytes, in a program with one.
     canvases: Option<CanvasBudget>,
+    /// The background tiles each scene holds, in a program with a map.
+    tiles: Option<TileBudget>,
 }
 
 pub fn budget_verb(a: &BudgetArgs) -> Result<Output, CliError> {
@@ -191,6 +194,7 @@ pub fn budget_verb(a: &BudgetArgs) -> Result<Output, CliError> {
         used,
         stack: u32::from(profile.stack_bytes),
         canvases: CanvasBudget::of(&built.lir),
+        tiles: TileBudget::of(&checked.typed, &built.lir),
     };
     let exit = if found.used.over(found.stack) {
         ExitCode::No
@@ -286,6 +290,9 @@ fn text(f: &Found, a: &BudgetArgs) -> String {
         }
         out.push_str(&format!("  all: {}\n", classes_text(&f.used.rom_classes())));
         switches_text(&mut out, f);
+        if let Some(t) = &f.tiles {
+            t.text(&mut out);
+        }
     }
     if a.shows_ram() {
         let w = &f.used.wram;
@@ -461,6 +468,8 @@ struct Budget<'a> {
     hram: Option<Ram<'a>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     canvases: Option<&'a CanvasBudget>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    tiles: Option<&'a TileBudget>,
     over: bool,
 }
 
@@ -548,6 +557,7 @@ fn json<'a>(f: &'a Found, a: &BudgetArgs) -> Budget<'a> {
         wram: a.shows_ram().then(|| wram_json(f)),
         hram: a.shows_ram().then(|| ram_json(&f.used.hram)),
         canvases: f.canvases.as_ref().filter(|_| a.shows_ram()),
+        tiles: f.tiles.as_ref().filter(|_| a.shows_rom()),
         over: f.used.over(f.stack),
     }
 }

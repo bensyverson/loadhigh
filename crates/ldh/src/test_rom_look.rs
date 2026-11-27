@@ -34,6 +34,10 @@ pub struct Looks {
     /// lowering made (`first_tile`), not from the run it loads: a
     /// lowering that forgot the run must still be held to the art.
     placed: Vec<(String, u8)>,
+    /// In a program whose tilesets are scoped to scenes, the tilesets
+    /// each scene holds, by scene name: only the ones the ROM powers on in
+    /// are in video memory at power-on, the others overlapping them.
+    held: Option<Vec<(String, Vec<String>)>>,
 }
 
 impl Looks {
@@ -42,6 +46,16 @@ impl Looks {
             typed: typed.clone(),
             art: None,
             placed: tilesets_placed(lir, typed),
+            held: lir.tile_scopes.as_ref().map(|sc| {
+                lir.scenes
+                    .iter()
+                    .zip(&sc.scenes)
+                    .map(|(s, held)| {
+                        let names = held.iter().map(|&i| sc.sets[i].tileset.clone());
+                        (s.name.clone(), names.collect())
+                    })
+                    .collect()
+            }),
         }
     }
 
@@ -51,13 +65,23 @@ impl Looks {
     }
 
     /// Power-on's tile data `data` (from [`TILE_DATA`]) against each
-    /// tileset's tiles by kind, as the interpreter's art gives them.
-    pub fn power_on(&self, data: &[u8]) -> Result<(), RomOutcome> {
+    /// tileset's tiles by kind, as the interpreter's art gives them: with
+    /// the tilesets scoped to scenes, those of scene `scene`, which the ROM
+    /// powers on in.
+    pub fn power_on(&self, data: &[u8], scene: &str) -> Result<(), RomOutcome> {
         let Some(art) = &self.art else {
             return Ok(());
         };
         let sets = ldh_assets::tilesets(&self.typed, art);
+        let scoped = self.held.as_ref().map(|h| {
+            h.iter()
+                .find(|(s, _)| s == scene)
+                .map_or(&[][..], |(_, t)| t)
+        });
         for (name, first) in &self.placed {
+            if scoped.is_some_and(|held| !held.contains(name)) {
+                continue;
+            }
             let Some(set) = sets.iter().find(|s| s.name == *name) else {
                 continue;
             };

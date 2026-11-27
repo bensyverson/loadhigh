@@ -290,6 +290,9 @@ ENDC
 IF DEF(CANVASES)
 	call CanvasTrickle      ; the canvases' dirty tiles, in the room left (canvas_trickle.asm)
 ENDC
+IF DEF(TSTREAM)
+	call TilesStep  ; a seamless change's tilesets, in the room left, ahead of the parts' (tile_scopes.asm)
+ENDC
 IF DEF(PARTS)
 	call PartsStep  ; parted sprites' tiles, in the room left (parts.asm)
 ENDC

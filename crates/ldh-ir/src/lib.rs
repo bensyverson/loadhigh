@@ -31,6 +31,7 @@ mod ordered;
 pub mod reach;
 pub mod sav;
 pub mod spawns;
+pub mod tile_slots;
 mod trace;
 mod unique;
 

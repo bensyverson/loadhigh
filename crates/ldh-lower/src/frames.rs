@@ -130,9 +130,22 @@ pub(crate) fn frames(
         .then_some([crate::seamless::LOADING, crate::seamless::STATE])
         .into_iter()
         .flatten();
-    if crate::effects::any_tone(m.p) || voices.is_some() || crate::seamless::any(m) {
+    // The tilesets scoped to scenes keep their load and stream state in a
+    // word (ldh-gb tile_scopes.asm).
+    let scoped = crate::maps::scoped(m).then_some(crate::maps::TILES);
+    if crate::effects::any_tone(m.p)
+        || voices.is_some()
+        || crate::seamless::any(m)
+        || scoped.is_some()
+    {
         let tones = crate::effects::any_tone(m.p).then_some(crate::effects::WORDS);
-        for (name, bytes) in tones.into_iter().flatten().chain(voices).chain(loading) {
+        for (name, bytes) in tones
+            .into_iter()
+            .flatten()
+            .chain(voices)
+            .chain(loading)
+            .chain(scoped)
+        {
             let address = crate::statics::place(at, bytes, page);
             words.push(Symbol {
                 name: name.to_owned(),

@@ -192,6 +192,7 @@ mod text66_long;
 mod text_depth;
 mod text_glyph_copies;
 mod text_outside;
+mod tile_scopes;
 mod tones;
 mod trace_bands;
 mod trace_unions;

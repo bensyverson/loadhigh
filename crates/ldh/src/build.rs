@@ -90,6 +90,10 @@ struct Built<'a> {
     /// entry of a palette some `bg.pal` write names, pinned colors marked,
     /// so an agent can always read the shades its ROM draws.
     shades: Vec<crate::shade_listing::ShadeRow>,
+    /// Each scene's tiles, where the tilesets are scoped to scenes (06 ▸
+    /// Memory layout ▸ Tile slots by scene).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    tiles: Option<crate::budget_tiles::TileBudget>,
 }
 
 /// The gbcli `ldh` runs: `LDH_GBCLI`, else `gbcli` on PATH. Its one lookup:
@@ -407,22 +411,36 @@ pub fn build_verb(a: &BuildArgs) -> Result<Output, CliError> {
         sym: named.with_extension("sym").display().to_string(),
         layout: named.with_extension("layout.json").display().to_string(),
         shades: shade_listing::rows(&made.shades, &hexes),
+        tiles: crate::budget_tiles::TileBudget::of_scoped(&checked.typed, &made.lir),
     };
+    // What the checker cannot say of the build (build_warnings.rs): on
+    // stderr, or the envelope's `warnings`.
+    let warnings = crate::build_warnings::warnings(&g, &checked);
+    let stderr: String = warnings.iter().map(|w| format!("{w}\n")).collect();
     let text = if a.json {
-        envelope::ok(&built)
+        envelope::ok_warning(&built, &warnings)
     } else {
         // After the summary, the colors the shade rule had to guess, as
         // lines ready to paste back as `shade` pins (the shade table ▸
         // 4); nothing when no color was guessed.
-        format!(
+        let mut text = format!(
             "built {}\n  symbols {}\n  layout  {}\n{}",
             built.rom,
             built.sym,
             built.layout,
             shade_listing::listing(&made.shades, &hexes)
-        )
+        );
+        if let Some(t) = &built.tiles {
+            t.text(&mut text);
+        }
+        text
     };
-    Ok(Output::stdout(text, ExitCode::Success))
+    let stderr = if a.json { String::new() } else { stderr };
+    Ok(Output {
+        stdout: text,
+        stderr,
+        exit: ExitCode::Success,
+    })
 }
 
 /// The default `build/` folder holds a `.gitignore` of `*`, so the ROM

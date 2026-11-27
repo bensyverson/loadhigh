@@ -71,7 +71,7 @@ pub use text_waits::{
     TEXT_WAIT_STATE, Targets, TextWait, TextWaitRun, VAR_STEP_LETTERS, VAR_TYPE_BYTES, VarSayWait,
     var_type_address,
 };
-pub use tilesets::{StripSize, TileRun, TilesetArt};
+pub use tilesets::{SlotSet, StripSize, TileRun, TileScopes, TilesetArt};
 pub use vram::{
     BACKGROUND_TILES, OBJECT_TILES, TILE_BYTES, TILE_DATA, TILE_DATA_BYTES, background_address,
     background_runs, object_address,
@@ -165,6 +165,13 @@ pub struct Program {
     /// the host gave no art.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tile_runs: Vec<TileRun>,
+    /// The tilesets scoped to scenes rather than resident, when the
+    /// program's total more than the background holds
+    /// ([`crate::tile_slots`]): then none of [`Program::tile_runs`] loads
+    /// at power-on, and each scene's own load with the display off or
+    /// stream through the queue ([`TileScopes`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tile_scopes: Option<TileScopes>,
     /// The scenes' background tile animation, when some scene whose map's
     /// tileset has an `animtiles` runs one (04 §7).
     #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -33,25 +33,13 @@ fn files() -> Vec<ldh_syntax::Parse> {
 /// counts (three poses; two tiles for each video-memory slot a part draws
 /// in, frames sharing a cell's slot where their base unit is the same for
 /// every creature, 04 §7 ▸ Sprite parts, Revision 168: the most an
-/// assignment streams, question 484 (a)); each stream set is the new screen's whole
-/// tile count from spike S13's census (Stage 163, Chooser 197, Flair 156,
-/// Options 230), an upper bound, since tiles already in their slots are
-/// not streamed; Options shows no creature, so its tile set holds none.
+/// assignment streams, question 484 (a)). The stream sets are not given:
+/// the interpreter reads them from the shared tile slots (ldh-ir
+/// tile_slots.rs), which the cartridge's streams read too, and while the
+/// four screens draw one tileset, as they do now, every change streams
+/// none.
 fn placement() -> Placement {
     let mut p = Placement::default();
-    let screens = [
-        ("Stage", 163),
-        ("Chooser", 197),
-        ("Flair", 156),
-        ("Options", 230),
-    ];
-    for (from, _) in [("Begin", 0)].iter().chain(&screens) {
-        for (to, tiles) in &screens {
-            if from != to {
-                p.stream_sets.insert(((*from).into(), (*to).into()), *tiles);
-            }
-        }
-    }
     let parts = [(40, 24, 40), (40, 24, 40), (24, 4, 24), (24, 4, 24)];
     for (sprite, (who, hat, trick)) in SPRITES.iter().zip(parts) {
         for (part, n) in [("who", who), ("hat", hat), ("trick", trick)] {
@@ -401,7 +389,13 @@ fn choosers_right_waits_for_loading_and_its_look_for_the_stream() {
     w.press(Button::Right);
     assert_eq!(w.look("lead", "who"), "sophia", "lands with no stream set");
     assert!(!w.pending("lead"));
-    let mut w = Walk::new(&checked, Some(placement()));
+    // The shared slots give Stage to Chooser no tile while the screens
+    // draw one tileset, so the 197 tiles a Chooser of its own would take
+    // (spike S13's census) are the host's table here, which wins.
+    let mut with = placement();
+    with.stream_sets
+        .insert(("Stage".into(), "Chooser".into()), 197);
+    let mut w = Walk::new(&checked, Some(with));
     w.settle();
     w.press(Button::Select);
     w.tick(12);
