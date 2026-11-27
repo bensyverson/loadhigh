@@ -96,6 +96,9 @@ impl State {
             if s.ind != p.ind {
                 s.ind = None;
             }
+            if s.de != p.de {
+                s.de = None;
+            }
         }
         // A pointer whose `HL` the meet lost is dropped where it is read
         // (ind.rs ▸ `ind_here` checks `HL`).
@@ -155,6 +158,15 @@ impl State {
                 })
             })
             .map(|at| at.at(s.r[super::H], s.r[super::L]));
+        // So does `DE`'s (hold.rs), as `D` and `E` are now.
+        s.de = first
+            .de
+            .and_then(|at| {
+                preds.iter().try_fold(at, |at, p| {
+                    p.de.filter(|b| p.holds_de(b))?.join(&at, first.reoffset)
+                })
+            })
+            .map(|at| at.at(s.r[super::D], s.r[super::E]));
         s
     }
 }

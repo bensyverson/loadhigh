@@ -48,21 +48,21 @@ use crate::sm83::{Ind, Insn, Item, Mnemonic, Operand, R8, R16};
 /// `HL` as the last prologue left it: the pointee plus `k`.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(super) struct At {
-    ptr: u16,
-    k: i32,
+    pub(super) ptr: u16,
+    pub(super) k: i32,
     /// Whether the pointee may cross a page (the prologue's form): None
     /// for an offset of 0, whose form says nothing.
-    wide: Option<bool>,
+    pub(super) wide: Option<bool>,
     /// Moved by `inc hl` or `dec hl` since the prologue: `k` may lie past
     /// the record, where a step of `L` alone could miss a page's carry, so
     /// steps from here are whole 16-bit ones.
-    moved: bool,
+    pub(super) moved: bool,
     /// With Switches::reoffset, the largest offset a prologue for the
     /// pointer named since its cell was loaded (0 without): where its form
     /// is flat, every offset from 0 to here lies on the pointee's page.
-    reach: i32,
-    h: V,
-    l: V,
+    pub(super) reach: i32,
+    pub(super) h: V,
+    pub(super) l: V,
 }
 
 impl At {
@@ -100,11 +100,11 @@ impl At {
 }
 
 /// A prologue at the head of the items.
-struct Prologue {
-    ptr: u16,
-    k: i32,
-    wide: Option<bool>,
-    len: usize,
+pub(super) struct Prologue {
+    pub(super) ptr: u16,
+    pub(super) k: i32,
+    pub(super) wide: Option<bool>,
+    pub(super) len: usize,
 }
 
 fn insn_of(item: &Item) -> Option<&Insn> {
@@ -118,11 +118,11 @@ fn is(item: &Item, want: Insn) -> bool {
     insn_of(item) == Some(&want)
 }
 
-fn ld_l_a() -> Insn {
+pub(super) fn ld_l_a() -> Insn {
     Insn::ld_r(R8::L, R8::A)
 }
 
-fn parse(items: &[Item]) -> Option<Prologue> {
+pub(super) fn parse(items: &[Item]) -> Option<Prologue> {
     let [load, lo, hi, rest @ ..] = items else {
         return None;
     };
@@ -188,12 +188,18 @@ pub(super) fn prologue_ptr(items: &[Item]) -> Option<u16> {
 }
 
 impl State {
-    /// A store to `p`: the pointer's bytes, if it is one of them, change.
+    /// A store to `p`: the pointer's bytes, if it is one of them, change,
+    /// whether `HL` or `DE` (hold.rs) holds it.
     pub(super) fn ind_stored(&mut self, p: &Place) {
-        if let (Some(at), Place::Abs(a)) = (self.ind, p)
-            && (*a == at.ptr || *a == at.ptr + 1)
-        {
+        let names = |at: Option<At>| match (at, p) {
+            (Some(at), Place::Abs(a)) => *a == at.ptr || *a == at.ptr + 1,
+            _ => false,
+        };
+        if names(self.ind) {
             self.ind = None;
+        }
+        if names(self.de) {
+            self.de = None;
         }
     }
 
@@ -223,7 +229,7 @@ impl State {
 /// With Switches::reoffset, what moves `HL` from `c` to the offset of
 /// the prologue `p`, when anything cheaper than `p` does (the module's
 /// doc).
-fn reoffset(c: &At, p: &Prologue) -> Option<Vec<Insn>> {
+pub(super) fn reoffset(c: &At, p: &Prologue) -> Option<Vec<Insn>> {
     let wide = match (c.wide, p.wide) {
         (Some(a), Some(b)) if a != b => return None,
         (a, b) => a.or(b),
@@ -256,7 +262,7 @@ fn reoffset(c: &At, p: &Prologue) -> Option<Vec<Insn>> {
 }
 
 /// `jr nc, @+3`: past the one-byte `inc h` or `dec h` after it.
-fn jr_nc_skip() -> Insn {
+pub(super) fn jr_nc_skip() -> Insn {
     Insn::op2(
         Mnemonic::Jr,
         Operand::Cond(crate::sm83::Cond::Nc),
@@ -264,15 +270,18 @@ fn jr_nc_skip() -> Insn {
     )
 }
 
-/// Steps `s` through what [`reoffset`] emits. A `jr nc, @+3` over
-/// `inc h` or `dec h` leaves everything but `H` (and the flags) as it
-/// was on both ways, so only `H` is forgotten, not what the jump's
-/// landing would forget (track.rs ▸ `step`).
-fn follow(s: &mut State, rep: &[Insn]) {
+/// Steps `s` through what [`reoffset`] (or hold.rs) emits. A
+/// `jr nc, @+3` over `inc h` or `dec h` (`inc d` or `dec d`) leaves
+/// everything but that register (and the flags) as it was on both ways,
+/// so only it is forgotten, not what the jump's landing would forget
+/// (track.rs ▸ `step`).
+pub(super) fn follow(s: &mut State, rep: &[Insn]) {
     let mut i = 0;
     while i < rep.len() {
-        if rep[i] == jr_nc_skip() && i + 1 < rep.len() {
-            s.r[super::H] = s.fresh();
+        if rep[i] == jr_nc_skip()
+            && let Some(Some(Operand::R8(r))) = rep.get(i + 1).map(|n| n.x.as_ref())
+        {
+            s.r[*r as usize] = s.fresh();
             i += 2;
             continue;
         }
@@ -358,12 +367,20 @@ pub(super) fn rewrite(
             out.extend(rep.into_iter().map(Item::Insn));
         }
         None => {
-            for item in &items[..p.len] {
-                if let Item::Insn(insn) = item {
+            let kept: Vec<Insn> = items[..p.len]
+                .iter()
+                .filter_map(|item| insn_of(item).cloned())
+                .collect();
+            if s.hold_de {
+                // Only `H` differs between the carry pair's two ways, so
+                // what `DE` holds outlives the prologue (hold.rs).
+                follow(s, &kept);
+            } else {
+                for insn in &kept {
                     s.step(insn);
                 }
-                out.push(item.clone());
             }
+            out.extend(items[..p.len].iter().cloned());
         }
     }
     s.ind = Some(At {

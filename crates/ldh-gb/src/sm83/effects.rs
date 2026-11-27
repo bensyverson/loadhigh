@@ -5,7 +5,7 @@ use super::table::{Cost, Loc, MemRef, lookup};
 use super::{Cond, Ind, Insn, Mnemonic, Operand, R8, R16};
 
 /// A set of registers: `A`, `B`, `C`, `D`, `E`, `H`, `L` and `SP`.
-#[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Default, Debug)]
 pub struct RegSet(u16);
 
 impl RegSet {
@@ -30,6 +30,16 @@ impl RegSet {
 
     pub fn is_empty(self) -> bool {
         self.0 == 0
+    }
+
+    /// The registers of `self` not in `o`.
+    pub fn minus(self, o: RegSet) -> RegSet {
+        RegSet(self.0 & !o.0)
+    }
+
+    /// Whether `self` and `o` share a register.
+    pub fn meets(self, o: RegSet) -> bool {
+        self.0 & o.0 != 0
     }
 }
 

@@ -6,9 +6,10 @@
 //! (ldh_gb::track_code), then given the jump rewrites (ldh_gb::jumps_code)
 //! as the compiler does, and printed, the outputs separated by `=====`
 //! lines. SWITCHES is `default` (what the compiler runs), `off` (every
-//! step off), `all`, or a comma list of the steps to turn on: `meet`,
+//! step off), `all`, or a comma list of the steps to turn on (from
+//! `default` when the list names it first, else from none): `meet`,
 //! `loops`, `relations`, `hl`, `reoffset`, `live`, `a-holds`, `temps`,
-//! `layout`, `thread`, `relax`. The selection rules the rows make
+//! `layout`, `thread`, `relax`, `hold-de`. The selection rules the rows make
 //! (Switches::const_store and the compares) do not reach text tracked
 //! here.
 
@@ -33,10 +34,12 @@ fn switches(arg: Option<&str>) -> Result<TrackSwitches, String> {
             layout: true,
             thread: true,
             relax: true,
+            hold_de: true,
             ..off
         }),
         Some(list) => list.split(',').try_fold(off, |mut sw, name| {
             match name {
+                "default" => sw = TrackSwitches::DEFAULT,
                 "meet" => sw.meet = true,
                 "loops" => sw.loops = true,
                 "relations" => sw.relations = true,
@@ -48,6 +51,7 @@ fn switches(arg: Option<&str>) -> Result<TrackSwitches, String> {
                 "layout" => sw.layout = true,
                 "thread" => sw.thread = true,
                 "relax" => sw.relax = true,
+                "hold-de" => sw.hold_de = true,
                 other => return Err(format!("no step {other:?}")),
             }
             Ok(sw)

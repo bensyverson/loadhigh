@@ -543,6 +543,8 @@ The SM83 has no `ex de, hl`. A swap costs 9 M (`push hl` / `ld h, d` / `ld l, e`
   HL keeps its pointer fact, so the other pointer's next prologue becomes 4.4's re-offset step. That makes the copy `t.f = inst.f` about 6 to 9 M a byte (`ld a, [de]`, `ld [hl], a` or `ld [hl+], a`, and a step on each side) against the 30 M it costs now.
 - **Loading DE at the region's entry.** If HL is not holding a pointer the tracker would keep, use `ld hl, X` / `ld a, [hl+]` / `ld d, [hl]` / `ld e, a` (8 M). Otherwise use `ld a, [X]` / `ld e, a` / `ld a, [X + 1]` / `ld d, a` (10 M), which leaves HL alone. With leaf 4.7, a callee whose first pointer argument arrives in HL can fill DE by `ld d, h` / `ld e, l` (2 M).
 
+  > **Built otherwise (2026-11-27, step 4.6a, below):** the region begins right after X's first prologue in it, where `HL` already holds X's pointee plus k, so `DE` is loaded by `ld d, h` / `ld e, l` (2 M) and holds X at offset k.
+
 ### How it composes
 
 - **The tracker** (track.rs, track/walk.rs, track/ind.rs, track/meet.rs).
@@ -702,6 +704,101 @@ tasks:
       - "coin8 and the note-start tick are measured off and on (alone and with hold_bytes) and recorded in the design note, with the switch's default set by the measurement"
 ```
 
+## 2026-11-27 — Step 4.6a: a second pointer held in DE (leaf apJsSU)
+
+**Headline.** Built behind `Switches::hold_de`, on in `DEFAULT`. On the worst note-start tick of the 4/8/4/2 song it saves 290 M (19,307 → 19,017), and 290 M on the 1/1/1/1 song (19,330 → 19,040). coin8 and every other R7 scenario are unchanged. The held code saves about 360 M on that tick. 72 M of that goes back to trampolines, because the music ROM's bank plan placed three routines differently once the code shrank. The same repacking costs every ordinary tick of the 4/8/4/2 song about 117 M, so its mean rises from 12,341 to 12,467. The main thread should weigh that cost before keeping the default (▸ What it says).
+
+**What landed** (crates/ldh-gb/src/track/region.rs, sweep.rs and hold.rs; the `DE` fact in track.rs ▸ `State`, its join in meet.rs). It follows ▸ Step 4.6 above, with these differences:
+
+- **The entry.** A region begins right after the first prologue for the cell X it holds, where `HL` is already X's pointee plus k. So the load is `push de` / `ld d, h` / `ld e, l` (6 M with the pop's 3, so 9 M a region), not the 8 to 10 M load before it. `ld e, l` while `ind` holds `HL` gives the tracker the `DE` fact: the same pointer, offset, form and reach (track.rs ▸ `ld`, hold.rs ▸ `de_from_hl`).
+- **The region.** It is the design's region, with block-level rules:
+  - A block belongs to it when every way in comes from the region's own blocks and its label is not open.
+  - A jump back to the block the region begins in forms no region.
+  - A conditional jump with one way in the region and one out takes both out, with `pop de` before the jump (`pop` leaves the flags).
+  - `pop de` goes before each barrier, before a jump that leaves, and at a fall into a block outside.
+  - Positions inside a relative jump's span are refused. Its landing is allowed, since both ways then run what is inserted there.
+- **The rewrites** (hold.rs). They apply where `DE` holds X and `HL` does not:
+  - X's prologue and a following `ld a, [hl]` become a step of `DE` and `ld a, [de]`.
+  - X's prologue and a following `ld [hl], b` or `ld [hl], c` become a step, `ld a, c` and `ld [de], a`. The `ld a, c` is dropped where `A` already holds the value and the step leaves `A` alone.
+  - Each needs `HL`, the flags (and for a store, `A`) dead after the access. Where the step moves `DE`, `D` and `E` must also be dead in the planted text, by a forward search to the region's `pop de` (region.rs ▸ `dead`).
+  - Any other prologue of X becomes an A1 from `DE`. Where `DE` is at X's first byte, that A1 is the prologue's own arithmetic, flags and `A` included. Where `DE` has moved, it is `ld h, d` / `ld l, e` and ind.rs's step from there, and only where that saves at least 4 M by the table's costs.
+  - Steps of `DE` follow ind.rs's rules: `inc e` / `dec e` where the flat form promises the pointee's page, else `inc de` / `dec de` up to three, else `ld a, e` / `add n` / `ld e, a` with `jr nc, @+3` / `inc d` where the pointee may cross a page.
+- **Scoring by what the tracker did** (track.rs ▸ `held`, sweep.rs ▸ `paying`). The plant's score is a static guess, and on the song it was wrong: begin's region scored about 100 M because the guess counts a join as losing `HL`, which the meet keeps, and it saved 10. So every planted region gets a first walk. A region is kept only where its reads through `DE`, in blocks that every way through the region passes, pay for its 9 M. Those reads are counted at 17 M a byte through `[de]` and 5 M an A1. Then the plant and walk run again with the regions that paid. The sweep after it deletes any region whose `DE` nothing read.
+- **A finding on the tracker.** It forgot everything at every wide prologue it kept, because stepping `jr nc, @+3` resets the state (track.rs ▸ `step`), and only the step 4.4 rewrite follows that jump as `ind::follow` does. With `hold_de` on, a kept prologue is followed too, so only `H` is forgotten. With it off, the behavior is main's. Without this, the `DE` fact died at the first wide prologue after the entry.
+- **A finding on the blocks.** A label within three instructions of a `jr nc, @+3` counts as tainted (blocks.rs ▸ `build`'s reach by instruction count, not the placed landing), so it is open: the tracker forgets there and no region crosses it.
+- **The premise.** "DE is the owner's base" is now "DE is a record's base" (track.rs's doc). `gb_hold::k2_refuses_the_address_of_a_temporary` pins the reason that still holds: K2 (calls.rs ▸ `addr`) refuses to take a temporary's address.
+
+**Tests.**
+
+- **Text cases, red first** (`crates/ldh/tests/it/track_hold.rs`, 11 cases). All ten written before the code failed. They cover:
+  - the copy;
+  - a call mid-region;
+  - `saved_hl`;
+  - a second way in;
+  - a back edge to the entry;
+  - a read of D and of E;
+  - wide and flat steps of `DE`, near and far;
+  - a store to the cell;
+  - the sweep (the meet off, and a store right after the entry);
+  - the A1 from `DE`.
+
+  The eleventh case, a region whose one A1 does not pay while two do, was written after the paying step. A mutant that skips the second plant turns it red.
+- **The fuzzer** (`scripts/track_fuzz.py`, `crates/ldh/examples/track_probe.rs` switch `hold-de`, and `default,hold-de` for the default plus one).
+  - The generator now writes byte copies between two pointers (with calls, reads of D or E, stores to the source's cell, `inc [hl]`, `push hl` / `pop hl` and `@+3` skips between), F1's walk (`push de` … `pop de`), F1's `pop hl` / `push hl`, and reads and writes of D, E and `[de]`.
+  - The model keeps a stack. A return with the stack pointer anywhere but where it began is a hard mismatch, and the stack's page is left out of the memory comparison.
+  - On the final code, 3,000 programs gave no hard mismatch under each of hold-de (seed 4631), default (4632; the default has the switch on), all (4633), meet+loops+relations+reoffset+live+hold-de (4634), hold-de+temps+layout+thread+relax (4635) and off (4636). About two thirds of the outputs read through `[de]`.
+  - Four mutants were caught, 2,000 programs each under default plus hold-de, before the paying step: a second way in, 602 hard (seed 4611); a jump exit without its pop, 665 (4612); `inc e` past a page, 198 (4613); `DE` surviving a store to its cell, 96 (4614).
+- **The oracle** (`crates/ldh-oracle/tests/it/gb_hold.rs`). Seven `Voice`s and seven `Inst`s of 41 bytes, so each array crosses a page inside some 40-byte envelope, are copied and alternated through `inout` parameters across `if`/`else` and a loop, beside two small records.
+  - The warm smoke agrees with the interpreter with the switch on. The `inc e`-past-a-page mutant makes it diverge; with records that did not cross a page, a first version did not.
+  - Also warm: the copy goes through `[de]` with the switch on and not off, and the K2 pin.
+  - `prerelease_every_hold_off_agrees_with_the_interpreter` covers the switch off.
+- **Pre-release, with `LDH_GBCLI` set.** These pass:
+  - ldh-oracle's `-- --ignored gb_ banks_rom:: banks_plan:: walk_banks:: placed_procs:: map_banks:: copy_loops:: pool_args:: for_snapshots:: for_tables:: lang_pool_chains::` (121 tests);
+  - ldh's `-- --ignored jumps:: track_ banks:: driver_banks::` and the music modules' pre-release tests.
+
+  `music_ticks_rom`'s two red probes, which assert no lagging frame, still fail as on main.
+
+**Measured.** Each configuration is a build of `ldh` with `Switches::DEFAULT.hold_de` set; with it off, the emitted text is main's (all 71 frozen hashes matched main's file, frozen with `LDH_FREEZE_ASM_HASHES` to a scratch path). The songs are `python3 -I scripts/music_song.py DIR 4 8 4 2` and `… 1 1 1 1`, built by `target/debug/ldh build DIR --out OUT/music.gb` and read with `python3 -I scripts/rom_ticks.py ticks OUT/music.gb --worst 5` (`--series` for the note ticks). The shipped app is `ldh build crates/ldh-interp/tests/it/music_app`. coin8 comes from `LDH_GBCLI=/opt/homebrew/bin/gbcli python3 -I -B scripts/r7_figures.py W`. The worst tick is traced by `python3 -I scripts/tick_shapes.py OUT/music.gb --from F --json T.json` (F 301 off, 303 on, the same note tick a tick later in the window), and modeled by `python3 -I scripts/hold_de_model.py T.json`. Routines' costs over the run come from `python3 -I scripts/rom_ticks.py profile OUT/music.gb TICKS`. gbcli is 0.2.0.
+
+| hold_de | 4/8/4/2 worst (M) | its note ticks | mean | p90 | over a frame | 1/1/1/1 worst | mean | p90 | app worst | app mean | coin8 |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| off (main) | 19,307 | 19,307 / 19,209 / 17,055 / 17,057 | 12,341 | 12,954 | 4 of 296 | 19,330 | 13,271 | 18,522 | 14,580 | 13,253 | 10,065 |
+| on | 19,017 | 19,017 / 18,919 / 16,855 / 16,857 | 12,467 | 13,055 | 5 of 295 | 19,040 | 13,298 | 18,232 | 14,652 | 13,302 | 10,065 |
+
+On the worst tick, by routine (own M), off → on:
+
+| routine | off → on (M) |
+|---|---|
+| sequencer.strike | 1,908 → 1,588 (the model said 324) |
+| sequencer.sing | 1,797 → 1,782 (model 81) |
+| sound.pulse | 1,052 → 1,034 |
+| sequencer.begin | 1,917 → 1,917 (model 88) |
+| the trampolines | 360 → 432 |
+
+Prologues there fell from 2,090 M to 1,432, and the model's 508 M is now 126 (begin 88, strike 33, sing 5). The fifth tick over a frame is the 300-frame window holding one more note tick, its phase a tick later; every note tick is cheaper.
+
+The other R7 scenarios with it on are main's: run-jump 8,678, stand 7,202, ceiling 8,742, goto 8,085, the display-off tick 11,674. The platformer's display-off pin (`measure_display_off.rs`, `--passes none`) moved from 16,931 to 16,923, and tick 1 stayed at 12,510. Five of the 71 frozen emitted-asm hashes moved and were re-frozen, with their asm text's length changing as follows:
+
+| example | asm text (characters) |
+|---|---|
+| rogue | −209 |
+| rpg | −93 |
+| shmup | −875 |
+| sokoban | −668 |
+| haiku-rogue | +19 |
+
+The music ROM is two banks smaller (its last ROMX bank 9 → 7). 1,022 stores and 52 loads go through `[de]`, most of them in the record copies of `tap_in`, `play_in`, `take_out` and `sit_out` (4,165 → 1,377 bytes, 4,541 → 1,753, 4,068 → 1,280, 4,113 → 1,321).
+
+**What it says.**
+
+- **Short of the estimate.** About 360 M of code saving against the replay's 500. strike's copies are all served; begin's 88 is not. As with step 4.4, the replay counts the path that ran, and begin's re-prologues sit across joins where some way in does not hold the pointer.
+- **The mean rises, all from the bank plan.** The 4/8/4/2 song's mean rose 126 M and the app's 49 M. Per call, no routine outside the note path changed beyond the profile's rounding. The whole difference is calls through Far trampolines (+79 M a tick on the song, +48 on the app).
+  - The cause is bank_plan.rs's placement. Banked routines first-fit by size, before the scene buckets, with no thought for their callers.
+  - With main's sizes, `watch` and `paint_columns` sat in bank 2 with `paint_some`, and Stage in bank 5. With the four copy routines 2.8 KB smaller each, Stage, `watch` and `paint_columns` share bank 3 and `paint_some` stays in 2.
+  - So the calls that cross banks changed: Stage to `paint_some` and `paint_some` to `paint_columns`, where before it was Stage to `watch` and to `paint_some`. Any change to code size can flip this either way.
+  - Placing a banked routine beside its hottest caller would make the figure stable. That is the plan's leaf to file, not this one's.
+- **The default is on.** The worst tick, which step 4 aims at, falls 290 M on both songs, and nothing is worse per call. The 49 to 126 M a tick of placement is the cost; it is a one-line switch and a re-freeze of five hashes and one pin to undo.
+- **Not done.** Liveness of B to E and the bytes in B and C (4.6b), D and E for bytes (4.6c), and the first pointer argument in `HL` (waj8Ce). The rest of begin's figure would need a per-way offset at its joins, as step 4.4 found.
 ## 2026-11-27 — Step 4.6d: two-byte shifts of three bits in B and C (leaf BzqakT)
 
 `Switches::shift_regs` (on in DEFAULT, off in OFF) makes arith.rs ▸ `shift` use its register form (Errata 71: load both bytes into `B` and `C`, shift there, store) for a flat two-byte place shifted by exactly three bits. Only `Op::Shift` reaches it (code.rs); `shift_by`, one-byte and three-byte places and non-flat places are unchanged. gb_shifts.rs checks the emitted text on and off and runs signed and unsigned `i16`/`u16` shifts, left and right, one to three bits, across byte carries and negative values, against the interpreter (the memory-form run is `prerelease_`).

@@ -22,22 +22,29 @@
 //! section) starts from what they agree on (track/meet.rs), and with
 //! loops on a label a later jump reaches too, at the fixpoint of the
 //! forward solver (track/walk.rs). Only plain bytes are remembered: work
-//! RAM at a constant address, the temporaries and hWide, and the owner's
-//! record through `H` equal to `D` as it was at the last label (DE is
-//! always the base of an owner's record in work RAM, patterns.md §1); no
+//! RAM at a constant address, the temporaries and hWide, and a record
+//! through `H` equal to `D` as it was at the last label (DE is always a
+//! record's base in work RAM or ROM: the owner's, patterns.md §1, or with
+//! Switches::hold_de a pointer's, which never points at the temporaries,
+//! since K2 refuses to take one's address, calls.rs ▸ `addr`); no
 //! interrupt handler writes any of them. A store to one forgets every
 //! remembered byte it may share an address with; a store to any other
 //! byte, or through an unknown pointer, forgets them all.
 //!
 //! It reads the typed instructions and blocks of sm83, not their text.
 
+use std::collections::HashMap;
+
 use crate::sm83::{
     Ind, Insn, Item, Mnemonic, Operand, Plain, R8, R16, parse_text, print_text, without_dead_stores,
 };
 
+mod hold;
 mod holds;
 mod ind;
 mod meet;
+mod region;
+mod sweep;
 mod walk;
 
 pub use meet::{Row as CensusRow, census};
@@ -101,6 +108,13 @@ pub struct Switches {
     /// `C`, the form past three bits; at one and two it loses to memory
     /// (arith.rs ▸ shift; step 4.6d).
     pub shift_regs: bool,
+    /// Within a call-free region, a pointer cell another pointer takes
+    /// `HL` from is held in `DE`, saved at the region's entry and restored
+    /// before every way out; its prologues become A1s from `DE`, and a
+    /// byte read or written through it `ld a, [de]` / `ld [de], a`
+    /// (track/region.rs plants the region, track/hold.rs rewrites; step
+    /// 4.6a).
+    pub hold_de: bool,
 }
 
 impl Switches {
@@ -122,6 +136,7 @@ impl Switches {
         thread: true,
         relax: true,
         shift_regs: true,
+        hold_de: true,
     };
     /// Every step off: the tracker as it was before the meet.
     pub const OFF: Switches = Switches {
@@ -141,6 +156,7 @@ impl Switches {
         thread: false,
         relax: false,
         shift_regs: false,
+        hold_de: false,
     };
 }
 
@@ -195,11 +211,20 @@ pub fn run_in(code: &str, others: &[&str]) -> String {
         let section = &items[start..i];
         match &section[0] {
             Item::Section(header) if header.ends_with(crate::rom0::BANK1) => {
-                let items = walk::rewrite(section, &all, sw);
+                let items = if sw.hold_de {
+                    held(section, &all, sw)
+                } else {
+                    walk::rewrite(section, &all, sw)
+                };
                 // On the tracker's output, so a load it dropped keeps no
                 // store.
-                out.extend(if sw.dead_temps {
+                let items = if sw.dead_temps {
                     without_dead_stores(items, &all)
+                } else {
+                    items
+                };
+                out.extend(if sw.hold_de {
+                    sweep::sweep(items, &all)
                 } else {
                     items
                 });
@@ -208,6 +233,20 @@ pub fn run_in(code: &str, others: &[&str]) -> String {
         }
     }
     print_text(&out, newline)
+}
+
+/// The tracker's walk over a section with the regions that hold a
+/// pointer in `DE` planted (Switches::hold_de): walked once with every
+/// region the plant's score picks, and again with only those whose reads
+/// through `DE` paid for them, when some did not.
+fn held(section: &[Item], all: &HashMap<&str, usize>, sw: Switches) -> Vec<Item> {
+    let planted = region::plant(section, all, None);
+    let first = walk::rewrite(&planted, all, sw);
+    let keep = sweep::paying(&first, all);
+    if keep.iter().all(|k| *k) {
+        return first;
+    }
+    walk::rewrite(&region::plant(section, all, Some(&keep)), all, sw)
 }
 
 /// A value: a constant, an unknown, or an unknown plus a constant (mod
@@ -313,6 +352,11 @@ struct State {
     hl_steps: bool,
     /// Whether a prologue steps `HL` by any distance (Switches::reoffset).
     reoffset: bool,
+    /// What `DE` holds, when it was copied from `HL` while `ind` held it
+    /// (Switches::hold_de; hold.rs): the same pointer, with `h` and `l`
+    /// standing for `D` and `E`.
+    de: Option<ind::At>,
+    hold_de: bool,
 }
 
 /// How far apart regions' numbers start: an item mints at most 15 (a
@@ -333,6 +377,8 @@ impl State {
             ind: None,
             hl_steps: sw.hl_steps,
             reoffset: sw.reoffset,
+            de: None,
+            hold_de: sw.hold_de,
         };
         for (i, r) in s.r.iter_mut().enumerate() {
             *r = V::Plus(base + i as u64, 0);
@@ -354,6 +400,7 @@ impl State {
         self.base = self.r[D];
         self.mem.clear();
         self.ind = None;
+        self.de = None;
     }
 
     /// The plain byte an operand like `[hl]` or `[$C123]` names.
@@ -491,7 +538,12 @@ impl State {
 
     fn ld(&mut self, d: &Operand, s: &Operand) {
         match (reg(d), reg(s)) {
-            (Some(r), Some(q)) => self.r[r] = self.r[q],
+            (Some(r), Some(q)) => {
+                self.r[r] = self.r[q];
+                if self.hold_de && (r == D || r == E) {
+                    self.de_from_hl();
+                }
+            }
             (Some(r), None) if bracket(s) => {
                 if let Some(at) = post(s) {
                     self.load(r, at);

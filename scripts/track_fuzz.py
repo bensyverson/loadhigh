@@ -6,11 +6,14 @@ back edges, nested loops, layout-only back jumps, `@+3` skips, labels a
 table names, the expression temporaries: stores and loads of hT0 and
 hWide under every spelling the emitter writes, through HL and `[c]`, and
 calls of a routine that reads every one, `jp cc, A` / `jp B` pairs with A
-next or out of line, and chains of jumps to jumps), runs each through the
+next or out of line, chains of jumps to jumps, byte copies between two
+pointers, reads and writes of D and E and through `[de]`, `push`/`pop`
+pairs, F1's `pop hl` / `push hl`), runs each through the
 tracker and the jump rewrites (crates/ldh/examples/track_probe.rs) and
 runs the original and the rewritten text on the model
-from the same random memory and registers. A HARD mismatch (memory, or B
-to L at the end) is a bug; a soft one (A or the flags at the end) is the
+from the same random memory and registers. A HARD mismatch (memory, B
+to L at the end, or a stack pointer not back where it began at the
+return) is a bug; a soft one (A or the flags at the end) is the
 generator breaking the lowering's promise that neither is live where an
 LIR block's label begins, which the tracker relies on.
 
@@ -19,7 +22,8 @@ Ported from the tracker reviewer's scratch fuzzer (leaf g1BPEM).
 usage: python3 -I scripts/track_fuzz.py SEED COUNT [SWITCHES]
 SWITCHES as track_probe takes them: default, off, all, or a comma list of
 meet, loops, relations, hl, reoffset, live, a-holds, temps, layout,
-thread, relax. Exits 1 on any hard mismatch.
+thread, relax, hold-de (`default,hold-de` starts from the default).
+Exits 1 on any hard mismatch.
 
 Pointer cells: $CC00 holds a pointee that may cross a page (the wide
 form, offsets up to 255); $CC02 one low in its page (flat, offsets up to
@@ -43,6 +47,11 @@ HT0, HWIDE = 0xFF90, 0xFF98
 PEEK = 0xC0FE
 HEADER = '\nSECTION "t", ROMX, BANK[1]\nS0_B0:'
 STEPS = 100_000
+# The stack starts here and grows down into a page nothing else uses,
+# which the comparison leaves out: a push the original did not make
+# writes there.
+SP0 = 0xE000
+STACK_PAGE = 0xDF00
 
 
 def gen(rng):
@@ -84,8 +93,60 @@ def gen(rng):
             return ["\tld hl, $CC00", "\tld a, [hl+]", "\tld h, [hl]", "\tld l, a"]
         return ["\tld hl, $CC00", "\tld a, [hl+]", "\tld h, [hl]", f"\tadd {k}", "\tld l, a", "\tjr nc, @+3", "\tinc h"]
 
+    def prologue(cell, k):
+        """A prologue for offset `k` of the pointer in `cell`, in its form."""
+        if cell == 0xCC00:
+            head = ["\tld hl, $CC00", "\tld a, [hl+]", "\tld h, [hl]"]
+            return head + (["\tld l, a"] if k == 0 else [f"\tadd {k}", "\tld l, a", "\tjr nc, @+3", "\tinc h"])
+        head = [f"\tld hl, ${cell:04X}", "\tld a, [hl+]", "\tld h, [hl]"]
+        return head + (["\tld l, a"] if k == 0 else [f"\tadd {k}", "\tld l, a"])
+
+    def offset(cell, k=None):
+        """An offset the cell's form allows, near `k` when given."""
+        top = {0xCC00: 256, 0xCC02: 0xC0, 0xCC04: 4}[cell]
+        if k is not None and rng.random() < 0.7:
+            return max(0, min(top - 1, k + rng.choice([1, 1, 1, 2, 3, -1, -2, 5, 30])))
+        return rng.randrange(0, 14 if top > 14 and rng.random() < 0.6 else top)
+
+    def hold():
+        """What step 4.6a holds a pointer in DE for, and what ends it."""
+        r = rng.random()
+        if r < 0.5:
+            # Bytes copied from one pointer's pointee to another's, with
+            # now and then something between that ends or spoils a region.
+            src, dst = rng.choice([(0xCC02, 0xCC00), (0xCC00, 0xCC02), (0xCC00, 0xCC04), (0xCC04, 0xCC00), (0xCC02, 0xCC04)])
+            ks, kd = offset(src), offset(dst)
+            out = []
+            for _ in range(rng.randrange(2, 6)):
+                out += prologue(src, ks) + ["\tld a, [hl]", "\tld c, a"] + prologue(dst, kd) + ["\tld [hl], c"]
+                if rng.random() < 0.3:
+                    out += rng.choice([
+                        ["\tcall Peek"],
+                        ["\tld a, e", "\tld [$C012], a"],
+                        ["\tld h, d", "\tld a, e", "\tadd 2", "\tld l, a", "\tld a, [hl]", "\tld [$C011], a"],
+                        [f"\tld a, {rng.randrange(0x40)}", f"\tld [${src:04X}], a"],
+                        prologue(src, offset(src, ks)) + ["\tinc [hl]"],
+                        prologue(src, offset(src, ks)) + ["\tld [hl], b"],
+                        prologue(src, offset(src, ks)) + ["\tld a, [hl]", "\tinc hl", "\tld b, [hl]"],
+                        ["\tpush hl", "\tld hl, $C010", "\tpop hl"],
+                        ["\tld a, [hl]", "\tcp 1", "\tjr z, @+3", "\tinc a"],
+                    ])
+                ks, kd = offset(src, ks), offset(dst, kd)
+            return out
+        if r < 0.6:  # F1's walk: DE saved, walked and restored
+            return ["\tpush de", "\tld de, $C010", "\tld a, [de]", "\tinc de", "\tld [de], a", "\tpop de"]
+        if r < 0.7:  # F1's owner field through the saved base
+            return ["\tld hl, $C010", "\tpush hl"] + prologue(0xCC02, offset(0xCC02)) + ["\tld a, [hl]", "\tld c, a"] + \
+                ["\tpop hl", "\tpush hl", "\tld a, l", "\tadd 1", "\tld l, a", "\tld [hl], c", "\tpop hl"]
+        if r < 0.9:
+            return rng.choice([["\tld a, [de]"], ["\tld [de], a"], ["\tld a, e"], ["\tld a, d"], ["\tinc de"],
+                               ["\tinc e"], ["\tdec de"], ["\tld e, a"], ["\tld de, $C011"]])
+        return rng.choice([["\tpush bc", "\tld b, 1", "\tpop bc"], ["\tpush de", "\tpop de"]])
+
     def straight():
         """An op with no jump to a label."""
+        if rng.random() < 0.15:
+            return hold()
         r = rng.random()
         if r < 0.08:
             return [f"\tld a, [${rng.choice(VARS):04X}]"]
@@ -283,6 +344,7 @@ class CPU:
     def __init__(self, text, mem, regs, flags):
         self.mem = bytearray(mem)
         self.r = dict(regs)
+        self.sp = SP0
         self.z, self.c = flags
         sec = text.split('\nSECTION "d')[0]
         self.ops = []
@@ -312,6 +374,8 @@ class CPU:
     def addr(self, x):
         if x in ("[hl]", "[hl+]"):
             return self.hl()
+        if x == "[de]":
+            return (self.r["d"] << 8) | self.r["e"]
         if x == "[c]":
             return 0xFF00 + self.r["c"]
         return self.sym(x[1:-1])
@@ -334,7 +398,7 @@ class CPU:
             args = [x.strip() for x in rest.split(", ")] if rest else []
             r = self.r
             if op == "ret":
-                return True
+                return True if self.sp == SP0 else "unbalanced"
             if op == "nop":
                 continue
             if op == "call" and args == ["Peek"]:
@@ -344,10 +408,23 @@ class CPU:
                     h = (h * 31 + self.mem[a]) & 255
                 self.mem[PEEK] = h
                 continue
+            if op == "push":
+                hi, lo = args[0]
+                for v in (r[hi], r[lo]):
+                    self.sp = (self.sp - 1) & 0xFFFF
+                    self.mem[self.sp] = v
+                continue
+            if op == "pop":
+                hi, lo = args[0]
+                r[lo] = self.mem[self.sp]
+                r[hi] = self.mem[(self.sp + 1) & 0xFFFF]
+                self.sp = (self.sp + 2) & 0xFFFF
+                continue
             if op in ("ld", "ldh"):
                 d, s = args
-                if d == "hl":
-                    self.sethl(self.val(s))
+                if d in ("hl", "de", "bc"):
+                    v = self.val(s)
+                    r[d[0]], r[d[1]] = (v >> 8) & 255, v & 255
                 elif d.startswith("["):
                     self.mem[self.addr(d)] = self.val(s) & 255
                     if d == "[hl+]":
@@ -375,8 +452,9 @@ class CPU:
             if op in ("inc", "dec"):
                 x = args[0]
                 dlt = 1 if op == "inc" else -1
-                if x == "hl":
-                    self.sethl((self.hl() + dlt) & 0xFFFF)
+                if x in ("hl", "de", "bc"):
+                    v = (((r[x[0]] << 8) | r[x[1]]) + dlt) & 0xFFFF
+                    r[x[0]], r[x[1]] = v >> 8, v & 255
                     continue
                 if x == "[hl]":
                     v = (self.mem[self.hl()] + dlt) & 255
@@ -428,11 +506,13 @@ def main():
     p = subprocess.run([str(BIN), switches], input="\n=====\n".join(progs), capture_output=True, text=True, check=True)
     outs = p.stdout.split("=====\n")
     assert len(outs) == len(progs), (len(outs), len(progs))
-    hard = soft = changed = endless = 0
+    hard = soft = changed = endless = held = 0
     for i, (src, out) in enumerate(zip(progs, outs)):
         out = out.rstrip("\n")
         if out != src.rstrip("\n"):
             changed += 1
+        # Programs where a pointer held in DE was read through it.
+        held += "\tld a, [de]" in out and out.count("\tld a, [de]") > src.count("\tld a, [de]")
         for t in range(4):
             mem, regs, flags = initial(random.Random(seed * 1000 + i * 7 + t))
             c1, c2 = CPU(src, mem, regs, flags), CPU(out, mem, regs, flags)
@@ -440,7 +520,8 @@ def main():
             if not ok1 and not ok2:
                 endless += 1
                 break
-            bad_hard = ok1 != ok2 or c1.mem != c2.mem or any(c1.r[k] != c2.r[k] for k in "bcdehl")
+            bad_hard = ok1 != ok2 or c1.mem[:STACK_PAGE] != c2.mem[:STACK_PAGE] or c1.mem[SP0:] != c2.mem[SP0:] \
+                or any(c1.r[k] != c2.r[k] for k in "bcdehl")
             bad_soft = c1.r["a"] != c2.r["a"] or (c1.z, c1.c) != (c2.z, c2.c)
             if bad_hard or bad_soft:
                 kind = "HARD" if bad_hard else "soft"
@@ -455,7 +536,7 @@ def main():
                     mem_diff = [hex(a) for a in range(65536) if c1.mem[a] != c2.mem[a]][:8]
                     print("regs", regs_diff, "flags", (c1.z, c1.c), (c2.z, c2.c), "mem", mem_diff)
                 break
-    print(f"programs {count} changed {changed} hard {hard} soft {soft} endless {endless} switches {switches}")
+    print(f"programs {count} changed {changed} held {held} hard {hard} soft {soft} endless {endless} switches {switches}")
     return 1 if hard else 0
 
 

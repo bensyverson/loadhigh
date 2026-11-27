@@ -25,7 +25,7 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 
-use super::{A, R8, State, Switches, a1_at, a1_shortcut, bracket, ind, meet, reg};
+use super::{A, R8, State, Switches, a1_at, a1_shortcut, bracket, hold, ind, meet, reg, region};
 use crate::sm83::{
     Analysis, Code, Direction, Insn, Item, Kind, Liveness, Mnemonic, Operand, Solution, ends_line,
     kind, live, order, solve,
@@ -223,6 +223,23 @@ impl<'a> Section<'a> {
                 }
             };
             let here = &items[i..region.end];
+            if self.sw.hold_de
+                && let Some(n) = hold::rewrite(
+                    &mut s,
+                    here,
+                    out,
+                    |n| self.may_change(i, n),
+                    |n, a| live(i + n, a),
+                    |n, regs| region::dead(self.code, i + n, regs),
+                )
+            {
+                if self.lands_only_from(i, i + n) {
+                    handled = Some(i + n);
+                }
+                falls = true;
+                i += n;
+                continue;
+            }
             if let Some(n) = ind::rewrite(
                 &mut s,
                 here,
