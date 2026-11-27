@@ -97,6 +97,10 @@ pub struct Switches {
     /// A `jp` to a label of its own section within reach is a `jr`
     /// (jumps/relax.rs).
     pub relax: bool,
+    /// A two-byte place shifted by exactly three bits shifts in `B` and
+    /// `C`, the form past three bits; at one and two it loses to memory
+    /// (arith.rs ▸ shift; step 4.6d).
+    pub shift_regs: bool,
 }
 
 impl Switches {
@@ -117,6 +121,7 @@ impl Switches {
         layout: true,
         thread: true,
         relax: true,
+        shift_regs: true,
     };
     /// Every step off: the tracker as it was before the meet.
     pub const OFF: Switches = Switches {
@@ -135,6 +140,7 @@ impl Switches {
         layout: false,
         thread: false,
         relax: false,
+        shift_regs: false,
     };
 }
 

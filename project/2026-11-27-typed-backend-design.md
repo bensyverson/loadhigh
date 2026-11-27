@@ -702,6 +702,22 @@ tasks:
       - "coin8 and the note-start tick are measured off and on (alone and with hold_bytes) and recorded in the design note, with the switch's default set by the measurement"
 ```
 
+## 2026-11-27 — Step 4.6d: two-byte shifts of three bits in B and C (leaf BzqakT)
+
+`Switches::shift_regs` (on in DEFAULT, off in OFF) makes arith.rs ▸ `shift` use its register form (Errata 71: load both bytes into `B` and `C`, shift there, store) for a flat two-byte place shifted by exactly three bits. Only `Op::Shift` reaches it (code.rs); `shift_by`, one-byte and three-byte places and non-flat places are unchanged. gb_shifts.rs checks the emitted text on and off and runs signed and unsigned `i16`/`u16` shifts, left and right, one to three bits, across byte carries and negative values, against the interpreter (the memory-form run is `prerelease_`).
+
+**The brief's one-to-three-bit range lost on the tick, so the switch covers three bits only.** Measured with `Switches::DEFAULT.shift_regs` set to each value and `cargo build --bin ldh` between runs, on main at 553c782a (the note-start tick: `python3 -I scripts/music_song.py DIR 4 8 4 2`, `target/debug/ldh build DIR --out OUT/music.gb`, `python3 -I scripts/rom_ticks.py ticks OUT/music.gb --worst 5`; coin8: `LDH_GBCLI=/opt/homebrew/bin/gbcli python3 -I -B scripts/r7_figures.py W`; gbcli 0.2.0), in M-cycles:
+
+| configuration | tick worst | tick mean | coin8 worst | display-off tick |
+|---|---|---|---|---|
+| off | 19,307 | 12,341 | 10,065 | 11,674 |
+| on, one to three bits | 19,323 | 12,339 | 9,994 | 11,590 |
+| on, three bits only (shipped) | 19,307 | 12,341 | 9,994 | 11,590 |
+
+At one and two bits the register form's four loads and two stores outweigh its saving over the memory form's walk, and the tick's two-byte one- and two-bit shifts cost it 16 M (the cause is inferred from the three-bit variant's removing the loss, not traced); the three-bit form ties on its own and wins where the tracker serves the loads. Three bits only: coin8 -71 M (0.7%), the tick unchanged. That is below the design's 100 to 150 estimate on coin8 and 0 against up to 50 on the tick: the tick's 122 shifts are mostly one-byte and `high`'s three-byte shifts, which this does not touch. Measured alone: 4.6b's `hold_bytes` is not in this tree, so the pair is not measured; re-measure when it lands, since the register form's gain is the tracker serving the next reload from B and C.
+
+Re-frozen emitted-asm hashes: plat.ldh (three variants), examples/platformer, examples/haiku-platform, examples/scroller moved (`LDH_GBCLI=/opt/homebrew/bin/gbcli LDH_FREEZE_ASM_HASHES=<absolute path of crates/ldh/tests/it/data/emitted-asm-hashes.txt> cargo test -p ldh --test it emitted_asm_hashes`); the other games' hashes held. measure_display_off's pins did not move.
+
 ## Open questions
 
 > **Answered at step 3 (2026-11-27):** the solver lives in ldh-gb (`sm83/dataflow.rs`) for now; ldh-opt's `live.rs` has not moved onto it (the integrator's call: a crate of its own waits for a second user).

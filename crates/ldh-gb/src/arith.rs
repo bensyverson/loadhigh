@@ -234,9 +234,14 @@ pub(crate) fn shift(a: &mut Asm, dst: &Operand, left: bool, n: u8) -> Result<(),
         (false, 0, false) => "srl",
         (false, _, _) => "rr",
     };
-    if w == 2 && n > 3 && crate::chain::flat(dst) {
+    if w == 2
+        && (n > 3 || (n == 3 && crate::track::switches().shift_regs))
+        && crate::chain::flat(dst)
+    {
         // Errata 71: both bytes in `B` (high) and `C`, shifted there,
-        // 4 M a bit against the memory loop's 14.
+        // 4 M a bit against the memory loop's 14. At three bits it ties
+        // with memory and wins only where the tracker serves the loads
+        // (Switches::shift_regs); at one and two it costs more.
         load_byte(a, dst, 0);
         a.op("ld c, a");
         load_byte(a, dst, 1);

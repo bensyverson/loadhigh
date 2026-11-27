@@ -46,6 +46,7 @@ mod full_drain;
 mod gb_jumps;
 mod gb_rows;
 mod gb_select;
+mod gb_shifts;
 mod gb_track;
 mod gb_track_ind;
 mod gb_track_loops;
