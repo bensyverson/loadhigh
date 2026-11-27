@@ -214,6 +214,25 @@ pub(crate) fn store_byte(a: &mut Asm, o: &Operand, i: u16) -> Result<(), EmitErr
     Ok(())
 }
 
+/// The constant `n` into byte `i` of `o`. Through `HL` it is `ld [hl], n`
+/// after the place's prologue (Switches::const_store), which leaves `A`,
+/// `HL` and the flags as [`store_byte`]'s `ld a, n` / `ld c, a` / … /
+/// `ld [hl], c` does and `C` as it was; elsewhere it is `ld a, n` and
+/// [`store_byte`].
+pub(crate) fn store_const(a: &mut Asm, o: &Operand, i: u16, n: u8) -> Result<(), EmitError> {
+    let through_hl = matches!(
+        o,
+        Operand::Base { .. } | Operand::Saved { .. } | Operand::Other { .. } | Operand::Ind { .. }
+    );
+    if through_hl && crate::track::switches().const_store {
+        hl_at(a, o, i)?;
+        a.op(format!("ld [hl], {n}"));
+        return Ok(());
+    }
+    a.op(format!("ld a, {n}"));
+    store_byte(a, o, i)
+}
+
 /// The emission context of one script.
 pub struct ScriptCx<'p> {
     pub p: &'p Program,
@@ -273,8 +292,12 @@ fn op(a: &mut Asm, cx: &ScriptCx<'_>, op: &Op) -> Result<(), EmitError> {
             if width(dst) == width(src) && dst.ty().frac() == src.ty().frac() =>
         {
             for i in 0..width(dst) {
-                load_byte(a, src, i);
-                store_byte(a, dst, i)?;
+                if let Operand::Imm { value, .. } = src {
+                    store_const(a, dst, i, byte_of(*value, i))?;
+                } else {
+                    load_byte(a, src, i);
+                    store_byte(a, dst, i)?;
+                }
             }
         }
         Op::Cast { dst, src } => crate::wide::cast(a, dst, src)?,
@@ -603,7 +626,12 @@ fn store_timer_of(
     }
     for i in 0..2 {
         // `a1` takes `A`, so the byte waits in `C`.
-        if i < width(n) {
+        if let (true, Operand::Imm { value, .. }) = (i < width(n), n)
+            && crate::track::switches().const_store
+        {
+            a1(a, rec + i);
+            a.op(format!("ld [hl], {}", byte_of(*value, i)));
+        } else if i < width(n) {
             load_byte(a, n, i);
             a.op("ld c, a");
             a1(a, rec + i);

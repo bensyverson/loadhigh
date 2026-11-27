@@ -472,7 +472,11 @@ fn measure_of_the_platformer_reports_its_gameplay_worst() {
     // Then leaf g1BPEM's forward solver (-5, ldh-gb track/walk.rs): loop
     // heads and layout-only back edges meet too, at the fixpoint, and the
     // meet keeps equalities each way in holds under its own numbers.
-    assert_eq!(level["display_off"][0]["m"], 17_358, "{out}");
+    // Then leaf mvgVEu's selection rules (-25, ldh-gb code.rs, cond.rs,
+    // track/holds.rs): constants stored as `ld [hl], n`, compares
+    // through C alone or swapped, `and a` for `cp 0`, and a constant A
+    // holds not loaded again.
+    assert_eq!(level["display_off"][0]["m"], 17_333, "{out}");
     assert_eq!(level["ticks"], 19, "{out}");
     assert_ne!(level["worst"]["tick"], 0, "{out}");
     assert!(
@@ -499,7 +503,10 @@ fn measure_of_the_platformer_reports_its_gameplay_worst() {
 /// (track/meet.rs: what every way into a label agrees on is kept there)
 /// moved them to 12,940 and 17,363. Leaf g1BPEM's forward solver (loop
 /// heads and layout-only back edges meet at its fixpoint, and the meet
-/// keeps equalities by relation) moved them to 12,927 and 17,358.
+/// keeps equalities by relation) moved them to 12,927 and 17,358. Leaf
+/// mvgVEu's selection rules (`ld [hl], n`, compares through C alone or
+/// swapped, `and a` for `cp 0`, a constant A holds not loaded again)
+/// moved them to 12,910 and 17,333.
 #[test]
 fn measure_prints_a_display_off_tick_under_its_scene() {
     let Some(bin) = gbcli() else {
@@ -527,8 +534,8 @@ fn measure_prints_a_display_off_tick_under_its_scene() {
     assert_eq!(
         out,
         "measured fixtures/programs/plat.ldh on dmg: 4 logic ticks, frame 17,556 M-cycles
-scene Level: worst tick 1, 12,927 M-cycles (73.6%), of 3 ticks
-  display-off tick 0: 17,358 M-cycles (98.9%), exempt
+scene Level: worst tick 1, 12,910 M-cycles (73.5%), of 3 ticks
+  display-off tick 0: 17,333 M-cycles (98.7%), exempt
 scene GameOver: not reached
 "
     );

@@ -6,20 +6,16 @@
 //! (ldh_gb::track_code) and printed, the outputs separated by `=====`
 //! lines. SWITCHES is `default` (what the compiler runs), `off` (every
 //! step off), `all`, or a comma list of the steps to turn on: `meet`,
-//! `loops`, `relations`, `hl`, `live`.
+//! `loops`, `relations`, `hl`, `live`, `a-holds`. The selection rules the
+//! rows make (Switches::const_store and the compares) do not reach text
+//! tracked here.
 
 use std::io::Read;
 
 use ldh_gb::{TrackSwitches, track_code, track_with};
 
 fn switches(arg: Option<&str>) -> Result<TrackSwitches, String> {
-    let off = TrackSwitches {
-        meet: false,
-        loops: false,
-        relations: false,
-        hl_steps: false,
-        live_flow: false,
-    };
+    let off = TrackSwitches::OFF;
     match arg {
         None | Some("default") => Ok(TrackSwitches::DEFAULT),
         Some("off") => Ok(off),
@@ -29,6 +25,8 @@ fn switches(arg: Option<&str>) -> Result<TrackSwitches, String> {
             relations: true,
             hl_steps: true,
             live_flow: true,
+            a_holds: true,
+            ..off
         }),
         Some(list) => list.split(',').try_fold(off, |mut sw, name| {
             match name {
@@ -37,6 +35,7 @@ fn switches(arg: Option<&str>) -> Result<TrackSwitches, String> {
                 "relations" => sw.relations = true,
                 "hl" => sw.hl_steps = true,
                 "live" => sw.live_flow = true,
+                "a-holds" => sw.a_holds = true,
                 other => return Err(format!("no step {other:?}")),
             }
             Ok(sw)

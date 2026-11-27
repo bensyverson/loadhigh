@@ -12,6 +12,7 @@ const ALL: Switches = Switches {
     relations: true,
     hl_steps: true,
     live_flow: true,
+    ..Switches::OFF
 };
 
 const LOOPS: Switches = Switches {
@@ -20,6 +21,7 @@ const LOOPS: Switches = Switches {
     relations: false,
     hl_steps: false,
     live_flow: false,
+    ..Switches::OFF
 };
 
 const MEET: Switches = Switches {
@@ -28,6 +30,7 @@ const MEET: Switches = Switches {
     relations: false,
     hl_steps: false,
     live_flow: false,
+    ..Switches::OFF
 };
 
 fn tracked(body: &str, sw: Switches) -> String {
@@ -221,6 +224,7 @@ const HL: Switches = Switches {
     relations: false,
     hl_steps: true,
     live_flow: false,
+    ..Switches::OFF
 };
 
 #[test]
@@ -283,6 +287,7 @@ const LIVE: Switches = Switches {
     relations: false,
     hl_steps: false,
     live_flow: true,
+    ..Switches::OFF
 };
 
 /// A1 for offset 3 after A1 for offset 2: `inc l`, and `ld a, l` only when

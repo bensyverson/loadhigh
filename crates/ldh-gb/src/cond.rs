@@ -1,5 +1,9 @@
 //! Branch conditions by patterns.md's rows: §5's comparisons (C1–C7),
-//! K14's button tests, and T2 and T3's jumps on their flags.
+//! K14's button tests, and T2 and T3's jumps on their flags. Three of
+//! step 4.2's selection rules are made here, each behind its switch
+//! (project/2026-11-27-typed-backend-design.md ▸ Step 4.2): a constant on
+//! the left is swapped to the right, a compare of two places goes through
+//! `C` alone, and `cp 0` is `and a`.
 
 use ldh_ir::lir::{Compare, Cond, Operand};
 use ldh_tables::Scalar;
@@ -58,6 +62,14 @@ fn compare(
     if width(x) > 1 {
         return crate::wide::compare(a, op, x, b, when, target);
     }
+    let sw = crate::track::switches();
+    // A constant on the left goes to the right (Switches::compare_swap):
+    // `n < x` is `x > n`, `n <= x` is `x >= n`; equality reads the same
+    // either way, and the flip keeps whether an operand equal to the other
+    // passes, so the strictness of each comparison holds.
+    if sw.compare_swap && matches!(x, Operand::Imm { .. }) && !matches!(b, Operand::Imm { .. }) {
+        return compare(a, swapped(op), b, x, when, target);
+    }
     let signed = ty == Scalar::I8;
     let bias = if signed { 0x80 } else { 0 };
     // (true flag, false flag) after `cp`.
@@ -87,6 +99,15 @@ fn compare(
                 a.op(format!("cp {}", n + 1));
                 take(a, flags(op));
             }
+            // `and a` sets Z and C as `cp 0` does (Z when A is 0, C never)
+            // and differs in H and N, which the jump does not read; no row
+            // reads a flag it has not set (sm83/live.rs ▸ lir_block), so
+            // nothing after the jump reads them either
+            // (Switches::cp_zero).
+            _ if n == 0 && sw.cp_zero => {
+                a.op("and a");
+                take(a, flags(op));
+            }
             _ => {
                 a.op(format!("cp {n}"));
                 take(a, flags(op));
@@ -100,18 +121,44 @@ fn compare(
         Compare::Gt => (b, x, Compare::Lt),
         o => (x, b, o),
     };
-    load_byte(a, first, 0);
-    if signed {
-        a.op("xor $80");
+    if sw.compare_in_c {
+        // The right operand into `C` first: a load kills `A` and `HL` only
+        // (code.rs ▸ load_byte), so `C` holds while the left loads into
+        // `A`, and no copy through `B` is needed (Switches::compare_in_c).
+        load_byte(a, second, 0);
+        if signed {
+            a.op("xor $80");
+        }
+        a.op("ld c, a");
+        load_byte(a, first, 0);
+        if signed {
+            a.op("xor $80");
+        }
+    } else {
+        load_byte(a, first, 0);
+        if signed {
+            a.op("xor $80");
+        }
+        a.op("ld b, a");
+        load_byte(a, second, 0);
+        if signed {
+            a.op("xor $80");
+        }
+        a.op("ld c, a");
+        a.op("ld a, b");
     }
-    a.op("ld b, a");
-    load_byte(a, second, 0);
-    if signed {
-        a.op("xor $80");
-    }
-    a.op("ld c, a");
-    a.op("ld a, b");
     a.op("cp c");
     take(a, flags(op));
     Ok(())
+}
+
+/// The comparison with its operands swapped: `x op y` is `y (swapped op) x`.
+fn swapped(op: Compare) -> Compare {
+    match op {
+        Compare::Lt => Compare::Gt,
+        Compare::Le => Compare::Ge,
+        Compare::Gt => Compare::Lt,
+        Compare::Ge => Compare::Le,
+        Compare::Eq | Compare::Ne => op,
+    }
 }

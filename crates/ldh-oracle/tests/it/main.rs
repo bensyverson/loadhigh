@@ -44,6 +44,7 @@ mod frame_casts;
 mod frame_pages;
 mod full_drain;
 mod gb_rows;
+mod gb_select;
 mod gb_track;
 mod gb_track_ind;
 mod gb_track_loops;

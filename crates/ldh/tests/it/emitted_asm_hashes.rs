@@ -13,6 +13,9 @@
 //! hash was main's. Leaf RzIs6l re-froze three (plat.ldh plain and marked,
 //! examples/platformer): the platformer's `move_y` no longer falls back
 //! to loops off, so two loads of `[$C191]` read C instead.
+//! Leaf mvgVEu re-froze it with step 4.2's selection
+//! rules on (35 of 71 changed: every example game and seven fixture
+//! programs); with those five switches off every hash was the one before.
 
 use crate::asm_corpus::{example_games, fixture_programs, root};
 

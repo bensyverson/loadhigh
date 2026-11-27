@@ -128,6 +128,7 @@ mod rv75b_fixes;
 mod rv75b_probes;
 mod rv76_fixes;
 mod rv76_probes;
+mod rv_solver_fix_probes;
 mod rv_solver_probes;
 mod rv_tiles_probes;
 mod std_kernels;

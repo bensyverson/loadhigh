@@ -224,7 +224,11 @@ pub(super) fn rewrite(
     may_change: impl Fn(usize) -> bool,
     live: impl Fn(usize, bool) -> bool,
 ) -> Option<usize> {
-    let p = parse(items)?;
+    let Some(p) = parse(items) else {
+        // walk.rs offers every instruction here first, so the rewrite
+        // that needs only what is known of `A` is made here too.
+        return super::holds::a_holds(s, items, may_change, live);
+    };
     let after = p.len;
     let cur = s.ind_here(p.ptr);
     let steps = cur.filter(|_| may_change(p.len)).and_then(|c| {

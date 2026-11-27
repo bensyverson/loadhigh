@@ -4,48 +4,48 @@ df9591ca9738f9a0    24073 das.ldh (measuring)
 7d72d4d0a122623e    23108 event.ldh (plain)
 928f024348c0aac3    23300 event.ldh (marked)
 39e09aa33dd411ce    24102 event.ldh (measuring)
-1b0726d167d6aecc   133740 plat.ldh (plain)
-eea30af1280f7f6a   140706 plat.ldh (marked)
-d41f285b5311bdfe   134496 plat.ldh (measuring)
-d2d7bf43ca84994e    71436 pong.ldh (plain)
-89fad4ff46ad716d    73131 pong.ldh (marked)
-d499ec2167438597    72621 pong.ldh (measuring)
-51c84cee01eb9e14    25575 r13-for.ldh (plain)
-c2f4603fac0b7821    25839 r13-for.ldh (marked)
-0e54d456dffe2746    26569 r13-for.ldh (measuring)
+2275e5c0d5e441c3   133376 plat.ldh (plain)
+7b3d506778302ea3   140342 plat.ldh (marked)
+9f2793df4b6c65ff   134132 plat.ldh (measuring)
+05f9ed84be6d1dcb    71277 pong.ldh (plain)
+8e1a3d2908199d16    72972 pong.ldh (marked)
+55b7dd547f9493f0    72462 pong.ldh (measuring)
+bb96ee769524fb70    25548 r13-for.ldh (plain)
+e3455a9f55dd92b5    25812 r13-for.ldh (marked)
+be4cd0e4dfd88e16    26542 r13-for.ldh (measuring)
 130e455107d3c7a7    27669 r13-wait.ldh (plain)
 7ba61ff9f99c9129    28017 r13-wait.ldh (marked)
 2fc3c47a0ed1cdff    28627 r13-wait.ldh (measuring)
-ba9900d514d83a84    27061 r13-walk.ldh (plain)
-2fc35ba4106fb57b    27505 r13-walk.ldh (marked)
-85e5a975ae3749ec    28001 r13-walk.ldh (measuring)
+b2933e69d0d8e84c    27016 r13-walk.ldh (plain)
+989e90e4143b7b3b    27460 r13-walk.ldh (marked)
+cc8eb2cce22baffc    27956 r13-walk.ldh (measuring)
 3cc015d51492c67b    29071 r19-freeze.ldh (plain)
 2ec261d7b16a909a    29383 r19-freeze.ldh (marked)
 b757d87d5dd65e79    30047 r19-freeze.ldh (measuring)
 a8a6563be3d03658    32312 r19-hit.ldh (plain)
 4c5563c5d9c8e138    32792 r19-hit.ldh (marked)
 017f74af2763bc49    33296 r19-hit.ldh (measuring)
-7239bae795aac906    29694 r19-kill.ldh (plain)
-dae135c342850397    30030 r19-kill.ldh (marked)
-1e0b346fb576bf04    30652 r19-kill.ldh (measuring)
+d0b1ecb8e860872e    29649 r19-kill.ldh (plain)
+634bbe82d1eb1161    29985 r19-kill.ldh (marked)
+cac1d8b2452895c0    30607 r19-kill.ldh (measuring)
 f86258a5260d6e62    30889 r19-m.ldh (plain)
 d712652f511b275b    31309 r19-m.ldh (marked)
 29b78da14855a334    31882 r19-m.ldh (measuring)
 3168669c35319863    31425 r19-nest.ldh (plain)
 0014fc197c00d6c3    31869 r19-nest.ldh (marked)
 cf46e3dff0de2cd0    32409 r19-nest.ldh (measuring)
-2a8ce7ac7297fedd    27330 r19-owner.ldh (plain)
-3e9185d0d3d557ea    27570 r19-owner.ldh (marked)
-9e38e93d54b367e2    28333 r19-owner.ldh (measuring)
+956e486b2d782ee3    27312 r19-owner.ldh (plain)
+211f8325d941358c    27552 r19-owner.ldh (marked)
+6a84380450476178    28315 r19-owner.ldh (measuring)
 75a114a756eb2842    26309 r19-press.ldh (plain)
 f69e6cc08e8d0ca9    26681 r19-press.ldh (marked)
 3bd45334b1f47e44    27285 r19-press.ldh (measuring)
 cd04c1f73a8b20b9    30055 r19-scenes.ldh (plain)
 125332546d51b1b9    30415 r19-scenes.ldh (marked)
 fc8b7863476e5534    31057 r19-scenes.ldh (measuring)
-d026bb50487e3fad    27316 r19-self.ldh (plain)
-578ccfbd31972134    27556 r19-self.ldh (marked)
-f38efa8be3b17ec6    28319 r19-self.ldh (measuring)
+be3572c283f9a9fb    27298 r19-self.ldh (plain)
+5fe3b22c0d9b984e    27538 r19-self.ldh (marked)
+bafe1ffcb7ce989c    28301 r19-self.ldh (measuring)
 aadc3cfe3d84bcdd    31266 r19-start.ldh (plain)
 d04997d30fb8cd26    31734 r19-start.ldh (marked)
 a707885d794ad344    32250 r19-start.ldh (measuring)
@@ -55,17 +55,17 @@ a707885d794ad344    32250 r19-start.ldh (measuring)
 9afe5bc306ac2030    30212 r19-vec.ldh (plain)
 467543223dc76f2a    30596 r19-vec.ldh (marked)
 3952eee4c4c81408    31205 r19-vec.ldh (measuring)
-a85413b4c592a4c6   206175 examples/adventure
-aa9524d7c4153e07   222329 examples/haiku-platformer
-668c9de9265768da   297559 examples/haiku-rogue
-237e0a9d1f623d67   180039 examples/haiku-shmup
-2017c2da641205db   240638 examples/paint
-a486864d84abaf27   149949 examples/platformer
-c52032e9ed7fe115   100197 examples/pong
-148a2d2aedbb5a66   223595 examples/racer
-ca048abfe7b6b76c   147838 examples/raycaster
-ad8f6286f7a1f197   458376 examples/rogue
-272d9be91c54c5a4   381386 examples/rpg
-1ebf65e41a7f3adb   266780 examples/scroller
-7953d4a2098bccd3   332432 examples/shmup
-b77b9bec8b234888   192274 examples/sokoban
+9ba26137a8872e7d   206189 examples/adventure
+4f8b8596788dbf5f   222092 examples/haiku-platformer
+e1f5affb2262f36f   297281 examples/haiku-rogue
+e6af2b58cfe4c860   180010 examples/haiku-shmup
+0a2148712401659b   240098 examples/paint
+b0e3a9fb9d39f942   149585 examples/platformer
+9d5923fad26bb0f2   100015 examples/pong
+c33287cb7ea4c2d7   222848 examples/racer
+d90131b08f44b5ff   147230 examples/raycaster
+8fa7e7fa2250a85d   456325 examples/rogue
+29732f9c88dbdb9b   380763 examples/rpg
+55598d75075dcb02   266344 examples/scroller
+a722f9d8cfa7f210   330781 examples/shmup
+4390f6826a90db53   190931 examples/sokoban

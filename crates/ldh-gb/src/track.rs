@@ -3,7 +3,7 @@
 //! item 2; patterns.md Errata 71). Each row loads its operands as if
 //! nothing were known, so along a straight line of the scripts' and
 //! routines' code this follows what each register and some memory bytes
-//! hold, as value numbers, and rewrites three things:
+//! hold, as value numbers, and rewrites four things:
 //!
 //! - an A1 prologue (`ld h, d` / `ld a, e` / `add k` / `ld l, a`) when `H`
 //!   already holds `D` and `L` holds `E` plus some `j`: `L` is stepped by
@@ -11,7 +11,9 @@
 //!   `A` set only when it is read before it is overwritten; only when the
 //!   flags A1's `add` sets are overwritten before anything reads them;
 //! - a load of `A` from a byte it, or another register, already holds;
-//! - a store of a register to a byte that already holds its value.
+//! - a store of a register to a byte that already holds its value;
+//! - with Switches::a_holds, `ld a, n` where `A` already holds `n`, and
+//!   `xor a` where it holds 0 and the flags are not read (holds.rs).
 //!
 //! What is known is forgotten after every call, restart and unconditional
 //! jump, at any instruction this does not model, at a relative jump's
@@ -31,6 +33,7 @@
 
 use crate::sm83::{Ind, Insn, Item, Mnemonic, Operand, Plain, R8, R16, parse_text, print_text};
 
+mod holds;
 mod ind;
 mod meet;
 mod walk;
@@ -38,8 +41,9 @@ mod walk;
 pub use meet::{Row as CensusRow, census};
 pub use walk::fallbacks;
 
-/// Which of the tracker's steps run, each measured on and off
-/// (project/2026-11-27-typed-backend-design.md ▸ Step 3).
+/// Which of the backend's rewrites run, each measured on and off
+/// (project/2026-11-27-typed-backend-design.md ▸ Step 3 for the tracker's
+/// steps, ▸ Step 4.2 for the selection rules, which the rows read).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Switches {
     /// A label whose every way in is seen starts from what they agree on
@@ -58,6 +62,20 @@ pub struct Switches {
     /// Whether `A` and the flags are live comes from the backward solver
     /// at the table's exact uses, not a look-ahead that stops at a jump.
     pub live_flow: bool,
+    /// A constant stored through `HL` is `ld [hl], n`, not `ld a, n` /
+    /// `ld c, a` / … / `ld [hl], c` (code.rs ▸ store_const).
+    pub const_store: bool,
+    /// A byte compare with the constant on the left is the swapped compare
+    /// with the constant on the right: `n < x` is `x > n` (cond.rs).
+    pub compare_swap: bool,
+    /// A byte compare of two places loads the right one into `C` first,
+    /// then the left into `A`, with no copy through `B` (cond.rs).
+    pub compare_in_c: bool,
+    /// `cp 0` before a jump on Z or C is `and a`, which sets Z and C alike
+    /// (cond.rs).
+    pub cp_zero: bool,
+    /// A load of a constant `A` already holds is dropped (track/holds.rs).
+    pub a_holds: bool,
 }
 
 impl Switches {
@@ -68,6 +86,11 @@ impl Switches {
         relations: true,
         hl_steps: true,
         live_flow: true,
+        const_store: true,
+        compare_swap: true,
+        compare_in_c: true,
+        cp_zero: true,
+        a_holds: true,
     };
     /// Every step off: the tracker as it was before the meet.
     pub const OFF: Switches = Switches {
@@ -76,6 +99,11 @@ impl Switches {
         relations: false,
         hl_steps: false,
         live_flow: false,
+        const_store: false,
+        compare_swap: false,
+        compare_in_c: false,
+        cp_zero: false,
+        a_holds: false,
     };
 }
 
@@ -94,7 +122,7 @@ pub fn with_switches<R>(sw: Switches, f: impl FnOnce() -> R) -> R {
 
 /// The switches in force: [`with_switches`]'s, else the default, with a
 /// running census's meet.
-fn switches() -> Switches {
+pub(crate) fn switches() -> Switches {
     let mut sw = SWITCHES.with(|s| s.get()).unwrap_or(Switches::DEFAULT);
     if let Some(m) = meet::census_meet() {
         sw.meet = m;
