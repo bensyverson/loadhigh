@@ -194,6 +194,51 @@ Savings are on the 4/8/4/2 worst tick (21,676 M; the frame is 17,556) and coin8'
 
 Rules 1 to 5 together are about 3,200 M, which brings the tick to about 18,500, still about 900 over the frame. With 6 and 7 the tick falls to about 16,500 to 17,000. Outside step 4, the eight `FarRead` table reads (356 M; `TICKS` and the scales, read from another bank) would go if the bank plan placed small `let` tables with their readers, and the sprite pass's 2,753 M is hand-written runtime.
 
+## 2026-11-27 — Step 4.1: a call into its caller's own bank is direct (leaf SiXL77)
+
+**What landed.** `crates/ldh-gb/src/banks.rs ▸ routine_target` now decides per call site. In the placed build, a call from a section that the plan puts in the callee's bank names the callee's entry, not `Far<r>`. Code runs only with its own bank mapped, so the callee's bank is already mapped there. The caller's section is read from the last `SECTION` line written, looked up in `Asm::units`, so an embedded file's own sections never count as a unit. A stored address of a routine (`RasterFills`' `dw`, read and called from ROM0) goes through `routine_address`, which still decides per callee. Every banked routine keeps its trampoline. The switch is `banks.rs ▸ Switches::same_bank` (`ldh_gb::BankSwitches`, `ldh_gb::banks_with`), and it is on by default. Tests: `crates/ldh/tests/it/same_bank_calls.rs`.
+
+**Where the choice reaches.**
+
+| caller | call | why |
+|---|---|---|
+| a script or routine body (`code.rs ▸ Op::Call`), placed in bank b, calling a routine in bank b | direct | the one case that changes |
+| the same body, calling a routine in another bank | `Far<r>` | |
+| ROM0 code (a ROM0 script or routine, power-on, spawn and scene defaults, `SoundPublish`, the scene-start stops) | `Far<r>` | ROM0 code cannot know which bank is mapped |
+| a stored address (`RasterFills`) | `Far<r>` | whoever calls through it may run anywhere |
+| tasks, handlers and trails | — | the runtime enters them by label, not through a trampoline; unchanged. The calls in their bodies follow row 1 or 2 |
+| `asm` | — | the language has no `asm` op, and no runtime `.asm` file names a program routine |
+| inlined bodies | — | ldh-opt inlines before ldh-gb, so an inlined call is emitted in its caller's section and decided there |
+
+What this makes newly reachable: a routine's entry label is now named from another code section (before, only its trampoline named it). The tracker's meet already treats a label named from outside its section as entered from somewhere unseen, and the maps below show no section changed size.
+
+**How the measuring build and the placed build agree (settled).** The measuring build makes no call-site choice: `Mode::Measure` calls every routine through its trampoline, as before, and `plan_cost.rs` reads its `Far<r>` sites for the per-tick weights. Only the placed build chooses, and it chooses from the plan. Its two choices are two spellings of one 3-byte `call nn`, so every section the placed build links has the size the measuring build gave it. The plan's ROM0 count still holds `TRAMPOLINE_BYTES` for each banked routine, since each one keeps its trampoline. Checked three ways:
+
+- `same_bank_calls::the_switch_changes_only_call_targets`: on and off, the placed assembly differs only in `call` lines, line for line.
+- `same_bank_calls::no_placed_call_goes_through_a_trampoline_into_its_own_bank` checks the music app's, the rogue's and the rpg's real plans. No `call Far<r>` comes from a section in r's bank, some call is direct, and only call targets differ when the switch is off.
+- The linked `.map`s on and off (both songs, the rogue and the rpg) list every ROM section at the same bank, start and size.
+
+**The rule for leaf 4.5 (jr and block layout).** A choice may depend on the plan only if it moves no byte. A choice that changes size may read only its own section's text, which the measuring and placed builds emit identically except for 4.1's equal-size call targets. Then both builds make that choice the same way. So `jr` relaxes only a jump to a label in its own section, where the distance does not depend on placement. A jump to another section, whose distance only the linker knows, stays `jp`. A size choice that needs the plan would need a second measuring pass, and that is out of scope.
+
+**Measured** (on: the default; off: `ldh` built with `Switches::DEFAULT` set to `same_bank: false`, which reproduces main's figures). Songs composed by `python3 -I scripts/music_song.py DIR 4 8 4 2` (and `1 1 1 1`), built by `target/debug/ldh build DIR --out OUT/music.gb`, measured by `python3 -I scripts/rom_ticks.py ticks OUT/music.gb --worst 5` and `python3 -I scripts/rom_ticks.py steps OUT/music.gb vars.clock.at --count 100`. coin8 measured by `LDH_GBCLI=$(command -v gbcli) python3 -I -B scripts/r7_figures.py WORKDIR`. Static sites counted by `python3 -I scripts/rom_shapes.py` on the 4/8/4/2 ROM and on `ldh build examples/rogue` and `examples/rpg`. gbcli 0.2.0 (/opt/homebrew/bin).
+
+| | off | on |
+|---|---|---|
+| 4/8/4/2 worst tick (M) | 21,676 (frame 312) | 20,452 (frame 310) |
+| 4/8/4/2 mean, ticks over a frame | 13,583, 10 of 290 | 12,987, 10 of 290 |
+| 4/8/4/2 frames a step (mean) | 8.000 | 7.990 |
+| 1/1/1/1 worst tick | 21,702 | 20,478 |
+| 1/1/1/1 mean, ticks over a frame | 14,532, 35 of 265 | 13,901, 36 of 264 |
+| 1/1/1/1 frames a step (mean) | 8.760 | 8.720 |
+| coin8 worst (mean) | 10,421 (6,427) | 10,421 (6,427) |
+| music: trampoline calls, same bank / other | 71 / 264 | 0 / 264 |
+| rogue | 15 / 3 | 0 / 3 |
+| rpg | 1 / 1 | 0 / 1 |
+
+Both worst ticks fall by exactly 1,224 M, the 34 same-bank entries at 36 M each that the step 4 trace found. The mean tick falls about 600 M. coin8 does not move, because the platformer is not banked. The worst tick is still 2,896 M over the frame, and no tick leaves the over-a-frame count. On 1/1/1/1 the count reads 36 of 264 against 35 of 265, because the faster ticks fit one more tick into the 300 frames.
+
+**Soundness.** The ldh-oracle warm suite passes (337). So do the pre-release tests of the bank and call modules: `banked_symbols`, `banks_plan`, `banks_rom`, `calls`, `driver_banks`, `map_banks`, `music_rom`, `parts_banks`, `placed_procs`, `proc_races_rom`, `raster_hud`, `raster_rom`, `raster_s4`, `sound_plan` and `walk_banks`, 85 tests. One of them expected the old behavior and was changed: `banks_plan::prerelease_a_shared_script_past_rom0_joins_its_scenes_in_one_bank` expected `call Far0` from scripts in the routine's own bank; they now call its entry, and `Far0` when the switch is off. `ldh test --on both` (gbcli 0.2.0) agrees on every test of the music app (59 of 59, `--wall-guard 900`) and the rogue (14 of 14). On the rpg 3 of 11 agree; the other 8 call `new_game`, game code the ROM side skips. The music app's two red probes in `crates/ldh/tests/it/music_ticks_rom.rs` stay red. Frames in which the CPU never halted: 10 for 4/8/4/2 (`a_song_with_notes_plays_a_tick_every_frame`) and 36 for 1/1/1/1 (`a_note_on_every_step_plays_a_tick_every_frame`). The emitted-asm hashes do not move, because they hash the unbanked `emit`, which this change does not touch.
+
 ## Open questions
 
 > **Answered at step 3 (2026-11-27):** the solver lives in ldh-gb (`sm83/dataflow.rs`) for now; ldh-opt's `live.rs` has not moved onto it (the integrator's call: a crate of its own waits for a second user).

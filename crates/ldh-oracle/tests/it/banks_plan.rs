@@ -196,7 +196,7 @@ fn prerelease_small_units_keep_each_scenes_working_set_together() {
 
 /// With ROM0 full but for a few bytes, the shared kind's script does not
 /// fit, so the two scenes holding it share one bank with it, and the
-/// routine goes to a bank behind its trampoline.
+/// routine goes to that bank too, with a trampoline for ROM0's callers.
 #[test]
 #[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
 fn prerelease_a_shared_script_past_rom0_joins_its_scenes_in_one_bank() {
@@ -234,7 +234,17 @@ fn prerelease_a_shared_script_past_rom0_joins_its_scenes_in_one_bank() {
     assert!(plan.far(0), "{plan:?}");
     let asm = ldh_gb::emit_banked(&p, &plan).unwrap();
     assert!(asm.contains("Far0:\n\tldh a, [hCurBank]\n\tpush af\n"));
-    assert!(asm.contains("\tcall Far0\n"));
+    // The routine shares the scenes' bank, so their scripts call its
+    // entry, not the trampoline (leaf SiXL77, design ▸ Step 4.1); off,
+    // they call the trampoline, as before.
+    assert_eq!(plan.place(Unit::Routine(0)), b, "{plan:?}");
+    let entry = format!("\tcall S{}_B{}\n", p.scripts.len(), p.routines[0].entry);
+    assert!(asm.contains(&entry), "{entry}");
+    assert!(!asm.contains("\tcall Far0\n"));
+    let off = ldh_gb::banks_with(ldh_gb::BankSwitches::OFF, || {
+        ldh_gb::emit_banked(&p, &plan).unwrap()
+    });
+    assert!(off.contains("\tcall Far0\n"));
 }
 
 /// ROM0's fixed sections past 16 KB: D-ROM-OVERFLOW of bank 0, naming the

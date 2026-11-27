@@ -102,6 +102,10 @@ pub use banks::{
     BANK_BYTES, BankPlan, Banked, MAX_BANK, Place, RomOverflow, TRAMPOLINE_BYTES, Unit,
     script_scenes, section_sizes,
 };
+/// The banked build's call-site switches and the runner that sets them on
+/// this thread, for tests and measurement.
+#[doc(hidden)]
+pub use banks::{Switches as BankSwitches, with_switches as banks_with};
 pub use budget::{
     BankUse, BudgetClass, ClassBytes, MapUse, RamUse, budget_class, layout_banks, map_summary,
     map_use,

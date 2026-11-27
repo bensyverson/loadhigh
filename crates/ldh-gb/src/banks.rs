@@ -20,8 +20,10 @@
 //! the plan reads from the measuring build's `.map`.
 //! The routines a tick calls most go to ROM0 while it has room
 //! (bank_plan.rs) and are otherwise called through a ROM0 trampoline that
-//! saves and restores the bank byte; constant tables first-fit into the
-//! bank of the scenes that read them, else any bank, and are read through
+//! saves and restores the bank byte, except from a section the plan put
+//! in the routine's own bank, which calls its entry; constant tables
+//! first-fit into the bank of the scenes that read them, else any bank,
+//! and are read through
 //! `FarRead`, which switches the table's bank in around the read; every
 //! map read switches the map's bank in by its handle (maps.asm ▸
 //! MapBankIn; question 753 (a)). No
@@ -287,14 +289,88 @@ impl Mode {
     }
 }
 
-/// The label a call of routine `ri` names: its trampoline where `a`'s
-/// mode calls it through one, else its entry; the same bytes either way.
+/// Which of the banked build's call-site choices run, each measured on and
+/// off (project/2026-11-27-typed-backend-design.md ▸ Step 4.1).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Switches {
+    /// A call from a section the plan places in its callee's bank names
+    /// the callee's entry, not its trampoline.
+    pub same_bank: bool,
+}
+
+impl Switches {
+    /// What the compiler runs.
+    pub const DEFAULT: Switches = Switches { same_bank: true };
+    /// Every choice off: every banked routine through its trampoline.
+    pub const OFF: Switches = Switches { same_bank: false };
+}
+
+thread_local! {
+    static SWITCHES: std::cell::Cell<Option<Switches>> = const { std::cell::Cell::new(None) };
+}
+
+/// Runs `f` with the banked build's switches set to `sw` on this thread
+/// (for tests and measurement).
+pub fn with_switches<R>(sw: Switches, f: impl FnOnce() -> R) -> R {
+    let before = SWITCHES.with(|s| s.replace(Some(sw)));
+    let r = f();
+    SWITCHES.with(|s| s.set(before));
+    r
+}
+
+/// The label a call of routine `ri`, written now into `a`'s current
+/// section, names: the routine's entry where the routine is in ROM0 or,
+/// in the placed build, in the bank the plan places that section in
+/// (code runs only with its own bank mapped); else its trampoline. The
+/// same bytes either way, so the plan's measured sizes hold
+/// (project/2026-11-27-typed-backend-design.md ▸ Step 4.1).
 pub(crate) fn routine_target(a: &Asm, p: &Program, ri: usize) -> String {
+    let near = match &a.bank {
+        Mode::Placed(plan) if switches().same_bank => {
+            let callee = plan.place(Unit::Routine(ri));
+            matches!(callee, Place::Bank(_))
+                && current_unit(a).is_some_and(|u| plan.place(u) == callee)
+        }
+        _ => false,
+    };
+    if near {
+        entry(p, ri)
+    } else {
+        routine_address(a, p, ri)
+    }
+}
+
+/// The label a stored address of routine `ri` names, which code anywhere
+/// may call through: its trampoline wherever `a`'s mode calls it through
+/// one, else its entry.
+pub(crate) fn routine_address(a: &Asm, p: &Program, ri: usize) -> String {
     if a.bank.far(ri) {
         format!("Far{ri}")
     } else {
-        crate::label(p.scripts.len() + ri, p.routines[ri].entry)
+        entry(p, ri)
     }
+}
+
+fn entry(p: &Program, ri: usize) -> String {
+    crate::label(p.scripts.len() + ri, p.routines[ri].entry)
+}
+
+/// The movable unit the section `a` is writing holds, if it holds one:
+/// read from the last `SECTION` line, so text written past
+/// [`Asm::unit_section`] (an embedded file's own sections) is no unit.
+fn current_unit(a: &Asm) -> Option<Unit> {
+    let at = a.text.rfind("\nSECTION \"")?;
+    let name = a.text[at + "\nSECTION \"".len()..].split('"').next()?;
+    a.units
+        .iter()
+        .rev()
+        .find(|(n, _)| n == name)
+        .map(|(_, u)| *u)
+}
+
+/// The switches in force: [`with_switches`]'s, else the default.
+fn switches() -> Switches {
+    SWITCHES.with(|s| s.get()).unwrap_or(Switches::DEFAULT)
 }
 
 /// Each banked routine's trampoline, `Far<ri>`, in ROM0 (patterns.md

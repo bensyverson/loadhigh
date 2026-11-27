@@ -330,7 +330,7 @@ pub(crate) fn data(a: &mut Asm, p: &Program, file: &str) {
     a.label("RasterFills:");
     for si in 0..p.scenes.len() {
         match r.fills.get(si).copied().flatten() {
-            Some(ri) => a.op(format!("dw {}", crate::banks::routine_target(a, p, ri))),
+            Some(ri) => a.op(format!("dw {}", crate::banks::routine_address(a, p, ri))),
             None => a.op("dw RasterNoFill"),
         }
     }

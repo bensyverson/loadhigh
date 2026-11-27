@@ -99,6 +99,7 @@ mod rv245_probes;
 mod rv246_probes;
 mod rv249_probes;
 mod rv_typed_probes;
+mod same_bank_calls;
 mod save_glyphs;
 mod shot_holds;
 mod sm83_blocks;
