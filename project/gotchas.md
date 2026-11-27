@@ -468,3 +468,7 @@ A loop that picks the next row or column and then draws its cells counts both as
 ## 2026-11-27 — music_sound_rom's mutant copied a fixed list of the app's files
 
 `prerelease_a_rom_that_writes_another_envelope_diverges_at_the_first_such_write` copied `draw.ldh` and `ui.ldh` into its mutant folder and so failed with "solo is not declared" since the screens commit added screens.ldh, pick.ldh, flair.ldh and opts.ldh; it lists them now. A folder-wide program is built from every `.ldh` in it, so a test that copies a game's files by name goes stale with each file the game gains.
+
+## 2026-11-27 — Tests that need gbcli skip silently in a worktree unless LDH_GBCLI is set
+
+`support::gbcli()` walks up from the crate to find the sibling gbcli, which a worktree outside `/Users/ben/git/` never reaches, and `example_games()` then returns an empty list: the ROM tests, `measure_display_off`'s pinned figures, the oracle smokes and every example-game corpus test (`emitted_asm_hashes`, `sm83_corpus`, `opt_effects_examples`) pass having checked nothing. Every brief for an agent in a worktree sets `LDH_GBCLI=/opt/homebrew/bin/gbcli` on every `cargo test` and on `scripts/hooks/pre-commit`; an agent that changes codegen without it lands pinned figures that fail only on main.
