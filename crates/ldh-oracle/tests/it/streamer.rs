@@ -484,6 +484,35 @@ fn prerelease_a_fast_scroll_splits_its_lines_across_ticks_as_the_interpreter() {
     streams_as_the_interpreter("fast", &src, 90, &at);
 }
 
+/// The map read is keyed to the next tick's start, not to where the last
+/// `wTicks` stop landed. Picture-invariant work of a few M-cycles does not
+/// move it (leaf LNiXGK).
+#[test]
+#[ignore = "pre-release: two ROM builds, traces and hardware-map reads"]
+fn prerelease_hardware_maps_agree_at_two_tick_costs() {
+    for shift in [5, 6] {
+        let rest = format!(
+            "var spin: u16 = 0
+proc burn(n: u16) {{
+  for i in 0..n {{ spin +%= 1 }}
+}}
+scene Level {{
+  map big
+  loop {{
+    burn({shift})
+    camera.x += 3
+    yield
+  }}
+}}
+start Level
+"
+        );
+        let src = program(40, 18, "", &rest);
+        let name = format!("map-stop-{shift}");
+        streams_as_the_interpreter(&name, &src, 10, &[2, 3, 4, 5, 6, 7, 8]);
+    }
+}
+
 /// A `ram` map past the hardware map is the streamer's ring too (question
 /// 80 (4); leaf MbIu2X, streamer_ram.rs): a camera over one lowers.
 #[test]

@@ -21,10 +21,10 @@ use crate::support::{gbcli, workdir};
 /// a frame's lines are compared.
 const SAMPLES: [u32; 4] = [3, 9, 17, 40];
 
-/// What `source`'s ROM draws on the first whole frame after tick `k`'s
-/// boundary, per line (SCX, SCY), against the interpreter's bands after
-/// `k` ticks; and the scroll writes that landed in mode 3. None without
-/// gbcli.
+/// What `source`'s ROM draws in the frame the last tick before boundary
+/// `k`'s stop published, per line (SCX, SCY), against the interpreter's
+/// bands after that tick; and the scroll writes that landed in mode 3.
+/// None without gbcli.
 pub(crate) fn lines_differ(name: &str, source: &str, samples: &[u32]) -> Option<Vec<String>> {
     let bin = gbcli()?;
     let parses = vec![ldh_syntax::check(&format!("{name}.ldh"), source)];
@@ -437,6 +437,41 @@ scene C {
 start A
 "#;
     agrees_at("bandseam", src, &[4, 5, 6, 7, 10, 11, 12, 16, 17, 18]);
+}
+
+/// A few M-cycles of work that cannot change the bands must not move the
+/// sampled frame to another tick (leaf LNiXGK).
+#[test]
+#[ignore = "pre-release: four ROM builds and raster timelines"]
+fn prerelease_a_line_sample_does_not_depend_on_a_few_m_cycles_of_tick_work() {
+    for shift in [0, 5, 6, 10] {
+        let src = format!(
+            "game Bands {{ target: dmg, edition: 1 }}
+var t: u8 = 0
+var spin: u16 = 0
+raster road scroll.x {{
+  lines 40..48: t
+}}
+proc burn(n: u16) {{
+  for i in 0..n {{ spin +%= 1 }}
+}}
+scene S {{
+  raster road
+  loop {{
+    burn({shift})
+    t = t + 1
+    yield
+  }}
+}}
+start S
+"
+        );
+        let name = format!("line-stop-{shift}");
+        let Some(differ) = lines_differ(&name, &src, &[2, 3, 4, 5]) else {
+            return;
+        };
+        assert!(differ.is_empty(), "burn({shift}): {differ:?}");
+    }
 }
 
 /// With a camera, a line no band names shows the camera's scroll, on

@@ -261,3 +261,39 @@ fn nearest(frame: u32, got: &Picture, pics: &[Picture]) -> String {
         show.join("; ")
     )
 }
+
+/// The continuous run has no tick stop to mistake for a take. A few
+/// M-cycles of picture-invariant work still leaves every frame a tick's
+/// picture (leaf LNiXGK).
+#[test]
+#[ignore = "pre-release: two ROM builds and 60-frame raster timelines"]
+fn prerelease_every_frame_agrees_at_two_tick_costs() {
+    for shift in [5, 6] {
+        let source = format!(
+            "game Frames {{ target: dmg, edition: 1 }}
+var t: u8 = 0
+var spin: u16 = 0
+raster road scroll.x {{
+  lines 40..48: t
+}}
+proc burn(n: u16) {{
+  for i in 0..n {{ spin +%= 1 }}
+}}
+scene S {{
+  raster road
+  loop {{
+    burn({shift})
+    t = t + 1
+    yield
+  }}
+}}
+start S
+"
+        );
+        let name = format!("frames-stop-{shift}");
+        let Some(bad) = every_frame_with(&name, &source, 60, &[]) else {
+            return;
+        };
+        assert!(bad.is_empty(), "burn({shift}): {bad:?}");
+    }
+}

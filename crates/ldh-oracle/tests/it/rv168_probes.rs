@@ -68,7 +68,11 @@ pub(crate) fn parts_run(name: &str, source: &'static str, at: &[u32]) -> Option<
     Some(out)
 }
 
-/// The ROM's screen after one more frame, as shades.
+/// The ROM's screen after one more frame, as shades. After `run_rom` on a
+/// layout with `$display`, this is the input's last tick: that run stops one
+/// boundary later, past the requested tick's take, so the next frame drawn
+/// is the requested tick's. Adding frames before this shot would run later
+/// ticks and compare their pictures instead.
 pub(crate) fn shot(serve: &mut Serve, work: &std::path::Path, tag: &str) -> Vec<u8> {
     serve
         .call(Op::Run(RunArgs {

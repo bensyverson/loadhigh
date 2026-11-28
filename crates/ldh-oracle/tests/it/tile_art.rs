@@ -7,7 +7,6 @@
 //! with the art converted by gbcli, and holds the ROM's screen to the
 //! interpreter's framebuffer pixel for pixel.
 
-use gbcli_protocol::{Op, RunArgs};
 use ldh_ir::Input;
 use ldh_oracle::gbcli::{Plan, Serve, Symbols, run_rom};
 
@@ -94,12 +93,6 @@ fn screens(
         pokes: Vec::new(),
     };
     run_rom(&mut serve, &plan, &input).unwrap();
-    serve
-        .call(Op::Run(RunArgs {
-            frames: Some(2),
-            ..RunArgs::default()
-        }))
-        .unwrap();
     let tag = format!("after-{ticks}");
     crate::rv168_probes::shot(&mut serve, &work, &tag);
     let got = crate::window_screens::gray_shades(
@@ -235,6 +228,36 @@ fn prerelease_a_ram_maps_settile_shows_the_new_kinds_tile() {
         &[("assets/tiles/ts.png", strip(8, 4))],
         5,
     );
+}
+
+/// A changing picture, with a few M-cycles of picture-invariant work before
+/// it: the shot is the requested tick's, not one picked by the stop's line
+/// or by running extra ticks (leaf LNiXGK).
+#[test]
+fn a_tile_shot_is_the_requested_tick_at_two_tick_costs() {
+    for shift in [5, 6] {
+        let source = format!(
+            "{GAME}tiles ts (frame, slope, bars, checker)\n\
+             map m cell 8 ram legend {{ 'f': frame }} \"\"\"\n\
+             ffffffff\nffffffff\nffffffff\n\"\"\"\n\
+             var t: u8 = 0\nvar spin: u16 = 0\n\
+             proc burn(n: u16) {{ for i in 0..n {{ spin +%= 1 }} }}\n\
+             scene S {{\n  map m\n  loop {{\n\
+               burn({shift})\n\
+               if t & 2 == 0 {{\n\
+                 if t & 1 == 0 {{ settile(m, 2, 1, ts.frame) }} else {{ settile(m, 2, 1, ts.slope) }}\n\
+               }} else {{\n\
+                 if t & 1 == 0 {{ settile(m, 2, 1, ts.bars) }} else {{ settile(m, 2, 1, ts.checker) }}\n\
+               }}\n\
+               t += 1\n    yield\n  }}\n}}\nstart S\n"
+        );
+        let name = format!("tile-stop-{shift}");
+        let Some((d, _)) = screens(&name, &source, &[("assets/tiles/ts.png", strip(8, 4))], 3)
+        else {
+            return;
+        };
+        assert!(d.is_empty(), "burn({shift}): {d:?}");
+    }
 }
 
 /// A map past the screen, streamed by the camera as it moves: the

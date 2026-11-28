@@ -314,6 +314,57 @@ start S
     assert_eq!(rom(&reports, "Lag"), &RomOutcome::Agreed, "{reports:?}");
 }
 
+/// A few M-cycles of work that cannot change the picture must not move a
+/// line read to another tick's frame (leaf LNiXGK).
+#[test]
+#[ignore = "pre-release: five ROM builds and line-read drains"]
+fn prerelease_a_line_read_does_not_depend_on_a_few_m_cycles_of_tick_work() {
+    let tests = "test Shift \"the same picture while the tick cost shifts\" in S {
+  tick 1
+  expect scroll_x_at(41) == 1
+  tick 1
+  expect scroll_x_at(41) == 2
+  tick 1
+  expect scroll_x_at(41) == 3
+  tick 1
+  expect scroll_x_at(41) == 4
+}
+";
+    for shift in [0, 5, 6, 10, 11] {
+        let head = format!(
+            "game G {{ target: dmg, edition: 1 }}
+var t: u8 = 0
+var spin: u16 = 0
+raster road scroll.x {{
+  lines 40..48: t
+}}
+proc burn(n: u16) {{
+  for i in 0..n {{ spin +%= 1 }}
+}}
+scene S {{
+  raster road
+  loop {{
+    burn({shift})
+    t = t + 1
+    yield
+  }}
+}}
+start S
+"
+        );
+        let Some(reports) =
+            on_both_of(&format!("same-picture-shift-{shift}"), (&head, tests), None)
+        else {
+            return;
+        };
+        assert_eq!(
+            rom(&reports, "Shift"),
+            &RomOutcome::Agreed,
+            "burn({shift}): {reports:?}"
+        );
+    }
+}
+
 /// The scratch folders two ROM builds in one process make are two folders,
 /// even in the same clock tick: parallel tests shared one by pid and
 /// nanoseconds, and a build or a drop removed another's ROM.

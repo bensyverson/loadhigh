@@ -5,7 +5,6 @@
 //! picture converted by ldh-assets, its tiles placed past the sprites' and
 //! numbered by the lowering, the interpreter drawing the same art.
 
-use gbcli_protocol::{Op, RunArgs};
 use ldh_ir::Input;
 use ldh_oracle::gbcli::{Plan, Serve, Symbols, run_rom};
 
@@ -219,12 +218,6 @@ fn screen_with(
         pokes: Vec::new(),
     };
     run_rom(&mut serve, &plan, &input).unwrap();
-    serve
-        .call(Op::Run(RunArgs {
-            frames: Some(2),
-            ..RunArgs::default()
-        }))
-        .unwrap();
     let tag = format!("after-{ticks}");
     crate::rv168_probes::shot(&mut serve, &work, &tag);
     let got = crate::window_screens::gray_shades(
@@ -289,6 +282,27 @@ fn prerelease_a_blitted_picture_shows_as_the_interpreters() {
         &declared("  blit(pic, 0, 0)\n  wait 1\n  blit(pic, 7, 9)\n", ""),
         4,
     );
+}
+
+/// A changing picture, with a few M-cycles of picture-invariant work before
+/// it: the shot is the requested tick's, not one picked by the stop's line
+/// or by running extra ticks (leaf LNiXGK).
+#[test]
+fn a_blit_shot_is_the_requested_tick_at_two_tick_costs() {
+    for shift in [5, 6] {
+        let source = format!(
+            "{GAME}picture pic 32x16 from \"pic.pixels\"\n\
+             var t: u8 = 0\nvar spin: u16 = 0\n\
+             proc burn(n: u16) {{ for i in 0..n {{ spin +%= 1 }} }}\n\
+             scene S {{\n  loop {{\n\
+               burn({shift})\n    blit(pic, t, 0)\n    t += 1\n    yield\n  }}\n}}\nstart S\n"
+        );
+        let name = format!("blit-stop-{shift}");
+        let Some((d, _)) = screen_with(&name, &source, &[("pic.pixels", picture())], 1, 3) else {
+            return;
+        };
+        assert!(d.is_empty(), "burn({shift}): {d:?}");
+    }
 }
 
 /// Beside text, whose glyphs take the tiles before the pictures'.
