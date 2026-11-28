@@ -4,12 +4,12 @@ a0f8803dd849089f    23070 das.ldh (plain)
 8a178539043c4e9c    23108 event.ldh (plain)
 4366237fbc09911d    23300 event.ldh (marked)
 f4d55c24abf783ac    24102 event.ldh (measuring)
-4d1f55ca17ba04a1   132688 plat.ldh (plain)
-c824b8ec927ff31c   139517 plat.ldh (marked)
-915801e551f8b4db   133479 plat.ldh (measuring)
-363649149f673174    71110 pong.ldh (plain)
-6b98de968935f00f    72805 pong.ldh (marked)
-47fa1b693e757db1    72295 pong.ldh (measuring)
+35140161b7c9914c   132454 plat.ldh (plain)
+c0177621acb99127   139283 plat.ldh (marked)
+46c7f48092459472   133245 plat.ldh (measuring)
+4020a2e114ee98f5    71092 pong.ldh (plain)
+5cdd4a032eadb99e    72787 pong.ldh (marked)
+6bf05a55c9551d1e    72277 pong.ldh (measuring)
 29c29cfbc87e99f2    25548 r13-for.ldh (plain)
 fcab6145487b69b3    25812 r13-for.ldh (marked)
 42b95910d09cbed8    26542 r13-for.ldh (measuring)
@@ -56,16 +56,16 @@ d210175ee3eb3d1e    30212 r19-vec.ldh (plain)
 33653b0568e99a48    30596 r19-vec.ldh (marked)
 7172f0886bfd4e46    31205 r19-vec.ldh (measuring)
 499f92a641a46e9c   206113 examples/adventure
-2e05cb262dafff07   221403 examples/haiku-platformer
-daf8f9e2117f027f   296253 examples/haiku-rogue
-1e62b8924a58e57f   179799 examples/haiku-shmup
-b71d8dd1f8c55198   239648 examples/paint
-7576a669a12a9f4f   148897 examples/platformer
-faf3f8c60c6121a0    99666 examples/pong
-6459c3a2dd50c123   221957 examples/racer
-07692d357036f874   146770 examples/raycaster
-067efa014ea9935e   452988 examples/rogue
-26657a5ee1ce6fed   380227 examples/rpg
-2797c8811193ca09   265549 examples/scroller
-b23d615b4afd7688   328649 examples/shmup
-802aed42052b0bd6   189960 examples/sokoban
+eeb56f3c681d5475   221187 examples/haiku-platformer
+bfbe8730c484f1f8   296181 examples/haiku-rogue
+220b503867db8c2f   179763 examples/haiku-shmup
+212e7b3c8b3ec4c8   239594 examples/paint
+7de6c47634b39b58   148663 examples/platformer
+20dcd7ec399a536b    99630 examples/pong
+f4d8171b2fe03268   221921 examples/racer
+fc397a66b1c33923   146644 examples/raycaster
+9921c8ec400cbb53   452778 examples/rogue
+f1461f4481854deb   380137 examples/rpg
+8d283b526f183fca   265315 examples/scroller
+f770d9ca20f786b5   328447 examples/shmup
+77dcde75e21f26bf   189942 examples/sokoban

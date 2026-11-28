@@ -477,3 +477,7 @@ effects.rs computes `Private` from the program before each step, so a step that 
 ## 2026-11-27 — rule: "one fresh reviewer per surface" fans out too wide
 
 Session 94 read review.md ▸ How as one reviewer agent per surface and dispatched five for five step-4 commits; Ben asked to gang reviews up where possible. Pack related surfaces (one crate, one pass pipeline) into one reviewer up to its context budget, as delegation.md packs builders; the shared rule could say a surface is a reviewer's scope, not a headcount.
+
+## 2026-11-27 — A column-0 label with a comment is one word of sm83's `Kind::Label`
+
+The runtime writes some local labels with no colon and a comment on the line (`.u8at   ; DE = the byte`, textstore.asm). sm83's parser keeps such a line Opaque, and `kind()` reads it as `Kind::Label` named by the whole trimmed line, comment and all, so a name lookup of `.u8at` misses it and a jump to it reads as a way out of the section. crates/ldh/tests/it/temps_contract/check.rs ▸ `label_name` takes the first word. The tracker leaves runtime sections alone, so only whole-text readers meet it.

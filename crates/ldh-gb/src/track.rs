@@ -36,7 +36,8 @@
 use std::collections::HashMap;
 
 use crate::sm83::{
-    Ind, Insn, Item, Mnemonic, Operand, Plain, R8, R16, parse_text, print_text, without_dead_stores,
+    Ind, Insn, Item, Mnemonic, Operand, Plain, R8, R16, TempExits, parse_text, print_text,
+    without_dead_stores,
 };
 
 mod hold;
@@ -94,6 +95,11 @@ pub struct Switches {
     /// on reads before it is overwritten is deleted, after the tracker's
     /// rewrites (sm83/temps.rs; leaf Ed4VPL).
     pub dead_temps: bool,
+    /// With `dead_temps`, a return (`ret`, `ret cc`) and a jump to a label
+    /// of another scripts' or routines' section read no temporary: none is
+    /// live there (06 ▸ LIR, Revision 1938; decision fPnNpj). Every other
+    /// way out still reads all.
+    pub temps_die_at_exits: bool,
     /// A not-taken `jp cc, A` before `jp B` becomes one `jp !cc, B`, with
     /// A's run of code moved after it when nothing falls into it
     /// (jumps/layout.rs).
@@ -132,6 +138,7 @@ impl Switches {
         cp_zero: true,
         a_holds: true,
         dead_temps: true,
+        temps_die_at_exits: true,
         layout: true,
         thread: true,
         relax: true,
@@ -152,6 +159,7 @@ impl Switches {
         cp_zero: false,
         a_holds: false,
         dead_temps: false,
+        temps_die_at_exits: false,
         layout: false,
         thread: false,
         relax: false,
@@ -200,6 +208,12 @@ pub fn run_in(code: &str, others: &[&str]) -> String {
         }
     }
     let (items, newline) = parse_text(code);
+    let compiled = bank1_labels(&items);
+    let exits = if sw.temps_die_at_exits {
+        TempExits::Die(&compiled)
+    } else {
+        TempExits::ReadAll
+    };
     let mut out: Vec<Item> = Vec::with_capacity(items.len());
     let mut i = 0;
     while i < items.len() {
@@ -219,7 +233,7 @@ pub fn run_in(code: &str, others: &[&str]) -> String {
                 // On the tracker's output, so a load it dropped keeps no
                 // store.
                 let items = if sw.dead_temps {
-                    without_dead_stores(items, &all)
+                    without_dead_stores(items, &all, exits)
                 } else {
                     items
                 };
@@ -247,6 +261,24 @@ fn held(section: &[Item], all: &HashMap<&str, usize>, sw: Switches) -> Vec<Item>
         return first;
     }
     walk::rewrite(&region::plant(section, all, Some(&keep)), all, sw)
+}
+
+/// The global labels of the scripts' and routines' sections among
+/// `items`: where a jump lands in compiled code that keeps no temporary
+/// live across it (sm83/temps.rs ▸ Exits).
+fn bank1_labels(items: &[Item]) -> std::collections::HashSet<String> {
+    let mut labels = std::collections::HashSet::new();
+    let mut bank1 = false;
+    for item in items {
+        match item {
+            Item::Section(header) => bank1 = header.ends_with(crate::rom0::BANK1),
+            Item::Label { name, .. } if bank1 && !name.starts_with('.') => {
+                labels.insert(name.clone());
+            }
+            _ => {}
+        }
+    }
+    labels
 }
 
 /// A value: a constant, an unknown, or an unknown plus a constant (mod

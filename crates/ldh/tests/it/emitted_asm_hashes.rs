@@ -31,6 +31,12 @@
 //! changed: every program has an `if` or a jump in reach of its label);
 //! with `layout`, `thread` and `relax` off every hash was the one before
 //! (steps 4.3 and 4.4 on).
+//! Leaf hcT1Nr re-froze 19 (plat.ldh's and pong.ldh's three forms, and
+//! every example game but adventure): with `temps_die_at_exits` no
+//! temporary is live at a return (sm83/temps.rs), so a store to one no
+//! way on reads before a `ret` is deleted; the other changed lines are a
+//! `jp` relaxed to `jr` and a `jr` the layout drops where a store's
+//! deletion moved them. With the switch off every hash was the one before.
 
 use crate::asm_corpus::{example_games, fixture_programs, root};
 

@@ -533,7 +533,7 @@ Written for spike S1 (job leaf `4UqWgo`) before any lowering, from [06 ▸ LIR, 
   | `var` | a program `var` or scene-union global, absolute WRAM | `[nn]` |
   | `fld` | a field of the current owner, at static offset `k` from `DE` | `DE + k` |
   | `loc` | a frame local of the current script (the frame is inside the owner record, so it is addressed exactly like `fld`) | `DE + k` |
-  | `tmp` | an expression temporary, never live across a wait or a call: HRAM `hT0`…`hT7` | `[$FF00+n]` |
+  | `tmp` | an expression temporary, never live across a wait or a call: HRAM `hT0`…`hT7` (**Corrected 2026-11-27, 06 Revision 1938:** never live across a call that can run a script's or routine's code, nor at such code's return; a call into the runtime or a kernel that runs none, a division or a text routine, may keep one live, and an `emit`'s or a spawn's `live_temps` are saved around its call) | `[$FF00+n]` |
   | `ref.f` | field `f` of another owner through a reference already resolved to an address in `HL` (§5) | `HL + k` |
   | `rarg` | an `inout`/actor parameter: a `loc` holding a 2-byte address | load it, then `ref.f` |
 

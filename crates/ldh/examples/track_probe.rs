@@ -9,7 +9,7 @@
 //! step off), `all`, or a comma list of the steps to turn on (from
 //! `default` when the list names it first, else from none): `meet`,
 //! `loops`, `relations`, `hl`, `reoffset`, `live`, `a-holds`, `temps`,
-//! `layout`, `thread`, `relax`, `hold-de`. The selection rules the rows make
+//! `temps-exits` (with `temps`), `layout`, `thread`, `relax`, `hold-de`. The selection rules the rows make
 //! (Switches::const_store and the compares) do not reach text tracked
 //! here.
 
@@ -31,6 +31,7 @@ fn switches(arg: Option<&str>) -> Result<TrackSwitches, String> {
             live_flow: true,
             a_holds: true,
             dead_temps: true,
+            temps_die_at_exits: true,
             layout: true,
             thread: true,
             relax: true,
@@ -48,6 +49,7 @@ fn switches(arg: Option<&str>) -> Result<TrackSwitches, String> {
                 "live" => sw.live_flow = true,
                 "a-holds" => sw.a_holds = true,
                 "temps" => sw.dead_temps = true,
+                "temps-exits" => sw.temps_die_at_exits = true,
                 "layout" => sw.layout = true,
                 "thread" => sw.thread = true,
                 "relax" => sw.relax = true,

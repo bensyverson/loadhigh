@@ -14,8 +14,15 @@
 //! section's end, data, and any line the table does not know. A bare
 //! symbol other than the two is a label of its own, never a temporary
 //! (runtime.asm defines no alias for one).
+//!
+//! Under [`Exits::Die`] (`Switches::temps_die_at_exits`), the lowering's
+//! promise that no temporary is live at a compiled routine's return or
+//! across a jump from one of its sections into another (06 ▸ LIR,
+//! Revision 1938; decision fPnNpj) makes `ret`, `ret cc` and a jump to a
+//! label of another scripts' or routines' section read none. `reti`,
+//! `jp hl` and a jump anywhere else still read all.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use super::blocks::{Kind, kind};
 use super::dataflow::{Analysis, Direction, order, solve};
@@ -65,6 +72,34 @@ fn may_be_temp(e: &Expr, high: bool) -> bool {
     !bare || s.starts_with("hT0") || s.starts_with("hWide")
 }
 
+/// What the temporaries are where a section's code leaves it by a
+/// return or a jump to another section's label.
+#[derive(Clone, Copy, Debug)]
+pub enum Exits<'a> {
+    /// Every way out reads every temporary.
+    ReadAll,
+    /// A return (`ret`, `ret cc`), and a jump to one of these labels (the
+    /// scripts' and routines' sections' others), read none: the lowering
+    /// keeps no temporary live there (06 ▸ LIR, Revision 1938).
+    Die(&'a HashSet<String>),
+}
+
+impl Exits<'_> {
+    /// Whether `insn`, a way out of its section, reads no temporary.
+    fn dies_at(self, insn: &Insn, flow: Flow) -> bool {
+        let Exits::Die(labels) = self else {
+            return false;
+        };
+        match flow {
+            Flow::Return | Flow::CondReturn => insn.op == Mnemonic::Ret,
+            Flow::Jump | Flow::CondJump => insn
+                .jump_target()
+                .is_some_and(|t| labels.contains(t.0.as_str())),
+            _ => false,
+        }
+    }
+}
+
 /// How an instruction meets the temporaries.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum TempUse {
@@ -89,14 +124,17 @@ pub fn temp_store(insn: &Insn) -> Option<u8> {
 }
 
 /// How `insn` meets the temporaries, where a jump whose every way on is a
-/// block of this section (`inside`) reads none; any other branch reads
-/// all. A stack access reads all where the section moves `SP`
-/// (`sp_moved`).
-fn temp_use(insn: &Insn, inside: bool, sp_moved: bool) -> TempUse {
+/// block of this section (`inside`) reads none, and so does a way out
+/// `exits` says the temporaries die at; any other branch reads all. A
+/// stack access reads all where the section moves `SP` (`sp_moved`).
+fn temp_use(insn: &Insn, inside: bool, sp_moved: bool, exits: Exits<'_>) -> TempUse {
     let Some(e) = Effects::of(insn) else {
         return TempUse::All;
     };
-    if e.flow.branches() && !(inside && matches!(e.flow, Flow::Jump | Flow::CondJump)) {
+    if e.flow.branches()
+        && !(inside && matches!(e.flow, Flow::Jump | Flow::CondJump))
+        && !exits.dies_at(insn, e.flow)
+    {
         return TempUse::All;
     }
     if let Some(n) = temp_store(insn) {
@@ -140,6 +178,7 @@ fn step(live: Temps, u: TempUse) -> Temps {
 pub struct TempLiveness<'a> {
     code: &'a Code,
     sp_moved: bool,
+    exits: Exits<'a>,
     /// Each block's live-out.
     out: Vec<Temps>,
 }
@@ -147,7 +186,29 @@ pub struct TempLiveness<'a> {
 struct Backward<'c> {
     code: &'c Code,
     sp_moved: bool,
+    exits: Exits<'c>,
     preds: Vec<Vec<usize>>,
+}
+
+/// What block `b`'s way out of the section reads: none where it has none,
+/// or where its last instruction is a way out `exits` says the
+/// temporaries die at (a branch ends its block); else all.
+fn boundary(code: &Code, b: usize, exits: Exits<'_>) -> Temps {
+    if !leaves(code, b) {
+        return 0;
+    }
+    let block = &code.blocks[b];
+    let dies = !block.edges.is_empty()
+        && code.items[block.start..block.end]
+            .iter()
+            .rev()
+            .find_map(|item| match kind(item) {
+                Kind::Insn(insn) => Some(insn),
+                _ => None,
+            })
+            .and_then(|insn| Some((insn, Effects::of(insn)?)))
+            .is_some_and(|(insn, e)| exits.dies_at(insn, e.flow));
+    if dies { 0 } else { ALL_TEMPS }
 }
 
 impl Backward<'_> {
@@ -160,7 +221,7 @@ impl Backward<'_> {
             .fold(out, |live, item| match kind(item) {
                 Kind::Quiet | Kind::Label(_) => live,
                 Kind::Other => ALL_TEMPS,
-                Kind::Insn(insn) => step(live, temp_use(insn, inside, self.sp_moved)),
+                Kind::Insn(insn) => step(live, temp_use(insn, inside, self.sp_moved, self.exits)),
             })
     }
 }
@@ -169,11 +230,7 @@ impl Analysis for Backward<'_> {
     type Fact = Temps;
 
     fn join(&self, node: usize, from: &[Temps]) -> Option<Temps> {
-        let boundary = if leaves(self.code, node) {
-            ALL_TEMPS
-        } else {
-            0
-        };
+        let boundary = boundary(self.code, node, self.exits);
         Some(from.iter().fold(boundary, |a, x| a | x))
     }
 
@@ -187,7 +244,7 @@ impl Analysis for Backward<'_> {
 
 impl<'a> TempLiveness<'a> {
     /// Solves the temporaries' liveness over `code`'s blocks.
-    pub fn of(code: &'a Code) -> TempLiveness<'a> {
+    pub fn of(code: &'a Code, exits: Exits<'a>) -> TempLiveness<'a> {
         let n = code.blocks.len();
         let mut succs = vec![Vec::new(); n];
         let mut preds = vec![Vec::new(); n];
@@ -205,6 +262,7 @@ impl<'a> TempLiveness<'a> {
         let problem = Backward {
             code,
             sp_moved,
+            exits,
             preds,
         };
         // Liveness only grows, so it settles; were it not to, all live.
@@ -219,6 +277,7 @@ impl<'a> TempLiveness<'a> {
         TempLiveness {
             code,
             sp_moved,
+            exits,
             out,
         }
     }
@@ -235,7 +294,7 @@ impl<'a> TempLiveness<'a> {
                     Kind::Quiet | Kind::Label(_) => live,
                     Kind::Other => ALL_TEMPS,
                     Kind::Insn(insn) => {
-                        let u = temp_use(insn, inside, self.sp_moved);
+                        let u = temp_use(insn, inside, self.sp_moved, self.exits);
                         if let TempUse::Store(n) = u
                             && live & 1 << n == 0
                         {
@@ -251,10 +310,11 @@ impl<'a> TempLiveness<'a> {
     }
 }
 
-/// The items of `code` a pass may delete as dead temporary stores: none
-/// in a section where some relative jump's landing is not placed, and
-/// none a placed one reaches over (its landing would move).
-pub fn deletable_dead_stores(code: &Code) -> Vec<usize> {
+/// The items of `code` a pass may delete as dead temporary stores, by
+/// what `exits` says of its ways out: none in a section where some
+/// relative jump's landing is not placed, and none a placed one reaches
+/// over (its landing would move).
+pub fn deletable_dead_stores(code: &Code, exits: Exits<'_>) -> Vec<usize> {
     if code.declines() {
         return Vec::new();
     }
@@ -262,7 +322,7 @@ pub fn deletable_dead_stores(code: &Code) -> Vec<usize> {
     if reaches.iter().any(Option::is_none) {
         return Vec::new();
     }
-    TempLiveness::of(code)
+    TempLiveness::of(code, exits)
         .dead_stores()
         .into_iter()
         .filter(|i| {
@@ -277,9 +337,13 @@ pub fn deletable_dead_stores(code: &Code) -> Vec<usize> {
 /// A section's items less its dead temporary stores
 /// ([`deletable_dead_stores`]). `uses` counts each word's occurrences in
 /// all the program's text, as [`Code::build`] takes it.
-pub fn without_dead_stores(items: Vec<Item>, uses: &HashMap<&str, usize>) -> Vec<Item> {
+pub fn without_dead_stores(
+    items: Vec<Item>,
+    uses: &HashMap<&str, usize>,
+    exits: Exits<'_>,
+) -> Vec<Item> {
     let code = Code::build(items, uses);
-    let mut dead = deletable_dead_stores(&code).into_iter().peekable();
+    let mut dead = deletable_dead_stores(&code, exits).into_iter().peekable();
     code.items
         .into_iter()
         .enumerate()

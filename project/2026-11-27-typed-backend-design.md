@@ -345,6 +345,8 @@ The worst tick fell 129 M and coin8 57 M. Five ticks fewer ran over the frame, s
 
 The rest is stores whose overwrite comes after a return or a jump into another section. Deleting those needs a lowering promise that a routine's temporaries are dead at its return, like the one that A and the flags are dead where an LIR block begins, or a summary of each callee's own text. Either needs a ruling, so neither was built.
 
+> **Corrected 2026-11-27 (leaf hcT1Nr):** the rest is not mostly stores overwritten after a return or a section jump. With the ruling built (decision fPnNpj (a)) the tick fell 78 M and coin8 12 M, and with calls read as reading nothing too (unsound, measurement only) the tick was 99 M below off. Most of the trace's count is stores one run overwrites but another path reads, which whole-text liveness must keep ([Applying fPnNpj](#2026-11-27--applying-fpnnpj-no-temporary-is-live-at-a-return-leaf-hct1nr)).
+
 **Soundness.** These pass with `LDH_GBCLI` set:
 
 - `cargo test --workspace`, the ldh-oracle warm suite included;
@@ -814,6 +816,89 @@ The music ROM is two banks smaller (its last ROMX bank 9 → 7). 1,022 stores an
 At one and two bits the register form's four loads and two stores outweigh its saving over the memory form's walk, and the tick's two-byte one- and two-bit shifts cost it 16 M (the cause is inferred from the three-bit variant's removing the loss, not traced); the three-bit form ties on its own and wins where the tracker serves the loads. Three bits only: coin8 -71 M (0.7%), the tick unchanged. That is below the design's 100 to 150 estimate on coin8 and 0 against up to 50 on the tick: the tick's 122 shifts are mostly one-byte and `high`'s three-byte shifts, which this does not touch. Measured alone: 4.6b's `hold_bytes` is not in this tree, so the pair is not measured; re-measure when it lands, since the register form's gain is the tracker serving the next reload from B and C.
 
 Re-frozen emitted-asm hashes: plat.ldh (three variants), examples/platformer, examples/haiku-platform, examples/scroller moved (`LDH_GBCLI=/opt/homebrew/bin/gbcli LDH_FREEZE_ASM_HASHES=<absolute path of crates/ldh/tests/it/data/emitted-asm-hashes.txt> cargo test -p ldh --test it emitted_asm_hashes`); the other games' hashes held. measure_display_off's pins did not move.
+
+## 2026-11-27 — Applying fPnNpj: no temporary is live at a return (leaf hcT1Nr)
+
+**The ruling recovers 78 M of the note-start tick and 12 M of coin8, not the 360 M step 4.3 left at returns and section jumps.** That 360 M was the trace's overwritten-before-read count less what the pass deleted, and step 4.3 put all of it on returns and section jumps by elimination. Measured here, most of it is not there. With returns and calls both read as reading nothing (unsound, a measurement build only), the tick is 19,208 M, 99 M below off. So at most about 100 M sits behind returns and calls together. The rest of the trace's count is stores that one run's path overwrites but some other path reads. Whole-text liveness has to keep those, and no exit rule reaches them.
+
+**What landed.**
+
+- The ruling is 06 ▸ LIR, Revision 1938, at the end of Revision 180's paragraph. It sits there, not on a new line, so the frozen `06-compilation.L186` block does not move.
+- A warm contract test, crates/ldh/tests/it/temps_contract/ (mod.rs, and check.rs for the checker). It reads the emitted text of every fixture program in its three forms, every example game and the music app, and checks that no path reads a temporary before writing it from:
+  - the line after each call or restart that may run bank-1 code (1,882 such return sites);
+  - each label a jump from another bank-1 section lands on (none: no program jumps between bank-1 sections today);
+  - each stored bank-1 code label, which is a resume an indirect jump reaches (1,296).
+- `Switches::temps_die_at_exits` (crates/ldh-gb/src/track.rs, on in DEFAULT, off in OFF). With it, sm83/temps.rs (`Exits::Die`) reads no temporary at a `ret` or `ret cc`, or at a jump to a global label of another bank-1 section. `reti`, `jp hl`, a jump to ROM0 or the runtime, calls, restarts and a fall off the section still read all twelve. A `ret cc`'s fall-through reads on.
+
+**How the checker works.** It runs a backward liveness of the twelve bytes over every compiled section. It follows calls into compiled callees, follows `HL` within a section as the set of temporaries it may address (the `ld hl, hT0 + k` / `sla [hl]` shifts), and reads all twelve at a line it does not understand. A path stops at a return, at `jp hl` and at a jump into the runtime.
+
+A return site counts as a start only if its callee may run bank-1 code before it returns. That is true of:
+
+- a bank-1 label;
+- a restart;
+- a vector in work RAM;
+- ROM0 code that calls or jumps there, or through `jp hl` with no dispatch table of its own.
+
+Calls of runtime routines that run no compiled code are not starts. On the first, unrestricted version of the checker, the corpus keeps temporaries live across `TextLit`, `TextU16`, `DivS16`, `Mul32S`, `MapSetTile` and a kind's spawn routine when the kind computes no defaults. That is allowed: those returns are not compiled routines' returns. It does mean patterns.md §1's "an expression temporary, never live across a wait or a call" is not true as written. It holds only for calls that can run compiled code, and Revision 1938 says so.
+
+The checker also asserts two things:
+
+- every temporary spelling in compiled code is an `ld`/`ldh` of A or an `ld hl` of its address;
+- the only runtime section that names one is sprites.asm's.
+
+The checker's own red tests:
+
+- a read after a return, on one branch, in a callee, through HL round a loop, after a restart, through a work-RAM vector and through a runtime `jp hl`;
+- at a cross-section landing and at a stored resume;
+- a temporary spelled `ld de, hT0`;
+- beside each, its mended twin.
+
+A mutant `restore_temps` that drops the odd bytes gives 18 breaches over the corpus.
+
+**Measured**, on main at f1af3402 plus this leaf: two `ldh` builds with `Switches::DEFAULT.temps_die_at_exits` false, then true, and `cargo build --bin ldh` between them. The songs come from `python3 -I scripts/music_song.py DIR 4 8 4 2`, and from the same with `1 1 1 1`, then `target/debug/ldh build DIR --out OUT/music.gb` and `python3 -I scripts/rom_ticks.py ticks OUT/music.gb --worst 5`. coin8 and the other scenarios come from `LDH_GBCLI=/opt/homebrew/bin/gbcli python3 -I -B scripts/r7_figures.py WORKDIR`. All figures are M-cycles, with gbcli 0.2.0.
+
+| temps_die_at_exits | 4/8/4/2 worst | mean | over a frame | 1/1/1/1 worst | mean | over a frame | coin8 worst (mean) | run-jump | stand | ceiling | goto | display-off tick 0 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| off | 19,307 (frame 301) | 12,341 | 4 of 296 | 19,330 (frame 306) | 13,271 | 36 of 264 | 9,994 (6,136) | 8,607 | 7,110 | 8,655 | 7,995 | 11,590 |
+| on | 19,229 (frame 301) | 12,279 | 4 of 296 | 19,252 (frame 306) | 13,207 | 36 of 264 | 9,982 (6,120) | 8,587 | 7,092 | 8,651 | 7,966 | 11,572 |
+
+The worst tick fell by 78 M on both songs, the mean by 62 M and 64 M, and coin8 by 12 M. No tick moved across the frame.
+
+**What changed in the text.** The store lines come from diffing `target/debug/examples/emit_asm` output with the switch off and on. The switch deletes:
+
+- 64 stores from the 4/8/4/2 song's code;
+- in the examples: platformer, scroller and rogue 13 each, haiku-platformer 12, shmup 11, raycaster 7, rpg 5, haiku-rogue and paint 4 each, racer 3, haiku-shmup and pong 2 each, sokoban 1, adventure none.
+
+Every changed line is a deleted `ldh [temp], a`, except where a deletion moved a jump: paint's and rogue's `jp` became `jr`, and rogue drops a `jr` to the next line.
+
+Instrumented counts on the song show that the pass deletes every store its liveness finds dead (331 of 331), so neither a relative jump's reach nor a declined section holds any back.
+
+Re-frozen: 19 of the 71 emitted-asm hashes moved (plat.ldh's and pong.ldh's three forms, every example but adventure). With the switch off every hash and pin was main's. The platformer's `measure_display_off.rs` pins moved: tick 1 from 12,510 to 12,480, and the display-off tick from 16,931 to 16,901.
+
+**The fuzzer.** `scripts/track_fuzz.py` now has a model of the contract (`contract()`), used when the switches hold `temps-exits` (`default` and `all` do). Under it the generator also emits `cp n` followed by:
+
+- `ret cc`;
+- `jp cc, U0`, where U0 is a label of a second bank-1 section;
+- `jp cc, Out0`, where Out0 is a ROM0 label the model runs as `call Peek` and then stops.
+
+Each is followed half the time by `call Peek`, so a store the fall-through reads is seen. The program ends in one of `ret`, `jp U0` and `jp Out0`. The model stops at a taken exit and leaves the temporaries out of the final comparison. Without the contract the generator is as it was, so old seeds give the same programs.
+
+Two mutants of temps.rs show it can see the bugs that matter:
+
+- `ret cc` read as killing every byte, which drops a store the fall-through reads: 15 hard mismatches in 3,000 programs (seed 4331);
+- every jump read as dying, a ROM0 one included: 41 in 3,000 (seed 4332).
+
+On the leaf's tree it found no hard mismatch in 3,000 programs under each of these switch sets (seeds 4341 to 4350):
+
+- default, all, off, temps;
+- temps,temps-exits;
+- meet,loops,temps,temps-exits;
+- meet,loops,relations,live,temps,temps-exits;
+- hl,reoffset,temps,temps-exits;
+- a-holds,temps,temps-exits;
+- layout,thread,relax,temps,temps-exits.
+
+The soft ones (A or the flags at the end, the generator's own break of the LIR-label promise) number 0 to 31 a set, 25 under default.
 
 ## Open questions
 

@@ -11,13 +11,19 @@
 
 use ldh_gb::{TrackSwitches as Switches, track_code, track_with};
 
+// Every way out reads every temporary here, as it did before leaf
+// hcT1Nr: these tests end their bodies in `ret` to pin the pass's own
+// rules. The contract at returns and jumps between sections
+// (`temps_die_at_exits`, on by default) is track_temps_exits.rs's.
 const ON: Switches = Switches {
     dead_temps: true,
+    temps_die_at_exits: false,
     ..Switches::DEFAULT
 };
 
 const OFF: Switches = Switches {
     dead_temps: false,
+    temps_die_at_exits: false,
     ..Switches::DEFAULT
 };
 
@@ -74,7 +80,9 @@ fn a_store_overwritten_before_any_read_is_deleted() {
 
 #[test]
 fn the_default_deletes_dead_temporary_stores() {
-    let code = "\nSECTION \"t\", ROMX, BANK[1]\nS0_B0:\n\tldh [hT0 + 3], a\n\tld a, 1\n\tldh [hT0 + 3], a\n\tret\n";
+    // `jp hl`, not `ret`: by default nothing is live at a return
+    // (track_temps_exits.rs), which would take the second store too.
+    let code = "\nSECTION \"t\", ROMX, BANK[1]\nS0_B0:\n\tldh [hT0 + 3], a\n\tld a, 1\n\tldh [hT0 + 3], a\n\tjp hl\n";
     let on = track_code(code);
     assert_eq!(count(&on, "\tldh [hT0 + 3], a"), 1, "{on}");
 }

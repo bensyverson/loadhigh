@@ -26,7 +26,8 @@ pub use live::{Liveness, live};
 pub use parse::{parse_line, parse_text, print_text};
 pub use table::{Cost, Divergence, FLOW_DIVERGENCES, Which};
 pub use temps::{
-    ALL_TEMPS, TempLiveness, deletable_dead_stores, temp_byte, temp_store, without_dead_stores,
+    ALL_TEMPS, Exits as TempExits, TempLiveness, deletable_dead_stores, temp_byte, temp_store,
+    without_dead_stores,
 };
 
 /// An 8-bit register.

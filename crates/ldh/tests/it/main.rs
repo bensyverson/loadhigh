@@ -115,6 +115,7 @@ mod track_hold;
 mod track_loops;
 mod track_reoffset;
 mod track_temps;
+mod track_temps_exits;
 
 mod rv164_probes;
 mod rv172_probes;
@@ -141,6 +142,7 @@ mod rv_tiles_probes;
 mod std_kernels;
 mod std_sequencer;
 mod task_names_on_both;
+mod temps_contract;
 mod test_on_rom;
 mod test_on_rom_arrays;
 mod test_on_rom_fonts;

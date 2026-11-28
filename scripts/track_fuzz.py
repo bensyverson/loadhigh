@@ -8,21 +8,27 @@ hWide under every spelling the emitter writes, through HL and `[c]`, and
 calls of a routine that reads every one, `jp cc, A` / `jp B` pairs with A
 next or out of line, chains of jumps to jumps, byte copies between two
 pointers, reads and writes of D and E and through `[de]`, `push`/`pop`
-pairs, F1's `pop hl` / `push hl`), runs each through the
+pairs, F1's `pop hl` / `push hl`, and, where the switches
+hold the contract at exits (`temps-exits`), `ret cc`, jumps to another
+bank-1 section's label and to a ROM0 label that reads every temporary),
+runs each through the
 tracker and the jump rewrites (crates/ldh/examples/track_probe.rs) and
 runs the original and the rewritten text on the model
 from the same random memory and registers. A HARD mismatch (memory, B
 to L at the end, or a stack pointer not back where it began at the
 return) is a bug; a soft one (A or the flags at the end) is the
 generator breaking the lowering's promise that neither is live where an
-LIR block's label begins, which the tracker relies on.
+LIR block's label begins, which the tracker relies on. Under the contract
+at exits (06 ▸ LIR, Revision 1938) the model reads no temporary at a
+return or at a jump into another bank-1 section, so the temporaries are
+left out of the final comparison; a ROM0 target still reads them all.
 
 Ported from the tracker reviewer's scratch fuzzer (leaf g1BPEM).
 
 usage: python3 -I scripts/track_fuzz.py SEED COUNT [SWITCHES]
 SWITCHES as track_probe takes them: default, off, all, or a comma list of
-meet, loops, relations, hl, reoffset, live, a-holds, temps, layout,
-thread, relax, hold-de (`default,hold-de` starts from the default).
+meet, loops, relations, hl, reoffset, live, a-holds, temps, temps-exits,
+layout, thread, relax, hold-de (`default,hold-de` starts from the default).
 Exits 1 on any hard mismatch.
 
 Pointer cells: $CC00 holds a pointee that may cross a page (the wide
@@ -54,7 +60,20 @@ SP0 = 0xE000
 STACK_PAGE = 0xDF00
 
 
-def gen(rng):
+def contract(switches):
+    """Whether the switches hold the contract at exits (Switches::DEFAULT
+    and `all` do)."""
+    return switches in ("default", "all") or "temps-exits" in switches.split(",")
+
+
+# Under the contract: another bank-1 section's label, where no temporary
+# is live, and a ROM0 label, which reads every one (the model runs it as
+# `call Peek` and stops). The sections' names start with "d", which the
+# model's parse leaves out.
+EXIT_SECTIONS = '\n\nSECTION "du", ROMX, BANK[1]\nU0:\n\tret\n\nSECTION "dk", ROM0\nOut0:\n\tret'
+
+
+def gen(rng, exits=False):
     lines = []
     pending = []  # labels jumped to, not yet placed
     placed = []  # labels placed, for layout-only back jumps
@@ -273,6 +292,13 @@ def gen(rng):
         return out
 
     for _ in range(rng.randrange(8, 40)):
+        if exits and rng.random() < 0.06:
+            cmp = f"\tcp {rng.randrange(3)}"
+            cc = rng.choice(["z", "nz", "c", "nc"])
+            lines += [cmp, rng.choice([f"\tret {cc}", f"\tjp {cc}, U0", f"\tjp {cc}, Out0"])]
+            if rng.random() < 0.5:  # the way on reads what the way out did not
+                lines.append("\tcall Peek")
+            continue
         r = rng.random()
         if r < 0.06:
             # A conditional pair: `jp cc, A` / `jp B`, A next or out of line.
@@ -333,10 +359,12 @@ def gen(rng):
     for lab in pending:
         lines.append(lab + ":")
         lines.append(rng.choice(["\tld a, 1", "\tld a, [hl]"]))
-    lines.append("\tret")
+    lines.append(rng.choice(["\tret", "\tjp U0", "\tjp Out0"]) if exits else "\tret")
     text = HEADER + "\n" + "\n".join(lines)
     for lab in named:
         text += f'\n\nSECTION "d{lab}", ROM0\n\tdw {lab}'
+    if exits:
+        text += EXIT_SECTIONS
     return text
 
 
@@ -387,6 +415,17 @@ class CPU:
             return (HT0 if m.group(1) == "hT0" else HWIDE) + int(m.group(2) or 0)
         return int(s[1:], 16)
 
+    def holds(self, cc):
+        return ((cc == "z" and self.z) or (cc == "nz" and not self.z)
+                or (cc == "nc" and not self.c) or (cc == "c" and self.c))
+
+    def peek(self):
+        """A routine that reads every temporary."""
+        h = 0
+        for a in range(HT0, HT0 + 12):
+            h = (h * 31 + self.mem[a]) & 255
+        self.mem[PEEK] = h
+
     def run(self):
         pc = 0
         for _ in range(STEPS):
@@ -397,16 +436,16 @@ class CPU:
             op, _, rest = ins.partition(" ")
             args = [x.strip() for x in rest.split(", ")] if rest else []
             r = self.r
-            if op == "ret":
+            if op == "ret" and not args:
                 return True if self.sp == SP0 else "unbalanced"
             if op == "nop":
                 continue
             if op == "call" and args == ["Peek"]:
-                # A routine that reads every temporary.
-                h = 0
-                for a in range(HT0, HT0 + 12):
-                    h = (h * 31 + self.mem[a]) & 255
-                self.mem[PEEK] = h
+                self.peek()
+                continue
+            if op == "ret":  # `ret cc`
+                if self.holds(args[0]):
+                    return True
                 continue
             if op == "push":
                 hi, lo = args[0]
@@ -465,9 +504,12 @@ class CPU:
                 continue
             if op in ("jr", "jp"):
                 cc, t = args if len(args) == 2 else (None, args[0])
-                ok = (cc is None or (cc == "z" and self.z) or (cc == "nz" and not self.z)
-                      or (cc == "nc" and not self.c) or (cc == "c" and self.c))
-                if ok:
+                if cc is None or self.holds(cc):
+                    if t == "U0":  # another bank-1 section: no temporary live
+                        return True
+                    if t == "Out0":  # ROM0: reads every temporary
+                        self.peek()
+                        return True
                     if t == "@+3":
                         pc += 1
                     else:
@@ -502,7 +544,8 @@ def main():
     switches = sys.argv[3] if len(sys.argv) > 3 else "default"
     subprocess.run(["cargo", "build", "-q", "-p", "ldh", "--example", "track_probe"], cwd=ROOT, check=True)
     rng = random.Random(seed)
-    progs = [gen(rng) for _ in range(count)]
+    dead_at_exits = contract(switches)
+    progs = [gen(rng, dead_at_exits) for _ in range(count)]
     p = subprocess.run([str(BIN), switches], input="\n=====\n".join(progs), capture_output=True, text=True, check=True)
     outs = p.stdout.split("=====\n")
     assert len(outs) == len(progs), (len(outs), len(progs))
@@ -520,6 +563,9 @@ def main():
             if not ok1 and not ok2:
                 endless += 1
                 break
+            if dead_at_exits:
+                # Every way out reads none of them, or Out0 peeked them.
+                c1.mem[HT0:HT0 + 12] = c2.mem[HT0:HT0 + 12] = bytes(12)
             bad_hard = ok1 != ok2 or c1.mem[:STACK_PAGE] != c2.mem[:STACK_PAGE] or c1.mem[SP0:] != c2.mem[SP0:] \
                 or any(c1.r[k] != c2.r[k] for k in "bcdehl")
             bad_soft = c1.r["a"] != c2.r["a"] or (c1.z, c1.c) != (c2.z, c2.c)
