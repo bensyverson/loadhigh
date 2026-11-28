@@ -4,7 +4,7 @@ A simple language for making Game Boy games, built so AI helpers can write them 
 
 LoadHigh (`ldh` for short) describes a Game Boy or Game Boy Color game the way a designer thinks about it: the things in it, the rules they follow, and scripts that unfold over time, such as "wait 60 frames, then serve the ball". The `ldh` tool checks a game, suggests fixes, lets you play it on your computer before it is built, and compiles it into a real Game Boy ROM. It builds and runs the ROM with [gbcli](../gbcli/), and tests can check that the ROM behaves exactly like the game you wrote.
 
-**Status: early implementation.** Pong, a platformer, Sokoban, a side-scroller and a short adventure in English and Japanese build into ROMs that agree with the interpreter on their tests. The RPG in `examples/rpg` runs on the interpreter but does not build into a ROM yet. `ldh` prints the verbs that work today when run with no arguments.
+**Status: edition 1 complete.** `ldh` checks, runs, tests, measures and builds LoadHigh games for the DMG. Pong, a platformer, Sokoban, a side-scroller, a short adventure in English and Japanese, and the RPG build into ROMs that agree with the interpreter on their tests; the music app passes on both executors, and its remaining art and packaging are tracked after edition 1. `ldh` prints the verbs that work today when run with no arguments.
 
 ## Install
 
@@ -82,6 +82,7 @@ The ROM lands in `examples/pong/build/pong.gb`. `ldh help` lists the topics (`ld
 - [project/design/](project/design/): the language and toolchain design, one part per topic (language, grammar, types, semantics, compilation, command line)
 - [scripts/README.md](scripts/README.md): the analysis tooling, script by script
 - [fixtures/README.md](fixtures/README.md): the frozen test data the Rust crates must reproduce
+- [project/2026-11-28-edition-1-closure.md](project/2026-11-28-edition-1-closure.md): what edition 1's gate measured, and what was moved after it
 - [project/2026-11-07-decision-loadhigh.md](project/2026-11-07-decision-loadhigh.md): what was decided and why
 - [project/2026-11-07-notation-bakeoff-findings.md](project/2026-11-07-notation-bakeoff-findings.md): how the notation was chosen, by writing nine games in five notations
 

@@ -30,6 +30,8 @@ The documentation layer (leaf `9fpFn0`) and the web editor (backlog) come after 
 
 > **Direction (2026-11-14, Ben, forty-fourth session):** the music app (05-kernel-sequencer.md's four scenes) is one of edition 1's example programs, beside the platformer and the others (rulings ▸ Eighty-fourth round). It brings `std.sound`, `std.sequencer`, `voices`, `goto … seamless fade`, sprite parts and an actor's canvas into edition 1; leaf `noCeEH` details where each lands in stages 3 to 5.
 
+> **Closed (2026-11-28, ninety-sixth session):** edition 1 is complete; the evidence, the one residual (the music app's packaging and art) and the work moved after it are in [the closure note](2026-11-28-edition-1-closure.md). Post-gate work lives under job root `MpVDjT`, not here.
+
 > **Direction (2026-11-15, Ben, fiftieth session):** once the Eighty-ninth round's agents merge, go to stage 3's gate (`S3D3wv`) and then stage 4 aimed at R7. Edge cases that do not block the gate or R7 (new open questions, review nits outside the path, the file-length split, the language additions) are filed and left for later rather than built at once. Ben: "There will always be more nits to fix."
 
 ## The tasks

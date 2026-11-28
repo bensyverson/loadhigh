@@ -22,6 +22,8 @@ proc draw_hud() {
   text a at (0, 0)
   let b = name_of()
   text b at (8, 0)
+  let m = "<{a}>"
+  text m at (0, 16)
 }
 scene S { every frame { draw_hud() } }
 start S
@@ -30,6 +32,7 @@ test T1 "a proc draws its stored texts" in S {
   tick 2
   expect shown("MAJOR")
   expect shown("MINOR")
+  expect shown("<MAJOR>")
 }
 "#;
 

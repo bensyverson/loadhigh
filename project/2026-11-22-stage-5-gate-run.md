@@ -1,5 +1,7 @@
 # Stage 5 gate run (2026-11-22, eighty-fifth session)
 
+> **Superseded 2026-11-28 by [the edition 1 closure](2026-11-28-edition-1-closure.md).** This run's five were Pong, the platformer, Sokoban, the scroller and the Japanese adventure; the plan's five also include the music app, which this run left out and the closure counted by its own 59/59 run on both. The platformer's R7 figure below (coin8 10,471 M, 59.6%) is stale: the closure measured 9,733 M (55.4%) after step 4.6b and 4.7.
+
 Leaf `3dQQDg`, run by agent gate85. The gate is edition 1's definition of done (edition 1 plan ▸ Goal): the five reference games pass `ldh test --on both`; R7 holds; `ldh fmt --check` is clean on every example game and `ldh lint`, `ldh fix` and `ldh help std` run as 07 says; no spike Python remains; every Stage 5 leaf is labeled reviewed.
 
 ## Result

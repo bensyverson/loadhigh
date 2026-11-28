@@ -389,6 +389,45 @@ fn a_text_drawn_from_a_stored_place_keeps_its_store() {
 }
 
 #[test]
+fn a_text_hole_copy_keeps_the_text_it_copies() {
+    // `let a = "MAJOR"; let m = "<{a}>"; text m at …`: a's store, the
+    // hole's `TextCopy` of a's place into the staging, then the draw of
+    // the text that holds the staging. The copy reads a's place, so
+    // liveness must mark it, or a's store looks dead and the ROM draws an
+    // unwritten value (the closure review of DeepSeek DX's PkkxZK).
+    let store = copy(abs(0xC100, U16), imm(1, U16));
+    let copy_hole = Op::TextCopy {
+        dst: 0xC200,
+        src: 0xC100,
+    };
+    let stage = copy(abs(0xC200, U16), imm(2, U16));
+    let draw = Op::Text {
+        address: 0x9800,
+        pieces: vec![TextPiece::Stored { address: 0xC200 }],
+        allow_tear: false,
+        run: None,
+    };
+    let mut p = program(
+        vec![block(
+            vec![
+                store.clone(),
+                copy_hole.clone(),
+                stage.clone(),
+                draw.clone(),
+            ],
+            Term::Return,
+        )],
+        vec![framed(0xC100, 2), framed(0xC200, 2)],
+    );
+    forward(&mut p);
+    assert_eq!(
+        script_ops(&p),
+        vec![store, copy_hole, stage, draw],
+        "the TextCopy reads the place it copies, so its store stays"
+    );
+}
+
+#[test]
 fn a_value_updated_in_place_moves_to_its_destination_from_its_first_def() {
     // Sokoban's grid.place (oracle sok-s4, first built with this pass): T0
     // is loaded, then updated in place, then copied on. The update reads

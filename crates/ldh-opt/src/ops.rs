@@ -244,10 +244,14 @@ pub fn effect(op: &Op) -> Effect {
 pub const TEXT_BYTES: u16 = 129;
 
 /// The text places `op` reads that are not operands: each `Stored` piece
-/// of a `Text` or `TextWaitFormat` shows the value at its address, so
-/// liveness counts the place's bytes as read (a proc's local text's store
-/// would otherwise look dead; DeepSeek DX, PkkxZK).
+/// of a `Text` or `TextWaitFormat` shows the value at its address, and a
+/// `TextCopy` reads the text at its `src`. Liveness counts the place's
+/// bytes as read (a proc's local text's store would otherwise look dead;
+/// DeepSeek DX, PkkxZK, and its text-hole case).
 pub fn text_places(op: &Op) -> Vec<u16> {
+    if let Op::TextCopy { src, .. } = op {
+        return vec![*src];
+    }
     let pieces = match op {
         Op::Text { pieces, .. } | Op::TextWaitFormat { pieces, .. } => pieces,
         _ => return Vec::new(),
