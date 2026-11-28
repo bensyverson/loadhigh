@@ -49,10 +49,13 @@ pub(crate) fn lines_differ(name: &str, source: &str, samples: &[u32]) -> Option<
         // runs one boundary past the input's), and the line it stopped
         // in. The frame the last of them published is taken by the next
         // VBlank, so it is drawn from the first line 0 after that: the
-        // next whole frame when the stop is in lines 0 to 143, the one
-        // after when the stop is in VBlank, past line 144's take (a short
-        // tick ends there; review rv187's F2 was this probe reading the
-        // frame before).
+        // next whole frame when the stop is in lines 0 to 143 with line 0
+        // drawn or drawing, the one after when the stop is past line
+        // 144's take: in VBlank (a short tick ends there; review rv187's
+        // F2 was this probe reading the frame before), or in line 0's
+        // object scan, where the frame gbcli counts whole from line 0 is
+        // the take's before the stop (a goto's long tick ends there once
+        // step 4.5's jumps shortened it; leaf VTEF3Z).
         let read = |serve: &mut Serve, what: &str| {
             serve
                 .call(Op::Read(ReadArgs {
@@ -63,13 +66,13 @@ pub(crate) fn lines_differ(name: &str, source: &str, samples: &[u32]) -> Option<
                 .map(|b| b.reads.unwrap()[0].value)
         };
         let ran = read(&mut serve, "u8[wTicks]").unwrap().expect("wTicks") as u32;
-        // STAT's mode 1, which covers line 153, where LY already reads 0.
-        // gbcli refuses STAT late in a mode 3 (SameBoy batches it), which
-        // is a line drawn, not VBlank.
-        let in_vblank = read(&mut serve, "u8[$FF41]")
-            .ok()
-            .flatten()
-            .is_some_and(|stat| stat & 3 == 1);
+        // STAT's mode 1, which covers line 153, where LY already reads 0,
+        // or line 0's mode 2. gbcli refuses STAT late in a mode 3 (SameBoy
+        // batches it), which is a line drawn, not VBlank.
+        let stat = read(&mut serve, "u8[$FF41]").ok().flatten();
+        let ly = read(&mut serve, "u8[$FF44]").ok().flatten();
+        let past_take = stat.is_some_and(|stat| stat & 3 == 1)
+            || (ly == Some(0) && stat.is_some_and(|stat| stat & 3 == 2));
         let body = serve
             .call(Op::Run(RunArgs {
                 frames: Some(3),
@@ -102,7 +105,7 @@ pub(crate) fn lines_differ(name: &str, source: &str, samples: &[u32]) -> Option<
             .drawn
             .iter()
             .filter(|f| f.first_line == 0 && f.scx.len() == 144)
-            .nth(usize::from(in_vblank))
+            .nth(usize::from(past_take))
             .expect("a whole frame drawn");
         let mut interp = ldh_interp::Interp::new(&checked).unwrap();
         for _ in 0..ran {

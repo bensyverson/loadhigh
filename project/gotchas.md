@@ -481,3 +481,7 @@ Session 94 read review.md ▸ How as one reviewer agent per surface and dispatch
 ## 2026-11-27 — A column-0 label with a comment is one word of sm83's `Kind::Label`
 
 The runtime writes some local labels with no colon and a comment on the line (`.u8at   ; DE = the byte`, textstore.asm). sm83's parser keeps such a line Opaque, and `kind()` reads it as `Kind::Label` named by the whole trimmed line, comment and all, so a name lookup of `.u8at` misses it and a jump to it reads as a way out of the section. crates/ldh/tests/it/temps_contract/check.rs ▸ `label_name` takes the first word. The tracker leaves runtime sections alone, so only whole-text readers meet it.
+
+## 2026-11-27 — A shorter tick can flip which frame an oracle probe compares
+
+ldh-oracle helpers that stop the ROM at a tick and then read "the next whole frame" decide from where the stop landed (raster_rom.rs ▸ lines_differ): a compiler change that only shortens a tick moved rv187's stop from line 0's drawing into its object scan and the probe compared the frame before, which a bisect then blamed on step 4.5's jump rewrites (leaf VTEF3Z). Before blaming a codegen commit for a raster or frame divergence, dump gbcli's raster timeline with the change on and off: identical drawn frames mean the probe, not the ROM. Audit: leaf LNiXGK.

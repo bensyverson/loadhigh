@@ -365,6 +365,8 @@ The model places hWide at hT0 + 8, as runtime.asm does. On the combined tree it 
 
 **Headline.** All three jump rewrites are built, each behind its own switch in ldh-gb's `Switches` (track.rs: `thread`, `layout`, `relax`), all on by default, and run after the tracker and step 4.3's `dead_temps`. On main with steps 4.1 to 4.4, the worst note-start tick falls from 19,833 to 19,307 M (526 M; the trace's estimate was about 590), and the ticks over a frame from 5 of 295 to 4 of 296. coin8 falls from 10,262 to 10,065 (197; estimate about 210). The worst tick is still 1,751 M over the frame.
 
+> **Corrected 2026-11-27 (leaf VTEF3Z):** the rewrites got nothing wrong. `rv187_probes::prerelease_rv187_a_band_reading_loading_agrees_at_each_tick` failed from this step on, and the bisect blamed it, but the ROM draws the same frames with `thread`, `layout` and `relax` on or off (gbcli's raster timeline frame by frame). `layout` and `relax` each shorten the goto's long tick, so tick 4's stop moves from line 0's drawing (STAT mode 3) to its object scan (mode 2). `raster_rom::lines_differ` read a stop at line 0 as "the next whole frame". That frame is the one the take at line 144 queued before the stop, so the probe compared the frame before. It now counts line 0's mode 2 as past the take, as it already counted VBlank.
+
 **What landed.** `crates/ldh-gb/src/jumps.rs` and `jumps/{thread,layout,relax}.rs`, run in that order over the scripts' and routines' bank-1 sections, after the tracker (lib.rs ▸ `emit_from`):
 
 | switch | rule | what it replaces |
