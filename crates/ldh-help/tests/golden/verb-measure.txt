@@ -21,7 +21,10 @@ W-TICK-OVERRAN, never an error, and the report then lists that tick's
 costliest routines under the scene (own and with callees, by the
 declaration each came from): the ROM runs again with gbcli's profile on
 for it: that list, where the cycles went after the inliner has folded
-the calls together, is what to read before rewriting anything. Choose keys
+the calls together, is what to read before rewriting anything. A line from
+the runtime rather than your game (runtime start-up shows 0 calls) is not
+your code, and the with-callees column can add up past the tick: read the
+list for where the cycles go, not as a sum. Choose keys
 that drive the costly paths: the figure covers only the ticks that ran,
 and a scene the keys never reach is "not reached". A script that visits
 every action is long, so keep it beside the game as keys.txt, one event

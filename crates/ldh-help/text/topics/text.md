@@ -27,39 +27,40 @@ A text in a local or parameter is copied as the glyphs it shows when
 stored, so fn greet(n: text) -> text { return "HI {n}" } works.
 
 Text goes to the fixed layer when the scene has one (hud, messages), else
-to the background. say and dialog need a box: messages rows 4 at row 14.
-The fixed layer shows only its declared rows, for text and menu alike:
-hud top 1 overlay 9 for a PAUSE banner on row 9 (D-FIXED-ROW-UNDECLARED).
-A scene with neither has none: on fixed shows nothing there.
+the background; say and dialog need a box: messages rows 4 at row 14. A
+box row holds 18 characters (column 19 is the ▼): a 19-character say line
+wraps unannounced, and shown of it is false. The fixed layer shows only
+its declared rows, for text and menu alike (D-FIXED-ROW-UNDECLARED): a
+top hud 1 overlay 9 for a PAUSE on row 9. With neither there are none, and
+center draws on the background: on a hud overlay row use text ... at (c, r).
 
-menu gives a Choice: .Pick(index) or .Back (B pressed). Options: at (c, r),
-wrap, axis horizontal, disabled [1], start i. menu targets foes lists the
-names in an array of records with name and hp, leaving out those at hp 0;
-.Pick, start and disabled name the array's own indexes.
+menu gives a Choice: .Pick(index) or .Back (B). Options: at (c, r), wrap,
+axis horizontal (default vertical), disabled [1], start i. dialog gives the
+same Choice, across the box's last row. menu targets foes lists the names
+of an array of records above hp 0; .Pick, start and disabled name its indexes.
 
-Fonts: with none in the header, text uses the built-in 8 by 8 font (ASCII, and
-the say and menu marks). To use your own, declare a fixed font and name it:
+Fonts: with none in the header, text uses the built-in 8 by 8 font (ASCII
+and the say and menu marks); declare a fixed font to use your own:
   font arcade fixed from "assets/fonts/arcade.yaff"
   game Shop { target: dmg, edition: 1, font: arcade }
-A box may name another: messages rows 4 at row 14 font talk, with
-  font talk variable from "assets/fonts/talk.yaff"
-Text in a variable font draws over ticks, so it waits: it may stand only
-where a wait may, and never in a hud or with holes. speed N types a letter
-every N ticks; speed max as fast as the tick's write budget allows.
+A box may name another: messages rows 4 at row 14 font talk.
+Text in a variable font draws over ticks, so it waits: only where a wait
+may, never in a hud, and never with holes. speed N types a letter every N
+ticks, speed max as fast as the write budget allows; with none, say and
+dialog type 2 ticks a letter. A fixed-font text, the built-in included,
+refuses speed (D-SPEED-FIXED-FONT); dialog takes no speed clause.
 
 Traps: text in a fixed font draws at once and costs write budget: a long
-redraw every tick can go over it.
+redraw every tick can go over it. The built-in font has no outline: each
+glyph sits on a white 8 by 8 cell, so center over dark art shows white blocks.
 A Choice is a union: test it with is .Back or match, never ==. A text is
-shown, never compared: == on one, or a text pattern in a match, is
-D-TEXT-EQUALITY; keep what it stands for in an enum.
+shown, not compared (D-TEXT-EQUALITY); keep what it stands for in an enum.
 
 ```ldh
 game Words { target: dmg, edition: 1 }
-
 enum Mood { calm, angry }
 var gold: u16 = 120
 var mood: Mood = Mood.calm
-
 scene Shop {
   messages rows 4 at row 14
   text "GOLD {gold:5}" at (0, 0) on bg
@@ -74,7 +75,6 @@ scene Shop {
   await say "You feel {mood}."
   goto Shop
 }
-
 start Shop
 ```
 

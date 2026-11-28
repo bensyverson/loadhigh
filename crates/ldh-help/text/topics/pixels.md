@@ -56,8 +56,10 @@ A file that does not read is pixels_unreadable with its line and column.
 A script that writes the file (a generator beside the art) is a fine way
 to make many frames. A font is its own text: gbcli help fonts.
 
-A sprite with no from reads assets/sprites/NAME.png; a .pixels file needs
-from.
+A sprite with no from reads assets/sprites/NAME.png. A .pixels file is
+ignored unless a sprite or a tiles line names it with from. A tiles line's names map to the 8 by 8 cells of its
+.pixels file left to right: tiles garden from "art/garden.pixels" (grass,
+wall) names cells 0 and 1.
 
 ```ldh
 game Pixels { target: dmg, edition: 1 }

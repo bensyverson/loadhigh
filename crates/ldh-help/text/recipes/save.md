@@ -18,6 +18,7 @@ scene Title {
 start Title
 ```
 
-Run: ldh run save.ldh --logic-ticks 30 --keys "A@5" --sav save.sav --state
+Run: ldh trace save.ldh --logic-ticks 30 --keys "A@5"
+(ldh run --sav is not built yet; ldh run runs without it)
 Words: load, restore, sram, battery, progress
 See also: saving

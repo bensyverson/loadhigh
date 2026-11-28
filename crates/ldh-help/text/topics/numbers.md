@@ -15,6 +15,7 @@ and the remedy writes the cast; nothing widens on its own.
   v2 + vel2                v2:  pos += vel, each part on its own
   -v2, -vel2               the same type, each part negated: vel = -vel
   v2 * s, v2 / s, Dir * s  v2:  s a literal, fx or px; d * (n as px)
+  a & b, a | b, a ^ b, ~a  bitwise on one integer type; &=, |= and ^= assign
 
 An integer + - or * whose result does not fit its type stops the game in
 ldh run with a debug check; the ROM keeps the low bits (it wraps). +% -%
@@ -28,16 +29,15 @@ purpose and is never checked. -a on an unsigned a is refused; write
 -(a as i16).
 
 Rounding: / truncates toward zero, and % takes the dividend's sign. fx and
-px products, and as from fx or px to an integer, round down (floor).
-floor, ceil and round are explicit. >> on a signed value floors, which is
-not division for negatives. A fixed-point literal that is not a whole
-number of 256ths is rounded to the nearest and warned about. Dividing by a
-constant 0 is refused, and so is a constant shift count at or past the
-width (hp << 8 on a u8): a shift never masks its count. fx stops at
-127.996, so 256 / cos(a) overflows: divide in px, 256 / (c as px).
+px products, and fx or px to an integer, round down (floor); floor, ceil
+and round are explicit. >> on a signed value floors, which is not division
+for negatives. A fixed-point literal that is not a whole number of 256ths
+is rounded to the nearest and warned about. Dividing by a constant 0 is
+refused, and so is a constant shift count at or past the width (hp << 8 on
+a u8): a shift never masks its count. fx stops at 127.996, so 256 / cos(a)
+overflows: divide in px, 256 / (c as px).
 
-  min max clamp            one type, as for +;  abs keeps its type
-  sign(x)                  an i8: -1, 0 or 1
+  min max clamp, abs, sign  one type, as for +; sign is an i8: -1, 0 or 1
   rand(1, 6)               1 to 6, whole numbers, a proc-like call; for a
                            px: let r: u8 = rand(40, 104), then r as px
   rng bag seeded 7         a named stream: bag.rand(0, 3); never seed 0

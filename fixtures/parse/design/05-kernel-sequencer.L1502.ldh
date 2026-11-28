@@ -29,7 +29,7 @@ proc vacate(inout pt: Part, k: u8, size: u8) {   // empty step k, or end the lon
   }
 }
 
-proc put(inout pt: Part, size: u8, v: sound.Voice, k: u8, place: u8, len: u8) {   // write a note at step k
+proc put(inout pt: Part, size: u8, v: sound.Voice, k: u8, place: u8, len: u8) {   // write a note at step k, clamped to the bar, the voice's top place and 1 to 16 steps; a note reaching k ends first
   let at = min(k, bar(size) -| 1)            // a step past the bar's last is its last
   vacate(&pt, at, size)                      // one note at a time: a note it lands inside ends here
   pt.steps[at] = Step(note: min(place, top(v)) + 1, len: clamp(len, 1, 16))

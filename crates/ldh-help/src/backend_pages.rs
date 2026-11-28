@@ -73,8 +73,8 @@ pub(crate) fn build_page() -> VerbPage {
         body: "\
 Checks the game as ldh check does, lowers it to LIR, runs the optimization
 passes over it, emits RGBDS assembly and has gbcli build it. Writes the
-ROM (default build/<game>.gb in the game's folder), its .sym beside it as
-gbcli's --out FILE does, and FILE.layout.json, the map of every traced
+ROM (default build/<game>.gb in the game's folder), its .sym and the linker's
+.map beside it as gbcli's --out FILE does, and FILE.layout.json, the map of every traced
 field's address that the oracle reads. The default build/ folder gets a
 build/.gitignore of * (one already there stays), so the ROM never shows as
 untracked; a folder named with --out is left as it is. A link error names an assembly
@@ -86,7 +86,7 @@ backend does not lower yet is exit 5, named.",
         flags: vec![
             Flag {
                 name: "--out FILE.gb",
-                help: "the ROM to write; the .sym and .layout.json go beside it",
+                help: "the ROM to write; the .sym, .map and .layout.json go beside it",
             },
             Flag {
                 name: "--target T",
@@ -145,7 +145,10 @@ W-TICK-OVERRAN, never an error, and the report then lists that tick's
 costliest routines under the scene (own and with callees, by the
 declaration each came from): the ROM runs again with gbcli's profile on
 for it: that list, where the cycles went after the inliner has folded
-the calls together, is what to read before rewriting anything. Choose keys
+the calls together, is what to read before rewriting anything. A line from
+the runtime rather than your game (runtime start-up shows 0 calls) is not
+your code, and the with-callees column can add up past the tick: read the
+list for where the cycles go, not as a sum. Choose keys
 that drive the costly paths: the figure covers only the ticks that ran,
 and a scene the keys never reach is \"not reached\". A script that visits
 every action is long, so keep it beside the game as keys.txt, one event

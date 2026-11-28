@@ -262,6 +262,13 @@ fn json_tags_each_page_and_error_by_kind() {
 }
 
 #[test]
+fn a_topic_alias_opens_its_page() {
+    // `ldh help maps` is the newcomer's guess for map syntax, which lives
+    // in the drawing page (DeepSeek DX, item 8 of 7MQ6DO).
+    assert_eq!(page(&["maps"]).text(), page(&["drawing"]).text());
+}
+
+#[test]
 fn every_page_fits_its_layer_line_budget() {
     let mut problems = Vec::new();
     let mut over = |what: String, text: String, max: usize| {

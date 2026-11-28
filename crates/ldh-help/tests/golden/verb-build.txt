@@ -5,8 +5,8 @@ USAGE
 
 Checks the game as ldh check does, lowers it to LIR, runs the optimization
 passes over it, emits RGBDS assembly and has gbcli build it. Writes the
-ROM (default build/<game>.gb in the game's folder), its .sym beside it as
-gbcli's --out FILE does, and FILE.layout.json, the map of every traced
+ROM (default build/<game>.gb in the game's folder), its .sym and the linker's
+.map beside it as gbcli's --out FILE does, and FILE.layout.json, the map of every traced
 field's address that the oracle reads. The default build/ folder gets a
 build/.gitignore of * (one already there stays), so the ROM never shows as
 untracked; a folder named with --out is left as it is. A link error names an assembly
@@ -18,7 +18,7 @@ CLASS
   act: reads the game; writes the ROM, its .sym and its layout map
 
 FLAGS
-  --out FILE.gb  the ROM to write; the .sym and .layout.json go beside it
+  --out FILE.gb  the ROM to write; the .sym, .map and .layout.json go beside it
   --target T     the machine to build for (default the game's target:; dmg)
   --passes LIST  the optimization passes run on the LIR: all (default), none, or names joined by commas (inline,forward)
   --json         print {ok, result: {target, rom, sym, layout}, warnings} as one line

@@ -25,6 +25,13 @@ the same owner, or inside if Hero.alive { }. For many, declare a pool:
 
 A spawn sets its fields at once, but the new actor runs and collides from
 the next tick, and a killed slot is free for a spawn from the next tick.
+
+A legend spawn (a @ on the map) is armed when the camera reaches its cell, so
+one past the first screen does nothing until then. It belongs to its point:
+once a whole four tiles past a scrolled edge the streamer despawns it,
+silently, and it returns if the camera brings its cell back. So a player the
+camera follows, moved past that edge, is gone for good. Give a player or
+anything a script moves a spawn statement or a pool, not a legend.
 Actors die with their scene. The screen holds 40 sprite objects, 10 on one
 line: an 8x8 or 8x16 sprite is 1 object, a 16x16 sprite 2.
 

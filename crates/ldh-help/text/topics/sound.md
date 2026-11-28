@@ -13,6 +13,10 @@ noise. An effect takes the voices it uses from the music for as long as it
 lasts; the music keeps its time and comes back on them. A program with no
 song carries no music driver.
 
+An sfx with a tone is the one effect a program gets with no use line; a bare
+sfx name makes no sound at all. For any other sound, or to call sound.* yourself
+(a noise, a sweep, a voice stopped), write use std.sound.
+
 To play voices yourself, use std.sound. It strikes a note, moves a
 sounding note's pitch or the wave's volume without restarting it, and stops:
   sound.pulse(.one, tone, p)   strike pulse1 (.two for pulse2)

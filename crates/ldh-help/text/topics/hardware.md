@@ -15,6 +15,13 @@ Not built yet: --oam (40 sprite objects on screen, 10 on one line),
 length + 5, and a tick 8 more), --vram (tile memory), and --cycles (an
 upper bound on a tick's time, against the frame with a 60% headroom line).
 
+Bytes are not the whole cost. Data (a table, a tile, a write of n bytes) costs
+its bytes; code costs time, and a construct made of code can cost far more
+time than its size shows. A text template's hole re-runs the typer each time
+the text is drawn, so a row of holes can take about a fifth of a frame (a
+frame is 17,556 M-cycles), not nothing. That is estimated, not yet measured:
+ldh measure gives your own figure.
+
 A shift by a variable count runs one bit a pass, a loop of up to the width:
 for a hot read, a byte table indexed (row << 4) | col beat (ROWS[row] >> col)
 & 1 by about 15% of a raycaster's cast.

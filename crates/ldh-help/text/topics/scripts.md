@@ -5,7 +5,7 @@ handlers, each handler's body, and the three kinds of callable below. All
 three are declared at the top level. A call costs no tick; only a wait does.
 
   fn bonus(n: u16) -> u16 { ... }   pure: reads and returns, writes nothing
-  proc add(n: u16) { ... }          writes fields and vars; never waits
+  proc add(n: u16) { ... }          writes top-level vars, never waits; sees no scene fields
   task flash() { ... }              may wait; call it as await flash()
 
 Calling them:
@@ -30,7 +30,8 @@ its next round. There is no recursion.
 Traps: a task that never waits is refused; make it a proc. A proc call
 inside a bigger expression (score = add(1) + 2) is refused: ldh fix hoists
 it into a let. A task copies its value arguments when called, so they do
-not change across its waits; actors and pools are never copied.
+not change across its waits; actors and pools are never copied. A comment
+starts with // and runs to the line's end; # is a comment only in .pixels.
 
 A proc that spawns is built into every place that calls it: a three-spawn
 loop costs about 215 bytes a call, a call of any other proc about 18. Five
@@ -45,7 +46,8 @@ protocol race raster record repeat return rng saved say scene sfx song
 spawn sprite start suspend table task test text tiles true union until use
 var wait when while with yield. Nor a built-in name (D-SHADOWS-BUILTIN):
 camera held pressed released it line ticks loading, and in an actor self
-pos frame flip pal visible. start, back, none, pool, cut and song bite.
+pos frame flip pal visible; the ones that bite: none, start, pool, cut,
+song, on, back, line, ticks. A local or parameter called one is refused.
 const is not a declaration (D-CONST-SPELLING): a constant is a top-level
 let NAME: T = value, written outside any scene, in a table's case
 let SIN: i16[64] = [for i in 0..64: …] (ldh help types).
@@ -54,9 +56,7 @@ let SIN: i16[64] = [for i in 0..64: …] (ldh help types).
 game Scripts { target: dmg, edition: 1 }
 
 var score: u16 = 0
-
 fn bonus(n: u16) -> u16 { return n + 5 }
-
 proc add(n: u16) { score += n }
 
 task flash(t: text) {
@@ -68,7 +68,7 @@ task flash(t: text) {
 scene Play {
   loop {
     wait press a
-    add(bonus(5))
+    add(bonus(5))                            // a comment runs to the end of its line
     let roll = rand(1, 6)
     if roll == 6 { await flash("WOW") } else { await flash("HIT") }
     text "{score:5}" at (1, 0)

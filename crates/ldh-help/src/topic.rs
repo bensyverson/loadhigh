@@ -35,6 +35,9 @@ macro_rules! topics {
     (@text) => { None };
 }
 
+/// Words that open a topic under another name: map syntax lives in drawing.
+const ALIASES: &[(&str, Topic)] = &[("maps", Topic::Drawing)];
+
 topics! {
     Types = "types", "types.md";
     Numbers = "numbers", "numbers.md";
@@ -64,7 +67,16 @@ const EXIT_CODES_TITLE: &str = "What each exit code of ldh means";
 impl Topic {
     /// The topic named `name`, if any.
     pub(crate) fn from_name(name: &str) -> Option<Topic> {
-        Topic::ALL.iter().copied().find(|t| t.name() == name)
+        Topic::ALL
+            .iter()
+            .copied()
+            .find(|t| t.name() == name)
+            .or_else(|| {
+                ALIASES
+                    .iter()
+                    .find(|(word, _)| *word == name)
+                    .map(|&(_, t)| t)
+            })
     }
 
     /// Every topic's name, in list order.

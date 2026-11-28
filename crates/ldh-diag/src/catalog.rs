@@ -1111,7 +1111,7 @@ catalog! {
         [("handler", "on press a"), ("owner", "actor Board")];
     VarResetInScene = "L-VAR-RESET-IN-SCENE", Sometimes,
         "var {name} is set at scene {scene}'s start and read only in {scene}",
-        "make it a field of scene {scene}, which starts at its default each time {scene} does",
+        "make it a field of scene {scene}, which starts at its default each time {scene} does; a proc that reads it needs it top-level",
         [("name", "combo"), ("scene", "Play")];
     WaitInLoopNoGuard = "L-WAIT-IN-LOOP-NO-GUARD", Always,
         "{wait} in {owner}'s loop at :{line} counts on while task {task} suspends {set}, a set that leaves {name} out",
@@ -1150,7 +1150,7 @@ catalog! {
         [("owner", "actor Walker"), ("map", "level1"), ("line", "153")];
     LongFile = "L-LONG-FILE", Never,
         "{file} is {lines} lines; a module stays under 400",
-        "split it into modules by topic and use them",
+        "move part of it into another .ldh in the same folder: a folder is one program, with no use line",
         [("file", "battle.ldh"), ("lines", "512")];
     Unused = "L-UNUSED", Sometimes,
         "{what} is never read",

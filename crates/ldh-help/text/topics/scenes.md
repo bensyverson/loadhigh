@@ -2,9 +2,12 @@
 
 A game is a set of scenes, one running at a time. start Title names the
 first. A scene's body holds, in order: settings, fields, handlers, then its
-script. Settings are fixed facts, written with no = or :. A game folder is
-one program: every .ldh file in it, and names are shared between them; but
-each file names its own std modules (use std.sound), and use FILE is no use.
+script; settings are fixed facts, written with no = or :. A game folder is
+one program: every .ldh in it, names shared, each file naming its own std
+modules (use std.sound); use FILE is no use. To split a long game, put
+another .ldh in the folder and its names need no use line: hero.ldh's proc
+add(n: u16) { score += n } is callable from game.ldh's scene Play { every
+frame { add(1) } }, with score a var there.
 
   map level1               the map it shows and spawns from
   hud top 1                rows that never scroll (or hud bottom 2)
@@ -25,23 +28,22 @@ each file names its own std modules (use std.sound), and use FILE is no use.
   suspend others { ... }   freeze every other script here (a pause)
   scene Boss allow tear { ... }   let big redraws tear (ldh help drawing)
 
-A scene's fields reset at every start, and its pools start empty. A
-top-level var keeps its value across scenes. Inside the scene, name a field
-bare (won); elsewhere write Play.won, legal only while Play is current:
-an actor that can live in another scene may not name it, nor may a proc,
-task or fn it calls, nor another scene. Tests may.
+A scene's fields reset at every start, and its pools start empty; a
+top-level var keeps its value across scenes. In the scene name a field bare
+(won); elsewhere write Play.won, legal only while Play is current. An actor
+that can live in another scene may not name it, nor a proc, task or fn it
+calls; tests may.
 
 Every scene start is a cut: the first tick runs with the screen off, so its
 map and first draws cost nothing. After that a tick may write only about
 170 bytes of tiles (ldh help drawing). goto ends the scene's scripts and
 actors, but the screen keeps the old picture until you draw over it.
 
-Tilesets total 255 tiles or fewer: all load at power-on. Past that each scene
-holds its own, so scenes may total more than 255 (none may need more): a cut
-start loads the scene's, and goto seamless streams the new scene's through
-the write queue while loading is true (W-SEAMLESS-STREAMS without a fade). A
-tileset two scenes show is not streamed between them. ldh budget lists each
-scene's tiles.
+Tilesets total 255 tiles or fewer: all load at power-on. Past that each
+scene holds its own, so scenes may total more than 255 (none may need more):
+a cut start loads the scene's, and goto seamless streams the new scene's
+through the write queue while loading is true (W-SEAMLESS-STREAMS without a
+fade). A tileset two scenes show is not streamed; ldh budget lists the tiles.
 
 Traps: the statement after goto never runs (W-UNREACHABLE). A scene with no
 map that writes no background in its first tick shows the last scene's
@@ -50,9 +52,7 @@ goto never reaches the new scene's handlers.
 
 ```ldh
 game Scenes { target: dmg, edition: 1 }
-
 var best: u8 = 0
-
 scene Title {
   clear(bg)
   center("SCENES", 6)
@@ -74,7 +74,6 @@ scene Play {
   best = max(best, taps)
   goto Title
 }
-
 start Title
 ```
 

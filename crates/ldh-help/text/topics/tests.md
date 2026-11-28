@@ -2,7 +2,8 @@
 
 A test block plays inputs into the game and checks what it holds. ldh test
 runs every test on the interpreter; ldh test --on rom builds the ROM and
-runs the same inputs on it.
+runs the same inputs on it. A .ldh file with only tests and no game header
+joins its folder, so a long game's tests can live in their own file.
 
   test P1 "the ball serves after a second" in Play { ... }
   in Scene starts there, skipping a title's cut fade; else the start scene
@@ -58,7 +59,6 @@ the test errors with "tick N took more than 120 frames on the ROM".
 
 ```ldh
 game Tests { target: dmg, edition: 1 }
-
 var gold: u16 = 20
 
 scene Shop {

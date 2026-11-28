@@ -1,10 +1,9 @@
 # Start a game and work on it in a loop
 
-ldh new mygame --kernel platformer makes a game that runs. Then loop: edit,
+Make a folder with a game.ldh that runs, such as the one below. Then loop: edit,
 ldh check . && ldh test . (on the interpreter, fast), ldh fix . and ldh fmt .
-Before shipping: ldh build . && ldh test . --on rom, then ldh oracle .
---logic-ticks 3600 (the ROM and the interpreter must agree), ldh measure .
-A game is a folder with game.ldh; one file is enough to start:
+Before shipping: ldh build . && ldh test . --on rom, then ldh measure . for
+the cycle figures. A game is a folder of .ldh files; one file is enough to start:
 
 ```ldh
 game Mygame { target: dmg, edition: 1 }
@@ -23,6 +22,6 @@ test T1 "start restarts the title" in Title {
 }
 ```
 
-Run: ldh check mygame.ldh
-Words: agent, workflow, new, start, begin, check
+Run: ldh check .
+Words: agent, workflow, start, begin, check
 See also: tests

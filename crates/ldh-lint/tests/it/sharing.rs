@@ -24,7 +24,9 @@ fn a_var_reset_at_a_scenes_start_and_read_only_there_is_a_scene_field() {
     );
     assert_eq!(
         d.remedy.as_deref(),
-        Some("make it a field of scene Play, which starts at its default each time Play does")
+        Some(
+            "make it a field of scene Play, which starts at its default each time Play does; a proc that reads it needs it top-level"
+        )
     );
     assert_eq!(d.primary.line, 2);
 }

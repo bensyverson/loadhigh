@@ -16,7 +16,9 @@ fn a_file_of_400_lines_or_more_is_long() {
     assert_eq!(d.message, "t.ldh is 400 lines; a module stays under 400");
     assert_eq!(
         d.remedy.as_deref(),
-        Some("split it into modules by topic and use them")
+        Some(
+            "move part of it into another .ldh in the same folder: a folder is one program, with no use line"
+        )
     );
     assert_eq!((d.primary.line, d.primary.col), (1, 1));
 }

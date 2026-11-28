@@ -23,13 +23,13 @@ record Inst {                                // how a voice sounds: one family's
   kit: Drum[3] = KIT,                        // noise only: the kick, the snare and the hat
 }
 record Key { root: u8 = 0, scale: Scale = .major }   // root: semitones above C, 0 to 11
-record Clock {
-  tempo: u16 = 0,                            // 256ths of a tick a step, 256 or more; 0 is 120 beats a minute. `TICKS`: 60 to 180
+record Clock {                               // a tick clock: tempo in 256ths of a tick a step
+  tempo: u16 = 0,                            // 256ths of a tick a step, 256 or more; 0 is 120 beats a minute: clk.tempo = TICKS[i] is 60 + 10 * i bpm
   size: u8 = 0,                              // steps in a bar, 1 to 16, 0 for 16: after the last, the first
   playing: bool = false,
   fresh: bool = false,                       // this tick began a step
   at: u8 = 0,                                // the step this tick played
-  step: u8 = 0, left: u8 = 0, span: u8 = 0, frac: u8 = 0,   // the step being played, or begun next when left is 0
+  step: u8 = 0, left: u8 = 0, span: u8 = 0, frac: u8 = 0,   // step: played, or begun next once its last tick has passed; left: ticks still to come in it; span: its ticks; frac: 256ths carried on
 }
 
 record Track {                               // one voice's engine: the program keeps one for each voice it plays
