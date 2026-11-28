@@ -25,6 +25,35 @@ pub struct ShotFile {
     pub height: u16,
 }
 
+/// `Scale` times up a framebuffer nearest neighbour: each shade becomes a
+/// `scale` × `scale` block. Nearest, not smoothed, since a shot is read
+/// for its shapes (a glyph, a HUD row). `scale` 1 is the screen itself.
+pub fn scaled(width: u16, height: u16, shades: &[u8], scale: u32) -> (u16, u16, Vec<u8>) {
+    if scale <= 1 {
+        return (width, height, shades.to_vec());
+    }
+    let (w, h) = (usize::from(width), usize::from(height));
+    let n = scale as usize;
+    let mut out = Vec::with_capacity(w * n * h * n);
+    for row in shades.chunks(w.max(1)).take(h) {
+        let start = out.len();
+        for &s in row {
+            for _ in 0..n {
+                out.push(s);
+            }
+        }
+        let line = out[start..].to_vec();
+        for _ in 1..n {
+            out.extend_from_slice(&line);
+        }
+    }
+    (
+        width.saturating_mul(scale as u16),
+        height.saturating_mul(scale as u16),
+        out,
+    )
+}
+
 /// The folder a game's asset paths resolve against: PATH when it is a
 /// folder, else the file's.
 pub fn root(path: &str) -> PathBuf {

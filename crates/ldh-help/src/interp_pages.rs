@@ -52,7 +52,8 @@ pub(crate) fn run_page() -> VerbPage {
         verb: "run",
         summary: "run a game on the interpreter and say where it got to",
         usage: "ldh run [PATH] [--logic-ticks N] [--keys TOKENS] [--keys-file FILE] [--scene S] \
-                [--rand-seed N] [--trace FILE] [--shot FILE] [--on interp|rom] [--state] \
+                [--rand-seed N] [--trace FILE] [--shot FILE] [--shot-scale N] [--on interp|rom] \
+                [--state] \
                 [--allow-debug] [--step-budget N] [--wall-guard SECONDS] [--target T] [--json] [--]",
         body: "\
 PATH is a game directory (default .) or a .ldh file. The game is checked
@@ -101,6 +102,11 @@ interpreter flag (--trace, --state, --scene, --rand-seed, --allow-debug,
             Flag {
                 name: "--shot FILE",
                 help: "also write the screen after the last tick there as a PNG",
+            },
+            Flag {
+                name: "--shot-scale N",
+                help: "write the shot N times the screen, 1 to 8 (default 1), nearest \
+                       neighbour so a glyph or a HUD reads",
             },
             Flag {
                 name: "--on interp|rom",

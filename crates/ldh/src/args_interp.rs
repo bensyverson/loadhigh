@@ -30,6 +30,9 @@ pub struct PlayArgs {
     pub trace: Option<String>,
     /// `run --shot FILE`.
     pub shot: Option<String>,
+    /// `run --shot-scale N`: the shot's PNG is N times the screen, nearest
+    /// neighbour (1, the screen itself, when absent).
+    pub shot_scale: Option<u32>,
     /// `run --state`.
     pub state: bool,
     /// `run --on`: the interpreter, or the built ROM for a `--shot` alone.
@@ -188,6 +191,16 @@ fn rand_seed(value: &str) -> Result<NonZeroU16, UsageError> {
     }
 }
 
+fn shot_scale(value: &str) -> Result<u32, UsageError> {
+    match value.parse::<u32>() {
+        Ok(n) if (1..=8).contains(&n) => Ok(n),
+        _ => Err(bad(
+            "--shot-scale",
+            format!("--shot-scale takes 1 to 8, not `{value}`"),
+        )),
+    }
+}
+
 fn step_budget(value: &str) -> Result<u32, UsageError> {
     match value.parse::<u32>() {
         Ok(n) if n > 0 => Ok(n),
@@ -229,10 +242,17 @@ pub fn play(verb: Verb, rest: &[String]) -> Result<PlayArgs, UsageError> {
             "--wall-guard" => out.wall_guard = Some(wall_guard(args.value(flag)?)?),
             "--trace" if run => out.trace = Some(args.value(flag)?.to_owned()),
             "--shot" if run => out.shot = Some(args.value(flag)?.to_owned()),
+            "--shot-scale" if run => out.shot_scale = Some(shot_scale(args.value(flag)?)?),
             "--on" if run => out.on = on_for_run(args.value(flag)?)?,
             _ if verb.flags_not_built().contains(&flag) => return Err(args.not_built(flag)),
             _ => return Err(args.unknown(flag)),
         }
+    }
+    if out.shot_scale.is_some() && out.shot.is_none() {
+        return Err(bad(
+            "--shot-scale",
+            "--shot-scale scales a shot, so it needs --shot FILE".into(),
+        ));
     }
     if out.on == On::Rom {
         rom_run_flags(&out)?;

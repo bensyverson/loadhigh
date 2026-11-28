@@ -1,7 +1,7 @@
 ldh run: run a game on the interpreter and say where it got to
 
 USAGE
-  ldh run [PATH] [--logic-ticks N] [--keys TOKENS] [--keys-file FILE] [--scene S] [--rand-seed N] [--trace FILE] [--shot FILE] [--on interp|rom] [--state] [--allow-debug] [--step-budget N] [--wall-guard SECONDS] [--target T] [--json] [--]
+  ldh run [PATH] [--logic-ticks N] [--keys TOKENS] [--keys-file FILE] [--scene S] [--rand-seed N] [--trace FILE] [--shot FILE] [--shot-scale N] [--on interp|rom] [--state] [--allow-debug] [--step-budget N] [--wall-guard SECONDS] [--target T] [--json] [--]
 
 PATH is a game directory (default .) or a .ldh file. The game is checked
 first, and one with an error does not run. It starts at power-on in its
@@ -43,6 +43,7 @@ FLAGS
   --rand-seed N         the default random stream's state at power-on, 1 to 65535
   --trace FILE          also write the trace there, one JSON record per tick
   --shot FILE           also write the screen after the last tick there as a PNG
+  --shot-scale N        write the shot N times the screen, 1 to 8 (default 1), nearest neighbour so a glyph or a HUD reads
   --on interp|rom       the machine to play on (default interp); rom builds the ROM, plays it in gbcli and writes the --shot screen, a canvas included
   --state               print the compared state at the end, one row per field
   --allow-debug         exit 0 even if a debug check stopped the run

@@ -20,10 +20,6 @@ use crate::measure::{Work, harness_error};
 
 use crate::{Output, build, envelope, game};
 
-/// The PNG's scale: 1, so it is the 160 by 144 screen, as the
-/// interpreter's shot is.
-const SCALE: u32 = 1;
-
 /// A ROM shot written. `pixels` is gbcli's fingerprint of the screen: two
 /// shots of one picture share it, whatever else their PNGs differ in, so
 /// a script (or a test) can tell whether a key changed the screen.
@@ -80,7 +76,8 @@ pub fn run_on_rom(a: &PlayArgs) -> Result<Output, CliError> {
         .map_err(|e| harness_error(path, MeasureError::Harness(e)))?;
     serve.set_wall_guard(a.wall_guard);
     measure_ticks(&mut serve, &probe, &script).map_err(|e| harness_error(path, e))?;
-    let made = shot(&mut serve, &work).map_err(|e| harness_error(path, e))?;
+    let made =
+        shot(&mut serve, &work, a.shot_scale.unwrap_or(1)).map_err(|e| harness_error(path, e))?;
     drop(serve);
     std::fs::copy(work.0.join("shot.png"), file).map_err(|e| {
         CliError::new(
@@ -132,7 +129,11 @@ pub fn run_on_rom(a: &PlayArgs) -> Result<Output, CliError> {
 
 /// The screen the last tick shows, written to
 /// `shot.png` in gbcli's folder.
-fn shot(serve: &mut Serve, work: &Work) -> Result<gbcli_protocol::ShotMade, MeasureError> {
+fn shot(
+    serve: &mut Serve,
+    work: &Work,
+    scale: u32,
+) -> Result<gbcli_protocol::ShotMade, MeasureError> {
     // A tick's drawing reaches the display in the next frame's vblank, so
     // the last complete frame at the stop is the tick before's. One frame
     // more shows the last tick's own (measured: a fill pressed at tick 3
@@ -147,7 +148,7 @@ fn shot(serve: &mut Serve, work: &Work) -> Result<gbcli_protocol::ShotMade, Meas
         .call(Op::Shot(ShotReadArgs {
             shot: ShotArgs {
                 path: work.0.join("shot.png").display().to_string(),
-                scale: Some(SCALE),
+                scale: Some(scale),
                 any_frame: true,
                 ..ShotArgs::default()
             },

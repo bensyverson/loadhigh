@@ -314,11 +314,15 @@ fn write_shot(
              (the built-in font draws ASCII and the say and menu marks)"
         ));
     }
-    match fs::write(file, ldh_assets::png::encode(f.width, f.height, &f.shades)) {
+    match fs::write(file, {
+        let (w, h, shades) =
+            crate::shot::scaled(f.width, f.height, &f.shades, a.shot_scale.unwrap_or(1));
+        ldh_assets::png::encode(w, h, &shades)
+    }) {
         Ok(()) => Some(crate::shot::ShotFile {
             file: file.clone(),
-            width: f.width,
-            height: f.height,
+            width: f.width.saturating_mul(a.shot_scale.unwrap_or(1) as u16),
+            height: f.height.saturating_mul(a.shot_scale.unwrap_or(1) as u16),
         }),
         Err(e) if matches!(end, Ok(ExitCode::Success)) => {
             *end = Err(CliError::new(

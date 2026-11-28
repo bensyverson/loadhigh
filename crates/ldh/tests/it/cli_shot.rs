@@ -168,6 +168,67 @@ fn a_game_without_art_shoots_without_gbcli() {
 }
 
 #[test]
+fn a_scaled_shot_is_the_screen_nearest_neighbour() {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join("cli-shot")
+        .join("scaled");
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(
+        dir.join("g.ldh"),
+        "game G { target: dmg, edition: 1 }\nscene S {\n  wait 9\n}\nstart S\n",
+    )
+    .unwrap();
+    // A blank screen still proves the size and the block layout.
+    let o = ldh(
+        &dir,
+        Path::new("/nonexistent/gbcli"),
+        &[
+            "run",
+            "g.ldh",
+            "--logic-ticks",
+            "1",
+            "--shot",
+            "b.png",
+            "--shot-scale",
+            "2",
+        ],
+    );
+    assert_eq!(o.status.code(), Some(0), "{}", text(&o.stderr));
+    let (w, h, s) = decode(&fs::read(dir.join("b.png")).unwrap());
+    assert_eq!((w, h), (320, 288), "the screen at twice the size");
+    assert_eq!(s.len(), 320 * 288, "a shade a pixel");
+    assert!(s.iter().all(|&p| p == 0), "a blank screen, still blank");
+}
+
+#[test]
+fn shot_scale_needs_a_shot_and_a_small_number() {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join("cli-shot")
+        .join("scale-usage");
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(
+        dir.join("g.ldh"),
+        "game G { target: dmg, edition: 1 }\nscene S {\n  wait 9\n}\nstart S\n",
+    )
+    .unwrap();
+    for args in [
+        &["run", "g.ldh", "--shot-scale", "2"][..],
+        &["run", "g.ldh", "--shot", "b.png", "--shot-scale", "0"][..],
+        &["run", "g.ldh", "--shot", "b.png", "--shot-scale", "9"][..],
+    ] {
+        let o = ldh(&dir, Path::new("/nonexistent/gbcli"), args);
+        assert_eq!(o.status.code(), Some(2), "{args:?}: {}", text(&o.stderr));
+        assert!(
+            text(&o.stderr).contains("--shot-scale"),
+            "{args:?}: {}",
+            text(&o.stderr)
+        );
+    }
+}
+
+#[test]
 fn art_without_gbcli_is_toolchain_missing() {
     let dir = game("missing");
     let o = ldh(
