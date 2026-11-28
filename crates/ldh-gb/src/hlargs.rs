@@ -86,11 +86,16 @@ fn sections(items: &[Item]) -> Vec<Sect> {
 }
 
 /// The edits the convention makes, as item indices in the whole list: items
-/// to drop, and items to insert before an index.
+/// to drop, and items to insert before an index. A serve's insertion is kept
+/// apart until every routine is planned: when the prologue it serves is also
+/// a call's first argument, the caller-side move drops the offset step the
+/// insertion sits at and re-inserts the whole prologue before the call, so
+/// the insertion would survive the drop as a dead instruction.
 #[derive(Default)]
 struct Edits {
     drop: HashSet<usize>,
     insert: HashMap<usize, Vec<Item>>,
+    serve: HashMap<usize, Vec<Item>>,
 }
 
 impl Edits {
@@ -99,9 +104,21 @@ impl Edits {
         for (k, v) in other.insert {
             self.insert.entry(k).or_default().extend(v);
         }
+        for (k, v) in other.serve {
+            self.serve.entry(k).or_default().extend(v);
+        }
+    }
+    /// Move each serve insertion into the plain insertions unless a caller
+    /// move drops its index (the move carries the offset step itself).
+    fn settle_serves(&mut self) {
+        for (k, v) in self.serve.drain() {
+            if !self.drop.contains(&k) {
+                self.insert.entry(k).or_default().extend(v);
+            }
+        }
     }
     fn is_empty(&self) -> bool {
-        self.drop.is_empty() && self.insert.is_empty()
+        self.drop.is_empty() && self.insert.is_empty() && self.serve.is_empty()
     }
 }
 
@@ -113,6 +130,7 @@ fn apply(items: Vec<Item>, facts: &[Fact]) -> Vec<Item> {
             edits.merge(e);
         }
     }
+    edits.settle_serves();
     if edits.is_empty() {
         return items;
     }
@@ -455,7 +473,9 @@ fn writes_addr(item: &Item, addr: u16) -> bool {
 /// Serve the callee's first `rarg` prologue for `ptr` from `HL`, where `HL`
 /// reaches it intact from the entry (the spill leaves `HL` alone). Returns
 /// whether it served; false when the prologue is not reached with `HL` intact
-/// or its form is not servable, so the convention should not apply.
+/// or its form is not servable. False only skips this serving, not the
+/// convention: the entry spill still carries the pointer for the prologue's
+/// own load of the slot.
 fn serve_first_prologue(
     items: &[Item],
     sects: &[Sect],
@@ -536,8 +556,11 @@ fn try_serve(items: &[Item], sects: &[Sect], i: usize, edits: &mut Edits) -> boo
     for x in i..load_end {
         edits.drop.insert(x);
     }
+    // Kept apart from the plain insertions: a caller move of this same
+    // prologue drops the `add k` at load_end, and `settle_serves` then skips
+    // this item instead of leaving it dead at a dropped index.
     edits
-        .insert
+        .serve
         .entry(load_end)
         .or_default()
         .push(Item::Insn(Insn::ld_r(R8::A, R8::L)));

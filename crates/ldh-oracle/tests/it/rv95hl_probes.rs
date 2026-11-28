@@ -216,7 +216,6 @@ fn a_field_address_repass_agrees_with_the_interpreter() {
 /// `ld a, l` is followed by `ld [`, so `ld a, l` followed by `ld a, ` marks
 /// the stray. Not wrong code (the agreement probe passes); a missed saving.
 #[test]
-#[ignore = "red probe: eyL7fK, the dead `ld a, l` the serve and caller move leave"]
 fn a_field_address_repass_leaves_no_stray_load() {
     let on = asm_of("rv95hl-field", FIELD_REPASS, ON);
     let off = asm_of("rv95hl-field", FIELD_REPASS, OFF);
