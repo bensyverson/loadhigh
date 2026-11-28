@@ -14,6 +14,10 @@
 //! since the plan cannot tell a scene's lifecycle from the sound player
 //! and counting a lifecycle as per-tick is what kept a cold `scene
 //! voices` hot.
+//!
+//! The same sites say who calls whom, which decides which bank a banked
+//! routine goes in (bank_plan.rs): [`CallGraph::neighbors`] gives each
+//! routine the units it exchanges calls with and what those calls weigh.
 
 use std::collections::HashMap;
 
@@ -30,12 +34,48 @@ struct Calls {
     from_routines: Vec<Vec<(usize, u32)>>,
     /// Whether the assembly calls the routine at all.
     called: Vec<bool>,
+    /// Each routine's sites in a script or a scene's walk, by that unit.
+    from_units: Vec<Vec<(Unit, u32)>>,
+}
+
+impl Calls {
+    fn add_unit_site(&mut self, r: usize, unit: Unit) {
+        let sites = &mut self.from_units[r];
+        match sites.iter_mut().find(|(u, _)| *u == unit) {
+            Some((_, count)) => *count += 1,
+            None => sites.push((unit, 1)),
+        }
+    }
+}
+
+/// What the plan reads of a measuring build's calls.
+pub(crate) struct CallGraph {
+    /// Each routine's per-tick call weight.
+    pub weight: Vec<u64>,
+    /// `neighbors[r]`: the scripts, walks and routines that call routine
+    /// `r` or are called by it, each with the per-tick weight of those
+    /// calls (a script's site weighs one, a routine's site weighs the
+    /// calling routine's own weight).
+    pub neighbors: Vec<Vec<(Unit, u64)>>,
 }
 
 /// Each routine's per-tick call weight: `p`'s routines, from `asm` (a
 /// measuring build's) and `unit_of` (which section holds which unit).
-pub(crate) fn weights(p: &Program, asm: &str, unit_of: &HashMap<&str, Unit>) -> Vec<u64> {
-    per_tick(&calls(p, asm, unit_of))
+pub(crate) fn call_graph(p: &Program, asm: &str, unit_of: &HashMap<&str, Unit>) -> CallGraph {
+    let calls = calls(p, asm, unit_of);
+    let weight = per_tick(&calls);
+    let mut neighbors: Vec<Vec<(Unit, u64)>> = vec![Vec::new(); weight.len()];
+    for r in 0..weight.len() {
+        for &(unit, sites) in &calls.from_units[r] {
+            neighbors[r].push((unit, u64::from(sites)));
+        }
+        for &(caller, sites) in &calls.from_routines[r] {
+            let w = u64::from(sites).saturating_mul(weight[caller]);
+            neighbors[r].push((Unit::Routine(caller), w));
+            neighbors[caller].push((Unit::Routine(r), w));
+        }
+    }
+    CallGraph { weight, neighbors }
 }
 
 /// The call sites `asm` makes, by caller: a script's count for the routine
@@ -47,6 +87,7 @@ fn calls(p: &Program, asm: &str, unit_of: &HashMap<&str, Unit>) -> Calls {
         from_scripts: vec![0; n],
         from_routines: vec![Vec::new(); n],
         called: vec![false; n],
+        from_units: vec![Vec::new(); n],
     };
     let mut section = "";
     for line in asm.lines() {
@@ -67,7 +108,11 @@ fn calls(p: &Program, asm: &str, unit_of: &HashMap<&str, Unit>) -> Calls {
         };
         out.called[r] = true;
         match unit_of.get(section) {
-            Some(Unit::Script(_)) => out.from_scripts[r] += 1,
+            Some(&unit @ Unit::Script(_)) => {
+                out.from_scripts[r] += 1;
+                out.add_unit_site(r, unit);
+            }
+            Some(&unit @ Unit::Walk(_)) => out.add_unit_site(r, unit),
             Some(&Unit::Routine(s)) => {
                 let sites = &mut out.from_routines[r];
                 match sites.iter_mut().find(|(caller, _)| *caller == s) {

@@ -6,6 +6,7 @@ mod assets_palettes;
 mod assets_part_shades;
 mod assets_parts;
 mod assets_plan;
+mod bank_callers;
 mod banks;
 mod bigsprite_build;
 mod budget_map;

@@ -33,7 +33,9 @@
 //! change frees or spends can bank a routine it kept (rv235 F1). The rest
 //! is left to the shared scripts, whose place costs no M-cycles a tick —
 //! a scene's bank is mapped while it runs — so a script taking what the
-//! routines leave cannot cost a tick anything.
+//! routines leave cannot cost a tick anything. The routines ROM0 leaves
+//! are banked after the scene families, each beside the callers it shares
+//! the most calls with (plan_cost.rs), so a call within a bank is direct.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -86,6 +88,14 @@ struct Banks {
 }
 
 impl Banks {
+    /// Whether bank `bank` is open and has `bytes` of room.
+    fn room(&self, bank: u16, bytes: u32) -> bool {
+        usize::from(bank)
+            .checked_sub(1)
+            .and_then(|b| self.used.get(b))
+            .is_some_and(|used| used + bytes <= BANK_BYTES)
+    }
+
     /// The first bank `bytes` fits, `prefer` tried first, a new one opened
     /// where none has room.
     fn fit(&mut self, prefer: Option<u16>, name: &str, bytes: u32) -> Result<u16, RomOverflow> {
@@ -360,7 +370,8 @@ pub fn plan(p: &Program, banked: &Banked, map: &str) -> Result<BankPlan, RomOver
     // for it (rv160 S1). A banked routine takes a bank's room and its
     // trampoline's reserve. Placed before the shared scripts: a script's
     // place costs no M-cycles a tick.
-    let weight = crate::plan_cost::weights(p, &banked.asm, &unit_of);
+    let graph = crate::plan_cost::call_graph(p, &banked.asm, &unit_of);
+    let weight = &graph.weight;
     let routine_size = |r: usize| size(Unit::Routine(r));
     let mut routines: Vec<usize> = (0..p.routines.len()).collect();
     routines.sort_by(|&a, &b| {
@@ -379,6 +390,7 @@ pub fn plan(p: &Program, banked: &Banked, map: &str) -> Result<BankPlan, RomOver
             .then_with(|| a.cmp(&b))
     });
     let mut stopped = false;
+    let mut banked_routines = Vec::new();
     for r in routines {
         let u = Unit::Routine(r);
         let bytes = size(u);
@@ -387,8 +399,7 @@ pub fn plan(p: &Program, banked: &Banked, map: &str) -> Result<BankPlan, RomOver
             places.insert(u, Place::Rom0);
         } else {
             stopped = true;
-            let bank = banks.fit(None, &name_of(u), bytes)?;
-            places.insert(u, Place::Bank(bank));
+            banked_routines.push(r);
         }
     }
 
@@ -557,6 +568,41 @@ pub fn plan(p: &Program, banked: &Banked, map: &str) -> Result<BankPlan, RomOver
             family_bank.get(&root).copied().unwrap_or(first_bank)
         })
         .collect();
+
+    // The banked routines, hottest first, each beside the callers (and
+    // callees) already placed that its calls weigh most with, where that
+    // bank has room: a call within one bank is direct (banks.rs ▸
+    // routine_target), so the trampolines a tick pays are the calls that
+    // cross banks. Placed by size alone, a routine's neighbors depended on
+    // every other routine's bytes, and a change that shrank some routine
+    // moved a hot callee away from its caller (leaf Q74h1X). Sizes still
+    // read only the measuring build's `.map`, so it moves no byte.
+    banked_routines.sort_by_key(|&r| {
+        (
+            std::cmp::Reverse(weight[r]),
+            std::cmp::Reverse(size(Unit::Routine(r))),
+            r,
+        )
+    });
+    for r in banked_routines {
+        let u = Unit::Routine(r);
+        let bytes = size(u);
+        let mut pull: BTreeMap<u16, u64> = BTreeMap::new();
+        for &(neighbor, w) in &graph.neighbors[r] {
+            if let Some(Place::Bank(b)) = places.get(&neighbor) {
+                let sum = pull.entry(*b).or_default();
+                *sum = sum.saturating_add(w);
+            }
+        }
+        let mut wanted: Vec<(u16, u64)> = pull.into_iter().collect();
+        wanted.sort_by_key(|&(b, w)| (std::cmp::Reverse(w), b));
+        let prefer = wanted
+            .into_iter()
+            .map(|(b, _)| b)
+            .find(|&b| banks.room(b, bytes));
+        let bank = banks.fit(prefer, &name_of(u), bytes)?;
+        places.insert(u, Place::Bank(bank));
+    }
 
     // The driver and the songs, as one group, where they share a bank.
     if let Some(bytes) = music {

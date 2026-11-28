@@ -900,6 +900,41 @@ On the leaf's tree it found no hard mismatch in 3,000 programs under each of the
 
 The soft ones (A or the flags at the end, the generator's own break of the LIR-label promise) number 0 to 31 a set, 25 under default.
 
+## 2026-11-27 — Banks placed by caller (leaf Q74h1X)
+
+**What landed.** `crates/ldh-gb/src/bank_plan.rs` no longer first-fits banked routines before the scenes. The ROM0 pass is unchanged (the same prefix of the weight-per-byte order). The routines it leaves out wait until the scene families have their banks. Then each, hottest first (weight, then bytes, then index), goes to the open bank its calls weigh most with, where that bank has room, and otherwise to the first bank that fits. A routine's neighbors are the scripts and walks that call it (a site weighs one), the routines that call it, and the routines it calls (a site weighs the calling routine's own weight), counting only those already placed in a bank (`plan_cost.rs ▸ call_graph`, the same sites as the ROM0 weights). Calls from ROM0 code count for nothing: they go through a trampoline wherever the callee is.
+
+**Why the plan decided by size.** Banked routines took bank room in the order of weight per byte, one first-fit after another, before any script had a bank. So which routines shared a bank was a result of every routine's bytes. 4.6a's four copy routines, 2.8 KB smaller each, moved Stage, `watch`, `paint_columns` and `paint_some` apart with no routine costing more.
+
+**Where the choice reaches.**
+
+| place | effect |
+|---|---|
+| bank_plan.rs ▸ `plan` | routines banked after the scene families, so a scene's bank number can no longer be taken by a routine first. Bank numbers move, the bank count may differ |
+| 4.1's same-bank direct calls (`banks.rs ▸ routine_target`) | read the plan, so more calls become direct; two spellings of one `call nn`, no byte moves |
+| measuring and placed builds | sizes still come only from the measuring build's `.map`; the placement reads no new size, so the placed-size check holds |
+| walks | a call from a scene's walk (`Unit::Walk`) now pulls its callee toward the walk's bank (no change to the ROM0 weights) |
+| routines past a bank, `RomOverflow` | unchanged: a routine takes a bank only where it fits, else the first that fits, else a new one. Scenes now first-fit before the routines rather than after, so a game on the edge of `MAX_BANK` could pack differently; the suites' programs, the music app and the oracle's banked modules all still build and pass |
+
+**Tests** (`crates/ldh/tests/it/bank_callers.rs`, on a hand-written `.map` so each routine's bytes are the test's). Red first against main: `a_hot_routine_sits_beside_the_script_that_calls_it` (with a 5,000-byte filler main put `hot` and the filler in bank 1 and the script in bank 2, with 7,000 together) and `a_routine_follows_its_caller_routine` failed; `a_routine_that_does_not_fit_its_callers_bank_goes_elsewhere` failed too, but on a sizing mistake of mine (8,000 plus 9,000 does not fit a bank), so it was corrected to 6,000 and is a guard, not a red probe.
+
+**Measured**, before: main at 2294a94e (4.6a in, `hold_de` on); after: this change. The 4/8/4/2 song is `python3 -I scripts/music_song.py DIR 4 8 4 2`, the app `crates/ldh-interp/tests/it/music_app`, both built by `ldh build X --out OUT/x.gb` and read by `python3 -I scripts/rom_ticks.py ticks OUT/x.gb --worst 3`; trampoline entries on the worst tick by `python3 -I scripts/tick_shapes.py OUT/x.gb --from F --frames N` (the song F 303 before, 301 after, 2 frames; the app F 407, 1 frame); coin8 by `LDH_GBCLI=/opt/homebrew/bin/gbcli python3 -I -B scripts/r7_figures.py W`. gbcli 0.2.0.
+
+| | before | after |
+|---|---|---|
+| song mean (M) | 12,467 | 12,327 |
+| song worst | 19,017 | 18,945 |
+| song over a frame | 5 of 295 | 4 of 296 |
+| song trampoline entries, worst tick | 12 (432 M) | 10 (360 M) |
+| app mean | 13,302 | 13,254 |
+| app worst | 14,652 | 14,580 |
+| app trampoline entries, worst tick | 12 (432 M) | 10 (360 M) |
+| coin8 worst (mean) | 9,994 (6,136) | 9,994 (6,136) |
+
+The song's mean is now below its 12,341 from before 4.6a, and the app's worst and mean are back to the 14,580 and 13,253 it had before 4.6a (13,254). What the remaining ten entries on the worst tick are was not traced. coin8 does not move because the platformer is not banked.
+
+**Soundness.** `cargo test --workspace` passes with every frozen emitted-asm hash and `measure_display_off.rs` pin unchanged, since both read the unbanked `emit`. Pre-release, with `LDH_GBCLI` set: ldh-oracle's `banks_rom::`, `banks_plan::`, `walk_banks::`, `placed_procs::`, `map_banks::` (52 tests) and `banked_symbols::`, `calls::`, `driver_banks::`, `music_rom::`, `parts_banks::`, `sound_plan::`, `proc_races_rom::` (19); ldh's `jumps::` (including `prerelease_every_placed_section_keeps_its_measured_size`), `banks::`, `driver_banks::`, `music_rom::` and `same_bank_calls`. All pass.
+
 ## Open questions
 
 > **Answered at step 3 (2026-11-27):** the solver lives in ldh-gb (`sm83/dataflow.rs`) for now; ldh-opt's `live.rs` has not moved onto it (the integrator's call: a crate of its own waits for a second user).
