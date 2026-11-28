@@ -35,15 +35,15 @@ top hud 1 overlay 9 for a PAUSE on row 9. With neither there are none, and
 center draws on the background: on a hud overlay row use text ... at (c, r).
 
 menu gives a Choice: .Pick(index) or .Back (B). Options: at (c, r), wrap,
-axis horizontal (default vertical), disabled [1], start i. dialog gives the
-same Choice, across the box's last row. menu targets foes lists the names
-of an array of records above hp 0; .Pick, start and disabled name its indexes.
+axis horizontal (default vertical), disabled [1], start i; one item a row,
+so a 4-row box shows 4. dialog gives the same Choice across the box's last
+row, sharing its 18 columns. menu targets foes lists an array of records'
+names above hp 0; .Pick, start and disabled name its indexes.
 
 Fonts: with none in the header, text uses the built-in 8 by 8 font (ASCII
-and the say and menu marks); declare a fixed font to use your own:
+and its marks); declare a fixed font for your own, or name one for a box:
   font arcade fixed from "assets/fonts/arcade.yaff"
   game Shop { target: dmg, edition: 1, font: arcade }
-A box may name another: messages rows 4 at row 14 font talk.
 Text in a variable font draws over ticks, so it waits: only where a wait
 may, never in a hud, and never with holes. speed N types a letter every N
 ticks, speed max as fast as the write budget allows; with none, say and
@@ -53,8 +53,8 @@ refuses speed (D-SPEED-FIXED-FONT); dialog takes no speed clause.
 Traps: text in a fixed font draws at once and costs write budget: a long
 redraw every tick can go over it. The built-in font has no outline: each
 glyph sits on a white 8 by 8 cell, so center over dark art shows white blocks.
-A Choice is a union: test it with is .Back or match, never ==. A text is
-shown, not compared (D-TEXT-EQUALITY); keep what it stands for in an enum.
+A Choice is a union: test it with is .Back or match, never ==; a text is
+shown, not compared (D-TEXT-EQUALITY).
 
 ```ldh
 game Words { target: dmg, edition: 1 }
