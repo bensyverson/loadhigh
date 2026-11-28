@@ -158,6 +158,7 @@ mod test_sceneless;
 mod test_tick_frames;
 mod test_variable_fonts;
 mod test_within_drain;
+mod text_local_proc;
 mod tile_looks;
 mod tile_scopes_on_both;
 mod tile_strip_size;
