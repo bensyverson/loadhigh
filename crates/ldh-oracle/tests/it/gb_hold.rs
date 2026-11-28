@@ -4,7 +4,9 @@
 //! and its prologues A1s from `DE`. The text-level cases are in ldh's
 //! tests/it/track_hold.rs; here records copied between two `inout`
 //! parameters, and two pointers alternating across `if`/`else` and in a
-//! loop, agree with the interpreter with it on.
+//! loop, agree with the interpreter with it on. With
+//! `Switches::hold_bytes` (step 4.6b, leaf xtKc8F) too, frame bytes
+//! reloaded across branches and temporaries read back, in `mix`.
 
 use crate::built_roms::lowered;
 use crate::rv114_probes::{must_agree, ticks};
@@ -12,6 +14,7 @@ use ldh_gb::TrackSwitches as Switches;
 
 const ON: Switches = Switches {
     hold_de: true,
+    hold_bytes: true,
     ..Switches::DEFAULT
 };
 
@@ -30,6 +33,7 @@ var smalls: Small[3]
 var others: Small[3]
 var t: u8 = 0
 var sum: u8 = 0
+var hist: u8[4]
 proc strike(inout v: Voice, inout i: Inst, k: u8) {
   v.env = i.env
   v.note = i.tone +% k
@@ -53,8 +57,22 @@ proc swap(inout p: Small, inout q: Small) {
   p.z = q.x +% p.x
   q.x = p.y
 }
+proc mix(k: u8, m: u8) {
+  let a = k +% m
+  if a > 100 {
+    hist[0] = a +% k
+  } else {
+    hist[1] = a +% m
+  }
+  hist[2] = (a +% k) ^ (m +% hist[1])
+  if (k & 2) == 0 {
+    hist[3] = hist[3] +% a +% m
+  }
+  sum = sum +% (a ^ k) +% hist[2] +% (m & a)
+}
 scene S {
   every frame {
+    mix(t, t *% 5)
     strike(&voices[t % 7], &insts[(t + 3) % 7], t)
     swap(&smalls[t % 3], &others[(t + 1) % 3])
     sum = sum +% voices[t % 7].env.tail[33] +% insts[t % 7].env.c +% smalls[t % 3].z
@@ -97,9 +115,31 @@ fn the_copy_between_two_records_goes_through_de() {
     assert!(on.len() < off.len(), "{on}");
 }
 
-/// The module's smoke: the switch on, the copies and the alternating
+/// With Switches::hold_bytes on (step 4.6b), some byte `mix` reloads
+/// comes from `B` or `C`, and the code is shorter; with it off, no copy.
+#[test]
+fn a_byte_reloaded_across_branches_comes_from_b_or_c() {
+    let copies =
+        |code: &str| code.matches("\tld b, a\n").count() + code.matches("\tld c, a\n").count();
+    let reads =
+        |code: &str| code.matches("\tld a, b\n").count() + code.matches("\tld a, c\n").count();
+    let off = code_of(
+        "gbhold",
+        HOLD,
+        Switches {
+            hold_bytes: false,
+            ..ON
+        },
+    );
+    let on = code_of("gbhold", HOLD, ON);
+    assert!(reads(&on) > reads(&off), "{on}");
+    assert!(copies(&on) > copies(&off), "{on}");
+    assert!(on.len() < off.len(), "{on}");
+}
+
+/// The module's smoke: the switches on, the copies and the alternating
 /// pointers agree with the interpreter over records that cross a page and
-/// records that do not.
+/// records that do not, and so do the bytes `mix` holds in `B` and `C`.
 #[test]
 fn holding_a_pointer_in_de_agrees_with_the_interpreter() {
     ldh_gb::track_with(ON, || must_agree("gbhold", HOLD, &ticks(40)));

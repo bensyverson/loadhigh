@@ -4,7 +4,7 @@
 
 use std::collections::HashMap;
 
-use ldh_gb::sm83::{Analysis, Code, Direction, Liveness, order, parse_text, solve};
+use ldh_gb::sm83::{Analysis, Code, Direction, Liveness, R8, order, parse_text, solve};
 
 /// A counter's value: known, or different on different ways in.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -158,4 +158,82 @@ fn liveness_round_a_loop_reaches_a_fixpoint() {
         assert!(l.live(at(&c, "\tnop"), true), "{end}");
         assert!(l.live(at(&c, "\tnop"), false), "{end}");
     }
+}
+
+/// Whether `r` is live before the first line equal to `line`.
+fn live_at(text: &str, line: &str, r: R8) -> bool {
+    let c = code(text);
+    Liveness::of(&c).live_reg(at(&c, line), r)
+}
+
+#[test]
+fn b_and_c_are_dead_at_an_lir_block_s_label_and_d_and_e_pass_it() {
+    // Step 4.6b (leaf xtKc8F): patterns.md §1's contract, BC dies at every
+    // op boundary, so what a call, a return or a jump out reads of B and C
+    // past an LIR label is nothing the label's ways in left there.
+    let lir = "S0_B0:\n\tnop\n\tjr S0_B2\nS0_B1:\n\tret\nS0_B2:\n\tcall X\n\tret\n";
+    assert!(!live_at(lir, "\tnop", R8::B));
+    assert!(!live_at(lir, "\tnop", R8::C));
+    assert!(live_at(lir, "\tnop", R8::D), "D passes the label");
+    assert!(live_at(lir, "\tnop", R8::E), "E passes the label");
+    // A line after the label that reads B before writing it still does:
+    // the tracker may serve a load from B across a join.
+    let read = "S0_B0:\n\tnop\n\tjr S0_B2\nS0_B1:\n\tret\nS0_B2:\n\tld a, b\n\tld c, 1\n\tret\n";
+    assert!(live_at(read, "\tnop", R8::B));
+    assert!(!live_at(read, "\tnop", R8::C), "C is written first");
+    // So does one past a second LIR label.
+    let two = "S0_B0:\n\tnop\n\tjr S0_B2\nS0_B1:\n\tret\nS0_B2:\n\tnop\nS0_B3:\n\tld a, c\n\tret\n";
+    assert!(live_at(two, "\tnop", R8::C));
+    // A and the flags are dead there whatever follows, as before.
+    let c = code(read);
+    let l = Liveness::of(&c);
+    assert!(!l.live(at(&c, "\tnop"), true));
+    assert!(!l.live(at(&c, "\tnop"), false));
+}
+
+#[test]
+fn b_and_c_pass_a_fresh_label() {
+    let fresh = "S0_B0:\n\tnop\n\tjr L_318\nS0_B1:\n\tret\nL_318:\n\tcall X\n\tret\n";
+    for r in [R8::B, R8::C, R8::D, R8::E] {
+        assert!(live_at(fresh, "\tnop", r), "{r:?}");
+    }
+    let written = "S0_B0:\n\tnop\n\tjr L_318\nS0_B1:\n\tret\nL_318:\n\tld bc, 3\n\tcall X\n\tret\n";
+    assert!(!live_at(written, "\tnop", R8::B));
+    assert!(!live_at(written, "\tnop", R8::C));
+}
+
+#[test]
+fn a_call_reads_b_to_e_and_ends_what_a_label_passes_on() {
+    let call = "S0_B0:\n\tnop\n\tcall X\n\tld bc, 0\n\tld de, 0\n\tret\n";
+    for r in [R8::B, R8::C, R8::D, R8::E] {
+        assert!(live_at(call, "\tnop", r), "{r:?}");
+    }
+    // A read after a call reads what the call left, not what the label's
+    // ways in did.
+    let after = "S0_B0:\n\tnop\n\tjr S0_B2\nS0_B1:\n\tret\nS0_B2:\n\tcall X\n\tld a, b\n\tret\n";
+    assert!(!live_at(after, "\tnop", R8::B));
+    assert!(live_at(after, "\tld a, b", R8::B));
+}
+
+#[test]
+fn a_return_and_a_jump_out_read_b_to_e() {
+    for end in ["\tret\n", "\tjp Elsewhere\n", "\tjp hl\n", "\trst $08\n"] {
+        let text = format!("S0_B0:\n\tnop\n{end}");
+        for r in [R8::B, R8::C, R8::D, R8::E] {
+            assert!(live_at(&text, "\tnop", r), "{end} {r:?}");
+        }
+    }
+    // Written before the return: dead.
+    let text = "S0_B0:\n\tnop\n\tld b, 1\n\tld e, a\n\tret\n";
+    assert!(!live_at(text, "\tnop", R8::B));
+    assert!(!live_at(text, "\tnop", R8::E));
+    assert!(live_at(text, "\tnop", R8::C));
+}
+
+#[test]
+fn the_lir_labels_whose_code_reads_b_or_c_first_are_listed() {
+    let c =
+        code("S0_B0:\n\tld bc, 1\nS0_B1:\n\tld a, c\n\tret\nS0_B2:\n\tld c, 2\n\tld a, c\n\tret\n");
+    let l = Liveness::of(&c);
+    assert_eq!(l.label_reads(), [("S0_B1".to_owned(), R8::C)]);
 }

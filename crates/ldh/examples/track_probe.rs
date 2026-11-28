@@ -9,9 +9,9 @@
 //! step off), `all`, or a comma list of the steps to turn on (from
 //! `default` when the list names it first, else from none): `meet`,
 //! `loops`, `relations`, `hl`, `reoffset`, `live`, `a-holds`, `temps`,
-//! `temps-exits` (with `temps`), `layout`, `thread`, `relax`, `hold-de`. The selection rules the rows make
-//! (Switches::const_store and the compares) do not reach text tracked
-//! here.
+//! `temps-exits` (with `temps`), `layout`, `thread`, `relax`, `hold-de`,
+//! `hold-bytes`. The selection rules the rows make (Switches::const_store
+//! and the compares) do not reach text tracked here.
 
 use std::io::Read;
 
@@ -36,6 +36,7 @@ fn switches(arg: Option<&str>) -> Result<TrackSwitches, String> {
             thread: true,
             relax: true,
             hold_de: true,
+            hold_bytes: true,
             ..off
         }),
         Some(list) => list.split(',').try_fold(off, |mut sw, name| {
@@ -54,6 +55,7 @@ fn switches(arg: Option<&str>) -> Result<TrackSwitches, String> {
                 "thread" => sw.thread = true,
                 "relax" => sw.relax = true,
                 "hold-de" => sw.hold_de = true,
+                "hold-bytes" => sw.hold_bytes = true,
                 other => return Err(format!("no step {other:?}")),
             }
             Ok(sw)

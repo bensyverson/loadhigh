@@ -14,16 +14,21 @@ use ldh_gb::{TrackSwitches as Switches, track_code, track_with};
 // Every way out reads every temporary here, as it did before leaf
 // hcT1Nr: these tests end their bodies in `ret` to pin the pass's own
 // rules. The contract at returns and jumps between sections
-// (`temps_die_at_exits`, on by default) is track_temps_exits.rs's.
+// (`temps_die_at_exits`, on by default) is track_temps_exits.rs's. And
+// without Switches::hold_bytes, which would serve the reads that keep a
+// store from a copy in B or C, so that the store goes
+// (track_hold_bytes.rs).
 const ON: Switches = Switches {
     dead_temps: true,
     temps_die_at_exits: false,
+    hold_bytes: false,
     ..Switches::DEFAULT
 };
 
 const OFF: Switches = Switches {
     dead_temps: false,
     temps_die_at_exits: false,
+    hold_bytes: false,
     ..Switches::DEFAULT
 };
 

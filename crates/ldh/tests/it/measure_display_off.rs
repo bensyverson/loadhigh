@@ -482,8 +482,11 @@ fn measure_of_the_platformer_reports_its_gameplay_worst() {
     // out after it, and `jr` where a label is in reach. Then leaf apJsSU's
     // second pointer held in `DE` (ldh-gb track/region.rs, hold.rs), and leaf
     // hcT1Nr's contract at exits (ldh-gb sm83/temps.rs): no temporary is live
-    // at a return, so a store no way on reads before one is dead.
-    assert_eq!(level["display_off"][0]["m"], 16_893, "{out}");
+    // at a return, so a store no way on reads before one is dead. Then leaf
+    // xtKc8F's bytes held in B and C (-226, ldh-gb track/bytes.rs): a byte
+    // or temporary loaded again comes from the copy the plant left in a
+    // dead register, and its dead store goes.
+    assert_eq!(level["display_off"][0]["m"], 16_667, "{out}");
     assert_eq!(level["ticks"], 19, "{out}");
     assert_ne!(level["worst"]["tick"], 0, "{out}");
     assert!(
@@ -520,7 +523,9 @@ fn measure_of_the_platformer_reports_its_gameplay_worst() {
 /// reach) moved them to 12,510 and 16,931. Leaf apJsSU's second pointer
 /// held in `DE` (track/region.rs, track/hold.rs) and leaf hcT1Nr's
 /// contract at exits (a store no way on reads before a return is dead)
-/// moved them to 12,480 and 16,893.
+/// moved them to 12,480 and 16,893. Leaf xtKc8F's bytes held in B and C
+/// (track/bytes.rs: a reload served from a copy planted in a dead register)
+/// moved them to 12,254 and 16,667.
 #[test]
 fn measure_prints_a_display_off_tick_under_its_scene() {
     let Some(bin) = gbcli() else {
@@ -548,8 +553,8 @@ fn measure_prints_a_display_off_tick_under_its_scene() {
     assert_eq!(
         out,
         "measured fixtures/programs/plat.ldh on dmg: 4 logic ticks, frame 17,556 M-cycles
-scene Level: worst tick 1, 12,480 M-cycles (71.1%), of 3 ticks
-  display-off tick 0: 16,893 M-cycles (96.2%), exempt
+scene Level: worst tick 1, 12,254 M-cycles (69.8%), of 3 ticks
+  display-off tick 0: 16,667 M-cycles (94.9%), exempt
 scene GameOver: not reached
 "
     );

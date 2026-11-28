@@ -311,6 +311,13 @@ impl<'a> Section<'a> {
             (Mnemonic::Ld | Mnemonic::Ldh, Some(dst), Some(src)) if bracket(dst) => {
                 matches!((reg(src), s.place(dst)), (Some(q), Some(p)) if s.known(&p) == Some(s.r[q]))
             }
+            // A copy bytes.rs planted where the register already holds the
+            // byte: a reload it served, planted for the next one.
+            (Mnemonic::Ld, Some(Operand::R8(d @ (R8::B | R8::C))), Some(Operand::R8(R8::A)))
+                if self.sw.hold_bytes =>
+            {
+                s.r[*d as usize] == s.r[A]
+            }
             _ => false,
         }
     }

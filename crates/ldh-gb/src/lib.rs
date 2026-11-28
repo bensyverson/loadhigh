@@ -260,6 +260,12 @@ pub use jumps::run as jumps_code;
 #[doc(hidden)]
 pub use track::fallbacks as track_fallbacks;
 
+/// The LIR block labels from which the rows' code reads `B` or `C` before
+/// writing it (track/contract.rs), for the corpus test of the contract
+/// step 4.6b's liveness assumes.
+#[doc(hidden)]
+pub use track::label_reads as track_label_reads;
+
 /// The run of copies a block's ops start with that ldh-gb emits as one
 /// loop, as (ops, bytes) (copy_runs.rs), for its tests.
 #[doc(hidden)]

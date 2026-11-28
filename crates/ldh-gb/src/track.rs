@@ -13,7 +13,10 @@
 //! - a load of `A` from a byte it, or another register, already holds;
 //! - a store of a register to a byte that already holds its value;
 //! - with Switches::a_holds, `ld a, n` where `A` already holds `n`, and
-//!   `xor a` where it holds 0 and the flags are not read (holds.rs).
+//!   `xor a` where it holds 0 and the flags are not read (holds.rs);
+//! - with Switches::hold_bytes, `ld b, a` or `ld c, a` where that register
+//!   already holds `A`'s value: a copy bytes.rs planted after a reload it
+//!   served.
 //!
 //! What is known is forgotten after every call, restart and unconditional
 //! jump, at any instruction this does not model, at a relative jump's
@@ -37,9 +40,11 @@ use std::collections::HashMap;
 
 use crate::sm83::{
     Ind, Insn, Item, Mnemonic, Operand, Plain, R8, R16, TempExits, parse_text, print_text,
-    without_dead_stores,
+    temp_byte, without_dead_stores,
 };
 
+mod bytes;
+mod contract;
 mod hold;
 mod holds;
 mod ind;
@@ -48,6 +53,7 @@ mod region;
 mod sweep;
 mod walk;
 
+pub use contract::label_reads;
 pub use meet::{Row as CensusRow, census};
 pub use walk::fallbacks;
 
@@ -121,6 +127,11 @@ pub struct Switches {
     /// (track/region.rs plants the region, track/hold.rs rewrites; step
     /// 4.6a).
     pub hold_de: bool,
+    /// A frame byte or temporary loaded or stored, and loaded again before
+    /// a call, is copied to `B` or `C` where that register is dead
+    /// (`ld b, a`), so the tracker serves the reload from it; a copy
+    /// nothing reads is swept after the walk (track/bytes.rs; step 4.6b).
+    pub hold_bytes: bool,
 }
 
 impl Switches {
@@ -144,6 +155,7 @@ impl Switches {
         relax: true,
         shift_regs: true,
         hold_de: true,
+        hold_bytes: true,
     };
     /// Every step off: the tracker as it was before the meet.
     pub const OFF: Switches = Switches {
@@ -165,6 +177,7 @@ impl Switches {
         relax: false,
         shift_regs: false,
         hold_de: false,
+        hold_bytes: false,
     };
 }
 
@@ -225,6 +238,14 @@ pub fn run_in(code: &str, others: &[&str]) -> String {
         let section = &items[start..i];
         match &section[0] {
             Item::Section(header) if header.ends_with(crate::rom0::BANK1) => {
+                contract::note(section, &all);
+                let planted;
+                let section = if sw.hold_bytes {
+                    planted = bytes::plant(section, &all);
+                    &planted[..]
+                } else {
+                    section
+                };
                 let items = if sw.hold_de {
                     held(section, &all, sw)
                 } else {
@@ -234,6 +255,11 @@ pub fn run_in(code: &str, others: &[&str]) -> String {
                 // store.
                 let items = if sw.dead_temps {
                     without_dead_stores(items, &all, exits)
+                } else {
+                    items
+                };
+                let items = if sw.hold_bytes {
+                    bytes::sweep(items, &all)
                 } else {
                     items
                 };
@@ -312,8 +338,9 @@ impl V {
 enum Place {
     /// Work RAM at a constant address.
     Abs(u16),
-    /// A temporary or hWide byte, by its name as written.
-    Hram(String),
+    /// A temporary or hWide byte, `hT0 + n` as `n` (sm83 ▸ `temp_byte`),
+    /// so `hWide + 0` and `hT0 + 8` are one place.
+    Hram(u8),
     /// The byte at `D`'s value at the last label, low byte this value.
     Rec(V),
 }
@@ -446,7 +473,7 @@ impl State {
                 (self.r[H] == self.base).then_some(Place::Rec(self.r[L]))
             }
             Operand::Mem(e) => match e.plain()? {
-                Plain::Hram(name) => Some(Place::Hram(name.to_owned())),
+                Plain::Hram(_) => temp_byte(e).map(Place::Hram),
                 Plain::Abs(a) => Some(Place::Abs(a)),
             },
             _ => None,

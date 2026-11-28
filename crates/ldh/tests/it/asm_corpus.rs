@@ -10,12 +10,27 @@ use std::sync::{Mutex, OnceLock};
 /// corpora were built (ldh-gb track/walk.rs), by program.
 static FALLBACKS: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
-/// Runs `f`, the emission of `name`, noting the sections that fell back.
+/// The LIR block labels from which the rows' code reads `B` or `C` before
+/// writing it (ldh-gb track/contract.rs), by program.
+static LABEL_READS: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+/// Runs `f`, the emission of `name`, noting the sections that fell back
+/// and the labels that read `B` or `C` first.
 fn noting<R>(name: &str, f: impl FnOnce() -> R) -> R {
-    let (r, got) = ldh_gb::track_fallbacks(f);
+    let ((r, reads), got) = ldh_gb::track_fallbacks(|| ldh_gb::track_label_reads(f));
     let mut all = FALLBACKS.lock().expect("the fallbacks");
     all.extend(got.into_iter().map(|s| format!("{name}: {s}")));
+    let mut all = LABEL_READS.lock().expect("the label reads");
+    all.extend(reads.into_iter().map(|s| format!("{name}: {s}")));
     r
+}
+
+/// Every LIR block label of the fixture programs and example games from
+/// which the rows' code reads `B` or `C` before writing it.
+pub fn label_reads() -> Vec<String> {
+    fixture_programs();
+    example_games();
+    LABEL_READS.lock().expect("the label reads").clone()
 }
 
 /// Every section of the fixture programs and example games whose register

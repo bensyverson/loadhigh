@@ -8,7 +8,9 @@ hWide under every spelling the emitter writes, through HL and `[c]`, and
 calls of a routine that reads every one, `jp cc, A` / `jp B` pairs with A
 next or out of line, chains of jumps to jumps, byte copies between two
 pointers, reads and writes of D and E and through `[de]`, `push`/`pop`
-pairs, F1's `pop hl` / `push hl`, and, where the switches
+pairs, F1's `pop hl` / `push hl`, reads and writes of B and C, bytes
+and temporaries loaded or stored and loaded again, straight and across a
+join of plain labels, and, where the switches
 hold the contract at exits (`temps-exits`), `ret cc`, jumps to another
 bank-1 section's label and to a ROM0 label that reads every temporary),
 runs each through the
@@ -22,13 +24,19 @@ LIR block's label begins, which the tracker relies on. Under the contract
 at exits (06 ▸ LIR, Revision 1938) the model reads no temporary at a
 return or at a jump into another bank-1 section, so the temporaries are
 left out of the final comparison; a ROM0 target still reads them all.
+The generator keeps patterns.md §1's promise of B and C (step 4.6b):
+after every LIR block label they are written before anything reads
+them, right after the label or after its first line when that line
+leaves them alone, so a reload the tracker serves from B across the
+label reads it before the write.
 
 Ported from the tracker reviewer's scratch fuzzer (leaf g1BPEM).
 
 usage: python3 -I scripts/track_fuzz.py SEED COUNT [SWITCHES]
 SWITCHES as track_probe takes them: default, off, all, or a comma list of
 meet, loops, relations, hl, reoffset, live, a-holds, temps, temps-exits,
-layout, thread, relax, hold-de (`default,hold-de` starts from the default).
+layout, thread, relax, hold-de, hold-bytes (`default,hold-de` starts from
+the default).
 Exits 1 on any hard mismatch.
 
 Pointer cells: $CC00 holds a pointee that may cross a page (the wide
@@ -162,10 +170,34 @@ def gen(rng, exits=False):
                                ["\tinc e"], ["\tdec de"], ["\tld e, a"], ["\tld de, $C011"]])
         return rng.choice([["\tpush bc", "\tld b, 1", "\tpop bc"], ["\tpush de", "\tpop de"]])
 
+    def reuse():
+        """A byte or temporary accessed and loaded again (step 4.6b), straight
+        or across a join of plain labels, with things between that write
+        B or C, read them, store the byte or end what is known."""
+        v = rng.choice([f"${a:04X}" for a in VARS] + ["hT0 + 1", "hT0 + 2", "hWide + 0", "hT0 + 8"])
+        ld = "ldh" if v.startswith("h") else "ld"
+
+        def mid():
+            return rng.choice([["\tadd 1"], ["\tld a, 2"], [f"\tld [${rng.choice(VARS):04X}], a"], ["\tld b, 1"],
+                               ["\tld c, a"], ["\tld a, [hl]"], ["\tld [hl], a"], ["\tcall Peek"], ["\tinc b"],
+                               [f"\t{ld} [{v}], a"], ["\tld a, c"], ["\tadd b"], ["\tld [hl], c"], ["\tnop"]])
+        out = [rng.choice([f"\t{ld} a, [{v}]", f"\t{ld} [{v}], a"])]
+        if rng.random() < 0.5:
+            for _ in range(rng.randrange(1, 4)):
+                out += mid()
+            return out + [f"\t{ld} a, [{v}]", f"\tld [${rng.choice(VARS):04X}], a"]
+        a, j = newlabel(True), newlabel(True)
+        again = lambda: [f"\t{ld} a, [{v}]"] if rng.random() < 0.7 else []
+        out += [f"\tcp {rng.randrange(3)}", f"\tjr z, {a}"] + mid() + again() + mid()
+        out += [f"\tjr {j}", a + ":"] + again() + mid()
+        return out + [j + ":", f"\t{ld} a, [{v}]", f"\tld [${rng.choice(VARS):04X}], a"]
+
     def straight():
         """An op with no jump to a label."""
         if rng.random() < 0.15:
             return hold()
+        if rng.random() < 0.12:
+            return reuse()
         r = rng.random()
         if r < 0.08:
             return [f"\tld a, [${rng.choice(VARS):04X}]"]
@@ -176,7 +208,8 @@ def gen(rng, exits=False):
         if r < 0.24:
             return [f"\tld a, {rng.randrange(4)}"]
         if r < 0.28:
-            return [rng.choice(["\tld a, b", "\tld b, a"])]
+            return [rng.choice(["\tld a, b", "\tld b, a", "\tld a, c", "\tld c, a", "\tadd b", "\tadd c",
+                                "\tinc c", "\tdec b", f"\tld c, {rng.randrange(4)}"])]
         if r < 0.34:  # A1
             return ["\tld h, d", "\tld a, e", f"\tadd {rng.randrange(0, 12)}", "\tld l, a"]
         if r < 0.42:  # wide prologue
@@ -360,12 +393,39 @@ def gen(rng, exits=False):
         lines.append(lab + ":")
         lines.append(rng.choice(["\tld a, 1", "\tld a, [hl]"]))
     lines.append(rng.choice(["\tret", "\tjp U0", "\tjp Out0"]) if exits else "\tret")
-    text = HEADER + "\n" + "\n".join(lines)
+    text = HEADER + "\n" + "\n".join(bc_written(["S0_B0:"] + lines, rng)[1:])
     for lab in named:
         text += f'\n\nSECTION "d{lab}", ROM0\n\tdw {lab}'
     if exits:
         text += EXIT_SECTIONS
     return text
+
+
+def touches_bc(line):
+    """Whether a line may read or write B or C, or leave the line."""
+    return bool(re.search(r"\b(b|c|bc)\b|\[c\]|^\t(jp|jr|call|ret)", line))
+
+
+def bc_written(lines, rng):
+    """`lines` with B and C written after every LIR block label, before
+    anything reads them: right after it, or after its first line when that
+    one leaves them alone. A label whose block only jumps on is left, since
+    every jump goes to an LIR label."""
+    out = []
+    i = 0
+    while i < len(lines):
+        ln = lines[i]
+        out.append(ln)
+        i += 1
+        if not re.fullmatch(r"S0_B\d+:", ln) or i >= len(lines) or re.match(r"\t(jp|jr) ", lines[i]):
+            continue
+        write = rng.choice([[f"\tld b, {rng.randrange(4)}", f"\tld c, {rng.randrange(4)}"],
+                            [f"\tld bc, ${rng.randrange(65536):04X}"], ["\tld c, 2", "\tld b, c"]])
+        if not touches_bc(lines[i]) and not lines[i].endswith(":") and rng.random() < 0.5:
+            out.append(lines[i])
+            i += 1
+        out += write
+    return out
 
 
 class CPU:
@@ -549,13 +609,16 @@ def main():
     p = subprocess.run([str(BIN), switches], input="\n=====\n".join(progs), capture_output=True, text=True, check=True)
     outs = p.stdout.split("=====\n")
     assert len(outs) == len(progs), (len(outs), len(progs))
-    hard = soft = changed = endless = held = 0
+    hard = soft = changed = endless = held = served = 0
     for i, (src, out) in enumerate(zip(progs, outs)):
         out = out.rstrip("\n")
         if out != src.rstrip("\n"):
             changed += 1
         # Programs where a pointer held in DE was read through it.
         held += "\tld a, [de]" in out and out.count("\tld a, [de]") > src.count("\tld a, [de]")
+        # Programs where a reload came from B or C (step 4.6b).
+        regs = lambda t: t.count("\tld a, b\n") + t.count("\tld a, c\n")
+        served += regs(out + "\n") > regs(src + "\n")
         for t in range(4):
             mem, regs, flags = initial(random.Random(seed * 1000 + i * 7 + t))
             c1, c2 = CPU(src, mem, regs, flags), CPU(out, mem, regs, flags)
@@ -582,7 +645,8 @@ def main():
                     mem_diff = [hex(a) for a in range(65536) if c1.mem[a] != c2.mem[a]][:8]
                     print("regs", regs_diff, "flags", (c1.z, c1.c), (c2.z, c2.c), "mem", mem_diff)
                 break
-    print(f"programs {count} changed {changed} held {held} hard {hard} soft {soft} endless {endless} switches {switches}")
+    print(f"programs {count} changed {changed} held {held} served {served} hard {hard} soft {soft} endless {endless} "
+          f"switches {switches}")
     return 1 if hard else 0
 
 
