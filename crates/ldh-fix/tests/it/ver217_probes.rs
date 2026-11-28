@@ -359,7 +359,7 @@ fn f3_an_unwrap_keeps_a_crlf_file_byte_for_byte() {
     );
 }
 
-// ---- F4: a moved field takes its comment, not the handler's ---------------
+// ---- F4: reordered fields and handlers keep their own comments ------------
 
 #[test]
 fn f4_a_moved_field_takes_its_comment_and_leaves_the_handlers() {

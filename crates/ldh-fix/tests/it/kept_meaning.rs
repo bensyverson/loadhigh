@@ -399,6 +399,16 @@ fn a_field_after_the_script_moves_above_it() {
     assert_eq!(fixed, "scene Play {\n  n: u8 = 0\n  wait 1\n}\n");
 }
 
+#[test]
+fn the_script_moves_below_late_fields_without_reordering_them() {
+    let src = "scene Play {\n  wait 1\n  z: u8 = 0\n  a: u8 = 0\n  loop { yield }\n}\n";
+    let fixed = fixed_clean(Code::Order, src);
+    assert_eq!(
+        fixed,
+        "scene Play {\n  z: u8 = 0\n  a: u8 = 0\n  wait 1\n  loop { yield }\n}\n"
+    );
+}
+
 // ---- D-MIXED-TYPES ----------------------------------------------------------
 
 #[test]
@@ -475,9 +485,9 @@ fn a_call_argument_is_cast_whole_too() {
 
 // ---- Runs: the fixed game does what the meant game does ---------------------
 
-/// D-ORDER's fix moves the field's own lines, its comment above them
-/// included, above the first handler; that move, whole and alone, is what
-/// this test checks. There is no before-and-after run: the source carries
+/// D-ORDER's fix moves the handler below the field, with each member's
+/// own comment; that move, whole and alone, is what this test checks.
+/// There is no before-and-after run: the source carries
 /// D-ORDER, which refuses it, so the fixed program cannot be compared with
 /// it, and a run of the fixed program alone would not tell a move from a
 /// rewrite.

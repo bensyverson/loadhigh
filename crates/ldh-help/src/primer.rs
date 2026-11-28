@@ -26,19 +26,27 @@ pub fn primer() -> String {
          runs it before it is compiled, and builds a ROM through gbcli.\n\n",
     );
     for &class in Class::ALL {
-        let mut names: Vec<&str> = Verb::ALL
+        let mut listed: Vec<String> = Verb::ALL
             .iter()
             .filter(|v| v.class() == class)
-            .map(|v| match v {
-                // assets has one subcommand in edition 1 (07 ▸ Verbs).
-                Verb::Assets => "assets show",
-                v => v.name(),
+            .map(|v| {
+                let name = match v {
+                    // assets has one subcommand in edition 1 (07 ▸ Verbs).
+                    Verb::Assets => "assets show",
+                    v => v.name(),
+                };
+                if v.is_built() {
+                    name.to_owned()
+                } else {
+                    format!("{name} (not built)")
+                }
             })
             .collect();
         if class == Class::Read {
             // fmt is an act verb, but `fmt --check` only reads.
-            names.push("fmt --check");
+            listed.push("fmt --check".to_owned());
         }
+        let names: Vec<&str> = listed.iter().map(String::as_str).collect();
         let label = format!("  {:9}  ", class.word());
         wrapped_words(&mut out, &label, &names, ", ", WIDTH);
         let _ = writeln!(out, "{:13}{}", "", class.gloss());

@@ -3,11 +3,12 @@ ldh: LoadHigh, a language for making Game Boy games.
 A game is typed state plus scripts that wait across frames. ldh checks it,
 runs it before it is compiled, and builds a ROM through gbcli.
 
-  help       help, doctor, version
+  help       help, doctor (not built), version (not built)
              no game, build or network needed
-  read       check, lint, budget, ir, assets show, fmt --check
+  read       check, lint, budget, ir, assets show (not built), fmt --check
              look at a game without changing it
-  act        new, fmt, fix, run, test, build, trace, oracle, measure
+  act        new (not built), fmt, fix, run, test, build, trace,
+             oracle (not built), measure
              make, change, run or build a game
 
 Built so far: help, check, lint, budget, ir, fmt, fix, run, test, build, trace, measure.

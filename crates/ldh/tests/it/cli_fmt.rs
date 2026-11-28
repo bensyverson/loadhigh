@@ -53,12 +53,28 @@ fn fmt_check_exits_0_on_canonical_source_and_prints_nothing() {
 }
 
 #[test]
-fn fmt_check_exits_1_naming_a_file_it_would_change_and_changes_nothing() {
+fn fmt_check_shows_the_first_difference_and_changes_nothing() {
     let dir = workdir("check-messy", &[("a.ldh", CANONICAL), ("b.ldh", MESSY)]);
     let o = ldh(&dir, &["fmt", "--check", "."]);
     assert_eq!(o.status.code(), Some(1), "{}", stdout(&o));
-    assert_eq!(stdout(&o), "b.ldh\n");
+    assert_eq!(
+        stdout(&o),
+        "b.ldh:2:3: first difference\n- \"    a = 1; b = 2\\n\"\n+ \"  a = 1\\n\"\n"
+    );
     assert_eq!(read(&dir, "b.ldh"), MESSY);
+}
+
+#[test]
+fn fmt_check_makes_a_missing_final_newline_visible() {
+    let unterminated = CANONICAL.strip_suffix('\n').unwrap();
+    let dir = workdir("check-newline", &[("a.ldh", unterminated)]);
+    let o = ldh(&dir, &["fmt", "--check", "a.ldh"]);
+    assert_eq!(o.status.code(), Some(1), "{}", stdout(&o));
+    assert_eq!(
+        stdout(&o),
+        "a.ldh:4:2: first difference\n- \"}\"\n+ \"}\\n\"\n"
+    );
+    assert_eq!(read(&dir, "a.ldh"), unterminated);
 }
 
 #[test]

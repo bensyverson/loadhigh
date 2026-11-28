@@ -13,6 +13,8 @@
 //! joined to the file's path with `/`, so every name opens from the working
 //! directory and a file has one name whether it was reached through its
 //! directory or given itself (rulings ▸ Twenty-eighth round 2 and 3).
+//! `ldh check` on a file also reads the visible `.ldh` files directly beside
+//! it through [`source_siblings`], without walking asset or other subfolders.
 
 /// The extension of a LoadHigh source file.
 pub const SOURCE_EXTENSION: &str = "ldh";
@@ -107,6 +109,37 @@ pub fn source_files<L: Listing>(
     }
     walk.files.sort();
     Ok(walk.files.iter().map(|rel| name_under(root, rel)).collect())
+}
+
+/// The explicitly named `file` and the visible `.ldh` files directly beside
+/// it under `root`, sorted and named as [`source_files`] names them. Unlike
+/// a directory check, this does not descend into subfolders. An explicitly
+/// named hidden file stays in the list; its hidden siblings do not.
+pub fn source_siblings<L: Listing>(
+    file: &str,
+    root: &str,
+    listing: &mut L,
+) -> Result<Vec<String>, ListError<L::Error>> {
+    let requested = file_name(file);
+    let entries = listing.list(root).map_err(|error| ListError::Unlistable {
+        dir: file_name(root),
+        error,
+    })?;
+    let mut files = Vec::new();
+    for entry in entries {
+        if entry.kind == EntryKind::File && is_source_name(&entry.name) {
+            let name = name_under(root, &entry.name);
+            if !entry.name.starts_with('.') || name == requested {
+                files.push(name);
+            }
+        }
+    }
+    if !files.contains(&requested) {
+        files.push(requested);
+    }
+    files.sort();
+    files.dedup();
+    Ok(files)
 }
 
 struct Walk<'a, L> {
@@ -223,6 +256,33 @@ mod tests {
                 "game/main.ldh".to_owned(),
                 "game/src/a.ldh".into(),
                 "game/src/z.ldh".into()
+            ])
+        );
+    }
+
+    #[test]
+    fn a_file_and_its_visible_ldh_siblings_do_not_reach_subfolders() {
+        let mut t = tree(&[(
+            "game/src",
+            vec![
+                file("b.ldh"),
+                file(".other.ldh"),
+                file("a.ldh"),
+                file(".hidden.ldh"),
+                file("Upper.LDH"),
+                dir("nested", "/g/src/nested"),
+            ],
+        )]);
+        assert_eq!(
+            source_siblings("game/src/a.ldh", "game/src", &mut t),
+            Ok(vec!["game/src/a.ldh".into(), "game/src/b.ldh".into()])
+        );
+        assert_eq!(
+            source_siblings("game/src/.hidden.ldh", "game/src", &mut t),
+            Ok(vec![
+                "game/src/.hidden.ldh".into(),
+                "game/src/a.ldh".into(),
+                "game/src/b.ldh".into()
             ])
         );
     }

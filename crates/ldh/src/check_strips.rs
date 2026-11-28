@@ -24,7 +24,7 @@ pub fn add_strip_sizes(
     if report.has_errors() {
         return Ok(());
     }
-    let game = crate::game::load(path, target)?;
+    let game = crate::game::load_with_siblings(path, target)?;
     // A cheap test before the second check: no source declares a map, so
     // no cell size is there to fit (a map's `cell` defaults to 8, so the
     // word's absence from the text proves nothing).

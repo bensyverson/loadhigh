@@ -203,7 +203,7 @@ pub fn fmt_verb(a: &FmtArgs) -> Result<Output, CliError> {
             commit(stage(&changed)?, |from, to| fs::rename(from, to))?;
         }
     }
-    let names: Vec<String> = changed.into_iter().map(|(n, _)| n).collect();
+    let names: Vec<String> = changed.iter().map(|(n, _)| n.clone()).collect();
     let failed = refused || (a.check && !names.is_empty());
     let exit = if failed {
         ExitCode::No
@@ -222,9 +222,17 @@ pub fn fmt_verb(a: &FmtArgs) -> Result<Output, CliError> {
         ));
     }
     let mut out = render_all(&diagnostics, Color::Never);
-    for n in &names {
-        out.push_str(n);
-        out.push('\n');
+    for (n, formatted) in &changed {
+        if a.check {
+            let before = files
+                .iter()
+                .find(|f| &f.name == n)
+                .expect("a changed file came from the loaded sources");
+            out.push_str(&first_difference(n, &before.text, formatted));
+        } else {
+            out.push_str(n);
+            out.push('\n');
+        }
     }
     let mut stderr = String::new();
     for w in &warnings {
@@ -235,4 +243,32 @@ pub fn fmt_verb(a: &FmtArgs) -> Result<Output, CliError> {
         stderr,
         exit,
     })
+}
+
+/// The first line that differs, with its old and new text escaped so that
+/// indentation and a missing final newline are visible.
+fn first_difference(name: &str, before: &str, after: &str) -> String {
+    let mut at = before
+        .bytes()
+        .zip(after.bytes())
+        .take_while(|(a, b)| a == b)
+        .count();
+    while !before.is_char_boundary(at) {
+        at -= 1;
+    }
+    let line = before[..at].matches('\n').count() + 1;
+    let tail = before[..at]
+        .rsplit_once('\n')
+        .map_or(&before[..at], |(_, tail)| tail);
+    let column = tail.chars().count() + 1;
+    fn line_at(text: &str, at: usize) -> &str {
+        let from = text[..at].rfind('\n').map_or(0, |i| i + 1);
+        let to = text[at..].find('\n').map_or(text.len(), |i| at + i + 1);
+        &text[from..to]
+    }
+    format!(
+        "{name}:{line}:{column}: first difference\n- {:?}\n+ {:?}\n",
+        line_at(before, at),
+        line_at(after, at)
+    )
 }

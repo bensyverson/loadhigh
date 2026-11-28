@@ -211,6 +211,32 @@ fn check_a_clean_file_prints_its_rev_and_exits_0() {
 }
 
 #[test]
+fn check_a_file_checks_its_folders_sibling_sources_too() {
+    let dir = scratch("check-file-siblings");
+    write(
+        &dir,
+        "main.ldh",
+        "scene Play {\n  count += 1\n  wait 1\n}\nstart Play\n",
+    );
+    write(
+        &dir,
+        "state.ldh",
+        "game Demo { target: dmg, edition: 1 }\nvar count: u8 = 0\n",
+    );
+    let file = ldh(&dir, &["check", "main.ldh"]);
+    exits(&file, 0);
+    let folder = ldh(&dir, &["check", "."]);
+    exits(&folder, 0);
+    assert_eq!(stdout(&file), stdout(&folder));
+    let out = stdout(&file);
+    assert!(out.starts_with("rev main.ldh h-"), "{out}");
+    assert!(
+        out.lines().any(|l| l.starts_with("rev state.ldh h-")),
+        "{out}"
+    );
+}
+
+#[test]
 fn check_a_failing_file_prints_the_diagnostic_and_exits_1() {
     let dir = scratch("check-failing");
     write(&dir, "bad.ldh", FAILING);

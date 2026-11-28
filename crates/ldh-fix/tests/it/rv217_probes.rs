@@ -151,9 +151,8 @@ fn rv217_f2_widening_casts_the_operand_not_its_leaves() {
 
 // ---- Comments beside a moved or deleted statement ---------------------------
 
-/// F4: D-ORDER moves the field's own lines to the handler's line, so the
-/// comment above the field stays behind (now above `loop`) and the field
-/// lands under the handler's comment.
+/// F4: D-ORDER moves the handler below the field, and each member takes
+/// its own comment rather than picking up the other's.
 #[test]
 fn rv217_f4_a_moved_field_takes_its_comment_and_leaves_the_handlers() {
     let text = "actor Ball 8x8 {\n  vx: i8 = 0\n  // the A handler\n  on press a {\n    hp = 2\n  }\n  // hit points\n  hp: u8 = 3\n  loop { yield }\n}\nscene Play {\n  spawn Ball()\n  loop { yield }\n}\n";

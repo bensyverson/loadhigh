@@ -96,7 +96,7 @@ fn help(words: &[String], json: bool) -> Result<Output, CliError> {
 
 fn check_verb(a: &CheckArgs) -> Result<Output, CliError> {
     let path = a.path.as_deref().unwrap_or(".");
-    let sources = sources::load(path)?;
+    let sources = sources::load_with_siblings(path)?;
     let options = CheckOptions {
         target: a.target,
         deny_warnings: a.deny_warnings,

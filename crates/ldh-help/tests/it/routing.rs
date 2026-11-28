@@ -433,6 +433,21 @@ fn the_primer_follows_gbclis_layout_in_forty_lines() {
 }
 
 #[test]
+fn the_primer_marks_every_unbuilt_verb_in_its_class_list() {
+    let text = primer();
+    for verb in Verb::ALL.iter().filter(|v| !v.is_built()) {
+        let name = match verb {
+            Verb::Assets => "assets show",
+            v => v.name(),
+        };
+        assert!(
+            text.contains(&format!("{name} (not built)")),
+            "the primer does not mark {name}: {text}"
+        );
+    }
+}
+
+#[test]
 fn exit_codes_render_from_the_exit_code_type() {
     let Page::ExitCodes { rows } = page(&["exit-codes"]) else {
         panic!("exit-codes");

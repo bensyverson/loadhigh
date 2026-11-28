@@ -164,7 +164,7 @@ pub use font_glyphs::missing_glyphs;
 pub use program::{CheckedProgram, NodeKey, Resolution};
 pub use sources::{
     DirId, Entry, EntryKind, ListError, Listing, SOURCE_EXTENSION, file_name, is_source_name,
-    name_under, source_files,
+    name_under, source_files, source_siblings,
 };
 pub use std_modules::{StdModule, std_module};
 pub use strip_sizes::strip_size_faults;

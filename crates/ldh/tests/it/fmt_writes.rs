@@ -72,10 +72,10 @@ fn a_refused_file_means_nothing_is_written_and_fmt_says_so() {
             .is_some_and(|w| w.contains("nothing was written")),
         "{v}"
     );
-    // --check reports as before: the file it would change and the error.
+    // --check reports the file's first difference and the other file's error.
     let o = ldh(&dir, &["fmt", "--check"]);
     assert_eq!(o.status.code(), Some(1));
-    assert!(String::from_utf8_lossy(&o.stdout).contains("a.ldh\n"));
+    assert!(String::from_utf8_lossy(&o.stdout).contains("a.ldh:"));
 }
 
 #[test]

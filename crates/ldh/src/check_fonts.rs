@@ -31,7 +31,7 @@ pub fn add_missing_glyphs(
     if !sources.iter().any(|s| s.text.contains("font")) {
         return Ok(());
     }
-    let game = crate::game::load(path, target)?;
+    let game = crate::game::load_with_siblings(path, target)?;
     let Some(checked) = game.check().checked else {
         return Ok(());
     };

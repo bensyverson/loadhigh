@@ -25,7 +25,21 @@ pub type Game = ParsedGame;
 /// The game at `path`, its sources read and parsed, and its target settled
 /// from its manifest and `target` (07 ▸ Verbs ▸ `--target T`).
 pub fn load(path: &str, target: Option<Target>) -> Result<Game, CliError> {
-    let sources = sources::load(path)?;
+    load_inner(path, target, false)
+}
+
+/// The game at `path`, with a file's sibling sources included as `ldh check`
+/// reads them.
+pub fn load_with_siblings(path: &str, target: Option<Target>) -> Result<Game, CliError> {
+    load_inner(path, target, true)
+}
+
+fn load_inner(path: &str, target: Option<Target>, siblings: bool) -> Result<Game, CliError> {
+    let sources = if siblings {
+        sources::load_with_siblings(path)?
+    } else {
+        sources::load(path)?
+    };
     let options = CheckOptions {
         target,
         deny_warnings: false,
