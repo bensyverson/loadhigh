@@ -19,3 +19,5 @@ spikes/**/build/
 
 # PNG renders of the mockups: derived from the .umbra files (woodcase shot)
 project/mockups/*-png/
+
+.timetattle-project.json
