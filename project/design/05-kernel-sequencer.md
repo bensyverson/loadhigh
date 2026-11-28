@@ -405,7 +405,7 @@ let CLOSING: u8 = 4                          // ticks a row shows `change`, its 
 actor Lead 32x32 sprite lead {
   shut: u8 = 0                               // ticks of `change` still to show
   every frame {
-    pos = (0, high(0))
+    if !clock.fresh { pos = (0, high(0)) }   // a step's first tick starts its notes: the bob waits a frame
     if singing(0) {
       frame = lead.sing
       shut = CLOSING
@@ -419,7 +419,7 @@ actor Lead 32x32 sprite lead {
 actor Harmony 32x32 sprite harmony {
   shut: u8 = 0                               // ticks of `change` still to show
   every frame {
-    pos = (0, high(1))
+    if !clock.fresh { pos = (0, high(1)) }   // a step's first tick starts its notes: the bob waits a frame
     if singing(1) {
       frame = harmony.sing
       shut = CLOSING
@@ -433,7 +433,7 @@ actor Harmony 32x32 sprite harmony {
 actor Bass 32x32 sprite bass {
   shut: u8 = 0                               // ticks of `change` still to show
   every frame {
-    pos = (0, high(2))
+    if !clock.fresh { pos = (0, high(2)) }   // a step's first tick starts its notes: the bob waits a frame
     if singing(2) {
       frame = bass.sing
       shut = CLOSING
@@ -447,7 +447,7 @@ actor Bass 32x32 sprite bass {
 actor Drums 32x32 sprite drums {
   shut: u8 = 0                               // ticks of `change` still to show
   every frame {
-    pos = (0, high(3))
+    if !clock.fresh { pos = (0, high(3)) }   // a step's first tick starts its notes: the bob waits a frame
     if singing(3) {
       frame = drums.sing
       shut = CLOSING

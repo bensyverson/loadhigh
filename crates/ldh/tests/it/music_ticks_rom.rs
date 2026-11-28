@@ -108,16 +108,16 @@ fn prerelease_timing_the_music_app_plays_untouched_a_tick_every_frame() {
 }
 
 #[test]
-#[ignore = "red probe: a tick that starts notes costs 22k to 24k M-cycles of a 17,556 frame (project/2026-11-26-music-tick-cost.md, leaf nWdjSb); builds the app and runs 420 frames of gbcli"]
-fn a_song_with_notes_plays_a_tick_every_frame() {
+#[ignore = "pre-release: builds the music app and runs 420 frames of gbcli (about 3.5 s); green since leaf l8a1Y8"]
+fn prerelease_a_song_with_notes_plays_a_tick_every_frame() {
     let dir = work("sparse");
     let game = composed_app(&dir, [4, 8, 4, 2]);
     a_tick_every_frame("sparse", &game);
 }
 
 #[test]
-#[ignore = "red probe: a tick that starts notes costs 22k to 24k M-cycles of a 17,556 frame (project/2026-11-26-music-tick-cost.md, leaf nWdjSb); builds the app and runs 420 frames of gbcli"]
-fn a_note_on_every_step_plays_a_tick_every_frame() {
+#[ignore = "pre-release: builds the music app and runs 420 frames of gbcli (about 3.5 s); green since leaf l8a1Y8"]
+fn prerelease_a_note_on_every_step_plays_a_tick_every_frame() {
     let dir = work("dense");
     let game = composed_app(&dir, [1, 1, 1, 1]);
     a_tick_every_frame("dense", &game);

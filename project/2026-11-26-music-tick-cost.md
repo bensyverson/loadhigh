@@ -295,3 +295,50 @@ stay `#[ignore]` as red probes (not `prerelease_`, so the pre-release suite is n
 leaf brings the tick under a frame. New: `gb_track_ind.rs` (the tracker's rules on hand-written
 code), `gb_track_pointer.rs` (ROM against interpreter), `div_u8.rs` (the routine each width calls, and
 every pair of edge values against the interpreter), `seq_settle.rs` (no division in `settle`).
+
+## 2026-11-27 — The note-start path lightened (leaf l8a1Y8)
+
+Base 2294a94e (steps 4.1 to 4.6a in). This doc is still open, so the section lives here. Each change was
+measured alone against that base; frame is 17,556 M.
+
+Reproduce, per song (`scripts/music_song.py S 4 8 4 2`, and `S 1 1 1 1`):
+
+```
+python3 -I scripts/music_song.py S 4 8 4 2
+target/debug/ldh build S --out O/music.gb
+LDH_GBCLI=/opt/homebrew/bin/gbcli python3 -I scripts/rom_ticks.py ticks O/music.gb --worst 3
+LDH_GBCLI=/opt/homebrew/bin/gbcli python3 -I scripts/rom_ticks.py profile O/music.gb 1 --from 182 --frames 2
+```
+
+| change | worst tick 4/8/4/2 | worst tick 1/1/1/1 | kept |
+|---|---|---|---|
+| base | 19,017 | 19,040 | |
+| 1. strike's copy of the instrument (`t.env`, `t.low`, `t.wobble`) deleted outright (an upper bound: nothing reads the copy then, and the wave's level steps and an arp's and wobble's pitch would change) | 18,680 | 18,703 | no |
+| 1b. `t.env = inst.env` only on the wave voice (the only reader of `t.env`) | 19,021 | 19,044 | no, +4 M: the test costs what three byte copies do |
+| 2. period table / division | not built | not built | no |
+| 3. the actors' `pos = (0, high(i))` skipped on a step's first tick (`clock.fresh`) | 16,863 | 16,886 | yes |
+
+Findings against the brief:
+
+- **The envelope copy is small.** `sound.Env` is three bytes, so strike copies five bytes in all (env,
+  low, wobble), not twenty: deleting the whole copy saves 337 M, not 600. A true reference (settle and
+  carry reading `inst`) would also change what a note does when its instrument is switched mid-note
+  (`t.env` is "as the note was struck"), so it is not kept; with it, the worst tick would still be
+  18,680.
+- **There is no 16-bit division in the note-start path.** `period_at` is a table read and one 8x8
+  multiply (about 184 M a call, three calls a tick); the only division in the sequencer is `sound.glide`'s
+  slide-in count, which this tick's profile does not enter (no `DivU16` row). A per-song period table
+  needs state and would be a new std member or a new field; at about 230 M a note it would not close the gap
+  alone, so it was not built.
+- **The bob was the lever.** `high` ×4 cost 1,716 M own on every tick; the actors now set `pos` except on
+  a step's first tick (`clock.fresh`, the tick that starts notes), so the one-pixel bob and any
+  `close`/`solo`/`pick` move land one frame late, once a step. music.ldh and 05-kernel-sequencer.md's block
+  carry the same edit; `fixtures/parse/design/05-kernel-sequencer.L117.ldh` re-frozen.
+
+After step 3: worst tick 16,863 M (4/8/4/2) and 16,886 M (1/1/1/1), both under the frame, 0 of 300 ticks
+over a frame in each (`rom_ticks.py ticks`: 1.000 frames a tick). `ldh test crates/ldh-interp/tests/it/music_app
+--on both --wall-guard 3600`: 59 pass, 0 diverged. The two red probes
+`a_song_with_notes_plays_a_tick_every_frame` and `a_note_on_every_step_plays_a_tick_every_frame` ran
+green (`cargo test -p ldh --test it music_ticks_rom -- --ignored`) and are un-ignored. The earlier
+paragraph above that keeps them `#[ignore]` is superseded. The default `--wall-guard` (60 s) stops a full
+`--on both` run of the app partway (M25 here, M37 on the unchanged app), so pass `--wall-guard 3600`.
