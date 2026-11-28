@@ -42,14 +42,10 @@ use std::collections::HashMap;
 use ldh_ir::lir::{Block, Op, Operand, Program, Term, TextPiece};
 
 use crate::live::{self, Calls, Live};
-use crate::ops::{self, Effect, Loc, Private};
+use crate::ops::{self, Effect, Loc, Private, TEXT_BYTES};
 
 /// The most rewrites one run makes, each found afresh.
 const MOST: usize = 256;
-
-/// The longest text place a `TextCopy` or a stored text names from its
-/// address: a count and 128 glyphs.
-const TEXT_BYTES: u16 = 129;
 
 /// Each result written in place; whether anything changed.
 pub(crate) fn run(p: &mut Program) -> bool {

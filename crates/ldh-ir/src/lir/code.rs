@@ -622,7 +622,8 @@ pub enum TextPiece {
     Name { value: Operand, names: Vec<usize> },
     /// The stored text whose value starts at `address` (its descriptor's
     /// number, then its copies; [`super::TextDesc`]), shown as it shows now.
-    /// Not an operand: the passes never see the read.
+    /// Not an operand: liveness counts the place from the piece itself
+    /// (`ldh-opt` ▸ ops::text_places), so a store that fills it stays.
     Stored { address: u16 },
     /// A fixed-point hole, `value` an `fx` or a `px`, shown by `show`
     /// (patterns.md Errata 241).

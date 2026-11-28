@@ -239,6 +239,28 @@ pub fn effect(op: &Op) -> Effect {
     }
 }
 
+/// The longest text place a `TextCopy` or a stored text names from its
+/// address: a count and 128 glyphs.
+pub const TEXT_BYTES: u16 = 129;
+
+/// The text places `op` reads that are not operands: each `Stored` piece
+/// of a `Text` or `TextWaitFormat` shows the value at its address, so
+/// liveness counts the place's bytes as read (a proc's local text's store
+/// would otherwise look dead; DeepSeek DX, PkkxZK).
+pub fn text_places(op: &Op) -> Vec<u16> {
+    let pieces = match op {
+        Op::Text { pieces, .. } | Op::TextWaitFormat { pieces, .. } => pieces,
+        _ => return Vec::new(),
+    };
+    pieces
+        .iter()
+        .filter_map(|p| match p {
+            TextPiece::Stored { address } => Some(*address),
+            _ => None,
+        })
+        .collect()
+}
+
 /// Each operand `op` reads as a value (not `Addr`'s place, whose address
 /// alone it takes, nor a destination it writes).
 pub fn reads(op: &Op) -> Vec<&Operand> {

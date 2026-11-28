@@ -276,6 +276,15 @@ fn step(op: &Op, live: &mut Live, private: &Private, calls: &Calls) {
     for p in ops::pointers(op) {
         live.extend(ops::ptr_locs(p, private));
     }
+    // A stored text's place is read by its piece, not by an operand: mark
+    // its bytes so the store that fills it stays (PkkxZK).
+    for a in ops::text_places(op) {
+        for loc in a..a.saturating_add(ops::TEXT_BYTES) {
+            if private.contains(loc) {
+                live.insert(Loc::Mem(loc));
+            }
+        }
+    }
 }
 
 /// What is live at block `entry` of `blocks`, `exit` live at a `return`.

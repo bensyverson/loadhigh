@@ -6,7 +6,7 @@
 //! a call reads, a random draw, and a copy across a write through a
 //! pointer.
 
-use ldh_ir::lir::{Op, Operand, Program, Term};
+use ldh_ir::lir::{Op, Operand, Program, Term, TextPiece};
 use ldh_opt::{Pass, Passes, optimize};
 use ldh_tables::Scalar::{Bool, I16, Px, U8, U16};
 
@@ -359,6 +359,32 @@ fn a_value_live_into_another_block_is_kept() {
         script_ops(&p),
         vec![copy(tmp(0, U8), abs(0xC000, U8))],
         "the dead frame store goes, the live temporary stays"
+    );
+}
+
+#[test]
+fn a_text_drawn_from_a_stored_place_keeps_its_store() {
+    // A proc's local text (`let n = "MAJOR"; text n at …`): the store
+    // writes the place's descriptor, and the draw reads the place. The
+    // read is not an operand, so liveness must mark the text place, or
+    // the store looks dead and the ROM draws nothing (DeepSeek DX,
+    // PkkxZK; the interpreter runs the AST and is unaffected).
+    let store = copy(abs(0xC100, U16), imm(1, U16));
+    let draw = Op::Text {
+        address: 0x9800,
+        pieces: vec![TextPiece::Stored { address: 0xC100 }],
+        allow_tear: false,
+        run: None,
+    };
+    let mut p = program(
+        vec![block(vec![store.clone(), draw.clone()], Term::Return)],
+        vec![framed(0xC100, 2)],
+    );
+    forward(&mut p);
+    assert_eq!(
+        script_ops(&p),
+        vec![store, draw],
+        "the draw reads the text place, so its store stays"
     );
 }
 
