@@ -21,6 +21,7 @@ From the repo root after `cargo build -q -p ldh`; gbcli was `/opt/homebrew/bin/g
 | R7, the platformer | `LDH_GBCLI=… python3 -I -B scripts/r7_figures.py target/e1close-r7` | coin8 9,733 M = 55.4% of the 17,556 M frame, 0 ticks over; run-jump 8,331 (47.5%), ceiling 8,367 (47.7%), stand 6,883 (39.5%), goto 7,701 (43.9%) |
 | R7, Sokoban | `LDH_GBCLI=… python3 -I -B scripts/r7_figures.py target/e1close-r7-soko sokoban` | run600 7,128 M = 40.6%, 0 over; p-wall 3,851, p-free 6,457, p-shove and undo-shove 7,029 |
 | the music app's tempo | the l8a1Y8 measurements ([music tick cost](2026-11-26-music-tick-cost.md) ▸ 2026-11-27) | worst tick 16,863 M (notes every 4/8/4/2) and 16,886 M (every step), 0 of 300 over the frame, 1.000 frames a tick, 7.469 frames a step |
+| the pre-release suite | `LDH_GBCLI=… scripts/pre-release.sh` | exit 0 over b0719383: 32 `test result: ok` groups, no failures (ldh 39, ldh-check 14, ldh-interp 17, ldh-lower 5, ldh-oracle 1,436, and the timing pass) |
 
 The [Stage 5 gate run](2026-11-22-stage-5-gate-run.md)'s R7 figures (coin8 10,471 M, 59.6%) are superseded: step 4.6b's held bytes and 4.7's first pointer argument moved them. R7's gate is 60% of the frame, 10,533.6 M.
 
