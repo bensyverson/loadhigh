@@ -205,14 +205,16 @@ start S
 /// through, so it believes the temporary holds 1, and drops a later store
 /// of 1 to it. No lowering today puts such a store between the spawn and
 /// the label of its `if`, so no program reaches it.
+/// The text ends in `jp hl`, which reads every temporary: since 06
+/// Revision 1938 a store before a `ret` is dead anyway (leaf hcT1Nr).
 #[test]
 #[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
 fn prerelease_rv143_f1_a_relative_jump_target_forgets_what_is_known() {
     let out = tracked(
-        "\tld a, h\n\tor l\n\tld a, 0\n\tjr z, @+3\n\tinc a\n\tldh [hT0 + 0], a\n\tld a, 1\n\tldh [hT0 + 0], a\n\tret\n",
+        "\tld a, h\n\tor l\n\tld a, 0\n\tjr z, @+3\n\tinc a\n\tldh [hT0 + 0], a\n\tld a, 1\n\tldh [hT0 + 0], a\n\tjp hl\n",
     );
     assert!(
-        out.ends_with("\tld a, 1\n\tldh [hT0 + 0], a\n\tret\n"),
+        out.ends_with("\tld a, 1\n\tldh [hT0 + 0], a\n\tjp hl\n"),
         "the second store was dropped:\n{out}"
     );
 }
