@@ -485,8 +485,11 @@ fn measure_of_the_platformer_reports_its_gameplay_worst() {
     // at a return, so a store no way on reads before one is dead. Then leaf
     // xtKc8F's bytes held in B and C (-226, ldh-gb track/bytes.rs): a byte
     // or temporary loaded again comes from the copy the plant left in a
-    // dead register, and its dead store goes.
-    assert_eq!(level["display_off"][0]["m"], 16_667, "{out}");
+    // dead register, and its dead store goes. Then leaf waj8Ce's first
+    // pointer argument in HL (-19, ldh-gb hlargs.rs): the caller's stores
+    // into the callee's first pointer slot go, the callee spills HL there at
+    // entry and serves its first prologue from HL.
+    assert_eq!(level["display_off"][0]["m"], 16_648, "{out}");
     assert_eq!(level["ticks"], 19, "{out}");
     assert_ne!(level["worst"]["tick"], 0, "{out}");
     assert!(
@@ -525,7 +528,9 @@ fn measure_of_the_platformer_reports_its_gameplay_worst() {
 /// contract at exits (a store no way on reads before a return is dead)
 /// moved them to 12,480 and 16,893. Leaf xtKc8F's bytes held in B and C
 /// (track/bytes.rs: a reload served from a copy planted in a dead register)
-/// moved them to 12,254 and 16,667.
+/// moved them to 12,254 and 16,667. Leaf waj8Ce's first pointer argument in
+/// HL (hlargs.rs: the caller's stores into the callee's first pointer slot
+/// go, the callee spills HL there at entry) moved them to 12,227 and 16,648.
 #[test]
 fn measure_prints_a_display_off_tick_under_its_scene() {
     let Some(bin) = gbcli() else {
@@ -553,8 +558,8 @@ fn measure_prints_a_display_off_tick_under_its_scene() {
     assert_eq!(
         out,
         "measured fixtures/programs/plat.ldh on dmg: 4 logic ticks, frame 17,556 M-cycles
-scene Level: worst tick 1, 12,254 M-cycles (69.8%), of 3 ticks
-  display-off tick 0: 16,667 M-cycles (94.9%), exempt
+scene Level: worst tick 1, 12,227 M-cycles (69.6%), of 3 ticks
+  display-off tick 0: 16,648 M-cycles (94.8%), exempt
 scene GameOver: not reached
 "
     );

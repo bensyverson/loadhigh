@@ -670,6 +670,7 @@ fn random_program(seed: u64) -> Program {
                 address: frame_of(r),
                 bytes: 16,
             }),
+            first_ptr: None,
         });
         specs.push(spec);
     }

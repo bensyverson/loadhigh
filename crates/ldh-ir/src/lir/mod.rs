@@ -733,6 +733,14 @@ pub struct Routine {
     /// routine whose state is not such a frame (the effect player's words).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub frame: Option<FrameSpan>,
+    /// The address of its first parameter's two-byte pointer slot, when the
+    /// first parameter arrives by address (an `inout`, actor, record, vector
+    /// or array): a frame-layout fact the backend's first-pointer-in-HL
+    /// convention reads (ldh-gb hlargs.rs; step 4.7). Parameters are laid out
+    /// first in declaration order (frames.rs), so this is the frame's first
+    /// two bytes. None when the first parameter is a scalar or there is none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub first_ptr: Option<u16>,
 }
 
 /// A routine's static frame: `bytes` bytes from `address`.

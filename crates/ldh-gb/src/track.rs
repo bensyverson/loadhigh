@@ -132,6 +132,12 @@ pub struct Switches {
     /// (`ld b, a`), so the tracker serves the reload from it; a copy
     /// nothing reads is swept after the walk (track/bytes.rs; step 4.6b).
     pub hold_bytes: bool,
+    /// A callee whose first parameter is a pointer receives it in `HL`:
+    /// the caller moves that argument's address prologue to just before the
+    /// call and drops its stores into the callee's frame, and the callee
+    /// spills `HL` to that slot at entry and serves its first prologue from
+    /// `HL` (hlargs.rs; step 4.7).
+    pub hl_args: bool,
 }
 
 impl Switches {
@@ -156,6 +162,7 @@ impl Switches {
         shift_regs: true,
         hold_de: true,
         hold_bytes: true,
+        hl_args: true,
     };
     /// Every step off: the tracker as it was before the meet.
     pub const OFF: Switches = Switches {
@@ -178,6 +185,7 @@ impl Switches {
         shift_regs: false,
         hold_de: false,
         hold_bytes: false,
+        hl_args: false,
     };
 }
 

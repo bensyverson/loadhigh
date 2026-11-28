@@ -81,6 +81,7 @@ pub fn routine(name: &str, blocks: Vec<Block>, address: u16, bytes: u16) -> Rout
         entry: 0,
         blocks,
         frame: Some(FrameSpan { address, bytes }),
+        first_ptr: None,
     }
 }
 

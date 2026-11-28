@@ -1023,6 +1023,113 @@ Main gained hcT1Nr (`Switches::temps_die_at_exits`), Q74h1X (banks placed by cal
 - **Re-frozen on the combined tree:** the same 20 hashes move, every text shorter but adventure's.
 - **Fuzzed on the combined tree,** 3,000 programs each, no hard mismatch: default (seed 4731; it holds `hold_bytes` and `temps_die_at_exits`), hold-bytes (4732), all (4733), off (4735). Main's fuzzer had a `contract(switches)` of its own; the B and C pass is `bc_written`.
 - **Whether to keep the default on** is the main thread's call: the worst tick and every R7 scenario fall, the means of the music ROMs rise by the trampolines only.
+
+## 2026-11-27 — Step 4.7: a callee's first pointer argument in HL (leaf waj8Ce)
+
+**Headline.** Built behind `Switches::hl_args`, on in `DEFAULT`. A `proc`/`fn`
+whose first parameter arrives by address receives it in `HL`: the caller moves
+that argument's address prologue to just before the `call` and drops its four
+stores into the callee's frame slot; the callee spills `HL` to that slot at
+entry and serves its first `rarg` prologue from `HL` where `HL` reaches it
+intact. **It is correct but about neutral on the music note-start tick**
+(16,700 → 16,702 M worst, 12,189 → 12,194 mean): the entry spill gives back
+what the caller's stores saved for every callee that does not use the pointer
+immediately at entry, which is the whole re-pass chain
+(perform→begin→strike→sing). It saves where the pointer is used at entry: the
+platformer's display-off tick falls 19 M (16,667 → 16,648) and its tick 1 27 M
+(12,254 → 12,227). coin8 and every R7 scenario are unchanged (no pointer
+arguments). The design's 300 to 450 M estimate needs the pointer held across
+the routine, not spilled at entry — that is leaf 4.6's region holding (the
+plan's "Needs: 6"), not this convention alone.
+
+**What landed** (crates/ldh-gb/src/hlargs.rs; the frame fact
+`ldh_ir::lir::Routine::first_ptr`, set by ldh-lower routines.rs ▸ finish). It
+is a rewrite on the typed SM83 list, not on LIR (Ben's ruling, 06 Revision
+1933); `first_ptr` is a frame-layout fact (parameters are laid out first, so
+the first pointer slot is the frame's first two bytes), not a register choice.
+
+- **The caller.** For each call of a qualifying routine, the first argument's
+  store into the slot is found by scanning back over the straight-line argument
+  preparation. Two forms: the `Ind`/`rarg` prologue (`ld hl, x / ld a, [hl+] /
+  ld h, [hl]` plus the offset step) is moved whole to just before the `call`
+  and its four stores dropped; the `Abs` constant-address stores
+  (`ld a, LOW(x) / ld [slot], a / …`) are replaced by `ld hl, x` before the
+  call. A `Far<r>` trampoline clobbers `A` only (banks.rs ▸ trampolines), so it
+  forwards `HL` untouched; the convention holds through it.
+- **The callee.** At the entry label it spills `HL` to the slot
+  (`ld a, l / ld [slot], a / ld a, h / ld [slot+1], a`, 10 M), so every later
+  read of the slot still finds the pointer; then its first `rarg` prologue for
+  the slot is served from `HL` (the load dropped, the offset step built from
+  `L`) where no instruction writes `H`/`L` and no control flow intervenes
+  between the entry and it. The wide (page-crossing) form keeps its load.
+- **Both sides agree or neither changes.** The convention applies to a routine
+  only when every call of it in the scripts' bank is rewritable and nothing
+  reaches its entry or trampoline indirectly (a jump to it, an address load, a
+  data word). Otherwise the routine is left exactly as it was.
+- **Safety.** No edit lands inside a relative jump's span (sm83 blocks.rs ▸
+  reaches), and the moved `Ind` prologue's source slot is not written between
+  its old and new positions. The interpreter is untouched.
+
+**Tests.**
+
+- **The oracle** (crates/ldh-oracle/tests/it/hl_args.rs): a pointer-first
+  `proc` called directly from a scene's main, from an actor's `every frame`
+  handler, from an awaited task, and re-passed through a chain
+  (`touch`→`inner`), agrees with the interpreter with the switch on (the warm
+  smoke) and off (`prerelease_`). The emitted text with the switch on has the
+  prologue directly before the call and the entry spill, and is shorter; with
+  it off, neither. A measuring-build test asserts the same through `call Far<r>`.
+  The ON assertions fail against the off codegen (red first).
+- **std callers** are covered by the music app's 31 tests on both executors
+  (`ldh test crates/ldh-interp/tests/it/music_app --on both`, all pass; M31
+  needs `--wall-guard` above the 60 s default under load, not a divergence).
+- **The gates:** the oracle warm suite (357) and the call modules' pre-release
+  tests (`gb_ banks_rom:: banks_plan:: walk_banks:: placed_procs:: map_banks::
+  copy_loops:: pool_args:: for_snapshots:: for_tables:: lang_pool_chains::`,
+  122) pass; the full workspace warm suite passes.
+
+**Measured.** Each configuration is a build of `ldh` with
+`Switches::DEFAULT.hl_args` set (`cargo build -p ldh --bin ldh` between runs).
+The song is `python3 -I scripts/music_song.py DIR 4 8 4 2`, built by
+`target/debug/ldh build DIR --out OUT/music.gb`, read with
+`python3 -I scripts/rom_ticks.py ticks OUT/music.gb --worst 5`. coin8 and the
+R7 scenarios come from `LDH_GBCLI=/opt/homebrew/bin/gbcli python3 -I -B
+scripts/r7_figures.py W`. The platformer pin is `ldh measure
+fixtures/programs/plat.ldh --passes none --logic-ticks 4`. gbcli is 0.2.0.
+Measured 2026-11-27 on the combined tree (main with hold_bytes,
+temps_die_at_exits, banks by caller and the actors' bob change). In M-cycles:
+
+| hl_args | song 4/8/4/2 worst | mean | p90 | over a frame | coin8 | run-jump | stand | ceiling | goto | plat display-off (`--passes none`) | plat tick 1 |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| off | 16,700 | 12,189 | 12,985 | 0 of 300 | 9,733 | 8,331 | 6,883 | 8,367 | 7,701 | 16,667 | 12,254 |
+| on | 16,702 | 12,194 | 12,991 | 0 of 300 | 9,733 | 8,331 | 6,883 | 8,367 | 7,701 | 16,648 | 12,227 |
+
+Six of the 71 frozen emitted-asm hashes moved and were re-frozen
+(`LDH_GBCLI=… LDH_FREEZE_ASM_HASHES=<the data file> cargo test -p ldh --test it
+emitted_asm_hashes`, frozen to a scratch path and diffed first): adventure
+(+268 characters), rpg (+225), rogue (length held), haiku-rogue (−111), shmup
+(−76), sokoban (−200). plat.ldh, pong.ldh, the platformer, haiku-platformer and
+the scroller did not move. `measure_display_off.rs`'s pins moved as above;
+`cli_budget.rs`'s Pong bank-1 count did not.
+
+**What it says.**
+
+- **The entry spill is the limit.** The caller's 10 M of stores and the
+  callee's 10 M entry spill cancel; the only net saving is the served first
+  prologue (6 to 8 M), and that fires only where the pointer is used at entry
+  before anything takes `HL`. The re-pass chain reads its other parameters
+  first, so it is not served, and the convention is about neutral there. The
+  platformer's `inout` procs use the pointer at entry, so they gain.
+- **The estimate needs region holding.** To keep the pointer in `HL` (or `DE`)
+  across the routine and spill only where a call or another pointer takes it —
+  the design's actual spill rule — is leaf 4.6's holding, which this
+  convention composes with but does not replace. Re-measure once the pointer
+  is held, not spilled at entry.
+- **The default is on** (it is correct, the platformer gains, nothing is worse
+  per call beyond placement noise); the main thread may flip it off with one
+  line and a re-freeze of the six hashes and the two pins if the neutral music
+  figure is not worth the code.
+
 ## Open questions
 
 > **Answered at step 3 (2026-11-27):** the solver lives in ldh-gb (`sm83/dataflow.rs`) for now; ldh-opt's `live.rs` has not moved onto it (the integrator's call: a crate of its own waits for a second user).

@@ -691,6 +691,7 @@ fn lower_once(
             entry: c.entry,
             blocks: c.blocks,
             frame: None,
+            first_ptr: None,
         });
         routines.len() - 1
     });
@@ -709,6 +710,7 @@ fn lower_once(
             entry: c.entry,
             blocks: c.blocks,
             frame: None,
+            first_ptr: None,
         });
     }
     let raster = if fill_count == 0 {
@@ -724,6 +726,7 @@ fn lower_once(
                     entry: c.entry,
                     blocks: c.blocks,
                     frame: None,
+                    first_ptr: None,
                 });
                 routines.len() - 1
             }));
@@ -744,6 +747,7 @@ fn lower_once(
             entry: c.entry,
             blocks: c.blocks,
             frame: None,
+            first_ptr: None,
         });
     }
     if let (Some(s), Some(c)) = (sound.as_mut(), voices) {
@@ -753,6 +757,7 @@ fn lower_once(
             entry: c.entry,
             blocks: c.blocks,
             frame: None,
+            first_ptr: None,
         });
     }
     let scripts = code

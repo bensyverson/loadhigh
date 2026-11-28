@@ -44,6 +44,7 @@ mod fill;
 mod flow;
 mod fonts;
 mod for_pool;
+mod hlargs;
 mod hud;
 pub mod hugedriver;
 mod jumps;
@@ -491,6 +492,25 @@ fn emit_from(
     let start = a.text.len();
     code(&mut a, p, &file)?;
     let code_text = peep::run(&a.text.split_off(start));
+    // The first-pointer-in-HL convention (step 4.7), before the tracker so it
+    // sees the moved prologues and the entry spills.
+    let code_text = if track::switches().hl_args {
+        let facts: Vec<hlargs::Fact> = p
+            .routines
+            .iter()
+            .enumerate()
+            .filter_map(|(ri, r)| {
+                r.first_ptr.map(|ptr| hlargs::Fact {
+                    entry: label(p.scripts.len() + ri, r.entry),
+                    far: Some(format!("Far{ri}")),
+                    ptr,
+                })
+            })
+            .collect();
+        hlargs::run(&code_text, &facts)
+    } else {
+        code_text
+    };
     arrays::data(&mut a, p, &file);
     sound::code(&mut a, p, &file);
     music::code(&mut a, p, &file);

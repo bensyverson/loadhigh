@@ -25,6 +25,14 @@ pub(crate) fn finish(
         .map(|(c, &id)| {
             let name = &m.p.callables[id].name;
             let frame = crate::frames::frame_symbol(id, name);
+            let first_ptr = statics
+                .frames
+                .get(id)
+                .and_then(|f| f.as_ref().ok())
+                .and_then(|f| match f.params.first() {
+                    Some(crate::frames::Param::Ptr { at, .. }) => Some(*at),
+                    _ => None,
+                });
             lir::Routine {
                 name: name.clone(),
                 entry: c.entry,
@@ -37,6 +45,7 @@ pub(crate) fn finish(
                         address: s.address,
                         bytes: s.bytes,
                     }),
+                first_ptr,
             }
         })
         .collect()

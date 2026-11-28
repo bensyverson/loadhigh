@@ -57,6 +57,7 @@ mod gb_track_pointer;
 mod gb_track_rules;
 mod halt_windows;
 mod handle_maps;
+mod hl_args;
 mod hud;
 mod hud_lag;
 mod inout_cursors;
