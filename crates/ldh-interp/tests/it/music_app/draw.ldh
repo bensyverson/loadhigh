@@ -277,8 +277,8 @@ proc watch() {                               // every tick: what the song or the
   }
   if place != place_seen {
     if close && pick == 3 {                  // the drum mode's arrow moves between lanes, two rows apart
-      if place_seen < 6 { side = side | ((1 as u32) << (4 + 2 * (5 - place_seen))) }
-      if place < 6 { side = side | ((1 as u32) << (4 + 2 * (5 - place))) }
+      if place_seen < 6 { side = side | ((1 as u32) << (5 + 2 * (5 - place_seen))) }
+      if place < 6 { side = side | ((1 as u32) << (5 + 2 * (5 - place))) }
     } else {
       if place_seen >= base_seen && place_seen < base_seen + 14 {
         side = side | ((1 as u32) << (17 - (place_seen - base_seen)))
@@ -333,18 +333,20 @@ fn roll_id(ry: u8, k: u8) -> u8 {            // the creature view's cell of scre
   return CREATURE[bg + part]
 }
 
-// The drum mode: six lanes of two rows each, the crash's at the top and the kick's at the bottom,
-// a lane's icon row over its steps. Sixteen pixels a lane leave the roll's last two rows paper.
-fn drum_id(ry: u8, k: u8) -> u8 {
-  if ry >= 12 { return CREATURE[0] }         // below the sixth lane: paper
-  if (ry & 1) == 0 { return RULE }           // the lane's icon row: a rule across its steps
-  let lane = 5 - (ry >> 1)
-  let b = (pick << 4) + k
+// The drum mode: a strip above the lanes for the playhead, then six lanes of two rows each, the
+// crash's at the top and the kick's at the bottom. An icon spans a lane's two rows and two
+// columns; a lane's steps are on its lower row, and the beat bars run unbroken through both.
+fn drum_id(ry: u8, k: u8) -> u8 {            // the drum mode's cell of roll row ry (0 the strip), step k
+  if ry == 0 { return if k == tc { DBAR } else { CREATURE[0] } }   // the strip above the lanes
+  if ry > 12 { return CREATURE[0] }          // below the sixth lane: paper
+  let r = ry - 1                             // the lane's two rows, 0 to 11
   var bg: u8 = 0
-  if k > 0 && (k & 3) == 0 { bg = 8 }
+  if k > 0 && (k & 3) == 0 { bg = 8 }        // a beat's bar, on both of the lane's rows
+  if (r & 1) == 0 { return CREATURE[bg] }    // the icon row over the steps: the bar alone
+  let lane = 5 - (r >> 1)
+  let b = (pick << 4) + k
   var part: u8 = 0
   if nt[b] == lane + 1 && (fl[b] & 1) != 0 { part = 4 }   // a hit shows on its first step only, as the band's roll shows it
-  if ry == 1 && k == tc { return PCREATURE[bg + part] }   // the playhead, over the top lane's steps
   return CREATURE[bg + part]
 }
 
@@ -387,12 +389,12 @@ proc paint_playhead() {                      // the bar's move, first, so every 
     pu = tc
     tc = ph
   }
-  let py: u8 = if pick == 3 { 1 } else { 0 }   // the drum mode's bar is over the top lane's steps, where a screen row of paper would hide it
+  // Both views' bars are in the roll's first row: the drums' is the strip above their lanes.
   if spent < write_to {
-    if close { put(4 + tc, 4 + py, roll_id(py, tc)) } else { put(4 + tc, 2, band_id(0, 0, tc)) }
+    if close { put(4 + tc, 4, roll_id(0, tc)) } else { put(4 + tc, 2, band_id(0, 0, tc)) }
   }
   if pu != 255 && pu != tc && spent < write_to {
-    if close { put(4 + pu, 4 + py, roll_id(py, pu)) } else { put(4 + pu, 2, band_id(0, 0, pu)) }
+    if close { put(4 + pu, 4, roll_id(0, pu)) } else { put(4 + pu, 2, band_id(0, 0, pu)) }
     pu = 255
   }
   if pu == 255 { pw = false }                // a budget of 0 or 1 leaves it to the next tick; the new cell is written first so the bar never blinks out
@@ -526,12 +528,15 @@ let SHARPED: bool[12] = [false, true, false, true, false, false, true, false, tr
   false]
 
 proc label_cell(x: u8, y: u8) {              // a note row's name in the dark column: "C4" or "F#5", the picked one pointed at; the drum mode's lanes their icons
-  if pick == 3 {                             // the drums' six lanes: a lane's icon, the picked lane pointed at
+  if pick == 3 {                             // the drums' six lanes: a 16 x 16 icon, the picked lane pointed at
     let ry = y - 4
     var id: u8 = GROUND
-    if ry < 12 && (ry & 1) == 0 {
-      let lane = 5 - (ry >> 1)
-      if x == 0 { id = DRUM[lane] } else if x == 3 && lane == place { id = ARROW }
+    if ry >= 1 && ry <= 12 {
+      let r = ry - 1                         // the lane's two rows
+      let lane = 5 - (r >> 1)
+      if x < 2 { id = DRUM[lane * 4 + (r & 1) * 2 + x] } else if x == 3 && (r & 1) == 0 && lane == place {
+        id = ARROW
+      }
     }
     put(x, y, id)
     return

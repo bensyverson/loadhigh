@@ -69,18 +69,27 @@ class Cells(unittest.TestCase):
         self.assertEqual(rows(ui.band_cell(ui.BG_PLAIN, 0)), ["00000000"] * 8)
         self.assertEqual(rows(ui.band_cell(ui.BG_PLAIN, 2))[7], "33333333")   # a pill on the row's last line
 
-    def test_a_creature_views_note_is_a_four_pixel_pill(self):
+    def test_a_creature_views_note_is_a_six_pixel_pill(self):
         body = rows(ui.creature_cell(ui.CR_PLAIN, 0, 2))
-        self.assertEqual(body[2:6], ["33333333"] * 4)
-        self.assertEqual(body[6], "00000000")
+        self.assertEqual(body[1:7], ["33333333"] * 6)
+        self.assertEqual(body[0], "00000000")
+        self.assertEqual(body[7], "00000000")
         start = rows(ui.creature_cell(ui.CR_PLAIN, 0, 1))
-        self.assertEqual(start[2], "03333333")
-        self.assertEqual(start[3], "31133333")
+        self.assertEqual(start[1], "03333333")
+        self.assertEqual(start[2], "31133333")
+        self.assertEqual(start[6], "03333333")
         end = rows(ui.creature_cell(ui.CR_PLAIN, 0, 3))
-        self.assertEqual(end[2], "33333330")
+        self.assertEqual(end[1], "33333330")
+        self.assertEqual(end[6], "33333330")
         single = rows(ui.creature_cell(ui.CR_PLAIN, 0, 4))
-        self.assertEqual(single[2], "03333330")
-        self.assertEqual(single[3], "31133333")
+        self.assertEqual(single[1], "03333330")
+        self.assertEqual(single[2], "31133333")
+        self.assertEqual(single[6], "03333330")
+
+    def test_a_beat_runs_through_a_creature_views_note(self):
+        for part in (0, 1, 2, 3, 4):
+            tile = rows(ui.creature_cell(ui.CR_PLAIN, 1, part))
+            self.assertEqual([r[0] for r in tile], ["2"] * 8, part)
 
     def test_a_creature_views_note_row_has_no_rule(self):
         self.assertEqual(rows(ui.creature_cell(ui.CR_PLAIN, 0, 0))[7], "00000000")
@@ -120,25 +129,34 @@ class Cells(unittest.TestCase):
         self.assertTrue(g["pband"][0])
         self.assertEqual(len(g["pband"]), 64)
 
+    def test_the_drums_playhead_bar_is_at_the_foot_of_its_strip(self):
+        t, g = ui.build()
+        tile = rows(tile_of(t, g["bar_bottom"]))
+        self.assertEqual(tile[:6], ["00000000"] * 6)
+        self.assertEqual(tile[6:], ["22222222"] * 2)
+
 
 
 class Drums(unittest.TestCase):
-    """The drum editor's tiles: six icons from examples/music/art/drums.png, and the rule between
-    two lanes."""
+    """The drum editor's tiles: six 16 x 16 icons from examples/music/art/drums.png, four tiles
+    each, and the creature cells' beat bars for the lanes."""
 
     def test_the_six_icons_are_the_sheets_six_cells(self):
         t, g = ui.build()
-        self.assertEqual(len(g["drum"]), 6)
-        self.assertEqual(len(set(g["drum"])), 6)
+        self.assertEqual(len(g["drum"]), 24)
+        self.assertEqual(len(set(g["drum"])), 24)
         frames = ui.creature_art.drum_frames(ui.ART)
         for i, frame in enumerate(frames):
-            self.assertEqual(tile_of(t, g["drum"][i]), frame, ui.creature_art.DRUMS[i])
+            for j, tile in enumerate(ui.frame_tiles(frame)):
+                self.assertEqual(tile_of(t, g["drum"][i * 4 + j]), tile,
+                                 f"{ui.creature_art.DRUMS[i]} tile {j}")
 
-    def test_the_lane_rule_is_one_line_on_paper(self):
+    def test_the_lane_bars_are_the_creature_cells_beat(self):
         t, g = ui.build()
-        tile = rows(tile_of(t, g["rule"]))
-        self.assertEqual(tile[0], "22222222")
-        self.assertEqual(tile[1:], ["00000000"] * 7)
+        self.assertNotIn("rule", g)
+        tile = rows(tile_of(t, g["creature"][8]))   # a beat, no part
+        self.assertEqual([r[0] for r in tile], ["2"] * 8)
+        self.assertTrue(all(set(r[1:]) == {"0"} for r in tile))
 
     def test_a_drum_hit_is_a_one_step_pill_so_the_band_has_no_hit_cell_of_its_own(self):
         _, g = ui.build()
@@ -147,10 +165,10 @@ class Drums(unittest.TestCase):
         self.assertEqual(g["band"][32 + 17], 0)
         self.assertEqual(g["band"][32 + 18], 0)
 
-    def test_ui_ldh_names_the_icons_and_the_rule(self):
+    def test_ui_ldh_names_the_icons(self):
         text = ui.files(APP)[os.path.join(APP, "ui.ldh")]
-        self.assertIn("let DRUM: u8[6] = [", text)
-        self.assertIn("let RULE: u8 = ", text)
+        self.assertIn("let DRUM: u8[24] = [", text)
+        self.assertNotIn("let RULE", text)
 
 
 class Map(unittest.TestCase):

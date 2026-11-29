@@ -26,7 +26,7 @@ def mark(shade, at):
 
 
 def write_drums(art_dir, names=None):
-    """The drums' sheet: six 8 x 8 cells, each marked by its kit index on
+    """The drums' sheet: six 16 x 16 cells, each marked by its kit index on
     its first row, named by the chars file's last line."""
     frames = []
     for i in range(len(art.DRUMS)):
@@ -346,7 +346,7 @@ class Shifts(unittest.TestCase):
 
 
 class Drums(unittest.TestCase):
-    """drums.png: the six icons the drum editor's lanes show, one 8 x 8 cell
+    """drums.png: the six icons the drum editor's lanes show, one 16 x 16 cell
     each in std.sequencer's kit order."""
 
     def check(self, mutate):
@@ -369,20 +369,21 @@ class Drums(unittest.TestCase):
         self.assertEqual(art.drum_names(ART), art.DRUMS)
         frames = art.drum_frames(ART)
         self.assertEqual(len(frames), 6)
-        self.assertTrue(all(len(f) == 8 and all(len(r) == 8 for r in f) for f in frames))
+        self.assertTrue(all(len(f) == 16 and all(len(r) == 16 for r in f) for f in frames))
 
     def test_check_refuses_a_sheet_that_is_not_six_cells(self):
         def short(d):
-            art.write_frames(os.path.join(d, art.DRUM_FILE), [ [[0] * 8 for _ in range(8)] ] * 5)
+            art.write_frames(os.path.join(d, art.DRUM_FILE), [ [[0] * 16 for _ in range(16)] ] * 5)
         code, out = self.check(short)
         self.assertEqual(code, 1)
-        self.assertIn("FAIL drums.png: 40 x 8 is not a row of 6 x 8 cells", out)
+        self.assertIn("FAIL drums.png: 80 x 16 is not a row of 6 x 16 cells", out)
 
     def test_check_refuses_a_stray_color(self):
         def stray(d):
-            pixels = [art.CLEAR] * 48 * 8
-            pixels[3 * 8 + 3] = (255, 0, 0, 255)
-            art.write_png(os.path.join(d, art.DRUM_FILE), 48, 8, pixels)
+            width, height = art.DRUM_CELL * len(art.DRUMS), art.DRUM_CELL
+            pixels = [art.CLEAR] * width * height
+            pixels[3 * width + 3] = (255, 0, 0, 255)
+            art.write_png(os.path.join(d, art.DRUM_FILE), width, height, pixels)
         code, out = self.check(stray)
         self.assertEqual(code, 1)
         self.assertIn("colors outside the four shades", out)

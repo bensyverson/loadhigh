@@ -1506,7 +1506,7 @@ test M22 "paused, the drums' six lanes: A drops a hit in the picked lane and tak
   expect piece.patterns[0].parts[3].steps[0].note == 0
 }
 
-test M74 "the drum editor draws a lane's icon and a rule over its steps, the picked lane's arrow, and a hit as a pill in its lane" {
+test M74 "the drum editor draws a lane's 16 x 16 icon, its beat bars and a playhead strip, and a hit as a pill" {
   tick 2
   press down
   tick 1
@@ -1523,16 +1523,21 @@ test M74 "the drum editor draws a lane's icon and a rule over its steps, the pic
   press a                                    // the snare on step 1
   tick 40
   expect close
-  expect tile_at(stage, 0, 12) == K[DRUM[1]]  // the snare's lane, its icon row at map row 12
-  expect tile_at(stage, 0, 4) == K[DRUM[5]]   // the crash's at the top
-  expect tile_at(stage, 0, 14) == K[DRUM[0]]  // the kick's at the bottom
-  expect tile_at(stage, 3, 12) == K[ARROW]    // the picked lane, pointed at
-  expect tile_at(stage, 3, 4) == K[GROUND]    // and only that lane
-  expect tile_at(stage, 5, 12) == K[RULE]     // a rule over every lane's steps
-  expect tile_at(stage, 4, 13) == K[CREATURE[4]]   // the hit: a one-step pill on the lane's steps row
+  expect tile_at(stage, 0, 13) == K[DRUM[4]]  // the snare's lane: its icon's top left at map row 13
+  expect tile_at(stage, 1, 13) == K[DRUM[5]]  // top right
+  expect tile_at(stage, 0, 14) == K[DRUM[6]]  // bottom left
+  expect tile_at(stage, 1, 14) == K[DRUM[7]]  // bottom right
+  expect tile_at(stage, 0, 5) == K[DRUM[20]]  // the crash's at the top
+  expect tile_at(stage, 0, 15) == K[DRUM[0]]  // the kick's at the bottom
+  expect tile_at(stage, 3, 13) == K[ARROW]    // the picked lane, pointed at
+  expect tile_at(stage, 3, 5) == K[GROUND]    // and only that lane
+  expect tile_at(stage, 8, 13) == K[CREATURE[8]]   // a beat's bar runs through the icon row
+  expect tile_at(stage, 8, 14) == K[CREATURE[8]]   // and its step row
+  expect tile_at(stage, 4, 14) == K[CREATURE[4]]   // the hit: a one-step pill on the lane's steps row
   expect tile_at(stage, 5, 13) == K[CREATURE[0]]
-  expect tile_at(stage, 4, 5) == K[PCREATURE[0]]   // the playhead, over the top lane's steps
-  expect tile_at(stage, 4, 16) == K[CREATURE[0]]   // below the sixth lane: paper
+  expect tile_at(stage, 4, 4) == K[DBAR]            // the playhead, in its strip above the top lane
+  expect tile_at(stage, 5, 4) == K[CREATURE[0]]
+  expect tile_at(stage, 4, 17) == K[CREATURE[0]]   // below the sixth lane: paper
 }
 
 test M75 "the band view's drum roll draws the same six lanes: the kick's hit at the bottom row, the crash's at the top" {

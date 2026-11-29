@@ -14,8 +14,8 @@ checker types no `ui[k]` yet, so a `let` array of the kinds stands in for it.
 
 The tile art follows the mockup (project/mockups/music-app.umbra) in the shades 0 to 3, lightest
 to darkest: the band view's rows of sixteen 8-pixel steps, each 32 pixels tall (a note is a
-4-pixel pill on one of eight pitch levels, a drum hit a 4-pixel square); the creature view's 14
-rows of 8 (a note is a 4-pixel pill); the note names'
+4-pixel pill on one of eight pitch levels, a drum hit a 4-pixel pill); the creature view's 14
+rows of 8 (a note is a 6-pixel pill); the note names'
 glyphs and the voice and costume words from examples/music/fonts/labels.yaff; the song name and
 the creature names from names-14.png and the pattern numerals from numerals-20.png, light on the
 dark bar.
@@ -31,7 +31,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FONTS = os.path.join(ROOT, "examples", "music", "fonts")
 ART = os.path.join(ROOT, "examples", "music", "art")
 INK = (0x08, 0x18, 0x20)
-TILE_BUDGET = 230   # the scene's 256 background tiles, less the blank and the 25 glyphs the program's Options text numbers first
+TILE_BUDGET = 247   # the scene's 256 ids less the 9 the tileset starts at: the blank and the glyphs the ROM numbers
 
 LIGHT, MID, DARK, BLACK = 0, 1, 2, 3   # the mockup's four shades, paper to ink
 
@@ -171,11 +171,11 @@ CR_PARTS = 5            # none; a note's start, body and end; a one-step note
 def creature_cell(bg, beat, part):
     ground = LIGHT if bg == CR_PLAIN else MID
     tile = blank(ground)
-    if beat:
-        paint(tile, 0, 0, 1, 8, DARK)
     if part:
         kind = 1 if part == 1 else 0 if part == 2 else 2 if part == 3 else 3
-        pill(tile, 2, 4, BLACK, kind, ground, MID)
+        pill(tile, 1, 6, BLACK, kind, ground, MID)
+    if beat:                      # after the pill, so a beat's bar runs unbroken through a note
+        paint(tile, 0, 0, 1, 8, DARK)
     return tile
 
 
@@ -279,6 +279,13 @@ def full_dot(size, shade):
     return paint(blank(BLACK), pad, pad, size, size, shade)
 
 
+def frame_tiles(frame):
+    """A 16 x 16 frame's four 8 x 8 tiles in reading order: top left, top right, bottom left,
+    bottom right."""
+    return [[frame[ty + y][tx:tx + 8] for y in range(8)]
+            for ty in range(0, 16, 8) for tx in range(0, 16, 8)]
+
+
 
 def build():
     t = Tiles()
@@ -303,6 +310,9 @@ def build():
     g["bar_band"] = [t.add(barred(band_cell(bg, 0)), f"playhead bar band bg{bg}") for bg in (BG_PLAIN, BG_BEAT)]
     g["bar_creature"] = [t.add(barred(creature_cell(bg, beat, 0)), f"playhead bar creature bg{bg} beat{beat}")
                          for bg in (CR_PLAIN, CR_TONIC) for beat in (0, 1)]
+    # The drum mode's playhead sits in a strip above the lanes: its 2 px bar is at the strip's
+    # foot, beside the top lane rather than against the header.
+    g["bar_bottom"] = t.add(paint(blank(), 0, 6, 8, 2, DARK), "playhead bar footer")
     g["pband"] = [g["bar_band"][(i >> 5) & 1] if i < 64 else 0 for i in range(64)]
     g["pcreature"] = [g["bar_creature"][(bg << 1) | beat] if bg < 2 else 0
                       for bg in range(2) for beat in (0, 1) for p in range(8)]
@@ -323,11 +333,12 @@ def build():
     g["markcur"] = t.add(paint(blank(BLACK), 3, 0, 2, 8, LIGHT), "play mark cursor")
     g["bar"] = t.add(blank(BLACK), "bar")
     g["ground"] = t.add(blank(LIGHT), "portrait paper")   # the blank tile: the portrait is on paper
-    # The six drums' icons, from examples/music/art/drums.png (Ben's to retouch), and the rule
-    # that separates two lanes of the drum editor.
-    g["drum"] = [t.add(frame, f"drum {name}")
-                 for name, frame in zip(creature_art.DRUMS, creature_art.drum_frames(ART))]
-    g["rule"] = t.add(paint(blank(), 0, 0, 8, 1, DARK), "lane rule")
+    # The six drums' icons, from examples/music/art/drums.png (Ben's to retouch), four tiles each
+    # in reading order. The lane's beat bars are the creature cells' (beat, no part), so no rule
+    # tile is needed: the bars run unbroken through a lane's two rows.
+    g["drum"] = [t.add(tile, f"drum {name} tile {j}")
+                 for name, frame in zip(creature_art.DRUMS, creature_art.drum_frames(ART))
+                 for j, tile in enumerate(frame_tiles(frame))]
     # The creature view's base octave, light on the dark header: OCT and one digit (1 to 7).
     g["oct"] = [t.add(tile, f"octave word {i}") for i, tile in enumerate(label_run(labels, "OCT", 0, 2))]
     g["octave"] = [t.add(label_run(labels, str(d), 0, 1)[0], f"base octave {d}") for d in range(1, 8)]
@@ -483,8 +494,8 @@ def ldh_text(t, g):
            table("u8", "OCT", g["oct"], "the word OCT, light on the dark header"),
            table("u8", "OCTAVE", g["octave"], "the base octave's digit, 1 to 7"),
            table("u8", "DOTS", g["dots"], "pattern dot: shown large, own medium, untouched small"),
-           table("u8", "DRUM", g["drum"], "the six drums' icons, in the kit's order: kick, snare, closed hat, open hat, tom, crash"),
-           f"let RULE: u8 = {g['rule']}                             // the line between two lanes of the drum editor",
+           table("u8", "DRUM", g["drum"], "the six drums' icons, four tiles each in reading order: kick, snare, closed hat, open hat, tom, crash"),
+           f"let DBAR: u8 = {g['bar_bottom']}                             // the drum mode's playhead: 2 px at the foot of the strip above its lanes",
            *words_tables(g),
            *run_tables("role", g["role"], "a row's role, a word of the labels face: LEAD, HARMONY, BASS, DRUMS"),
            *run_tables("costume", g["costume"], "a trick's costume, after the role, in the kernel's Trick order"),

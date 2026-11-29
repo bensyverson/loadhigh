@@ -37,7 +37,7 @@ images ▸ dmg_palette). So a part cannot paint white over the creature. Shades
 1 to 3 are the DMG grays gbcli knows (#aaaaaa, #555555, #000000), so it reads
 them as exactly those shades.
 
-The band's drums have a sheet of their own, `drums.png`: one row of six 8 x 8
+The band's drums have a sheet of their own, `drums.png`: one row of six 16 x 16
 cells in std.sequencer's kit order, the names on `drums.chars.txt`'s last
 line. It is the source the app's tiles are made from (scripts/music_ui.py),
 not drawn here.
@@ -102,8 +102,8 @@ TRICKS = ["shades", "phones", "bowtie", "feather", "patch"]
 # The app's sprites and the family sheets each reads; each has its own slots.
 SPRITES = {"lead": "pulse", "harmony": "pulse", "bass": "wave", "drums": "noise"}
 # The band's six drums, in std.sequencer's kit order (05 ▸ The kernel, Revision 1965), one
-# 8 x 8 cell each in drums.png.
-DRUM_CELL = 8
+# 16 x 16 cell each in drums.png.
+DRUM_CELL = 16
 DRUMS = ["kick", "snare", "closed", "open", "tom", "crash"]
 DRUM_FILE = "drums.png"
 DRUM_CHARS = "drums.chars.txt"
@@ -272,7 +272,7 @@ def drum_names(art_dir):
 
 def drum_frames(art_dir):
     """The six drum icons as grids of shades, left to right, refusing a sheet
-    that is not six 8 x 8 cells of the four shades."""
+    that is not six 16 x 16 cells of the four shades."""
     width, height, pixels = read_png(os.path.join(art_dir, DRUM_FILE))
     if height != DRUM_CELL or width != DRUM_CELL * len(DRUMS):
         raise ValueError(f"{DRUM_FILE}: {width} x {height} is not a row of {len(DRUMS)} x {DRUM_CELL} cells")

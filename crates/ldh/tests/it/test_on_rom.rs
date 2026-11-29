@@ -308,8 +308,8 @@ fn prerelease_the_scroller_passes_on_both() {
 /// and loop, left and right in song mode, the twelfth dot and the number 12,
 /// and the ninth to twelfth patterns' save; M67 to M73, leaf L8OQkl: octave paging and
 /// its `OCT` header, a note above the window, and the portrait's paper with the name's
-/// margin; M74 to M76, leaf JRFIV2: the layer editor's icons, rules and pills, the
-/// band roll's six lanes (M75 calls `refresh`) and the drum notes 4 to 6 saved. A
+/// margin; M74 to M76, leaf JRFIV2: the drum editor's icons, beat bars and pills,
+/// the band roll's six lanes (M75 calls `refresh`) and the drum notes 4 to 6 saved. A
 /// sprite's part (M1, M10, M11, M14) and
 /// `power_cycle` (M13) run on both since leaf h22o4w; an array's elements
 /// since question 925 (a), compared every tick: M6 reads `tracks[0]`

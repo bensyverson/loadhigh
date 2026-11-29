@@ -499,12 +499,12 @@ fn prerelease_a_row_half_closes_its_mouth_between_notes() {
 }
 
 /// Each screen holds its own tileset, so a change streams the new scene's
-/// whole tileset at 7 tiles a tick behind the fade-out and the map draw:
-/// ldh-ir tile_slots.rs counts Stage 223, Chooser 175, Flair 223 and
-/// Options 115 tiles (`ldh budget --rom`, which scripts/music_screens.py
-/// keeps under the 255 a scene holds), and the interpreter's `loading`
-/// holds for them. The ticks from Select to a settled change are the
-/// tiles over 7, plus the fade-out and the map's draw, plus the fade-in.
+/// whole tileset at the stream limit, 4 tiles a tick, behind the fade-out and
+/// the map draw: ldh-ir tile_slots.rs counts Stage 244, Chooser 175, Flair 221
+/// and Options 115 tiles (`ldh budget --rom`, which scripts/music_screens.py
+/// keeps under the 255 a scene holds), and the interpreter's `loading` holds
+/// for them. The ticks from Select to a settled change are the tiles over 4,
+/// plus the fade-out and the map's draw, plus the fade-in.
 #[test]
 fn each_scene_changes_within_its_tileset_stream_and_the_fades() {
     let files = files();
@@ -517,9 +517,9 @@ fn each_scene_changes_within_its_tileset_stream_and_the_fades() {
     let per = b.tiles_share(profile.vram.tile_bytes, b.group_header) as usize;
     for (to, tiles) in [
         ("Chooser", 175),
-        ("Flair", 223),
+        ("Flair", 221),
         ("Options", 115),
-        ("Stage", 223),
+        ("Stage", 244),
     ] {
         w.press(Button::Select);
         let n = w.settle();
