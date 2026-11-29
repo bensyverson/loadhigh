@@ -461,7 +461,10 @@ fn choosers_right_waits_for_loading_and_its_look_for_the_stream() {
     // redraw (the name, the marks and the other pulse row's candidates).
     w.tick(2);
     let looks = &w.stream().sprites;
-    assert!(looks["lead"].pending, "40 tiles at a unit a tick take 20 ticks");
+    assert!(
+        looks["lead"].pending,
+        "40 tiles at a unit a tick take 20 ticks"
+    );
     let n = w.settle();
     assert_eq!(n, 16, "40 tiles at a unit (two) a tick: 4 + {n} is 20");
     let looks = &w.stream().sprites;
