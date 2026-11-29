@@ -1,7 +1,7 @@
 // ---- writing notes -----------------------------------------------------------------------
 
-fn top(v: sound.Voice) -> u8 {               // the highest place a voice takes: three drums, or TOP
-  if v == .noise { return 2 }
+fn top(v: sound.Voice) -> u8 {               // the highest place a voice takes: six drums, or TOP
+  if v == .noise { return 5 }
   return TOP
 }
 

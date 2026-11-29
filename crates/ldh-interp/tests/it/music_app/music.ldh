@@ -185,6 +185,26 @@ proc tap_in(i: u8, row: u8) {                // the note at `row` now, kept on t
 proc play_in(i: u8, row: u8) {               // paused: the note at `row` on the step the cursor stands on; one already there keeps its length, and a longer note's later step is left alone
   let r = i & 3
   let k = sequencer.within(clock.step, clock.size)
+  if r == 3 {                                // the drums: A toggles the picked lane's hit on this step, a hit of another drum giving way
+    var c: u8 = 0
+    if source < 8 { c = sequencer.cover(piece.patterns[source].parts[3], k, 16) } else {
+      c = sequencer.cover(later[source - 8].parts[3], k, 16)
+    }
+    var n: u8 = 0
+    if c != 0 {
+      if source < 8 { n = piece.patterns[source].parts[3].steps[c - 1].note } else {
+        n = later[source - 8].parts[3].steps[c - 1].note
+      }
+    }
+    if n == place + 1 {                      // the hit is under A: take it out
+      take_out(3, k)
+      grab = 0
+      return
+    }
+    tap_in(3, place)
+    grab = k + 1
+    return
+  }
   var c: u8 = 0
   if source < 8 { c = sequencer.cover(piece.patterns[source].parts[r], k, 16) } else {
     c = sequencer.cover(later[source - 8].parts[r], k, 16)
@@ -593,6 +613,7 @@ proc run() {                                 // every scene, every tick: the son
 
 fn editing() -> bool {                       // paused, A held on a note, or on a later step of a longer one: the arrows edit that note, and the cursor stays
   let k = (grab -| 1) & 15
+  if pick == 3 { return false }              // the drums: the arrows always move the lane and the step, and A toggles a hit
   if !(close && !clock.playing && held.a && grab != 0) { return false }
   if source < 8 { return piece.patterns[source].parts[pick].steps[k].note != 0 }
   return later[source - 8].parts[pick].steps[k].note != 0
@@ -613,7 +634,7 @@ proc stretch(forward: bool) {                // the note A took hold of: its end
   edited = edited | CBIT[pick & 3]
 }
 
-fn top_place() -> u8 { return sequencer.top(pick as sound.Voice) }   // the highest place the picked row takes: three for the drums
+fn top_place() -> u8 { return sequencer.top(pick as sound.Voice) }   // the highest place the picked row takes: five is the drums' sixth lane
 
 fn octave_places() -> u8 { return sequencer.size_of(piece.key.scale) }   // the places of one octave of the key's scale
 
@@ -658,7 +679,7 @@ scene Stage {
   every frame {
     run()
     if drawn && !loading && !leaving { paint_some() }    // a change of scene is loading: its stream has the frame
-    if close && held.a {
+    if close && held.a && pick != 3 {        // a drum hit is one step: the drums have nothing to grow
       if clock.playing {                     // paused, the note keeps the length the arrows give it
         if shown < 8 {
           sequencer.hold(&piece.patterns[shown].parts[pick], tracks[pick], clock)   // the pattern its tap claimed
@@ -1425,7 +1446,7 @@ test M21 "paused, a note moved by up and down stops at the voice's top place and
   expect place == 1
 }
 
-test M22 "paused, the drums' notes move only among the kit's three" {
+test M22 "paused, the drums' six lanes: A drops a hit in the picked lane and takes it out again, and the arrows move the lane without moving the hit" {
   tick 2
   press down
   tick 1
@@ -1441,23 +1462,105 @@ test M22 "paused, the drums' notes move only among the kit's three" {
   expect close
   set place = 1
   set clock.step = 0
-  hold a until piece.patterns[0].parts[3].steps[0].note == 2 within 3
+  press a                                    // an empty step: A drops the snare there
+  tick 1
+  expect piece.patterns[0].parts[3].steps[0].note == 2
+  press a                                    // the same lane again: A takes it out
+  tick 2
+  expect piece.patterns[0].parts[3].steps[0].note == 0
+  press a
+  tick 1
+  expect piece.patterns[0].parts[3].steps[0].note == 2
+  press up                                   // the lane moves; the hit stays on its step
+  tick 1
+  expect place == 2 && piece.patterns[0].parts[3].steps[0].note == 2
   press up
   tick 1
-  expect piece.patterns[0].parts[3].steps[0].note == 3
-  expect place == 2
   press up
   tick 1
-  expect piece.patterns[0].parts[3].steps[0].note == 3
-  expect place == 2
+  press up
+  tick 1
+  expect place == 5
+  press up
+  tick 1
+  expect place == 5                          // the sixth lane is the top
+  press a                                    // another drum's hit gives way to this lane's
+  tick 1
+  expect piece.patterns[0].parts[3].steps[0].note == 6
   press down
   tick 1
   press down
   tick 1
   press down
+  tick 1
+  press down
+  tick 1
+  press down
+  tick 1
+  expect place == 0
+  press a
   tick 1
   expect piece.patterns[0].parts[3].steps[0].note == 1
-  expect place == 0
+  press b                                    // B takes the hit out
+  tick 1
+  expect piece.patterns[0].parts[3].steps[0].note == 0
+}
+
+test M74 "the drum editor draws a lane's icon and a rule over its steps, the picked lane's arrow, and a hit as a pill in its lane" {
+  tick 2
+  press down
+  tick 1
+  press down
+  tick 1
+  press down
+  tick 1
+  press start
+  tick 1
+  press a                                    // the drums' view
+  tick 1
+  set place = 1
+  set clock.step = 0
+  press a                                    // the snare on step 1
+  tick 40
+  expect close
+  expect tile_at(stage, 0, 12) == K[DRUM[1]]  // the snare's lane, its icon row at map row 12
+  expect tile_at(stage, 0, 4) == K[DRUM[5]]   // the crash's at the top
+  expect tile_at(stage, 0, 14) == K[DRUM[0]]  // the kick's at the bottom
+  expect tile_at(stage, 3, 12) == K[ARROW]    // the picked lane, pointed at
+  expect tile_at(stage, 3, 4) == K[GROUND]    // and only that lane
+  expect tile_at(stage, 5, 12) == K[RULE]     // a rule over every lane's steps
+  expect tile_at(stage, 4, 13) == K[CREATURE[4]]   // the hit: a one-step pill on the lane's steps row
+  expect tile_at(stage, 5, 13) == K[CREATURE[0]]
+  expect tile_at(stage, 4, 5) == K[PCREATURE[0]]   // the playhead, over the top lane's steps
+  expect tile_at(stage, 4, 16) == K[CREATURE[0]]   // below the sixth lane: paper
+}
+
+test M75 "the band view's drum roll draws the same six lanes: the kick's hit at the bottom row, the crash's at the top" {
+  tick 60
+  set piece.patterns[0].parts[3].steps[0].note = 1
+  set piece.patterns[0].parts[3].steps[0].len = 1
+  set piece.patterns[0].parts[3].steps[1].note = 6
+  set piece.patterns[0].parts[3].steps[1].len = 1
+  for i in 0..4 { refresh(i) }
+  tick 20
+  expect tile_at(stage, 4, 14) == K[BAND[14]]     // the kick, on the bottom lane
+  expect tile_at(stage, 5, 17) == K[BAND[13]]     // the crash, on the top
+  expect tile_at(stage, 4, 17) == K[BAND[0]]
+  expect tile_at(stage, 5, 14) == K[BAND[0]]
+}
+
+test M76 "the drum notes 4 to 6 are stored and saved like any other, and an old song's 1 to 3 keep their bytes" {
+  tick 2
+  set piece.patterns[0].parts[3].steps[0].note = 4
+  set piece.patterns[0].parts[3].steps[0].len = 1
+  set piece.patterns[0].parts[3].steps[1].note = 6
+  set piece.patterns[0].parts[3].steps[1].len = 1
+  press start
+  tick 1
+  power_cycle
+  tick 2
+  expect piece.patterns[0].parts[3].steps[0].note == 4
+  expect piece.patterns[0].parts[3].steps[1].note == 6
 }
 
 test M23 "paused, B takes out the note under a held A, and the arrows walk again" {
@@ -2873,7 +2976,7 @@ test M71 "the label column follows the page: its bottom row names the base octav
   expect seen[17 * 20 + 1] == LABEL[45]            // the picked C5's digit, style 2
 }
 
-test M72 "opening the drums after a pulse row's page fits their three places" {
+test M72 "opening the drums after a pulse row's page fits their six lanes" {
   tick 2
   press start
   tick 1
@@ -2893,7 +2996,7 @@ test M72 "opening the drums after a pulse row's page fits their three places" {
   expect pick == 3
   press a
   tick 1
-  expect close && place == 2 && base == 0
+  expect close && place == 5 && base == 0
 }
 
 test M73 "a note moved above the window's top row scrolls the view by a row" {

@@ -76,11 +76,7 @@ var wx: u8 = 0                               // the column on the map, and in pr
 var cy: u8 = 0
 var cat: u16 = 0
 var ci: u8 = 0
-var wbg: u8 = 0                              // the column's tint in the band view; in the creature view the picked note's place plus 1, which of its steps it is
-var cn: u8 = 0
-var chd: bool = false
-var cpart: u8 = 0
-var c8: u8 = 0                               // and the beat's mark
+var wbg: u8 = 0                              // the column's tint in the band view
 var sy: u8 = 255                             // the side in progress: its row and next cell
 var sx: u8 = 0
 var ry: u8 = 255                             // the row in progress: its row and next cell
@@ -129,8 +125,8 @@ proc cells(i: u8, k: u8, n: u8, f: u8) {     // creature i's step k holds note n
   bc[b + 32] = 0
   bc[b + 48] = 0
   if n == 0 { return }
-  if i == 3 {                                // a drum hit is a square on its step, in the lane of its sound
-    if (f & 1) != 0 && n < 4 { bc[b + ((4 - n) << 4)] = 17 + dim }
+  if i == 3 {                                // a drum hit is a one-step pill in the lane of its sound: six lanes four pixels apart, the kick lowest
+    if (f & 1) != 0 && n < 7 { bc[b + ((n >> 1) << 4)] = 13 + (dim << 1) + (n & 1) }
   } else {
     let kind = (if (f & 1) != 0 { 1 } else { 0 }) + (if (f & 2) != 0 { 2 } else { 0 })   // body, start, end, single
     let top = ((32 -| n) >> 2) << 2           // eight levels four pixels apart: a pill always fits its tile row
@@ -280,11 +276,16 @@ proc watch() {                               // every tick: what the song or the
     if close { need = ALL_ROWS }             // the labels, the tonic and the notes all move
   }
   if place != place_seen {
-    if place_seen >= base_seen && place_seen < base_seen + 14 {
-      side = side | ((1 as u32) << (17 - (place_seen - base_seen)))
-    }
-    if place >= base_seen && place < base_seen + 14 {
-      side = side | ((1 as u32) << (17 - (place - base_seen)))
+    if close && pick == 3 {                  // the drum mode's arrow moves between lanes, two rows apart
+      if place_seen < 6 { side = side | ((1 as u32) << (4 + 2 * (5 - place_seen))) }
+      if place < 6 { side = side | ((1 as u32) << (4 + 2 * (5 - place))) }
+    } else {
+      if place_seen >= base_seen && place_seen < base_seen + 14 {
+        side = side | ((1 as u32) << (17 - (place_seen - base_seen)))
+      }
+      if place >= base_seen && place < base_seen + 14 {
+        side = side | ((1 as u32) << (17 - (place - base_seen)))
+      }
     }
     place_seen = place
   }
@@ -316,7 +317,9 @@ proc put(x: u8, y: u8, id: u8) {
   put_at(x, y, ((y as u16) << 4) + ((y as u16) << 2) + (x as u16), id)
 }
 
-fn creature_id(p: u8, k: u8) -> u8 {         // the creature view's roll cell of the picked creature, note row p, step k
+fn roll_id(ry: u8, k: u8) -> u8 {            // the creature view's cell of screen row ry (0 the top), step k
+  if pick == 3 { return drum_id(ry, k) }     // the drums' six lanes, not a piano roll
+  let p = 13 - ry
   var bg: u8 = 0
   if ton[base + p] { bg = 16 }
   if k > 0 && (k & 3) == 0 { bg += 8 }
@@ -327,6 +330,21 @@ fn creature_id(p: u8, k: u8) -> u8 {         // the creature view's roll cell of
     part = if f == 3 { 4 } else if f == 1 { 1 } else if f == 2 { 3 } else { 2 }
   }
   if p == 13 && k == tc { return PCREATURE[bg + part] }   // the playhead's bar, in the sequence's first row
+  return CREATURE[bg + part]
+}
+
+// The drum mode: six lanes of two rows each, the crash's at the top and the kick's at the bottom,
+// a lane's icon row over its steps. Sixteen pixels a lane leave the roll's last two rows paper.
+fn drum_id(ry: u8, k: u8) -> u8 {
+  if ry >= 12 { return CREATURE[0] }         // below the sixth lane: paper
+  if (ry & 1) == 0 { return RULE }           // the lane's icon row: a rule across its steps
+  let lane = 5 - (ry >> 1)
+  let b = (pick << 4) + k
+  var bg: u8 = 0
+  if k > 0 && (k & 3) == 0 { bg = 8 }
+  var part: u8 = 0
+  if nt[b] == lane + 1 && (fl[b] & 1) != 0 { part = 4 }   // a hit shows on its first step only, as the band's roll shows it
+  if ry == 1 && k == tc { return PCREATURE[bg + part] }   // the playhead, over the top lane's steps
   return CREATURE[bg + part]
 }
 
@@ -369,11 +387,12 @@ proc paint_playhead() {                      // the bar's move, first, so every 
     pu = tc
     tc = ph
   }
+  let py: u8 = if pick == 3 { 1 } else { 0 }   // the drum mode's bar is over the top lane's steps, where a screen row of paper would hide it
   if spent < write_to {
-    if close { put(4 + tc, 4, creature_id(13, tc)) } else { put(4 + tc, 2, band_id(0, 0, tc)) }
+    if close { put(4 + tc, 4 + py, roll_id(py, tc)) } else { put(4 + tc, 2, band_id(0, 0, tc)) }
   }
   if pu != 255 && pu != tc && spent < write_to {
-    if close { put(4 + pu, 4, creature_id(13, pu)) } else { put(4 + pu, 2, band_id(0, 0, pu)) }
+    if close { put(4 + pu, 4 + py, roll_id(py, pu)) } else { put(4 + pu, 2, band_id(0, 0, pu)) }
     pu = 255
   }
   if pu == 255 { pw = false }                // a budget of 0 or 1 leaves it to the next tick; the new cell is written first so the bar never blinks out
@@ -386,12 +405,6 @@ proc paint_columns() {                       // the columns to draw, while the t
       if wk == 255 { return }
       wx = 4 + wk
       if close {
-        let b = (pick << 4) + wk
-        let f = fl[b]
-        cn = nt[b]
-        cpart = if f == 3 { 4 } else if f == 1 { 1 } else if f == 2 { 3 } else { 2 }
-        c8 = if wk > 0 && (wk & 3) == 0 { 8 } else { 0 }
-        chd = wk == tc
         cy = 4
         cat = 80 + (wx as u16)
       } else {
@@ -399,12 +412,7 @@ proc paint_columns() {                       // the columns to draw, while the t
       }
     }
     if close {
-      let p = 13 - wt
-      var bg: u8 = if ton[base + p] { 16 } else { 0 }
-      bg += c8
-      if cn == base + p + 1 { bg += cpart }
-      let id: u8 = if chd && p == 13 { PCREATURE[bg] } else { CREATURE[bg] }
-      put_at(wx, cy, cat, id)
+      put_at(wx, cy, cat, roll_id(wt, wk))
       cy += 1
       cat += 20
       wt += 1
@@ -507,7 +515,7 @@ proc header_cell(x: u8, y: u8) {             // the creature view's rows 0 to 3
     } else if x >= hcost && x - hcost < COSTUME_LEN[hc] {
       id = COSTUME[COSTUME_AT[hc] + x - hcost]
     }
-  } else if y == 3 && x >= 5 && x < 8 {      // the base octave: OCT and its digit
+  } else if y == 3 && x >= 5 && x < 8 && pick != 3 {   // the base octave: OCT and its digit; the drum mode has none
     id = if x < 7 { OCT[x - 5] } else { OCTAVE[base_octave() -| 1] }
   }
   put(x, y, id)
@@ -517,7 +525,17 @@ let LETTER: u8[12] = [3, 3, 4, 4, 5, 6, 6, 7, 7, 1, 1, 2]    // a note's letter 
 let SHARPED: bool[12] = [false, true, false, true, false, false, true, false, true, false, true,
   false]
 
-proc label_cell(x: u8, y: u8) {              // a note row's name in the dark column: "C4" or "F#5", the picked one pointed at
+proc label_cell(x: u8, y: u8) {              // a note row's name in the dark column: "C4" or "F#5", the picked one pointed at; the drum mode's lanes their icons
+  if pick == 3 {                             // the drums' six lanes: a lane's icon, the picked lane pointed at
+    let ry = y - 4
+    var id: u8 = GROUND
+    if ry < 12 && (ry & 1) == 0 {
+      let lane = 5 - (ry >> 1)
+      if x == 0 { id = DRUM[lane] } else if x == 3 && lane == place { id = ARROW }
+    }
+    put(x, y, id)
+    return
+  }
   if lb_y != y {                             // its four cells are made once a tick
     lb_y = y
     let p = base + (17 - y)
@@ -546,7 +564,7 @@ proc cell(x: u8, y: u8) {                    // the cell at column x of map row 
     } else if x < 4 {
       label_cell(x, y)
     } else {
-      put(x, y, creature_id(17 - y, x - 4))
+      put(x, y, roll_id(y - 4, x - 4))
     }
   } else if y < 2 {
     banner_cell(x, y)

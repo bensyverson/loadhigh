@@ -171,7 +171,21 @@ proc sing(inout t: Track, inst: Inst, part: Part, v: sound.Voice) {   // strike 
     sound.wave(wave_level(e.level), p, inst.length)
   }
   if v == .noise {
-    let d = inst.kit[clamp(t.note, 1, 3) -| 1]
+    var d = inst.kit[clamp(t.note, 1, 3) -| 1]
+    if t.note == 4 {                         // the open hat: the closed hat's rate held longer
+      d = inst.kit[2]
+      d.length = min(d.length +| 24, 60)
+    }
+    if t.note == 5 {                         // the tom: the snare's rate a little lower, a short ring
+      d = inst.kit[1]
+      d.rate = max(d.rate -| 5, SLOWEST)
+      d.length = min(d.length +| 12, 34)
+    }
+    if t.note == 6 {                         // the crash: the closed hat's rate, the longest
+      d = inst.kit[2]
+      d.pace = 1
+      d.length = min(d.length +| 42, 60)
+    }
     sound.noise(min(part.timbre, 1) as sound.Hiss, sound.Env(level: e.level, way: .down, pace: d.pace), max(d.rate, SLOWEST), d.length)
   }
 }

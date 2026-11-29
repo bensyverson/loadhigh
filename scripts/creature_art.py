@@ -37,9 +37,15 @@ images ▸ dmg_palette). So a part cannot paint white over the creature. Shades
 1 to 3 are the DMG grays gbcli knows (#aaaaaa, #555555, #000000), so it reads
 them as exactly those shades.
 
+The band's drums have a sheet of their own, `drums.png`: one row of six 8 x 8
+cells in std.sequencer's kit order, the names on `drums.chars.txt`'s last
+line. It is the source the app's tiles are made from (scripts/music_ui.py),
+not drawn here.
+
 `check` fails unless every PNG in ART_DIR is a row of whole frames of its
-kind's size holding only those four pixel values, and every creature with
-sheets has all four with the right frame counts. It prints each sheet's
+kind's size holding only those four pixel values, every creature with
+sheets has all four with the right frame counts, and the drum sheet is the
+six cells its chars file names. It prints each sheet's
 distinct non-blank 8 x 8 tiles (no flips) and what the build stores for the
 poses the program declares (09 ▸ Sprite parts, Revision 25): per creature,
 the distinct composed 8 x 16 units under every hat and trick, shifted as the
@@ -95,6 +101,12 @@ HATS = {
 TRICKS = ["shades", "phones", "bowtie", "feather", "patch"]
 # The app's sprites and the family sheets each reads; each has its own slots.
 SPRITES = {"lead": "pulse", "harmony": "pulse", "bass": "wave", "drums": "noise"}
+# The band's six drums, in std.sequencer's kit order (05 ▸ The kernel, Revision 1965), one
+# 8 x 8 cell each in drums.png.
+DRUM_CELL = 8
+DRUMS = ["kick", "snare", "closed", "open", "tom", "crash"]
+DRUM_FILE = "drums.png"
+DRUM_CHARS = "drums.chars.txt"
 CLEAR = (255, 255, 255, 0)
 SHADES = {0: CLEAR, 1: (170, 170, 170, 255), 2: (85, 85, 85, 255), 3: (0, 0, 0, 255)}
 ALLOWED = set(SHADES.values())
@@ -249,6 +261,25 @@ def cmd_grids(grid_dir, art_dir):
                 raise ValueError(f"{file}: drafts {present} leave a gap in {stems}")
             write_frames(os.path.join(art_dir, file), [read_grid(os.path.join(grid_dir, s + ".txt")) for s in present])
             print(f"{file}  {len(present)} frames")
+
+
+def drum_names(art_dir):
+    """The drum sheet's six names, as its chars file's last line gives them."""
+    with open(os.path.join(art_dir, DRUM_CHARS)) as f:
+        lines = [line.strip() for line in f if line.strip() and not line.startswith("#")]
+    return lines[-1].split()
+
+
+def drum_frames(art_dir):
+    """The six drum icons as grids of shades, left to right, refusing a sheet
+    that is not six 8 x 8 cells of the four shades."""
+    width, height, pixels = read_png(os.path.join(art_dir, DRUM_FILE))
+    if height != DRUM_CELL or width != DRUM_CELL * len(DRUMS):
+        raise ValueError(f"{DRUM_FILE}: {width} x {height} is not a row of {len(DRUMS)} x {DRUM_CELL} cells")
+    strays = {p for p in pixels if p not in ALLOWED and p[3] != 0}
+    if strays:
+        raise ValueError(f"{DRUM_FILE}: {len(strays)} colors outside the four shades, e.g. {sorted(strays)[0]}")
+    return frames_of(width, DRUM_CELL, pixels)
 
 
 def frames_of(width, height, pixels):
@@ -489,6 +520,22 @@ def cmd_check(art_dir):
                   f"(who {t['who']}, hat {t['hat']}, trick {t['trick']})")
         sprites = ", ".join(f"{s} {f}" for s, f in SPRITES.items())
         print(f"band ({sprites}): {band} tiles of the 128 objects have to themselves")
+    known.add(DRUM_FILE)
+    if DRUM_FILE not in files:
+        failures += 1
+        print(f"FAIL {DRUM_FILE}: the drums' sheet is missing")
+    else:
+        try:
+            names = drum_names(art_dir)
+            if names != DRUMS:
+                raise ValueError(f"{DRUM_CHARS}: {names}, not the kit's {DRUMS}")
+            frames = drum_frames(art_dir)
+        except (OSError, ValueError) as e:
+            failures += 1
+            print(f"FAIL {e}")
+        else:
+            distinct = {t for f in frames for t in tiles(f) if any(t)}
+            print(f"ok   {DRUM_FILE}: {len(frames)} drums, {len(distinct)} distinct tiles")
     for file in sorted(files - known):
         failures += 1
         print(f"FAIL {file}: not a sheet of any creature in the roster")
@@ -535,6 +582,10 @@ def cmd_sheet(art_dir, out_png, scale=3):
         if os.path.exists(path):
             cells.append(frames_of(*read_png(path))[0])
         rows.append((name, cells))
+    try:
+        rows.append(("drums", drum_frames(art_dir)))
+    except (OSError, ValueError):
+        pass
     gap, caption = 6, 16
     cell = FRAME * scale + gap
     columns = max(len(cells) for _, cells in rows)
@@ -556,8 +607,9 @@ def cmd_sheet(art_dir, out_png, scale=3):
                     for sy in range(scale):
                         for sx in range(scale):
                             dot(x0 + x * scale + sx, y0 + y * scale + sy, color)
-            for x in range(FRAME * scale):  # a hairline under each cell marks its edge
-                dot(x0 + x, y0 + FRAME * scale, (220, 220, 220, 255))
+            size = len(grid) * scale
+            for x in range(size):  # a hairline under each cell marks its edge
+                dot(x0 + x, y0 + size, (220, 220, 220, 255))
         ty = y0 + FRAME * scale + 4
         for c, ch in enumerate(name.upper()):
             for b, bit in enumerate(GLYPHS.get(ch, GLYPHS[" "])):

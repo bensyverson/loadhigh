@@ -114,6 +114,37 @@ test N4 "a kit rate below 32 is raised to 32" {
   expect sound.image[16] == 0x57
 }
 
+// The three drums past a kit's three are held from them, so a saved instrument's kit keeps its
+// three (Revision 1965): Stripey's kit is 36, 46 and 56 with lengths 24, 0 and 6.
+let STRIPEY: sequencer.Inst = sequencer.Inst(kit: [sequencer.Drum(rate: 36, pace: 1, length: 24), sequencer.Drum(rate: 46, pace: 2, length: 0), sequencer.Drum(rate: 56, pace: 1, length: 6)])
+
+test N5 "the fourth drum is the open hat: the closed hat's rate held twenty-four longer" {
+  tick 1
+  band(3, STRIPEY, 3)
+  ticks(1)
+  expect sound.image[16] == 3                // rate 56: r 3, s 0, as the closed hat
+  expect sound.image[14] == 34               // 64 - 30, where the closed hat is 58
+}
+
+test N6 "the fifth and sixth drums are the tom, the snare's rate a little lower, and the crash, the hat's rate longest" {
+  tick 1
+  band(3, STRIPEY, 4)
+  ticks(1)
+  expect sound.image[16] == 0x36             // rate 41: s 3, r 6
+  expect sound.image[14] == 52               // 64 - 12
+  band(3, STRIPEY, 5)
+  ticks(1)
+  expect sound.image[16] == 3                // the closed hat's rate
+  expect sound.image[14] == 16               // 64 - 48
+}
+
+test N7 "the noise voice's top place is the sixth drum: a seventh clamps to it" {
+  tick 1
+  expect sequencer.top(.noise) == 5
+  sequencer.put(&patterns[0].parts[3], 16, .noise, 1, 9, 1)
+  expect patterns[0].parts[3].steps[1].note == 6
+}
+
 // ---- the wobble ------------------------------------------------------------------------
 
 test W1 "wobble 2 moves the pitch an eighth of a semitone on its second tick" {
@@ -322,13 +353,13 @@ test C4 "a note written at a short bar's last step ends one reaching across the 
   expect sequencer.cover(patterns[0].parts[0], 1, 6) == 0
 }
 
-test C5 "a place above TOP is kept at TOP, and a drum at the hat" {
+test C5 "a place above TOP is kept at TOP, and a drum above the sixth at the sixth" {
   tick 1
   fresh_song()
   sequencer.put(&patterns[0].parts[0], 16, .pulse1, 0, 200, 1)
   sequencer.put(&patterns[0].parts[3], 16, .noise, 0, 9, 1)
   expect patterns[0].parts[0].steps[0].note == sequencer.TOP + 1
-  expect patterns[0].parts[3].steps[0].note == 3
+  expect patterns[0].parts[3].steps[0].note == 6
 }
 
 test C6 "a clock left at zeros plays sixteen steps at 120 beats a minute" {
@@ -513,7 +544,7 @@ test C17 "repitch moves a note to a place, keeping its step and length, within t
   expect patterns[0].parts[0].steps[4].note == sequencer.TOP + 1
   sequencer.put(&patterns[0].parts[3], 16, .noise, 1, 0, 2)
   sequencer.repitch(&patterns[0].parts[3], 16, .noise, 1, 9)
-  expect patterns[0].parts[3].steps[1].note == 3             // a drum, at the hat
+  expect patterns[0].parts[3].steps[1].note == 6             // a drum, past the sixth: the crash
   expect patterns[0].parts[3].steps[1].len == 2
   sequencer.repitch(&patterns[0].parts[0], 16, .pulse1, 7, 3)   // nothing on step 7
   expect patterns[0].parts[0].steps[7].note == 0

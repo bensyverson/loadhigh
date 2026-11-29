@@ -29,6 +29,7 @@ import creature_art  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FONTS = os.path.join(ROOT, "examples", "music", "fonts")
+ART = os.path.join(ROOT, "examples", "music", "art")
 INK = (0x08, 0x18, 0x20)
 TILE_BUDGET = 230   # the scene's 256 background tiles, less the blank and the 25 glyphs the program's Options text numbers first
 
@@ -100,7 +101,7 @@ class Tiles:
 # ---- the band view's roll: a cell is a step wide and an eighth of a row's 32 pixels tall -------
 
 BG_PLAIN, BG_BEAT, BG_LIT = 0, 1, 2
-BAND_CONTENTS = 19      # none; 16 note cells; a drum hit; a dim one
+BAND_CONTENTS = 17      # none; 16 note cells; a drum hit is a one-step pill on its lane, which the note cells hold
 
 # A note cell: content 1 to 16 is 1 + kind * 4 + dim * 2 + q, where kind is body, start, end or
 # single, dim a resting creature's note, and q (0 or 1) the note's 4-pixel level within the tile
@@ -110,7 +111,7 @@ PILL_KINDS = 4
 
 def band_reaches():
     """The (bg, content) cells draw.ldh's band roll can ask for: every note kind at either level,
-    pale or dim, on a plain or a beat cell, and the two drum hits."""
+    pale or dim, on a plain or a beat cell. A drum hit is a one-step pill, so it is among them."""
     cells = set()
     for bg in range(2):
         cells.add((bg, 0))
@@ -118,7 +119,6 @@ def band_reaches():
             for kind in range(PILL_KINDS):
                 for dim in range(2):
                     cells.add((bg, 1 + kind * 4 + dim * 2 + q))
-        cells.update({(bg, 17), (bg, 18)})
     return cells
 
 
@@ -323,6 +323,11 @@ def build():
     g["markcur"] = t.add(paint(blank(BLACK), 3, 0, 2, 8, LIGHT), "play mark cursor")
     g["bar"] = t.add(blank(BLACK), "bar")
     g["ground"] = t.add(blank(LIGHT), "portrait paper")   # the blank tile: the portrait is on paper
+    # The six drums' icons, from examples/music/art/drums.png (Ben's to retouch), and the rule
+    # that separates two lanes of the drum editor.
+    g["drum"] = [t.add(frame, f"drum {name}")
+                 for name, frame in zip(creature_art.DRUMS, creature_art.drum_frames(ART))]
+    g["rule"] = t.add(paint(blank(), 0, 0, 8, 1, DARK), "lane rule")
     # The creature view's base octave, light on the dark header: OCT and one digit (1 to 7).
     g["oct"] = [t.add(tile, f"octave word {i}") for i, tile in enumerate(label_run(labels, "OCT", 0, 2))]
     g["octave"] = [t.add(label_run(labels, str(d), 0, 1)[0], f"base octave {d}") for d in range(1, 8)]
@@ -478,6 +483,8 @@ def ldh_text(t, g):
            table("u8", "OCT", g["oct"], "the word OCT, light on the dark header"),
            table("u8", "OCTAVE", g["octave"], "the base octave's digit, 1 to 7"),
            table("u8", "DOTS", g["dots"], "pattern dot: shown large, own medium, untouched small"),
+           table("u8", "DRUM", g["drum"], "the six drums' icons, in the kit's order: kick, snare, closed hat, open hat, tom, crash"),
+           f"let RULE: u8 = {g['rule']}                             // the line between two lanes of the drum editor",
            *words_tables(g),
            *run_tables("role", g["role"], "a row's role, a word of the labels face: LEAD, HARMONY, BASS, DRUMS"),
            *run_tables("costume", g["costume"], "a trick's costume, after the role, in the kernel's Trick order"),

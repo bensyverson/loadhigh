@@ -25,10 +25,23 @@ def mark(shade, at):
     return grid
 
 
+def write_drums(art_dir, names=None):
+    """The drums' sheet: six 8 x 8 cells, each marked by its kit index on
+    its first row, named by the chars file's last line."""
+    frames = []
+    for i in range(len(art.DRUMS)):
+        grid = [[0] * art.DRUM_CELL for _ in range(art.DRUM_CELL)]
+        grid[0][i] = 1 + i % 3
+        frames.append(grid)
+    art.write_frames(os.path.join(art_dir, art.DRUM_FILE), frames)
+    with open(os.path.join(art_dir, art.DRUM_CHARS), "w") as f:
+        f.write("# the drums\n" + " ".join(names or art.DRUMS) + "\n")
+
+
 def write_creatures(art_dir):
     """Every creature's sheets, each frame marked by where its pixel sits:
     the creature's index in the roster on row 0's column, the frame's index
-    in its shade."""
+    in its shade; and the drums' sheet beside them."""
     for k, name in enumerate(art.ROSTER):
         family = art.FAMILY_OF[name]
         art.write_frames(os.path.join(art_dir, f"{name}.png"), [mark(1 + i, k) for i in range(len(art.POSES))])
@@ -36,6 +49,7 @@ def write_creatures(art_dir):
                          [mark(1 + i % 3, k) for i in range(len(art.HATS[family]))])
         art.write_frames(os.path.join(art_dir, f"{name}-tricks.png"),
                          [mark(1 + i % 3, k) for i in range(len(art.TRICKS))])
+    write_drums(art_dir)
 
 
 def cell(path, row, col):
@@ -329,6 +343,59 @@ class Shifts(unittest.TestCase):
             with contextlib.redirect_stdout(out):
                 art.cmd_assemble(d, os.path.join(d, "out"))
         self.assertIn("NOTE froggy: shifts are not in the assembled sheets", out.getvalue())
+
+
+class Drums(unittest.TestCase):
+    """drums.png: the six icons the drum editor's lanes show, one 8 x 8 cell
+    each in std.sequencer's kit order."""
+
+    def check(self, mutate):
+        with tempfile.TemporaryDirectory() as d:
+            write_creatures(d)
+            for name in art.ROSTER:
+                art.write_frames(os.path.join(d, f"{name}-chooser.png"), [[[0] * 16 for _ in range(16)]])
+            mutate(d)
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                code = art.cmd_check(d)
+            return code, out.getvalue()
+
+    def test_check_passes_the_sheet_and_names_its_tiles(self):
+        code, out = self.check(lambda d: None)
+        self.assertEqual(code, 0, out)
+        self.assertIn("ok   drums.png: 6 drums, 6 distinct tiles", out)
+
+    def test_the_six_cells_are_the_six_names(self):
+        self.assertEqual(art.drum_names(ART), art.DRUMS)
+        frames = art.drum_frames(ART)
+        self.assertEqual(len(frames), 6)
+        self.assertTrue(all(len(f) == 8 and all(len(r) == 8 for r in f) for f in frames))
+
+    def test_check_refuses_a_sheet_that_is_not_six_cells(self):
+        def short(d):
+            art.write_frames(os.path.join(d, art.DRUM_FILE), [ [[0] * 8 for _ in range(8)] ] * 5)
+        code, out = self.check(short)
+        self.assertEqual(code, 1)
+        self.assertIn("FAIL drums.png: 40 x 8 is not a row of 6 x 8 cells", out)
+
+    def test_check_refuses_a_stray_color(self):
+        def stray(d):
+            pixels = [art.CLEAR] * 48 * 8
+            pixels[3 * 8 + 3] = (255, 0, 0, 255)
+            art.write_png(os.path.join(d, art.DRUM_FILE), 48, 8, pixels)
+        code, out = self.check(stray)
+        self.assertEqual(code, 1)
+        self.assertIn("colors outside the four shades", out)
+
+    def test_check_refuses_names_out_of_the_kits_order(self):
+        code, out = self.check(lambda d: write_drums(d, ["snare", "kick", "closed", "open", "tom", "crash"]))
+        self.assertEqual(code, 1)
+        self.assertIn("FAIL drums.chars.txt", out)
+
+    def test_check_refuses_a_missing_sheet(self):
+        code, out = self.check(lambda d: os.remove(os.path.join(d, art.DRUM_FILE)))
+        self.assertEqual(code, 1)
+        self.assertIn("FAIL drums.png: the drums' sheet is missing", out)
 
 
 class Committed(unittest.TestCase):

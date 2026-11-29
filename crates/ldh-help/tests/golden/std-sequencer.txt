@@ -53,7 +53,7 @@ Types:
   enum Scale { major, minor, penta, blues }
   enum Trick { plain, arp, echo, swing, bend, sync }
   record Step { note: u8 = 0, len: u8 = 0 }
-    note: a place plus 1 (a drum, 1 to 3), 0 empty. len: steps it lasts
+    note: a place plus 1 (a drum, 1 to 6), 0 empty. len: steps it lasts
   record Part { steps: Step[16], timbre: u8 = 0, trick: Trick = .plain, resting:
       bool = false, }
     one voice's notes for a bar of up to sixteen steps
@@ -95,7 +95,7 @@ Constants:
     round(7.5 + 7.5 * sin(2 * pi * (i + 0.5) / 32))
   let SQUARE: u8[32]
   let KIT: Drum[3]
-    A kit: kick, snare, hat
+    A kit: kick, snare, closed hat
   let SLOWEST: u8 = 32
   let WAVER: u8[8]
     a triangle around 4, in 64ths of a semitone << wobble
@@ -121,7 +121,7 @@ Fns:
   fn tone(key: Key, low: u8, place: u8) -> u8
     the semitone of a place: 0 is C1, as `sound.pitch` counts
   fn top(v: sound.Voice) -> u8
-    the highest place a voice takes: three drums, or TOP
+    the highest place a voice takes: six drums, or TOP
   fn cover(part: Part, k: u8, size: u8) -> u8
     the step whose note sounds at step k, plus 1; 0 if none does
   fn room(part: Part, k: u8, size: u8) -> u8

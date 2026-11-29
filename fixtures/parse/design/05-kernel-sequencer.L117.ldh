@@ -181,6 +181,26 @@ proc tap_in(i: u8, row: u8) {                // the note at `row` now, kept on t
 proc play_in(i: u8, row: u8) {               // paused: the note at `row` on the step the cursor stands on; one already there keeps its length, and a longer note's later step is left alone
   let r = i & 3
   let k = sequencer.within(clock.step, clock.size)
+  if r == 3 {                                // the drums: A toggles the picked lane's hit on this step, a hit of another drum giving way
+    var c: u8 = 0
+    if source < 8 { c = sequencer.cover(piece.patterns[source].parts[3], k, 16) } else {
+      c = sequencer.cover(later[source - 8].parts[3], k, 16)
+    }
+    var n: u8 = 0
+    if c != 0 {
+      if source < 8 { n = piece.patterns[source].parts[3].steps[c - 1].note } else {
+        n = later[source - 8].parts[3].steps[c - 1].note
+      }
+    }
+    if n == place + 1 {                      // the hit is under A: take it out
+      take_out(3, k)
+      grab = 0
+      return
+    }
+    tap_in(3, place)
+    grab = k + 1
+    return
+  }
   var c: u8 = 0
   if source < 8 { c = sequencer.cover(piece.patterns[source].parts[r], k, 16) } else {
     c = sequencer.cover(later[source - 8].parts[r], k, 16)
@@ -589,6 +609,7 @@ proc run() {                                 // every scene, every tick: the son
 
 fn editing() -> bool {                       // paused, A held on a note, or on a later step of a longer one: the arrows edit that note, and the cursor stays
   let k = (grab -| 1) & 15
+  if pick == 3 { return false }              // the drums: the arrows always move the lane and the step, and A toggles a hit
   if !(close && !clock.playing && held.a && grab != 0) { return false }
   if source < 8 { return piece.patterns[source].parts[pick].steps[k].note != 0 }
   return later[source - 8].parts[pick].steps[k].note != 0
@@ -609,7 +630,7 @@ proc stretch(forward: bool) {                // the note A took hold of: its end
   edited = edited | CBIT[pick & 3]
 }
 
-fn top_place() -> u8 { return sequencer.top(pick as sound.Voice) }   // the highest place the picked row takes: three for the drums
+fn top_place() -> u8 { return sequencer.top(pick as sound.Voice) }   // the highest place the picked row takes: five is the drums' sixth lane
 
 fn octave_places() -> u8 { return sequencer.size_of(piece.key.scale) }   // the places of one octave of the key's scale
 
@@ -654,7 +675,7 @@ scene Stage {
   every frame {
     run()
     if drawn && !loading && !leaving { paint_some() }    // a change of scene is loading: its stream has the frame
-    if close && held.a {
+    if close && held.a && pick != 3 {        // a drum hit is one step: the drums have nothing to grow
       if clock.playing {                     // paused, the note keeps the length the arrows give it
         if shown < 8 {
           sequencer.hold(&piece.patterns[shown].parts[pick], tracks[pick], clock)   // the pattern its tap claimed

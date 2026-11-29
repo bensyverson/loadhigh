@@ -122,6 +122,37 @@ class Cells(unittest.TestCase):
 
 
 
+class Drums(unittest.TestCase):
+    """The drum editor's tiles: six icons from examples/music/art/drums.png, and the rule between
+    two lanes."""
+
+    def test_the_six_icons_are_the_sheets_six_cells(self):
+        t, g = ui.build()
+        self.assertEqual(len(g["drum"]), 6)
+        self.assertEqual(len(set(g["drum"])), 6)
+        frames = ui.creature_art.drum_frames(ui.ART)
+        for i, frame in enumerate(frames):
+            self.assertEqual(tile_of(t, g["drum"][i]), frame, ui.creature_art.DRUMS[i])
+
+    def test_the_lane_rule_is_one_line_on_paper(self):
+        t, g = ui.build()
+        tile = rows(tile_of(t, g["rule"]))
+        self.assertEqual(tile[0], "22222222")
+        self.assertEqual(tile[1:], ["00000000"] * 7)
+
+    def test_a_drum_hit_is_a_one_step_pill_so_the_band_has_no_hit_cell_of_its_own(self):
+        _, g = ui.build()
+        self.assertEqual(g["band"][17], 0)
+        self.assertEqual(g["band"][18], 0)
+        self.assertEqual(g["band"][32 + 17], 0)
+        self.assertEqual(g["band"][32 + 18], 0)
+
+    def test_ui_ldh_names_the_icons_and_the_rule(self):
+        text = ui.files(APP)[os.path.join(APP, "ui.ldh")]
+        self.assertIn("let DRUM: u8[6] = [", text)
+        self.assertIn("let RULE: u8 = ", text)
+
+
 class Map(unittest.TestCase):
     def test_the_starting_map_is_eighteen_rows_of_twenty_cells(self):
         _, g = ui.build()

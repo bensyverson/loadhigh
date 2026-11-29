@@ -297,6 +297,26 @@ proc tap_in(i: u8, row: u8) {                // the note at `row` now, kept on t
 proc play_in(i: u8, row: u8) {               // paused: the note at `row` on the step the cursor stands on; one already there keeps its length, and a longer note's later step is left alone
   let r = i & 3
   let k = sequencer.within(clock.step, clock.size)
+  if r == 3 {                                // the drums: A toggles the picked lane's hit on this step, a hit of another drum giving way
+    var c: u8 = 0
+    if source < 8 { c = sequencer.cover(piece.patterns[source].parts[3], k, 16) } else {
+      c = sequencer.cover(later[source - 8].parts[3], k, 16)
+    }
+    var n: u8 = 0
+    if c != 0 {
+      if source < 8 { n = piece.patterns[source].parts[3].steps[c - 1].note } else {
+        n = later[source - 8].parts[3].steps[c - 1].note
+      }
+    }
+    if n == place + 1 {                      // the hit is under A: take it out
+      take_out(3, k)
+      grab = 0
+      return
+    }
+    tap_in(3, place)
+    grab = k + 1
+    return
+  }
   var c: u8 = 0
   if source < 8 { c = sequencer.cover(piece.patterns[source].parts[r], k, 16) } else {
     c = sequencer.cover(later[source - 8].parts[r], k, 16)
@@ -705,6 +725,7 @@ proc run() {                                 // every scene, every tick: the son
 
 fn editing() -> bool {                       // paused, A held on a note, or on a later step of a longer one: the arrows edit that note, and the cursor stays
   let k = (grab -| 1) & 15
+  if pick == 3 { return false }              // the drums: the arrows always move the lane and the step, and A toggles a hit
   if !(close && !clock.playing && held.a && grab != 0) { return false }
   if source < 8 { return piece.patterns[source].parts[pick].steps[k].note != 0 }
   return later[source - 8].parts[pick].steps[k].note != 0
@@ -725,7 +746,7 @@ proc stretch(forward: bool) {                // the note A took hold of: its end
   edited = edited | CBIT[pick & 3]
 }
 
-fn top_place() -> u8 { return sequencer.top(pick as sound.Voice) }   // the highest place the picked row takes: three for the drums
+fn top_place() -> u8 { return sequencer.top(pick as sound.Voice) }   // the highest place the picked row takes: five is the drums' sixth lane
 
 fn octave_places() -> u8 { return sequencer.size_of(piece.key.scale) }   // the places of one octave of the key's scale
 
@@ -770,7 +791,7 @@ scene Stage {
   every frame {
     run()
     if drawn && !loading && !leaving { paint_some() }    // a change of scene is loading: its stream has the frame
-    if close && held.a {
+    if close && held.a && pick != 3 {        // a drum hit is one step: the drums have nothing to grow
       if clock.playing {                     // paused, the note keeps the length the arrows give it
         if shown < 8 {
           sequencer.hold(&piece.patterns[shown].parts[pick], tracks[pick], clock)   // the pattern its tap claimed
@@ -1334,7 +1355,7 @@ Records hold the music and the engine's state, procs step and edit; the kernel o
 
 **The pieces.** A **part** is one voice's notes for a bar: up to sixteen **steps**, its timbre, its trick and whether it sits out. A step is empty or starts a note, and a note has a length in steps. A **clock** keeps time: the tempo in 256ths of a tick a step, the bar's size (1 to 16 steps; after the last comes the first), whether it plays, and the step it stands on. A **track** is one voice's engine: what it sounds, its trick's state, and a held key's writing. An **instrument** (`Inst`) is how a voice sounds, and a **key** the root and the scale. A tune declares one part, one clock and one track (▸ Two programs, the beeper); the music app declares eight patterns of four parts and four tracks (▸ What it looks like in a program; **Revision 1950:** twelve, eight in `piece` and four in `later`); a song chained from bars is the program's list of which part plays when (▸ Two programs, the waltz).
 
-**A note is a place in the scale, not a pitch.** A step holds a place 0 to 31 (`TOP`), counted up the key's scale from the instrument's `low`; how many rows a screen offers is the program's (the music app's piano roll has fourteen). The key has a root and a scale; changing either re-voices every note and breaks none (rulings ▸ Thirty-sixth round 15). Seven-note scales span two octaves in fourteen places, the five-note one nearly three. On the noise voice a place is a drum: 0 the kick, 1 the snare, 2 the hat.
+**A note is a place in the scale, not a pitch.** A step holds a place 0 to 31 (`TOP`), counted up the key's scale from the instrument's `low`; how many rows a screen offers is the program's (the music app's piano roll has fourteen). The key has a root and a scale; changing either re-voices every note and breaks none (rulings ▸ Thirty-sixth round 15). Seven-note scales span two octaves in fourteen places, the five-note one nearly three. On the noise voice a place is a drum: 0 the kick, 1 the snare, 2 the closed hat, 3 the open hat, 4 the tom, 5 the crash (**Revision 1965:** was three).
 
 **Three things make a part's sound, and each has one home** (the interface's proposal 1):
 
@@ -1354,7 +1375,7 @@ use std.sound
 enum Scale { major, minor, penta, blues }
 enum Trick { plain, arp, echo, swing, bend, sync }
 
-record Step { note: u8 = 0, len: u8 = 0 }    // note: a place plus 1 (a drum, 1 to 3), 0 empty. len: steps it lasts
+record Step { note: u8 = 0, len: u8 = 0 }    // note: a place plus 1 (a drum, 1 to 6), 0 empty. len: steps it lasts
 record Part {                                // one voice's notes for a bar of up to sixteen steps
   steps: Step[16],
   timbre: u8 = 0,                            // a duty on pulse (0 to 2), a shape on the wave (0 to 3), a kind of noise (0, 1)
@@ -1369,7 +1390,7 @@ record Inst {                                // how a voice sounds: one family's
   low: u8 = 36,                              // the semitone of place 0 in the key of C; 36 is C4
   slide: sound.Sweep = sound.Sweep(),        // pulse one only: the sweep each note slides in on; pace 0, none
   land: u8 = 0,                              // ticks the slide runs before the note's own pitch takes over, at most 15
-  kit: Drum[3] = KIT,                        // noise only: the kick, the snare and the hat
+  kit: Drum[3] = KIT,                        // noise only: the kick, the snare and the closed hat, and `sing` holds an open hat, a tom and a crash from them
 }
 record Key { root: u8 = 0, scale: Scale = .major }   // root: semitones above C, 0 to 11
 record Clock {                               // a tick clock: tempo in 256ths of a tick a step
@@ -1424,8 +1445,11 @@ let SQUARE: u8[32] = [
   0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 ]
 
-// A kit: kick, snare, hat. A noise strike sounds after 15 beats of its clock, so a rate below 32
-// waits longer than a short hit lasts (rate 14 waits 290 ms) and is raised to 32.
+// A kit: kick, snare, closed hat. `sing` drums the open hat on the closed hat's rate held longer,
+// the tom on the snare's rate lower, and the crash on the closed hat's rate longest, so a kit of
+// three sounds six drums and a saved instrument keeps its shape (Revision 1965). A noise strike
+// sounds after 15 beats of its clock, so a rate below 32 waits longer than a short hit lasts
+// (rate 14 waits 290 ms) and is raised to 32.
 let KIT: Drum[3] = [Drum(rate: 32, pace: 2, length: 40), Drum(rate: 38, pace: 2, length: 28), Drum(rate: 56, pace: 1, length: 8)]
 let SLOWEST: u8 = 32
 let WAVER: u8[8] = [4, 6, 8, 6, 4, 2, 0, 2]  // a triangle around 4, in 64ths of a semitone << wobble
@@ -1618,7 +1642,21 @@ proc sing(inout t: Track, inst: Inst, part: Part, v: sound.Voice) {   // strike 
     sound.wave(wave_level(e.level), p, inst.length)
   }
   if v == .noise {
-    let d = inst.kit[clamp(t.note, 1, 3) -| 1]
+    var d = inst.kit[clamp(t.note, 1, 3) -| 1]
+    if t.note == 4 {                         // the open hat: the closed hat's rate held longer
+      d = inst.kit[2]
+      d.length = min(d.length +| 24, 60)
+    }
+    if t.note == 5 {                         // the tom: the snare's rate a little lower, a short ring
+      d = inst.kit[1]
+      d.rate = max(d.rate -| 5, SLOWEST)
+      d.length = min(d.length +| 12, 34)
+    }
+    if t.note == 6 {                         // the crash: the closed hat's rate, the longest
+      d = inst.kit[2]
+      d.pace = 1
+      d.length = min(d.length +| 42, 60)
+    }
     sound.noise(min(part.timbre, 1) as sound.Hiss, sound.Env(level: e.level, way: .down, pace: d.pace), max(d.rate, SLOWEST), d.length)
   }
 }
@@ -1733,8 +1771,8 @@ fn tone(key: Key, low: u8, place: u8) -> u8 {   // the semitone of a place: 0 is
 ```ldh
 // ---- writing notes -----------------------------------------------------------------------
 
-fn top(v: sound.Voice) -> u8 {               // the highest place a voice takes: three drums, or TOP
-  if v == .noise { return 2 }
+fn top(v: sound.Voice) -> u8 {               // the highest place a voice takes: six drums, or TOP
+  if v == .noise { return 5 }
   return TOP
 }
 
@@ -2000,6 +2038,8 @@ The bodies were taken from this part's code blocks by a scratch script and run t
 > **Revision 1950 (2026-11-29, leaf `SvdQuG`; [the second playtest](../2026-11-28-music-app-playtest-2.md) ▸ Decisions 2).** The app plays a song as well as a pattern, and its song is twelve patterns rather than eight. **The mode.** A top-level `mode` is 0 pattern loop or 1 song loop, and a top-level `play_mark` is the band view's focus on the Play mark: Up from the first row and Down from the last pick it, and A on it toggles `mode` (M62). In song mode `run` compares the tick before's step with the bar's last (`last + 1 == sequencer.bar(clock.size)`, since `Clock.size` 0 is sixteen) and turns to the next pattern at the bar's first tick, round the twelve; a pattern left or right asked for still plays that bar, and the next bar goes on from it (M63, M64). An untouched pattern still plays `source`, the pattern it was arrived at from. **The song and the save.** `Song` stays the eight-pattern record a save from before the change holds, so `piece` kept its type and its save tag, and `later: Pattern[4] saved` holds patterns 9 to 12; an old slot restores its key, tempo, lineup, instruments and first eight patterns, and the patterns past the eighth open untouched (M66; `a_save_from_before_twelve_patterns_restores_its_scale_and_notes` runs an eight-pattern program's save through the app). Every edit branches on `shown < 8` so a part is read and written in the half that holds it. `save_slots: 4` is three songs (slots 0 to 2) and the memory (3); a slot's records are 1,790 bytes, 2,044 apart in the first bank. **Sixteen patterns do not fit.** A 16-pattern song is 2,339 bytes, its record with `slot` 2,354, and four slots in the first 8 KiB bank are 2,044 apart; `sram: 32768` does not help, since question 771's ruling (a) lays every slot in the first bank. The playtest's fallback, twelve patterns with three songs in 8 KB, is what is built; sixteen wants question 771 (b), the save code switching RAM banks across a slot, which is `ldh-gb saves.asm` and `ldh-ir sav.rs` and a leaf of its own. **The banner.** Twelve dots in two rows of six (x 7 to 12; patterns 1 to 6 above and 7 to 12 below; the shown dot large, an own one medium, an untouched one small), the Play mark at x 16 (dim in pattern loop, plain in song mode) with the focus cursor at x 15, and the pattern number at x 18 and 19: each digit one 8-pixel column in the 20 px Jersey face (`numerals-20`, cut to one column and shifted by its bearing), tens at 18 and units at 19, blank under ten, in both views. The scene's tiles are 220 of its 230: the numerals cost 18 (was 27), three single-row dots replace the six half-dots, and the dim mark and its cursor are 3; Flair's banner numeral is the same face, 230 of its 255. `music_ui.py`, `music_screens.py`, `ui.ldh` and `flair.ldh` carry it. **Tests.** M3, M9, M14, M22, M36, M40, M50, M55 and M61 changed where the mark or the twelve patterns moved their expectations; new M62 to M66. The app is 66 tests on both executors.
 >
 > **Revision 1964 (2026-11-29, leaf `L8OQkl`; [the second playtest](../2026-11-28-music-app-playtest-2.md) ▸ Decisions 6).** The pattern editor's polish. The note names' A-G glyphs are cut at x = 3, so a letter leaves a pixel before the next glyph. The creature view's fourteen rows are a window on the voice's whole range: `base` is the place its bottom row shows, Up at the top row and Down at the bottom page the window one octave (`sequencer.size_of`) with the cursor at the other edge, `sequencer.top(voice)` is the top place (31 on the pulse and wave rows, 2 on the drums), and the header's fourth row shows `OCT` and the base octave's digit. Notes are 4-pixel pills — a start, body, end or one-step cell, its ends rounded and one highlight inside a start's left end — in the creature view and the band view; the band view's pitch has eight 4-pixel levels, so a pill always fits one tile row, and its cells come from `bc` as before. The portrait sits on paper, the name and the role start one tile right of it, and the band and creature rolls have no horizontal row rules. The scene's tiles are 223 of its 230 (was 220), Flair's 223 of its 255 (was 230) and Options' 115 (was 117): dropping the rules paid most of what the pills and the octave's word and digits cost. `music_ui.py`, `music_screens.py`, `ui.ldh`, `flair.ldh` and `draw.ldh` carry it. **Tests.** M21 now stops at the voice's top place and at 0; new M67 (the page), M68 (a note past the thirteenth), M69 (the base octave's digit), M70 (the margin and the paper portrait), M71 (the labels follow the page), M72 (the drums' three places after a pulse page) and M73 (a note above the window scrolls it a row). The app is 73 tests on both executors. The drawing's cost per cell is no more than a bar's was and no tick looks at more cells than it did; `ldh measure` puts the Stage's worst tick at 38,025 M-cycles at start-up, over the frame as it was (39,970 before).
+
+> **Revision 1965 (2026-11-29, leaf `drums6`; [the second playtest](../2026-11-28-music-app-playtest-2.md) ▸ Decisions 5).** The band's noise voice has six drums: the kick, the snare, the closed hat, the open hat, the tom and the crash, at places 0 to 5 (`top(.noise)` is 5, and a place past the sixth is the sixth). **A kit stays three `Drum`s**, and `sing` holds the last three from the first: the open hat is the closed hat's rate and pace with its length 24 longer (60 at most), the tom the snare's rate five lower (32 at the least) with its length 12 longer (34 at most), and the crash the closed hat's rate with pace 1 and its length 42 longer (60 at most). **Why not six `Drum`s in `Inst`:** a `Drum` is three bytes, so six make an `Inst` nine longer, and the app's ROM0 plan cannot hold that. Measured with `ldh budget` on the same app: with a six-drum `Inst` the plan holds 16,674 of ROM0's 16,384 (310 over), of which +135 is the cast's fifteen `Inst`s and +180 the start-up's initialisation of the bigger `piece`; the app as it was has 66 bytes free (16,318, the 256 headroom included). A six-drum `Inst` would also give `piece` another save tag — the tagged format hashes a type's form, and `Inst`'s kit is in it — so every song saved before this leaf would be skipped as a record of a type the build does not know. Both walls point the same way: the kit a program stores is three drums, and the sound of the three above them is the kernel's. **The app.** The drums' creature view is a drum mode: six lanes of two tile rows, the crash's at the top and the kick's at the bottom, each lane an icon row (the icon from `examples/music/art/drums.png`, a rule across the steps, the picked lane's arrow) over a step row (a hit is a one-step pill), rows 16 and 17 left as paper. Up and down move the lane, left and right the step, A toggles the hit there (a hit of another drum gives way), B takes it out, and no drum note grows: the drums keep one step a hit. The band view's drum row draws the same six lanes, four pixels apart as one-step pills; the row's voice glyph shares its first tile row with the kick's lane, so a kick at step 1 draws over it. **Tiles and ROM0.** The six icons and the lane rule are 7 tiles, less the 4 the band's square drum hits took: Stage is 226 of its 230 (was 223) and Flair 221 of its 255 (was 223). The app's ROM0 is 16,098 of 16,384 (286 free) and the plan 16,359 with its headroom; the kernel's three extra comparisons are in `sing`. **Tests.** `sequencer_sound.ldh` N5 (the open hat is the closed hat's rate held longer) and N6 (the tom and the crash), and N7 (the top place is five and a seventh clamps to it); the app's M22 (A toggles a hit and the arrows move the lane), M72 (the drums' view fits six lanes), M74 (the editor's icons, rule, arrow and hit), M75 (the band's roll's six lanes) and M76 (notes 4 to 6 save and come back); the app is 76 tests on both executors, `ldh test crates/ldh-interp/tests/it/music_app --on both`. `scripts/creature_art.py check` validates the drum sheet and `scripts/music_ui.py` reads it; both Python suites cover them.
 
 What that does not show: a clean check proves parsing and names, not types (gotchas 2026-11-10), so the typing notes above are by hand; and no body has been run, by the interpreter or as a ROM. (Before Revision 7 the `voices` declaration was a comment, so it was unparsed.)
 

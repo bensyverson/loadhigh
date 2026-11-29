@@ -5,7 +5,7 @@ use std.sound
 enum Scale { major, minor, penta, blues }
 enum Trick { plain, arp, echo, swing, bend, sync }
 
-record Step { note: u8 = 0, len: u8 = 0 }    // note: a place plus 1 (a drum, 1 to 3), 0 empty. len: steps it lasts
+record Step { note: u8 = 0, len: u8 = 0 }    // note: a place plus 1 (a drum, 1 to 6), 0 empty. len: steps it lasts
 record Part {                                // one voice's notes for a bar of up to sixteen steps
   steps: Step[16],
   timbre: u8 = 0,                            // a duty on pulse (0 to 2), a shape on the wave (0 to 3), a kind of noise (0, 1)
@@ -20,7 +20,7 @@ record Inst {                                // how a voice sounds: one family's
   low: u8 = 36,                              // the semitone of place 0 in the key of C; 36 is C4
   slide: sound.Sweep = sound.Sweep(),        // pulse one only: the sweep each note slides in on; pace 0, none
   land: u8 = 0,                              // ticks the slide runs before the note's own pitch takes over, at most 15
-  kit: Drum[3] = KIT,                        // noise only: the kick, the snare and the hat
+  kit: Drum[3] = KIT,                        // noise only: the kick, the snare and the closed hat, and `sing` holds an open hat, a tom and a crash from them
 }
 record Key { root: u8 = 0, scale: Scale = .major }   // root: semitones above C, 0 to 11
 record Clock {                               // a tick clock: tempo in 256ths of a tick a step
@@ -75,8 +75,11 @@ let SQUARE: u8[32] = [
   0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 ]
 
-// A kit: kick, snare, hat. A noise strike sounds after 15 beats of its clock, so a rate below 32
-// waits longer than a short hit lasts (rate 14 waits 290 ms) and is raised to 32.
+// A kit: kick, snare, closed hat. `sing` drums the open hat on the closed hat's rate held longer,
+// the tom on the snare's rate lower, and the crash on the closed hat's rate longest, so a kit of
+// three sounds six drums and a saved instrument keeps its shape (Revision 1965). A noise strike
+// sounds after 15 beats of its clock, so a rate below 32 waits longer than a short hit lasts
+// (rate 14 waits 290 ms) and is raised to 32.
 let KIT: Drum[3] = [Drum(rate: 32, pace: 2, length: 40), Drum(rate: 38, pace: 2, length: 28), Drum(rate: 56, pace: 1, length: 8)]
 let SLOWEST: u8 = 32
 let WAVER: u8[8] = [4, 6, 8, 6, 4, 2, 0, 2]  // a triangle around 4, in 64ths of a semitone << wobble

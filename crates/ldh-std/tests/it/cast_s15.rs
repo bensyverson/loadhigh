@@ -5,7 +5,9 @@
 //! creature's line in `fixtures/roms/s15/cast.asm`, so a mistranscription
 //! fails. Breadcat's is exempt: Ben moved it to the drums on 2026-11-28 with
 //! a kit S15 never heard (05 Revision 1945), so only its three-drum shape is
-//! checked here.
+//! checked here. A kit is still three drums (Revision 1965: `sing` holds an
+//! open hat, a tom and a crash from them, so the saved instrument keeps the
+//! shape S15's kits have).
 //!
 //! The units differ in three places: S15's octave is `low` (pulse from C4,
 //! 36; the wave from C2, 12); a wave creature's three levels and stage ticks
