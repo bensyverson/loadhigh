@@ -306,7 +306,11 @@ fn prerelease_the_scroller_passes_on_both() {
 /// turn to an untouched source and a plain press or B over an empty step mark
 /// nothing; M62 to M66, leaf SvdQuG: the Play mark's focus, song mode's order
 /// and loop, left and right in song mode, the twelfth dot and the number 12,
-/// and the ninth to twelfth patterns' save. A sprite's part (M1, M10, M11, M14) and
+/// and the ninth to twelfth patterns' save; M67 to M73, leaf L8OQkl: octave paging and
+/// its `OCT` header, a note above the window, and the portrait's paper with the name's
+/// margin; M74 to M76, leaf JRFIV2: the layer editor's icons, rules and pills, the
+/// band roll's six lanes (M75 calls `refresh`) and the drum notes 4 to 6 saved. A
+/// sprite's part (M1, M10, M11, M14) and
 /// `power_cycle` (M13) run on both since leaf h22o4w; an array's elements
 /// since question 925 (a), compared every tick: M6 reads `tracks[0]`
 /// (it was skipped by name), and M1, M4, M7, M10, M11, M13 and M14 read
@@ -340,6 +344,9 @@ fn prerelease_the_music_app_passes_on_both() {
             ("M20", "pass", ""),
             ("M21", "pass", ""),
             ("M22", "pass", ""),
+            ("M74", "pass", ""),
+            ("M75", "skipped", "it calls `refresh`, game code"),
+            ("M76", "pass", ""),
             ("M23", "pass", ""),
             ("M24", "pass", ""),
             ("M25", "pass", ""),
@@ -384,6 +391,13 @@ fn prerelease_the_music_app_passes_on_both() {
             ("M64", "pass", ""),
             ("M65", "pass", ""),
             ("M66", "pass", ""),
+            ("M67", "pass", ""),
+            ("M68", "pass", ""),
+            ("M69", "pass", ""),
+            ("M70", "pass", ""),
+            ("M71", "pass", ""),
+            ("M72", "pass", ""),
+            ("M73", "pass", ""),
         ],
         Some(PRERELEASE_WALL_GUARD),
     );
