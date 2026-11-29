@@ -84,6 +84,9 @@ def decode(rom, bank, pc):
             return "%s %s" % (CB[mid], REGS[lo]), 2
         return "%s %d, %s" % (["", "bit", "res", "set"][hi], mid, REGS[lo]), 2
     form = _form(op)
+    if form.startswith("db "):
+        return form, 1                 # a byte no opcode reads: its $XX must not
+                                       # be taken for a placeholder, as $E3 once was
     if "NN" in form:
         v = _byte(rom, bank, pc + 1) | _byte(rom, bank, pc + 2) << 8
         return form.replace("NN", "$%04X" % v), 3

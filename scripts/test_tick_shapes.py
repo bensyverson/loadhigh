@@ -39,6 +39,13 @@ class Decode(unittest.TestCase):
             (b"\xb9", "cp c", 1),
             (b"\xc2\x34\x12", "jp nz, $1234", 3),
             (b"\xd3", "db $D3", 1),
+            # The undefined opcodes whose hex text holds an E, which the
+            # relative-jump placeholder once read as a displacement.
+            (b"\xe3", "db $E3", 1),
+            (b"\xe4", "db $E4", 1),
+            (b"\xeb", "db $EB", 1),
+            (b"\xec", "db $EC", 1),
+            (b"\xed", "db $ED", 1),
         ]
 
     def test_each_form_reads_as_rgbds_spells_it(self):
