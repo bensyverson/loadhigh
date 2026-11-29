@@ -150,11 +150,33 @@ record Song {
 }
 
 // A slot's saved song is `piece`, whose eight-pattern record is the one the app saved before the
-// twelve-pattern song, and its other four patterns are `later`: a save from before that change
-// still restores the song's key, tempo, lineup, instruments and first eight patterns.
-var piece: Song saved                        // the song: patterns 1 to 8, its key, tempo, lineup and instruments
+// twelve-pattern song, and its other four patterns are `later`. A save from before `version` is
+// opened as the default song: six stored drums changed `Inst`'s form, so its `piece` record no
+// longer matches and `restore` skips it.
+// `piece` starts empty and with no drums: `open_slot` fills it from a slot or the cast before
+// anything plays, and the start-up would otherwise spend 360 bytes of stores on four copies of the
+// default kit (Revision 1969's six drums).
+let NO_DRUMS: sequencer.Drum[6] = [
+  sequencer.Drum(rate: 0, pace: 0, length: 0), sequencer.Drum(rate: 0, pace: 0, length: 0),
+  sequencer.Drum(rate: 0, pace: 0, length: 0), sequencer.Drum(rate: 0, pace: 0, length: 0),
+  sequencer.Drum(rate: 0, pace: 0, length: 0), sequencer.Drum(rate: 0, pace: 0, length: 0),
+]
+let ZERO_STEP: sequencer.Step = sequencer.Step()
+let EMPTY_PART: sequencer.Part = sequencer.Part(steps: [
+  ZERO_STEP, ZERO_STEP, ZERO_STEP, ZERO_STEP, ZERO_STEP, ZERO_STEP, ZERO_STEP, ZERO_STEP,
+  ZERO_STEP, ZERO_STEP, ZERO_STEP, ZERO_STEP, ZERO_STEP, ZERO_STEP, ZERO_STEP, ZERO_STEP,
+])
+let EMPTY_PATTERN: Pattern = Pattern(parts: [EMPTY_PART, EMPTY_PART, EMPTY_PART, EMPTY_PART])
+var piece: Song = Song(                      // the song: patterns 1 to 8, its key, tempo, lineup and instruments
+  lineup: [0, 0, 0, 0],
+  insts: [sequencer.Inst(kit: NO_DRUMS), sequencer.Inst(kit: NO_DRUMS),
+    sequencer.Inst(kit: NO_DRUMS), sequencer.Inst(kit: NO_DRUMS)],
+  patterns: [EMPTY_PATTERN, EMPTY_PATTERN, EMPTY_PATTERN, EMPTY_PATTERN,
+    EMPTY_PATTERN, EMPTY_PATTERN, EMPTY_PATTERN, EMPTY_PATTERN],
+) saved
 var later: Pattern[4] saved                  // and patterns 9 to 12
 var slot: u8 saved                           // the song slot in use, 0 to 2; slot 3 is the memory of the last one used
+var version: u8 saved                        // the song format the slot holds, beside the song: 0 is a slot from before six stored drums
 var focus: u8 = 0                            // the row the arrows are on in Chooser, Flair and Options
 var bar: bool = false                        // a screen's top bar has the focus: the tabs, or Flair's Back
 var clock: sequencer.Clock
@@ -433,23 +455,28 @@ let CAST: sequencer.Inst[15] = [
   sequencer.Inst(env: sound.Env(level: 4, way: .up, pace: 4), wobble: 2, low: 12),   // Beijo: a quarter, half, full; a purr
   sequencer.Inst(env: sound.Env(level: 15), kit: [                              // Stripey: punchy
     sequencer.Drum(rate: 36, pace: 1, length: 24), sequencer.Drum(rate: 46, pace: 2, length: 0),
-    sequencer.Drum(rate: 56, pace: 1, length: 6),
+    sequencer.Drum(rate: 56, pace: 1, length: 6), sequencer.Drum(rate: 56, pace: 1, length: 30),
+    sequencer.Drum(rate: 41, pace: 2, length: 12), sequencer.Drum(rate: 56, pace: 1, length: 48),
   ]),
   sequencer.Inst(env: sound.Env(level: 10), kit: [                              // Chocolate: deep, soft thumps, long fades
     sequencer.Drum(rate: 32, pace: 4, length: 0), sequencer.Drum(rate: 40, pace: 5, length: 0),
-    sequencer.Drum(rate: 48, pace: 3, length: 0),
+    sequencer.Drum(rate: 48, pace: 3, length: 0), sequencer.Drum(rate: 48, pace: 3, length: 24),
+    sequencer.Drum(rate: 35, pace: 5, length: 12), sequencer.Drum(rate: 48, pace: 1, length: 42),
   ]),
   sequencer.Inst(env: sound.Env(level: 8), kit: [                               // Jizo: light, brushed, short hats
     sequencer.Drum(rate: 37, pace: 1, length: 12), sequencer.Drum(rate: 50, pace: 3, length: 0),
-    sequencer.Drum(rate: 58, pace: 1, length: 3),
+    sequencer.Drum(rate: 58, pace: 1, length: 3), sequencer.Drum(rate: 58, pace: 1, length: 27),
+    sequencer.Drum(rate: 45, pace: 3, length: 12), sequencer.Drum(rate: 58, pace: 1, length: 45),
   ]),
   sequencer.Inst(env: sound.Env(level: 15), kit: [                              // Squirrel: splats, short and bright
     sequencer.Drum(rate: 40, pace: 1, length: 16), sequencer.Drum(rate: 52, pace: 1, length: 16),
-    sequencer.Drum(rate: 59, pace: 1, length: 6),
+    sequencer.Drum(rate: 59, pace: 1, length: 6), sequencer.Drum(rate: 59, pace: 1, length: 30),
+    sequencer.Drum(rate: 47, pace: 1, length: 28), sequencer.Drum(rate: 59, pace: 1, length: 48),
   ]),
   sequencer.Inst(env: sound.Env(level: 12), kit: [                              // Breadcat: a soft, doughy thump
     sequencer.Drum(rate: 33, pace: 3, length: 20), sequencer.Drum(rate: 43, pace: 4, length: 6),
-    sequencer.Drum(rate: 55, pace: 2, length: 4),
+    sequencer.Drum(rate: 55, pace: 2, length: 4), sequencer.Drum(rate: 55, pace: 2, length: 28),
+    sequencer.Drum(rate: 38, pace: 4, length: 18), sequencer.Drum(rate: 55, pace: 1, length: 46),
   ]),
 ]
 
@@ -487,6 +514,12 @@ fn around(n: u8, count: u8, forward: bool) -> u8 {   // a choice's next or previ
 // ---- the song slots: three songs, and the memory of which one was open last --------------------
 
 let MEMORY: u8 = 3                           // the save's fourth slot: only its `slot` is read, at power-on
+let VERSION: u8 = 1                          // this build's song format: six stored drums, every slot's version recording it
+
+proc keep(n: u8) {                           // save the song, the version beside it
+  version = VERSION
+  save(n)
+}
 
 proc defaults() {                            // the song a cartridge starts with, and an empty slot opens as
   reset()
@@ -495,9 +528,10 @@ proc defaults() {                            // the song a cartridge starts with
   for i in 0..4 { cast_in(i) }
 }
 
-proc open_slot(n: u8) {                      // song slot n comes back, or the default song when it holds none; the band stands at pattern 1, step 1
+proc open_slot(n: u8) {                      // song slot n comes back, or the default song when it holds none or one from before six drums; the band stands at pattern 1, step 1
+  version = 0                                // a restore that finds no version record leaves it, so an older build's song is known
   let loaded = restore(n)
-  if !loaded { defaults() }
+  if !loaded || version != VERSION { defaults() }
   slot = n
   worn = 12                                  // every row is dressed again, for the song that came
   restyled = true
@@ -506,10 +540,10 @@ proc open_slot(n: u8) {                      // song slot n comes back, or the d
 
 proc change_slot(forward: bool) {            // the song in hand is kept first, then the next or previous slot opens and is remembered
   let was = clock.playing
-  save(slot)
+  keep(slot)
   let to = if forward { (slot + 1) % 3 } else { (slot + 2) % 3 }
   slot = to
-  save(MEMORY)
+  keep(MEMORY)
   open_slot(to)
   if was { sequencer.resume(&clock) }
 }
@@ -812,7 +846,7 @@ scene Stage {
   on press start {
     if clock.playing {
       pause()
-      save(slot)                             // the band remembers, in the slot in use
+      keep(slot)                             // the band remembers, in the slot in use
     } else {
       sequencer.resume(&clock)
     }
@@ -1491,7 +1525,7 @@ record Inst {                                // how a voice sounds: one family's
   low: u8 = 36,                              // the semitone of place 0 in the key of C; 36 is C4
   slide: sound.Sweep = sound.Sweep(),        // pulse one only: the sweep each note slides in on; pace 0, none
   land: u8 = 0,                              // ticks the slide runs before the note's own pitch takes over, at most 15
-  kit: Drum[3] = KIT,                        // noise only: the kick, the snare and the closed hat, and `sing` holds an open hat, a tom and a crash from them
+  kit: Drum[6] = KIT,                        // noise only: the kick, the snare, the closed hat, the open hat, the tom and the crash
 }
 record Key { root: u8 = 0, scale: Scale = .major }   // root: semitones above C, 0 to 11
 record Clock {                               // a tick clock: tempo in 256ths of a tick a step
@@ -1546,12 +1580,17 @@ let SQUARE: u8[32] = [
   0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 ]
 
-// A kit: kick, snare, closed hat. `sing` drums the open hat on the closed hat's rate held longer,
-// the tom on the snare's rate lower, and the crash on the closed hat's rate longest, so a kit of
-// three sounds six drums and a saved instrument keeps its shape (Revision 1965). A noise strike
-// sounds after 15 beats of its clock, so a rate below 32 waits longer than a short hit lasts
+// A kit: kick, snare, closed hat, open hat, tom, crash. The last three are the three the kernel
+// used to hold from the first (Revision 1965): the open hat is the closed hat's rate and pace held
+// 24 ticks longer, the tom the snare's rate five lower with 12 longer, and the crash the closed
+// hat's rate with the fastest fade and 42 longer, so the default kit sounds as it did. A noise
+// strike sounds after 15 beats of its clock, so a rate below 32 waits longer than a short hit lasts
 // (rate 14 waits 290 ms) and is raised to 32.
-let KIT: Drum[3] = [Drum(rate: 32, pace: 2, length: 40), Drum(rate: 38, pace: 2, length: 28), Drum(rate: 56, pace: 1, length: 8)]
+let KIT: Drum[6] = [
+  Drum(rate: 32, pace: 2, length: 40), Drum(rate: 38, pace: 2, length: 28),
+  Drum(rate: 56, pace: 1, length: 8), Drum(rate: 56, pace: 1, length: 32),
+  Drum(rate: 33, pace: 2, length: 34), Drum(rate: 56, pace: 1, length: 50),
+]
 let SLOWEST: u8 = 32
 let WAVER: u8[8] = [4, 6, 8, 6, 4, 2, 0, 2]  // a triangle around 4, in 64ths of a semitone << wobble
 ```
@@ -1743,21 +1782,7 @@ proc sing(inout t: Track, inst: Inst, part: Part, v: sound.Voice) {   // strike 
     sound.wave(wave_level(e.level), p, inst.length)
   }
   if v == .noise {
-    var d = inst.kit[clamp(t.note, 1, 3) -| 1]
-    if t.note == 4 {                         // the open hat: the closed hat's rate held longer
-      d = inst.kit[2]
-      d.length = min(d.length +| 24, 60)
-    }
-    if t.note == 5 {                         // the tom: the snare's rate a little lower, a short ring
-      d = inst.kit[1]
-      d.rate = max(d.rate -| 5, SLOWEST)
-      d.length = min(d.length +| 12, 34)
-    }
-    if t.note == 6 {                         // the crash: the closed hat's rate, the longest
-      d = inst.kit[2]
-      d.pace = 1
-      d.length = min(d.length +| 42, 60)
-    }
+    let d = inst.kit[clamp(t.note, 1, 6) -| 1]
     sound.noise(min(part.timbre, 1) as sound.Hiss, sound.Env(level: e.level, way: .down, pace: d.pace), max(d.rate, SLOWEST), d.length)
   }
 }
@@ -2074,14 +2099,14 @@ fn octave_of(note: u8) -> u8 {               // note 0 is C1
 | a `Key`, root and scale; a `Clock`, tempo (2) and 8 | 2; 10 | the program's `var`s |
 | a `Track` | 25 | one a voice the program plays; 20 until Revision 42, 18 until Revision 38 |
 | the music app's `Pattern`: 4 parts (140) and `own` | 141 | the program's record since Revision 39 |
-| an `Inst`: envelope (3), length, wobble, low, slide (3), land, kit of 3 drums (9) | 19 | was 6 until Revision 35 |
-| the music app's `Song`: key (2), tempo, lineup (4), 4 instruments of 19 (76), 8 patterns (1,128) | **1,211** | the program's `var`; 15% of the 8,192 bytes of RAM; 1,159 until Revision 35; **Revision 1950:** twelve patterns now, `piece`'s 1,211 and `later`'s 564, 1,775 together |
+| an `Inst`: envelope (3), length, wobble, low, slide (3), land, kit of six drums (18) | 28 | was 6 until Revision 35, 19 until Revision 1969 |
+| the music app's `Song`: key (2), tempo, lineup (4), 4 instruments of 28 (112), 8 patterns (1,128) | **1,247** | the program's `var`; 1,159 until Revision 35, 1,211 until Revision 1969; **Revision 1950:** twelve patterns now, `piece`'s 1,247 and `later`'s 564, 1,811 together |
 | the music app's clock, 4 tracks of 25, `shown`, `source`, `asked` | 113 | the program's `var`s; 93 until Revision 42; its `Player` was 81 until Revision 38, 89 until Revision 39 |
 | the beeper; the waltz (▸ Two programs) | 70; 404 | the programs' `var`s [I: a part, a clock and a track, 35 + 10 + 25; 3 bars of 3 parts, a clock, a key, 3 tracks and 2 bytes, 315 + 10 + 2 + 75 + 2]; 65 and 389 until Revision 42 |
 | `std.sound`: the image 18, the samples 16, the marks 4, three more | 41 | the service's `var`s, plus a 5-byte latch in the hardware layer |
-| the period table; the scales, tempos, shapes, default kit and waver; the note names | 146; 196; about 40 | ROM [I: 73 × 2; 25 + 26 + 128 + 9 + 8; 12 names of one or two letters with a pointer each] |
+| the period table; the scales, tempos, shapes, default kit and waver; the note names | 146; 205; about 40 | ROM [I: 73 × 2; 25 + 26 + 128 + 18 + 8; 12 names of one or two letters with a pointer each] |
 
-**Saving.** The author marks the song `saved`, so `save(slot)` copies it to the cartridge with the record's header (05 ▸ Save/SRAM). The app's four song slots are 4,844 bytes and their headers, of an 8 KB cartridge's 8,192 [I: 4 × 1,211]. (**Corrected 2026-11-26, leaf `0pGDRz`:** `save(slot)` writes every `saved` var, so a slot is the whole record, 1,222 bytes with the app's second `saved` var and the end tag, and there are five of them, 1,634 bytes apart under `save_slots: 5`; see the note of that date below.) (**Revision 1950 (2026-11-29, leaf `SvdQuG`):** three song slots and the memory, `save_slots: 4`: a slot's records are `piece` (1,211), `later` (564) and `slot` (1), 1,790 bytes with their heads and the end tag, 2,044 apart. Sixteen patterns would be 2,354 a slot and do not fit four slots in the format's first 8 KiB bank; the playtest's twelve-pattern fallback is built, and sixteen waits on question 771 (b), the save code switching RAM banks across a slot.) The program's cast is ROM, 285 bytes [I: 15 × 19].
+**Saving.** The author marks the song `saved`, so `save(slot)` copies it to the cartridge with the record's header (05 ▸ Save/SRAM). The app's four song slots are 4,988 bytes and their headers, of an 8 KB cartridge's 8,192 [I: 4 × 1,247]. (**Corrected 2026-11-26, leaf `0pGDRz`:** `save(slot)` writes every `saved` var, so a slot is the whole record, 1,222 bytes with the app's second `saved` var and the end tag, and there are five of them, 1,634 bytes apart under `save_slots: 5`; see the note of that date below.) (**Revision 1950 (2026-11-29, leaf `SvdQuG`):** three song slots and the memory, `save_slots: 4`: a slot's records are `piece` (1,247), `later` (564), `slot` (1) and `version` (1), 1,829 bytes with their heads and the end tag, still 2,044 apart (**Revision 1969:** `piece` and `version` grew the record set, and the stride had room). Sixteen patterns would be 2,354 a slot and do not fit four slots in the format's first 8 KiB bank; the playtest's twelve-pattern fallback is built, and sixteen waits on question 771 (b), the save code switching RAM banks across a slot.) The program's cast is ROM, 420 bytes [I: 15 × 28].
 
 **Time** [I: instruction counts for code that is not yet compiled, in the manner of 05 ▸ `props_at`, and carried from this part's first version where the work is the same; not measured; ±50%]. A frame is 17,556 M-cycles.
 
@@ -2144,7 +2169,7 @@ The bodies were taken from this part's code blocks by a scratch script and run t
 
 > **Revision 1966 (2026-11-29, leaf `XWIRnk`; Ben's third look at the screens).** The drum mode's icons are 16 x 16: `drums.png` is six cells of 16 x 16 (each icon four tiles, 24 in all), an icon spanning a lane's two rows and its first two columns, with the picked lane's arrow still in the fourth. The lane's horizontal rule goes, so the beat bars run unbroken through both of its rows; the bars are the creature cells' beat background (a 1 px DARK column), and a pill is painted first and the bar after it, so a hit on a beat does not break it. The playhead has a strip of its own above the top lane: map row 4 is paper with a 2 px bar at its foot (`DBAR`), the six lanes are rows 5 to 16, and row 17 is paper. The pattern view's notes and the drum mode's hits are 6-pixel pills in their 8-pixel rows, leaving a pixel above and below; the band view's stay 4 pixels, since its eight pitch levels and six drum lanes are four pixels apart and a taller pill would merge them. The tileset's budget is the 247 tiles its first id leaves (256 less the 9 the tileset starts at, not the stale 230 reserve for a `text` the app no longer has): Stage is 244 of the 247, and the build's scene line prints it. M74 checks the icon's four tiles, a beat's bar on both rows of a lane, the dedicated playhead strip and its tile, and row 17's paper; `scripts/test_music_ui.py` checks the 6-pixel pill, the beat through a note, the 24 icon tiles and the strip's bar. `examples/music/art/drums.png` is the 8 x 8 sheet doubled for now: the PNG is the source, and Ben may retouch it at 16 x 16.
 
-> **Revision 1967 (2026-11-29, leaf `wtyrhz`; Ben's ruling).** The kit stores six `Drum`s: `Inst.kit` is `Drum[6]` and `sing` no longer derives the open hat, the tom and the crash. This reverses Revision 1965's three-drum choice: the six sounds are tunable per creature and saved with the song. Two consequences. **ROM0:** about 450 bytes must be freed — the cast's fifteen `Inst`s grow 135 and the start-up's initialisation of the bigger `piece` 180, against a plan of 16,359 of 16,384 — measured with `ldh budget` and cut after the navigation change (`zf5I2a`). **Old saves:** `piece`'s tag changes with `Inst`'s form, so an old slot's record is skipped, and `RestoreSlot` answers true for any slot holding records, matched or not; the app therefore writes a saved version record beside the song and, when `restore` does not find it, calls `defaults()`, so an old slot opens as the default song rather than a half-restored one. Not built yet.
+> **Revision 1967 (2026-11-29, leaf `wtyrhz`; Ben's ruling).** The kit stores six `Drum`s: `Inst.kit` is `Drum[6]` and `sing` no longer derives the open hat, the tom and the crash. This reverses Revision 1965's three-drum choice: the six sounds are tunable per creature and saved with the song. Two consequences. **ROM0:** about 450 bytes must be freed — the cast's fifteen `Inst`s grow 135 and the start-up's initialisation of the bigger `piece` 180, against a plan of 16,359 of 16,384 — measured with `ldh budget` and cut after the navigation change (`zf5I2a`). **Old saves:** `piece`'s tag changes with `Inst`'s form, so an old slot's record is skipped, and `RestoreSlot` answers true for any slot holding records, matched or not; the app therefore writes a saved version record beside the song and, when `restore` does not find it, calls `defaults()`, so an old slot opens as the default song rather than a half-restored one. **Revision 1969 (2026-11-29, leaf `wtyrhz`):** built after the tabs (`zf5I2a`). `Inst.kit` is `Drum[6]` and `sing` plays the drum's own, so Revision 1965's three held sounds are stored: the cast's five noise creatures each gained their held three at the values the kernel derived (Stripey 56/1/30, 41/2/12, 56/1/48 and so on; `cast_s15.rs` checks them as Revision 1965's rule, and the default `KIT` sounds as it did). **ROM0:** the six drums put the plan 273 over. The start-up wrote four copies of the default kit as 72 stores, 360 bytes; `piece` now starts with `NO_DRUMS` (six zero `Drum`s) and an all-zero image, so those stores are gone and nothing else paid: the plan is 16,325 of 16,384, 59 free, and bank 0 links at 16,061. **Old saves:** `version` is a `saved` var beside the song, `keep(n)` sets it to `VERSION` (1) and saves; `open_slot` clears it before `restore` and calls `defaults()` when the slot held no version record, so every song saved before this build opens as the default song, the twelve-pattern ones included (the save tag and the version both changed); `a_save_from_before_the_version_record_opens_as_the_default_song` holds it. **Tests:** `sequencer_sound.ldh` N5 and N6 now read the stored four to six (N2 and N3 use a six-drum Stripey), the app is 78 test blocks (M78 waits out the note-start tick before a held B clears a note, a fix the filled roll made visible) and the instrument rows of the Cost table above sit at 28 and 1,247. Not the ROM's: `ldh test … --on both`, the transition sweeps and the plan's figures are the pre-release run's.
 
 What that does not show: a clean check proves parsing and names, not types (gotchas 2026-11-10), so the typing notes above are by hand; and no body has been run, by the interpreter or as a ROM. (Before Revision 7 the `voices` declaration was a comment, so it was unparsed.)
 

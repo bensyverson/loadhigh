@@ -20,7 +20,7 @@ record Inst {                                // how a voice sounds: one family's
   low: u8 = 36,                              // the semitone of place 0 in the key of C; 36 is C4
   slide: sound.Sweep = sound.Sweep(),        // pulse one only: the sweep each note slides in on; pace 0, none
   land: u8 = 0,                              // ticks the slide runs before the note's own pitch takes over, at most 15
-  kit: Drum[3] = KIT,                        // noise only: the kick, the snare and the closed hat, and `sing` holds an open hat, a tom and a crash from them
+  kit: Drum[6] = KIT,                        // noise only: the kick, the snare, the closed hat, the open hat, the tom and the crash
 }
 record Key { root: u8 = 0, scale: Scale = .major }   // root: semitones above C, 0 to 11
 record Clock {                               // a tick clock: tempo in 256ths of a tick a step
@@ -75,11 +75,16 @@ let SQUARE: u8[32] = [
   0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 ]
 
-// A kit: kick, snare, closed hat. `sing` drums the open hat on the closed hat's rate held longer,
-// the tom on the snare's rate lower, and the crash on the closed hat's rate longest, so a kit of
-// three sounds six drums and a saved instrument keeps its shape (Revision 1965). A noise strike
-// sounds after 15 beats of its clock, so a rate below 32 waits longer than a short hit lasts
+// A kit: kick, snare, closed hat, open hat, tom, crash. The last three are the three the kernel
+// used to hold from the first (Revision 1965): the open hat is the closed hat's rate and pace held
+// 24 ticks longer, the tom the snare's rate five lower with 12 longer, and the crash the closed
+// hat's rate with the fastest fade and 42 longer, so the default kit sounds as it did. A noise
+// strike sounds after 15 beats of its clock, so a rate below 32 waits longer than a short hit lasts
 // (rate 14 waits 290 ms) and is raised to 32.
-let KIT: Drum[3] = [Drum(rate: 32, pace: 2, length: 40), Drum(rate: 38, pace: 2, length: 28), Drum(rate: 56, pace: 1, length: 8)]
+let KIT: Drum[6] = [
+  Drum(rate: 32, pace: 2, length: 40), Drum(rate: 38, pace: 2, length: 28),
+  Drum(rate: 56, pace: 1, length: 8), Drum(rate: 56, pace: 1, length: 32),
+  Drum(rate: 33, pace: 2, length: 34), Drum(rate: 56, pace: 1, length: 50),
+]
 let SLOWEST: u8 = 32
 let WAVER: u8[8] = [4, 6, 8, 6, 4, 2, 0, 2]  // a triangle around 4, in 64ths of a semitone << wobble

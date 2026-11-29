@@ -4,10 +4,10 @@
 //! surviving `Inst`s here is read from the part and compared with the
 //! creature's line in `fixtures/roms/s15/cast.asm`, so a mistranscription
 //! fails. Breadcat's is exempt: Ben moved it to the drums on 2026-11-28 with
-//! a kit S15 never heard (05 Revision 1945), so only its three-drum shape is
-//! checked here. A kit is still three drums (Revision 1965: `sing` holds an
-//! open hat, a tom and a crash from them, so the saved instrument keeps the
-//! shape S15's kits have).
+//! a kit S15 never heard (05 Revision 1945), so only its six-drum shape is
+//! checked here. A kit stores six drums (Revision 1969); its first three are
+//! S15's, and its last three are what Revision 1965 held from them, so the
+//! band sounds as it did.
 //!
 //! The units differ in three places: S15's octave is `low` (pulse from C4,
 //! 36; the wave from C2, 12); a wave creature's three levels and stage ticks
@@ -305,7 +305,7 @@ fn the_parts_cast_is_spike_s15s_cast_in_the_kernels_units() {
         // heard; the other fourteen are still the sounds he ruled by ear.
         if name == "Breadcat" {
             let kit = inst.kit.as_ref().expect("Breadcat now plays drums");
-            assert_eq!(kit.len(), 3, "Breadcat: a three-drum kit");
+            assert_eq!(kit.len(), 6, "Breadcat: a six-drum kit");
             assert!(
                 kit.iter().all(|(rate, _, _)| (32..=59).contains(rate)),
                 "Breadcat: rates within the noise voice's 32 to 59: {kit:?}"
@@ -361,9 +361,29 @@ fn the_parts_cast_is_spike_s15s_cast_in_the_kernels_units() {
                 );
             }
             _ => {
-                let kit = vec![(n(1), n(2), n(3)), (n(4), n(5), n(6)), (n(7), n(8), n(9))];
+                let first = [(n(1), n(2), n(3)), (n(4), n(5), n(6)), (n(7), n(8), n(9))];
+                let kit = inst.kit.as_ref().expect("a noise creature's kit");
                 assert_eq!(inst.level, n(0), "{name}: the level");
-                assert_eq!(inst.kit.as_ref(), Some(&kit), "{name}: the kit");
+                assert_eq!(
+                    &kit[..3],
+                    &first[..],
+                    "{name}: the kit's first three, S15's"
+                );
+                // Revision 1965's held drums, now stored (Revision 1969): the open hat on the
+                // closed hat's rate and pace held 24 longer, the tom on the snare's five lower and
+                // 12 longer, the crash on the closed hat's rate with the fastest fade and 42 longer.
+                let (_, _, hat_len) = first[2];
+                let (snare_rate, snare_pace, snare_len) = first[1];
+                let want = [
+                    (first[2].0, first[2].1, (hat_len + 24).min(60)),
+                    (
+                        (snare_rate - 5).max(32),
+                        snare_pace,
+                        (snare_len + 12).min(34),
+                    ),
+                    (first[2].0, 1, (hat_len + 42).min(60)),
+                ];
+                assert_eq!(&kit[3..], &want[..], "{name}: the kit's held three");
             }
         }
     }

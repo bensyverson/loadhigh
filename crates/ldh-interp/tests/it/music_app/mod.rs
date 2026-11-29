@@ -558,9 +558,10 @@ fn each_scene_changes_within_its_tileset_stream_and_the_fades() {
     assert_eq!(took.len(), 4, "{took:?}");
 }
 
-/// The song before this leaf grew it: `Song` with its eight patterns. A save made then must
-/// still restore the song's key, tempo and first eight patterns, because `piece` keeps that
-/// record's type (and so its save tag) and the twelfth pattern's four live in `later`.
+/// A build from before the version record: `piece` is this app's own `Song` (so its save tag
+/// matches), and no `version` record sits beside it. A slot saved then must open as the default
+/// song, not as a half-restored one (05 Revision 1967; `RestoreSlot` answers true for a slot that
+/// holds records, matched or not).
 const OLD_APP: &str = "use std.sequencer
 game Old { target: dmg, edition: 1, sram: 8192, save_slots: 5 }
 record Pattern { parts: sequencer.Part[4], own: bool = false }
@@ -577,6 +578,7 @@ scene S {
   piece.key.root = 5
   piece.key.scale = .minor
   piece.tempo = 9
+  piece.lineup[0] = 4
   piece.patterns[0].own = true
   piece.patterns[0].parts[0].steps[3].note = 7
   piece.patterns[0].parts[0].steps[3].len = 2
@@ -587,7 +589,7 @@ start S
 ";
 
 #[test]
-fn a_save_from_before_twelve_patterns_restores_its_scale_and_notes() {
+fn a_save_from_before_the_version_record_opens_as_the_default_song() {
     let old = parse_clean("old.ldh", OLD_APP);
     let checked = check(&old);
     let mut old_app = Interp::start(&checked, &RunOptions::default()).expect("the old app runs");
@@ -615,14 +617,28 @@ fn a_save_from_before_twelve_patterns_restores_its_scale_and_notes() {
         app.tick(&[]).expect("the app's power-on");
     }
     let r = app.record();
-    assert_eq!(r.vars["piece.key.root"], 5);
-    assert_eq!(r.vars["piece.key.scale"], 1, "minor");
-    assert_eq!(r.vars["piece.tempo"], 9);
-    assert_eq!(r.vars["piece.patterns[0].own"], 1);
-    assert_eq!(r.vars["piece.patterns[0].parts[0].steps[3].note"], 7);
-    assert_eq!(r.vars["piece.patterns[0].parts[0].steps[3].len"], 2);
     assert_eq!(
-        r.vars["later[0].own"], 0,
-        "patterns past the eighth open untouched"
+        r.vars["piece.key.root"], 0,
+        "the default key, not the saved one"
     );
+    assert_eq!(r.vars["piece.key.scale"], 0, "major");
+    assert_eq!(r.vars["piece.tempo"], 6);
+    assert_eq!(
+        r.vars["piece.lineup[0]"], 0,
+        "Froggy leads, not the slot's 4"
+    );
+    assert_eq!(r.vars["piece.lineup[1]"], 1);
+    assert_eq!(
+        r.vars["piece.patterns[0].own"], 1,
+        "the default song's first pattern is its own, blank"
+    );
+    assert_eq!(
+        r.vars["piece.patterns[0].parts[0].steps[3].note"], 0,
+        "the slot's note is gone"
+    );
+    assert_eq!(
+        r.vars["piece.insts[0].kit[0].rate"], 32,
+        "the default kit, from the cast"
+    );
+    assert_eq!(r.vars["later[0].own"], 0);
 }

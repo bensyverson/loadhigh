@@ -61,7 +61,7 @@ Types:
     `sound.noise`'s rate (32 or more), its fade, its length
   record Inst { env: sound.Env = sound.Env(), length: u8 = 0, wobble: u8 = 0,
       low: u8 = 36, slide: sound.Sweep = sound.Sweep(), land: u8 = 0, kit:
-      Drum[3] = KIT, }
+      Drum[6] = KIT, }
     how a voice sounds: one family's handles, the rest unused
   record Key { root: u8 = 0, scale: Scale = .major }
     root: semitones above C, 0 to 11
@@ -94,8 +94,8 @@ Constants:
   let ROUND: u8[32]
     round(7.5 + 7.5 * sin(2 * pi * (i + 0.5) / 32))
   let SQUARE: u8[32]
-  let KIT: Drum[3]
-    A kit: kick, snare, closed hat
+  let KIT: Drum[6]
+    A kit: kick, snare, closed hat, open hat, tom, crash
   let SLOWEST: u8 = 32
   let WAVER: u8[8]
     a triangle around 4, in 64ths of a semitone << wobble

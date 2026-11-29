@@ -34,11 +34,33 @@ record Song {
 }
 
 // A slot's saved song is `piece`, whose eight-pattern record is the one the app saved before the
-// twelve-pattern song, and its other four patterns are `later`: a save from before that change
-// still restores the song's key, tempo, lineup, instruments and first eight patterns.
-var piece: Song saved                        // the song: patterns 1 to 8, its key, tempo, lineup and instruments
+// twelve-pattern song, and its other four patterns are `later`. A save from before `version` is
+// opened as the default song: six stored drums changed `Inst`'s form, so its `piece` record no
+// longer matches and `restore` skips it.
+// `piece` starts empty and with no drums: `open_slot` fills it from a slot or the cast before
+// anything plays, and the start-up would otherwise spend 360 bytes of stores on four copies of the
+// default kit (Revision 1969's six drums).
+let NO_DRUMS: sequencer.Drum[6] = [
+  sequencer.Drum(rate: 0, pace: 0, length: 0), sequencer.Drum(rate: 0, pace: 0, length: 0),
+  sequencer.Drum(rate: 0, pace: 0, length: 0), sequencer.Drum(rate: 0, pace: 0, length: 0),
+  sequencer.Drum(rate: 0, pace: 0, length: 0), sequencer.Drum(rate: 0, pace: 0, length: 0),
+]
+let ZERO_STEP: sequencer.Step = sequencer.Step()
+let EMPTY_PART: sequencer.Part = sequencer.Part(steps: [
+  ZERO_STEP, ZERO_STEP, ZERO_STEP, ZERO_STEP, ZERO_STEP, ZERO_STEP, ZERO_STEP, ZERO_STEP,
+  ZERO_STEP, ZERO_STEP, ZERO_STEP, ZERO_STEP, ZERO_STEP, ZERO_STEP, ZERO_STEP, ZERO_STEP,
+])
+let EMPTY_PATTERN: Pattern = Pattern(parts: [EMPTY_PART, EMPTY_PART, EMPTY_PART, EMPTY_PART])
+var piece: Song = Song(                      // the song: patterns 1 to 8, its key, tempo, lineup and instruments
+  lineup: [0, 0, 0, 0],
+  insts: [sequencer.Inst(kit: NO_DRUMS), sequencer.Inst(kit: NO_DRUMS),
+    sequencer.Inst(kit: NO_DRUMS), sequencer.Inst(kit: NO_DRUMS)],
+  patterns: [EMPTY_PATTERN, EMPTY_PATTERN, EMPTY_PATTERN, EMPTY_PATTERN,
+    EMPTY_PATTERN, EMPTY_PATTERN, EMPTY_PATTERN, EMPTY_PATTERN],
+) saved
 var later: Pattern[4] saved                  // and patterns 9 to 12
 var slot: u8 saved                           // the song slot in use, 0 to 2; slot 3 is the memory of the last one used
+var version: u8 saved                        // the song format the slot holds, beside the song: 0 is a slot from before six stored drums
 var focus: u8 = 0                            // the row the arrows are on in Chooser, Flair and Options
 var bar: bool = false                        // a screen's top bar has the focus: the tabs, or Flair's Back
 var clock: sequencer.Clock
@@ -317,23 +339,28 @@ let CAST: sequencer.Inst[15] = [
   sequencer.Inst(env: sound.Env(level: 4, way: .up, pace: 4), wobble: 2, low: 12),   // Beijo: a quarter, half, full; a purr
   sequencer.Inst(env: sound.Env(level: 15), kit: [                              // Stripey: punchy
     sequencer.Drum(rate: 36, pace: 1, length: 24), sequencer.Drum(rate: 46, pace: 2, length: 0),
-    sequencer.Drum(rate: 56, pace: 1, length: 6),
+    sequencer.Drum(rate: 56, pace: 1, length: 6), sequencer.Drum(rate: 56, pace: 1, length: 30),
+    sequencer.Drum(rate: 41, pace: 2, length: 12), sequencer.Drum(rate: 56, pace: 1, length: 48),
   ]),
   sequencer.Inst(env: sound.Env(level: 10), kit: [                              // Chocolate: deep, soft thumps, long fades
     sequencer.Drum(rate: 32, pace: 4, length: 0), sequencer.Drum(rate: 40, pace: 5, length: 0),
-    sequencer.Drum(rate: 48, pace: 3, length: 0),
+    sequencer.Drum(rate: 48, pace: 3, length: 0), sequencer.Drum(rate: 48, pace: 3, length: 24),
+    sequencer.Drum(rate: 35, pace: 5, length: 12), sequencer.Drum(rate: 48, pace: 1, length: 42),
   ]),
   sequencer.Inst(env: sound.Env(level: 8), kit: [                               // Jizo: light, brushed, short hats
     sequencer.Drum(rate: 37, pace: 1, length: 12), sequencer.Drum(rate: 50, pace: 3, length: 0),
-    sequencer.Drum(rate: 58, pace: 1, length: 3),
+    sequencer.Drum(rate: 58, pace: 1, length: 3), sequencer.Drum(rate: 58, pace: 1, length: 27),
+    sequencer.Drum(rate: 45, pace: 3, length: 12), sequencer.Drum(rate: 58, pace: 1, length: 45),
   ]),
   sequencer.Inst(env: sound.Env(level: 15), kit: [                              // Squirrel: splats, short and bright
     sequencer.Drum(rate: 40, pace: 1, length: 16), sequencer.Drum(rate: 52, pace: 1, length: 16),
-    sequencer.Drum(rate: 59, pace: 1, length: 6),
+    sequencer.Drum(rate: 59, pace: 1, length: 6), sequencer.Drum(rate: 59, pace: 1, length: 30),
+    sequencer.Drum(rate: 47, pace: 1, length: 28), sequencer.Drum(rate: 59, pace: 1, length: 48),
   ]),
   sequencer.Inst(env: sound.Env(level: 12), kit: [                              // Breadcat: a soft, doughy thump
     sequencer.Drum(rate: 33, pace: 3, length: 20), sequencer.Drum(rate: 43, pace: 4, length: 6),
-    sequencer.Drum(rate: 55, pace: 2, length: 4),
+    sequencer.Drum(rate: 55, pace: 2, length: 4), sequencer.Drum(rate: 55, pace: 2, length: 28),
+    sequencer.Drum(rate: 38, pace: 4, length: 18), sequencer.Drum(rate: 55, pace: 1, length: 46),
   ]),
 ]
 
@@ -371,6 +398,12 @@ fn around(n: u8, count: u8, forward: bool) -> u8 {   // a choice's next or previ
 // ---- the song slots: three songs, and the memory of which one was open last --------------------
 
 let MEMORY: u8 = 3                           // the save's fourth slot: only its `slot` is read, at power-on
+let VERSION: u8 = 1                          // this build's song format: six stored drums, every slot's version recording it
+
+proc keep(n: u8) {                           // save the song, the version beside it
+  version = VERSION
+  save(n)
+}
 
 proc defaults() {                            // the song a cartridge starts with, and an empty slot opens as
   reset()
@@ -379,9 +412,10 @@ proc defaults() {                            // the song a cartridge starts with
   for i in 0..4 { cast_in(i) }
 }
 
-proc open_slot(n: u8) {                      // song slot n comes back, or the default song when it holds none; the band stands at pattern 1, step 1
+proc open_slot(n: u8) {                      // song slot n comes back, or the default song when it holds none or one from before six drums; the band stands at pattern 1, step 1
+  version = 0                                // a restore that finds no version record leaves it, so an older build's song is known
   let loaded = restore(n)
-  if !loaded { defaults() }
+  if !loaded || version != VERSION { defaults() }
   slot = n
   worn = 12                                  // every row is dressed again, for the song that came
   restyled = true
@@ -390,10 +424,10 @@ proc open_slot(n: u8) {                      // song slot n comes back, or the d
 
 proc change_slot(forward: bool) {            // the song in hand is kept first, then the next or previous slot opens and is remembered
   let was = clock.playing
-  save(slot)
+  keep(slot)
   let to = if forward { (slot + 1) % 3 } else { (slot + 2) % 3 }
   slot = to
-  save(MEMORY)
+  keep(MEMORY)
   open_slot(to)
   if was { sequencer.resume(&clock) }
 }
@@ -696,7 +730,7 @@ scene Stage {
   on press start {
     if clock.playing {
       pause()
-      save(slot)                             // the band remembers, in the slot in use
+      keep(slot)                             // the band remembers, in the slot in use
     } else {
       sequencer.resume(&clock)
     }

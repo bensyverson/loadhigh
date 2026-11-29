@@ -89,9 +89,21 @@ test N1 "the default kick is no slower than rate 32, which sounds at once" {
   expect sound.image[16] == 0x57             // rate 32: s 5, r 7, the long hiss
 }
 
+// Stripey's kit: the kick, the snare and the closed hat, then the open hat, the tom and the crash
+// (Revision 1969: a kit stores all six; Revision 1965 held the last three from the first).
+let STRIPEY: sequencer.Inst = sequencer.Inst(kit: [
+  sequencer.Drum(rate: 36, pace: 1, length: 24), sequencer.Drum(rate: 46, pace: 2, length: 0),
+  sequencer.Drum(rate: 56, pace: 1, length: 6), sequencer.Drum(rate: 58, pace: 0, length: 30),
+  sequencer.Drum(rate: 42, pace: 3, length: 16), sequencer.Drum(rate: 60, pace: 2, length: 50),
+])
+
 test N2 "a creature's snare is its kit's rate, fade and length" {
   tick 1
-  band(3, sequencer.Inst(env: sound.Env(level: 12), kit: [sequencer.Drum(rate: 36, pace: 1, length: 24), sequencer.Drum(rate: 46, pace: 2, length: 0), sequencer.Drum(rate: 56, pace: 1, length: 6)]), 1)
+  band(3, sequencer.Inst(env: sound.Env(level: 12), kit: [
+    sequencer.Drum(rate: 36, pace: 1, length: 24), sequencer.Drum(rate: 46, pace: 2, length: 0),
+    sequencer.Drum(rate: 56, pace: 1, length: 6), sequencer.Drum(rate: 58, pace: 0, length: 30),
+    sequencer.Drum(rate: 42, pace: 3, length: 16), sequencer.Drum(rate: 60, pace: 2, length: 50),
+  ]), 1)
   ticks(1)
   expect sound.image[16] == 0x25             // rate 46: s 2, r 5
   expect sound.image[15] == 0xC2            // level 12, down, pace 2
@@ -100,7 +112,7 @@ test N2 "a creature's snare is its kit's rate, fade and length" {
 
 test N3 "a kit's hat is its own length" {
   tick 1
-  band(3, sequencer.Inst(kit: [sequencer.Drum(rate: 36, pace: 1, length: 24), sequencer.Drum(rate: 46, pace: 2, length: 0), sequencer.Drum(rate: 56, pace: 1, length: 6)]), 2)
+  band(3, STRIPEY, 2)
   ticks(1)
   expect sound.image[16] == 3                // rate 56: r 3, s 0
   expect sound.image[14] == 58               // 64 - 6
@@ -109,33 +121,35 @@ test N3 "a kit's hat is its own length" {
 
 test N4 "a kit rate below 32 is raised to 32" {
   tick 1
-  band(3, sequencer.Inst(kit: [sequencer.Drum(rate: 14, pace: 2, length: 40), sequencer.Drum(), sequencer.Drum()]), 0)
+  band(3, sequencer.Inst(kit: [
+    sequencer.Drum(rate: 14, pace: 2, length: 40), sequencer.Drum(), sequencer.Drum(),
+    sequencer.Drum(), sequencer.Drum(), sequencer.Drum(),
+  ]), 0)
   ticks(1)
   expect sound.image[16] == 0x57
 }
 
-// The three drums past a kit's three are held from them, so a saved instrument's kit keeps its
-// three (Revision 1965): Stripey's kit is 36, 46 and 56 with lengths 24, 0 and 6.
-let STRIPEY: sequencer.Inst = sequencer.Inst(kit: [sequencer.Drum(rate: 36, pace: 1, length: 24), sequencer.Drum(rate: 46, pace: 2, length: 0), sequencer.Drum(rate: 56, pace: 1, length: 6)])
-
-test N5 "the fourth drum is the open hat: the closed hat's rate held twenty-four longer" {
+test N5 "the fourth drum is its kit's own open hat, stored" {
   tick 1
   band(3, STRIPEY, 3)
   ticks(1)
-  expect sound.image[16] == 3                // rate 56: r 3, s 0, as the closed hat
-  expect sound.image[14] == 34               // 64 - 30, where the closed hat is 58
+  expect sound.image[16] == 1                // rate 58: r 1, s 0
+  expect sound.image[14] == 34               // 64 - 30
+  expect sound.image[15] == 0xF0             // level 15, down, the drum's own pace 0
 }
 
-test N6 "the fifth and sixth drums are the tom, the snare's rate a little lower, and the crash, the hat's rate longest" {
+test N6 "the fifth and sixth drums are their kit's own tom and crash, stored" {
   tick 1
   band(3, STRIPEY, 4)
   ticks(1)
-  expect sound.image[16] == 0x36             // rate 41: s 3, r 6
-  expect sound.image[14] == 52               // 64 - 12
+  expect sound.image[16] == 0x35             // rate 42: s 3, r 5
+  expect sound.image[14] == 48               // 64 - 16
+  expect sound.image[15] == 0xF3             // the tom's pace 3
   band(3, STRIPEY, 5)
   ticks(1)
-  expect sound.image[16] == 3                // the closed hat's rate
-  expect sound.image[14] == 16               // 64 - 48
+  expect sound.image[16] == 0                 // rate 60, the fastest
+  expect sound.image[14] == 14               // 64 - 50
+  expect sound.image[15] == 0xF2             // the crash's pace 2
 }
 
 test N7 "the noise voice's top place is the sixth drum: a seventh clamps to it" {
