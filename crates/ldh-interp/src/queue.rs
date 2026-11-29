@@ -263,7 +263,7 @@ impl Queue {
             owned: None,
             frame: None,
         };
-        self.append(b, Record::Unit, landing, how.flushed, screen);
+        self.append(b, Record::Unit, landing, b.part_charge, how.flushed, screen);
     }
 
     /// `w`'s entries, each with its share of `cells`.
@@ -307,24 +307,26 @@ impl Queue {
                 owned,
                 frame,
             };
-            self.append(b, record, landing, how.flushed, screen);
+            self.append(b, record, landing, b.charge(entry), how.flushed, screen);
         }
     }
 
     /// One entry into the ring, behind the tick's header when it is the
     /// group's first (the two reserved together, as queue.asm's QReserve
-    /// does), waiting for room as the ROM does.
+    /// does), waiting for room as the ROM does. `charge` is what it costs
+    /// the drain: `length + E` for an entry, [`WriteBudget::part_charge`]
+    /// for a part unit, whose handler costs more than its copy.
     fn append(
         &mut self,
         b: &WriteBudget,
         record: Record,
         landing: Landing,
+        charge: u32,
         flushed: bool,
         screen: &mut Screen,
     ) {
         let ring = b.ring;
         let size = ring.size(record);
-        let charge = b.charge(landing.entry);
         let entry = Item::Entry(landing);
         loop {
             let headed = !self.open.is_empty();

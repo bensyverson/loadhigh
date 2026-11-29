@@ -99,6 +99,7 @@ mod music_rom;
 mod never_live_kills;
 mod opt_peep;
 mod parts_banks;
+mod parts_pace_rom;
 mod phase4_kill;
 mod place_order;
 mod placed_alias;

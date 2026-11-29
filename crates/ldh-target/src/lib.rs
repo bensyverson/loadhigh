@@ -335,6 +335,19 @@ pub struct WriteBudget {
     /// in the tick that queues it, so a note-start tick, which has about
     /// 2,800 T of idle, has room for four.
     pub stream_limit: u32,
+    /// A parted sprite's unit's charge: its 32 bytes copied from the
+    /// store, its record's check, and its handler's own work, which is
+    /// more than a copy entry's (04 §7 ▸ Sprite parts). Measured on a
+    /// banked drain, 349 M-cycles a unit, which is 78 charged bytes at
+    /// the drain's 4.5 M-cycles a byte (323 M unbanked).
+    pub part_charge: u32,
+    /// The most part units a tick's stream queues, beside
+    /// [`WriteBudget::stream_limit`] (04 §7 ▸ Sprite parts). A unit's
+    /// lookup and append cost about 830 M-cycles in the tick that queues
+    /// it, on top of the scan that finds it (1,000 to 2,800), more than a
+    /// tick the app has not filled has to spare; a note-start tick queues
+    /// none (the gate).
+    pub parts_limit: u32,
     /// H: a lane's group header, once in a tick that lane has an entry.
     pub group_header: u32,
     /// F: a `double` map's flip.

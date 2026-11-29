@@ -28,12 +28,15 @@
 ;   (question 484 (a)), restarting one already waiting; in any other scene
 ;   only the byte is set.
 ; - Last in phase 6 (PartsStep), the room the tick's other writes leave,
-;   ⌊(B − w) ÷ (32 + E)⌋ (ldh-target's stream_share), goes to the waiting
-;   units by sprite, then part: the part's slots in order, a slot's whole
-;   8x16 unit (32 bytes) in one entry of the visible lane, UnitCheck, which
-;   names the store's bank, destination and source; the VBlank drain copies
-;   the art from ROM (04 §7 ▸ Sprite parts, Revision 1946), so the tick
-;   pays to name a unit, not to carry it.
+;   ⌊(B − w) ÷ PART_CHARGE⌋ (ldh-target's part_share), at most
+;   PARTS_LIMIT (ldh-target's parts_limit: the scan costs more than a free
+;   tick has left), goes to the waiting units by sprite, then part: the
+;   part's slots in order, a slot's whole 8x16 unit (32 bytes) in one
+;   entry of the visible lane, UnitCheck, which names the store's bank,
+;   destination and source; the VBlank drain copies the art from ROM
+;   (04 §7 ▸ Sprite parts, Revision 1964), so the tick pays to name a
+;   unit, not to carry it. A tick that writes std.sound's image queues
+;   none: that tick's own work leaves no room.
 ; - A cut's scene start (PartsCut) drops every waiting tile and marks
 ;   every sprite to be loaded whole; a seamless one (PartsSeamless) drops
 ;   the tiles of sprites the new scene does not hold, and queues every
@@ -50,8 +53,7 @@ DEF PT_SPRITE EQU 6     ; the sprite being streamed
 DEF PT_BIT EQU 7        ; 1 << PT_PART
 DEF PT_MASK EQU 8       ; the slot's mask, shifted
 DEF PT_I EQU 9          ; the parts left to fold
-DEF PT_SBANK EQU 10     ; the sprite's store bank, from the ROM0 index
-DEF PT_BUSY EQU 11      ; 1 when some part may have tiles left: set where they are set, cleared by a pass that finds none
+DEF PT_BUSY EQU 10      ; 1 when some part may have tiles left: set where they are set, cleared by a pass that finds none
 
 ; The caller's bank, for PARTS_RESTORE. AF dies.
 MACRO PARTS_SAVE
@@ -280,13 +282,28 @@ PartsSeamless::
 	ret
 
 ; Last in phase 6: the waiting tiles in the room the tick's other writes
-; leave, a unit (a slot's two tiles) an entry. Every register dies.
+; leave, a unit (a slot's two tiles) an entry, at most PARTS_LIMIT units.
+; A tick that writes the sound image queues none: its own work leaves no
+; room for the scan that finds them (04 §7 ▸ Sprite parts).
+; Every register dies.
 PartsStep::
 	ld a, [wPartsTmp + PT_BUSY]
 	and a
 	ret z                   ; no part has a tile left: the scan below would find none
-	xor a
-	ld [wPartsTmp + PT_BUSY], a ; set again by each part still waiting
+IF DEF(PARTS_SOUND)
+	; The image's marks are `pending`'s four and `fresh`, one run: any set
+	; means this tick wrote the image. The lowering gives the two
+	; addresses from std.sound's layout, which holds them in that order.
+	ASSERT PARTS_SND_FRESH == PARTS_SND_PENDING + 4
+	ld hl, PARTS_SND_PENDING
+	ld b, 5
+.sound
+	ld a, [hl+]
+	and a
+	ret nz
+	dec b
+	jr nz, .sound
+ENDC
 	PARTS_SAVE
 	ldh a, [hBacklog]       ; the backlog, the tick's charges, and its
 	ld l, a                 ; header's H unless they hold it already
@@ -314,15 +331,22 @@ PartsStep::
 .room
 	ld b, 0
 .div
-	cp PART_UNIT + DRAIN_E
+	cp PART_CHARGE
 	jr c, .divided
-	sub PART_UNIT + DRAIN_E
+	sub PART_CHARGE
 	inc b
 	jr .div
 .divided
+	ld a, PARTS_LIMIT
+	cp b
+	jr c, .limited          ; limit < the room the drain leaves: keep the limit
 	ld a, b
-	ld [wPartsTmp + PT_ROOM], a ; the units this tick has room for
+.limited
+	ld [wPartsTmp + PT_ROOM], a ; the units this tick has room for, at most PARTS_LIMIT
+	and a
+	jp z, .out              ; none fits: the busy flag stays set for the next tick
 	xor a
+	ld [wPartsTmp + PT_BUSY], a ; set again by each part still waiting
 .sprite
 	ld [wPartsTmp + PT_SPRITE], a
 	ld b, a
@@ -402,6 +426,7 @@ PartsStep::
 	cp PARTS_N
 	jp c, .sprite
 	PARTS_RESTORE
+.out
 	ret
 
 ; Unit PT_K ÷ 2 of the part being streamed, queued: pair PT_K ÷ 2 of the
@@ -426,7 +451,7 @@ ENDC
 	jp QAppendUnit          ; A = the bank, DE = the destination, HL = the source
 
 ; A = the store's bank, DE = the destination, HL = the source: one unit
-; record of the visible lane, charged PART_UNIT + E, its data in ROM
+; record of the visible lane, charged PART_CHARGE, its data in ROM
 ; (queue.asm's unit layout). Every register dies.
 QAppendUnit:
 	push hl
@@ -438,7 +463,7 @@ QAppendUnit:
 	ld [hl+], a
 	ld a, HIGH(UnitCheck)
 	ld [hl+], a
-	ld a, PART_UNIT + DRAIN_E
+	ld a, PART_CHARGE
 	ld [hl+], a             ; the charge
 	call AddCharge
 	pop af
@@ -462,12 +487,15 @@ QAppendUnit:
 	inc [hl]
 	ret
 
-; A part unit: charge it, map the store's bank (once a drain, while the
-; units share one), and copy its PART_UNIT bytes from ROM into video
-; memory; DrainExit puts back the bank the drain found, as the audio tick
-; does (06 ▸ Interrupts ▸ Bank-switch protocol). The destination is
-; 32-byte aligned and each pass keeps to its page; a unit copies at about
-; 5 M-cycles a byte, which is what E prices (04 §7 ▸ Sprite parts).
+; A part unit: charge it (PART_CHARGE, which covers this handler as well as
+; the copy), map the store's bank (once a drain, while the units share
+; one), and copy its PART_UNIT bytes from ROM into video memory; DrainExit
+; puts back the bank the drain found, as the audio tick does (06 ▸
+; Interrupts ▸ Bank-switch protocol). The destination is 32-byte aligned,
+; so a unit ends at or before its page's end and `inc e` alone walks it;
+; the copy is a loop of one byte, 21 bytes smaller in ROM0 than four
+; unrolled groups of eight and 4 M-cycles a byte slower, which ROM0's
+; scarcity pays for (04 §7 ▸ Sprite parts).
 ; Dispatched with SP at the record's charge, as every entry is.
 UnitCheck:
 	pop bc                  ; C = the charge, B = the bank
@@ -497,13 +525,11 @@ ENDC
 	ld e, l                 ; DE = the destination
 	ld h, b
 	ld l, c                 ; HL = the source
-	ld c, PART_UNIT / 8
+	ld c, PART_UNIT
 .copy
-REPT 8
-	ldi a, [hl]
+	ld a, [hl+]
 	ld [de], a
 	inc e
-ENDR
 	dec c
 	jr nz, .copy
 	pop de
@@ -692,9 +718,12 @@ ENDR
 	ld e, l
 	ret
 
-; Sprite B's descriptor into PT_DESC and its store's bank into PT_SBANK,
-; from the ROM0 index (3 bytes a sprite: the descriptor's address and the
-; store's bank), and the bank mapped. BC and DE kept.
+; HL = sprite B's descriptor into PT_DESC, from the ROM0 index (3 bytes a
+; sprite: the descriptor's address and the store's bank), and the bank
+; mapped. BC and DE kept. The index arithmetic keeps only the last add's
+; carry, so a sprite past the 85th (an index of $FF and up) would read
+; early: PARTS_N's 255 is not the real bound, since the backend refuses
+; more than 63 actor kinds.
 PartsDescOf:
 	ld a, b
 	add a
@@ -708,9 +737,8 @@ PartsDescOf:
 	ld [wPartsTmp + PT_DESC], a
 	ld a, [hl+]
 	ld [wPartsTmp + PT_DESC + 1], a
-	ld a, [hl]
-	ld [wPartsTmp + PT_SBANK], a
 IF DEF(PARTS_BANKED)
+	ld a, [hl]              ; the store's bank
 	ldh [hCurBank], a
 	ld [rROMB0], a
 ENDC

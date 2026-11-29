@@ -12,11 +12,17 @@
 //! in slots 1 and 2, not 0 and 1, and the app assigns `bass.hat` in its
 //! screens, so the app streams the wrong units on the ROM.
 //!
-//! F2 and F4b are this file's red probes for leaf vqszqA: a unit's charge
-//! (32 + E) does not cover its handler, so a banked drain overruns VBlank
-//! and the last unit of a full drain loses a few tail bytes, while the
-//! interpreter lands it whole. They stay ignored until that leaf prices the
-//! unit honestly; F4 (the same program unbanked) passes and is their control.
+//! F2 and F4b were leaf vqszqA's red probes: a unit's charge (32 + E) did
+//! not cover its handler, so a banked drain overran VBlank and the last
+//! unit of a full drain lost a few tail bytes, while the interpreter landed
+//! it whole. Revision 1964 prices the unit at 78 and caps a tick at one, so
+//! both pass; F4 (the same program unbanked) is their control.
+//!
+//! F2 also found, on the way, that `PartsDescs` was indexed by the sheet
+//! order while a call names the sprite's position among the parted sprites:
+//! with two sprites whose orders differ, the ROM streamed one and the
+//! interpreter the other. ldh-gb's `parts::data` now writes the index in
+//! the sprite order, keeping the stores' emitted order so no bank moves.
 
 use std::path::Path;
 
@@ -115,15 +121,21 @@ fn shot(serve: &mut Serve, work: &std::path::Path, tag: &str) -> Vec<u8> {
     shades_of(&std::fs::read_to_string(&text).unwrap()).2
 }
 
+/// The pixels where the ROM's frame differs from the interpreter's:
+/// `(x, y, interpreter, rom)`.
+type Diff = (u32, u32, u8, u8);
+/// A tick that differs: its number, how many pixels, and the first.
+type Differ = (u32, usize, Diff);
+
 /// `source` on both executors, tick 1 to `ticks`: the interpreter's frame
 /// changes at least once, and every tick's ROM frame equals it. Returns the
-/// ticks that differ, as `(tick, pixels, first (x, y, interp, rom))`.
+/// ticks that differ, and how many ticks the interpreter's frame changed in.
 fn agrees(
     name: &str,
     source: &str,
     art: &[(&str, String)],
     ticks: u32,
-) -> Option<(Vec<(u32, usize, (u32, u32, u8, u8))>, usize)> {
+) -> Option<(Vec<Differ>, usize)> {
     let bin = gbcli()?;
     let work = workdir("parts", name);
     for (file, body) in art {
@@ -176,10 +188,10 @@ fn agrees(
     for tick in 1..=ticks {
         interp.tick(&[]).unwrap();
         let want = interp.frame(&art);
-        if let Some(b) = &before {
-            if *b != want.shades {
-                changed += 1;
-            }
+        if let Some(b) = &before
+            && *b != want.shades
+        {
+            changed += 1;
         }
         before = Some(want.shades.clone());
         let got = shot(&mut serve, &work, &tick.to_string());
@@ -367,7 +379,6 @@ fn rv99_f4_the_leads_trick_unbanked_agrees() {
 /// F4b: F4's program built banked, its store in bank 1 (`emit_measuring`
 /// defines `PARTS_BANKED`, so the handler's bank code runs).
 #[test]
-#[ignore = "red probe for leaf vqszqA: a banked drain overruns VBlank"]
 fn rv99_f4b_the_leads_trick_banked_agrees() {
     let Some(bin) = gbcli() else {
         eprintln!("skipped: no gbcli or no RGBDS");
@@ -521,7 +532,6 @@ fn two_bank_source() -> String {
 /// Sprite parts, 06 ▸ Interrupts ▸ Bank-switch protocol, Revision 1948).
 /// Their `trick`s draw in every slot, so this isolates the banks from F1.
 #[test]
-#[ignore = "red probe for leaf vqszqA: a banked drain overruns VBlank"]
 fn rv99_f2_two_stores_in_two_banks_stream_in_one_drain() {
     let Some(bin) = gbcli() else {
         eprintln!("skipped: no gbcli or no RGBDS");
@@ -551,8 +561,13 @@ fn rv99_f2_two_stores_in_two_banks_stream_in_one_drain() {
         })
         .collect();
     assert_eq!(
-        stores,
-        [0, 1],
+        stores.len(),
+        2,
+        "both stores are movable units: {:?}",
+        measuring.units
+    );
+    assert!(
+        stores.contains(&0) && stores.contains(&1),
         "both stores are movable units: {:?}",
         measuring.units
     );
@@ -612,10 +627,10 @@ fn rv99_f2_two_stores_in_two_banks_stream_in_one_drain() {
     for tick in 1..=12u32 {
         interp.tick(&[]).unwrap();
         let want = interp.frame(&art);
-        if let Some(b) = &before {
-            if *b != want.shades {
-                changed += 1;
-            }
+        if let Some(b) = &before
+            && *b != want.shades
+        {
+            changed += 1;
         }
         before = Some(want.shades.clone());
         let got = shot(&mut serve, &work, &tick.to_string());

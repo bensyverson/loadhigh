@@ -16,7 +16,7 @@
 ;   group  dw GroupRec   ; db charge (H), flags
 ;   entry  dw EntryCheck ; db charge (length + E), padlen ; dw dest
 ;          dw copier ; data, padded to even
-;   unit   dw UnitCheck ; db charge (32 + E), bank ; dw dest ; dw src
+;   unit   dw UnitCheck ; db charge (PART_CHARGE), bank ; dw dest ; dw src
 ;          (a parted sprite's unit, copied from the store in ROM by the
 ;          drain; 04 §7 ▸ Sprite parts, parts.asm)
 ;   fill   dw EntryCheck ; db charge (length + E), byte ; dw dest

@@ -66,6 +66,8 @@ pub(crate) const PROFILE: Profile = Profile {
         entry: 5,
         group_header: 8,
         stream_limit: 4,
+        part_charge: 78,
+        parts_limit: 1,
         flip: 12,
         lane_switch: 14,
         page_bytes: 256,

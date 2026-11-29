@@ -300,6 +300,11 @@ pub struct WriteQueue {
     /// Tile data under `seamless` ▸ The order): the drain's room, at
     /// most, and never more than this.
     pub stream_limit: u32,
+    /// A parted sprite's unit's charge against B (04 §7 ▸ Sprite parts):
+    /// its handler's cost, not just its copy's, in byte-equivalents.
+    pub part_charge: u32,
+    /// The most part units a tick's stream queues (04 §7 ▸ Sprite parts).
+    pub parts_limit: u32,
     /// An entry splits where it would cross a page of this size.
     pub page: u32,
     /// The most glyphs one text writes, which `text_buf` holds.

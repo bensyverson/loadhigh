@@ -72,58 +72,94 @@ fn look(hat: &str, eyes: &str, pending: bool, tiles: u32) -> (String, String, bo
     (hat.into(), eyes.into(), pending, tiles)
 }
 
-/// A hat of 8 tiles lands whole in the tick it is assigned: the room is
-/// four units of two tiles, 8 [I: floor((170 - 8) / 37)], and the stream
-/// is queued a unit (32 + E = 37) at a time. `pending` reads true in the
-/// tick after the assignment and false once they have landed, and the
-/// part reads back what was assigned at once.
+/// A hat of 8 tiles plus eyes of 14, 22 tiles, lands 2 a tick: a unit is
+/// a slot's two tiles, and the cap is one unit a tick (04 §7 ▸ Sprite
+/// parts, Revision 1964). `pending` reads true in the tick after the
+/// assignment and false once the last unit has landed, and the part reads
+/// back what was assigned at once.
 #[test]
 fn a_wear_streams_the_parts_tiles_and_pending_clears_when_they_land() {
-    let body = "  lead.hat = .wide\n  lead.eyes = .shades\n  hat_read = lead.hat as u8\n  wait 1\n  was_pending = lead.pending\n  wait 2\n  now_pending = lead.pending\n";
-    let rs = run(&program(body), 5);
-    assert_eq!(
-        lead(&rs),
-        [
-            look("bare", "plain", false, 0),
-            look("wide", "shades", true, 14),
-            look("wide", "shades", true, 6),
-            look("wide", "shades", false, 0),
-            look("wide", "shades", false, 0),
-        ]
-    );
-    let v = &rs[4].vars;
+    let body = "  lead.hat = .wide\n  lead.eyes = .shades\n  hat_read = lead.hat as u8\n  wait 1\n  was_pending = lead.pending\n  wait 12\n  now_pending = lead.pending\n";
+    let rs = run(&program(body), 15);
+    let tiles: Vec<u32> = lead(&rs).iter().map(|l| l.3).collect();
+    assert_eq!(tiles, [0, 20, 18, 16, 14, 12, 10, 8, 6, 4, 2, 0, 0, 0, 0]);
+    assert_eq!(lead(&rs)[1].0, "wide");
+    assert!(lead(&rs)[2].2, "pending while the eyes wait");
+    assert!(!lead(&rs)[11].2, "and false once all have landed");
+    let v = &rs[14].vars;
     assert_eq!(v["hat_read"], 2);
     assert_eq!(v["was_pending"], 1);
     assert_eq!(v["now_pending"], 0);
 }
 
 /// A second assignment to a part whose tiles still wait retargets them:
-/// they are not queued twice. Another part's tiles are added.
+/// they are not queued twice. Another part's tiles are added, and the
+/// stream takes a unit a tick.
 #[test]
 fn a_waiting_parts_tiles_are_retargeted_not_queued_twice() {
-    // Tick 1 lands the hat's 8 whole; tick 2 sets it again, 8 more, and
-    // the eyes add 14: 22, of which tick 2's room is 8, and an entry is a
-    // unit (two tiles), so the counts stay even: 14 then 6.
+    // Tick 1 lands a unit of the hat's 8, 6 left; tick 2 sets it again, its
+    // whole 8, and the eyes add 14: 22, of which a unit lands in the tick.
     let body = "  lead.hat = .wide\n  wait 1\n  lead.hat = .narrow\n  lead.eyes = .shades\n";
     let rs = run(&program(body), 5);
     let tiles: Vec<u32> = lead(&rs).iter().map(|l| l.3).collect();
-    assert_eq!(tiles, [0, 0, 14, 6, 0]);
+    assert_eq!(tiles, [0, 6, 20, 18, 16]);
     assert_eq!(lead(&rs)[2].0, "narrow");
 }
 
 /// 04 §7 ▸ Sprite parts: the stream queues a slot's two tiles in one entry,
-/// a unit, charged 32 + E = 37, so a tick with nothing else written takes
-/// floor((170 - 8) / 37) = 4 units, 8 tiles, where a tile's 21 took 7: a
-/// 22-tile stream is 8 then 8 then 6, never an odd count.
+/// a unit, and queues at most `parts_limit` units in a tick, 1: the scan
+/// that finds each costs more than a free tick has left, though the
+/// drain's room (⌊(170 − 8) ÷ 78⌋ = 2) would hold more.
 #[test]
-fn a_part_streams_a_unit_of_two_tiles_at_the_rooms_rate() {
+fn a_part_streams_one_unit_a_tick_at_the_cap() {
     let body = "  lead.hat = .wide\n  lead.eyes = .shades\n  wait 1\n  wait 1\n";
     let rs = run(&program(body), 4);
     let tiles: Vec<u32> = lead(&rs).iter().map(|l| l.3).collect();
-    assert_eq!(tiles, [0, 14, 6, 0]);
+    assert_eq!(tiles, [0, 20, 18, 16]);
     assert!(lead(&rs)[1].2, "pending while the eyes wait");
-    assert!(lead(&rs)[2].2, "still pending with 6 to land");
-    assert!(!lead(&rs)[3].2, "and false once all have landed");
+    assert!(lead(&rs)[2].2, "still pending with 18 to land");
+    assert!(lead(&rs)[3].2, "and still, at 16");
+}
+
+/// A tick that writes std.sound's image queues no part unit: a note-start
+/// tick has no room for the scan (04 §7 ▸ Sprite parts). Read from the
+/// image's own marks, before the tick publishes clears them, so the same
+/// tick's `sound` writes are present in its record.
+#[test]
+fn a_tick_that_writes_the_sound_image_queues_no_unit() {
+    let src = "game G { target: dmg, edition: 1 }\n\
+               use std.sound\n\
+               sprite lead 16x16 (rest) part hat (bare, narrow, wide)\n\
+               actor Singer 16x16 sprite lead { }\n\
+               scene A {\n  voices all\n  spawn Singer\n  wait 1\n\
+                 lead.hat = .wide\n  wait 1\n\
+                 sound.tune(.pulse1, sound.pitch(24))\n  wait 1\n  wait 1\n}\n\
+               start A\n";
+    let files = parse_clean("t.ldh", src);
+    let checked = check(&files);
+    let mut i = Interp::new(&checked).unwrap();
+    i.set_shape(TraceShape {
+        stream: true,
+        ..TraceShape::default()
+    });
+    i.set_placement(placement());
+    let rs: Vec<TraceRecord> = (0..5)
+        .map(|_| {
+            i.tick(&[]).unwrap();
+            i.record()
+        })
+        .collect();
+    let tiles: Vec<u32> = rs
+        .iter()
+        .map(|r| r.stream.as_ref().unwrap().tiles)
+        .collect();
+    assert_eq!(
+        tiles,
+        [0, 6, 6, 4, 2],
+        "tick 2 tunes, so its unit waits for tick 3"
+    );
+    assert!(rs[2].sound.is_some(), "the tune is the tick's sound work");
+    assert!(rs[3].sound.is_none(), "the next tick writes no image");
 }
 
 /// In a scene that does not hold the sprite an assignment sets the look

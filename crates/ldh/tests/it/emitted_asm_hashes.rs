@@ -6,8 +6,10 @@
 //! diff `cargo run -p ldh --example emit_asm` against main's.
 //!
 //! The file is written, not read, with `LDH_FREEZE_ASM_HASHES=<path>` set:
-//! run it on the commit whose output is the reference. Anything that
-//! changes the emitted text on purpose re-freezes it and says so. Leaf
+//! run it on the commit whose output is the reference. Set `LDH_GBCLI` too:
+//! without it the example games are skipped and the write loses them.
+//! Anything that changes the emitted text on purpose re-freezes it and
+//! says so. Leaf
 //! g1BPEM re-froze it with the tracker's forward solver on (14 of the 71
 //! programs changed); with Switches::DEFAULT set to the meet alone every
 //! hash was main's. Leaf RzIs6l re-froze three (plat.ldh plain and marked,
@@ -37,6 +39,11 @@
 //! way on reads before a `ret` is deleted; the other changed lines are a
 //! `jp` relaxed to `jr` and a `jr` the layout drops where a store's
 //! deletion moved them. With the switch off every hash was the one before.
+//! Leaf `pacer` re-froze 20 (plat.ldh's and pong.ldh's three forms, and
+//! every example game): the queue's constants gain `PART_CHARGE` and
+//! `PARTS_LIMIT`, two `DEF` lines, 52 bytes of text each (04 §7 ▸ Sprite
+//! parts, Revision 1964). No example game has a parted sprite, so the
+//! parts code itself changed no game's hash.
 
 use crate::asm_corpus::{example_games, fixture_programs, root};
 

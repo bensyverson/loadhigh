@@ -382,6 +382,8 @@ pub(crate) fn queue(
             entry: b.entry,
             header: b.group_header,
             stream_limit: b.stream_limit,
+            part_charge: b.part_charge,
+            parts_limit: b.parts_limit,
             page: b.page_bytes,
             max_text: MAX_TEXT,
             records: QueueRecords {

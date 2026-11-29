@@ -233,10 +233,17 @@ pub fn before_drain(model: &Model<'_>, world: &mut World<'_>) {
     world.stream_left -= from_set;
     let after = charged + from_set * (u32::from(p.vram.tile_bytes) + b.entry);
     // A part's stream is queued a unit, its slot's two tiles, in one entry
-    // charged 32 + E: the cartridge copies the store's unit in the drain
-    // (04 §7 ▸ Sprite parts), so the tick pays to name it, not to copy it.
+    // charged `part_charge`: the cartridge copies the store's unit in the
+    // drain (04 §7 ▸ Sprite parts), so the tick pays to name it, not to
+    // copy it. A tick that writes std.sound's image queues no unit at all:
+    // its own work leaves no room for the scan, and both executors read
+    // the image's marks here, before the tick publishes clears them.
     let unit_bytes = ldh_ir::lir::UNIT_BYTES as u16;
-    let units = b.stream_share(unit_bytes, after);
+    let units = if crate::sound::wrote_image(model, world) {
+        0
+    } else {
+        b.parts_share(after)
+    };
     let part_tiles = crate::parts::take(model, world, 2 * units);
     let how = Append {
         flushed: world.flushed(),

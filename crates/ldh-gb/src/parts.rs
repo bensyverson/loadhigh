@@ -59,6 +59,19 @@ pub(crate) fn constants(a: &mut Asm, p: &Program) -> Result<(), EmitError> {
     a.op("DEF PARTS EQU 1");
     a.op(format!("DEF PARTS_N EQU {n}"));
     a.op(format!("DEF PART_UNIT EQU {}", ldh_ir::lir::UNIT_BYTES));
+    if let Some(s) = &p.sound {
+        // The gate reads std.sound's own marks, which SoundPublish clears
+        // later in the tick (04 §7 ▸ Sprite parts).
+        a.op("DEF PARTS_SOUND EQU 1");
+        a.op(format!(
+            "DEF PARTS_SND_PENDING EQU {}",
+            crate::asm::hex(s.pending)
+        ));
+        a.op(format!(
+            "DEF PARTS_SND_FRESH EQU {}",
+            crate::asm::hex(s.fresh)
+        ));
+    }
     if a.bank.banked() {
         a.op("DEF PARTS_BANKED EQU 1");
     }
@@ -90,6 +103,10 @@ pub(crate) fn data(a: &mut Asm, p: &Program, file: &str) -> Result<(), EmitError
         return Ok(());
     }
     let banked = a.bank.banked();
+    // `PartsDescs` is indexed by the sprite's own number, which both a
+    // call (04 §7 ▸ Sprite parts) and `PartsStep` pass: its position
+    // among the parted sprites, the interpreter's order. The stores keep
+    // their emitted order, so no bank moves for it; only the index does.
     a.section(file, 1, "parts descriptors", "ROM0");
     a.label("PartsDescs");
     for i in 0..parted(p).len() {
@@ -101,7 +118,8 @@ pub(crate) fn data(a: &mut Asm, p: &Program, file: &str) -> Result<(), EmitError
         };
         a.op(format!("db {bank}"));
     }
-    for (i, s) in parted(p).iter().enumerate() {
+    for s in parted(p) {
+        let i = usize::from(s.sprite);
         let art = &s.art;
         let width = if art.unit_count() <= 255 { 1 } else { 2 };
         let wide = width == 2;

@@ -61,17 +61,22 @@ fn rv90_f1_assigning_the_current_variant_streams_nothing() {
     assert!(!l.pending, "nothing to land");
 }
 
-/// The share counts the tick's own writes: a 20-glyph text each tick is
-/// 25 charged, so the parts' ⌊(170 − 8 − 25) ÷ 37⌋ = 3 units, 6 tiles, a
-/// tick, each unit an entry of its own (04 §7 ▸ Sprite parts).
+/// The share counts the tick's own writes: a 120-glyph text is 125
+/// charged, so the parts' ⌊(170 − 8 − 125) ÷ 78⌋ = 0 units stream in its
+/// tick, where a tick with no other write has 1 (the cap; 04 §7 ▸ Sprite
+/// parts, Revision 1964).
 #[test]
 fn rv90_ok_the_share_counts_the_ticks_own_writes() {
     let src = format!(
-        "{PARTS_HEAD}scene A {{\n  spawn Singer\n  every frame {{ text \"{}\" at (0, 0) }}\n  wait 1\n  lead.hat = .wide\n  wait 40\n}}\nstart A\n",
-        "x".repeat(20)
+        "{PARTS_HEAD}scene A {{\n  spawn Singer\n  wait 1\n  text \"{}\" at (0, 0)\n  lead.hat = .wide\n  wait 40\n}}\nstart A\n",
+        "x".repeat(120)
     );
     let rs = go(&src, 6, hat_placement(20, &["A"]));
-    assert_eq!(tiles(&rs), [0, 14, 8, 2, 0, 0]);
+    assert_eq!(
+        tiles(&rs),
+        [0, 20, 18, 16, 14, 12],
+        "nothing in the text's tick, then a unit a tick"
+    );
     assert!(
         rs[1..]
             .iter()
@@ -151,10 +156,10 @@ fn rv90_ok_a_wear_in_the_fade_out_follows_the_new_scenes_holdings() {
     let extra = "  every frame { if ticks == 3 { lead.hat = .wide } }\n";
     let src = faded("goto B seamless fade 4", extra);
     let rs = go(&src, 7, hat_placement(40, &["A"]));
-    assert_eq!(tiles(&rs)[..6], [0, 0, 0, 32, 24, 0]);
+    assert_eq!(tiles(&rs)[..6], [0, 0, 0, 38, 36, 0]);
     assert!(!rs[5].stream.as_ref().unwrap().sprites["lead"].pending);
     let rs = go(&src, 7, hat_placement(40, &["A", "B"]));
-    assert_eq!(tiles(&rs)[..6], [0, 0, 0, 32, 24, 16]);
+    assert_eq!(tiles(&rs)[..6], [0, 0, 0, 38, 36, 34]);
     assert!(rs[5].stream.as_ref().unwrap().sprites["lead"].pending);
     assert_eq!(
         rs[6].stream.as_ref().unwrap().sprites["lead"].variants["hat"],

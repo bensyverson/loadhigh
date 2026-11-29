@@ -229,11 +229,35 @@ pub(crate) fn scene_start<'a>(
     Ok(())
 }
 
+/// Whether this tick has written std.sound's image: a voice's mark waiting
+/// in `pending`, or a bit in `fresh`. The part stream queues no unit in
+/// such a tick, since a tick that starts a note has no room for the scan
+/// (04 §7 ▸ Sprite parts); the cartridge's `PartsStep` reads the same bytes
+/// of the image, before the tick's `SoundPublish` moves them to the latch
+/// and clears them.
+pub fn wrote_image(model: &Model<'_>, world: &World<'_>) -> bool {
+    let Some(s) = model.sound.as_ref() else {
+        return false;
+    };
+    let marked = match &world.vars[s.pending] {
+        Val::Array(marks) => marks.iter().any(|m| match m {
+            Val::Num(n) => n.raw() != 0,
+            _ => false,
+        }),
+        _ => false,
+    };
+    let fresh = match &world.vars[s.fresh] {
+        Val::Num(n) => n.raw() != 0,
+        _ => false,
+    };
+    marked || fresh
+}
+
 /// The tick publishes: its marks and `fresh` move to the hardware layer's
 /// latch and are cleared in the image, and the sound step's writes become
 /// the record's `sound` (05 ▸ The module; 06 ▸ Trace format ▸ Sound in the
 /// trace). Every tick the interpreter runs publishes, since it has no
-/// timing model and so no lag frame (04 §11).
+/// timing model and so no lag frame (04 ▸ 11).
 pub(crate) fn publish(model: &Model<'_>, world: &mut World<'_>) -> R<()> {
     world.sound.clear();
     let Some(s) = model.sound.as_ref() else {

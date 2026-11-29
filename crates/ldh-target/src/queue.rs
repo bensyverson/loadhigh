@@ -80,12 +80,31 @@ impl WriteBudget {
     /// capped at [`WriteBudget::stream_limit`]. The share bounds the
     /// drain, not the tick's cycles: a streamed tile costs about 550
     /// M-cycles to queue, so seven would overrun a tick that also starts
-    /// notes, while four fit one. The parted sprites' step keeps
-    /// [`WriteBudget::stream_share`] after this, taking what the drain's
-    /// room leaves.
+    /// notes, while four fit one. The parted sprites' step keeps its own
+    /// share after this, taking what the drain's room leaves.
     pub fn tiles_share(&self, tile_bytes: u16, charged: u32) -> u32 {
         self.stream_share(tile_bytes, charged)
             .min(self.stream_limit)
+    }
+
+    /// The part stream's share of a tick: how many units of
+    /// [`WriteBudget::part_charge`] fit what `charged` leaves of B (04 §7
+    /// ▸ Sprite parts). A unit's charge covers its handler, not only its
+    /// copy, which is why it is not a length plus E.
+    pub fn part_share(&self, charged: u32) -> u32 {
+        self.budget
+            .saturating_sub(charged)
+            .checked_div(self.part_charge)
+            .unwrap_or(0)
+    }
+
+    /// The part stream's share of a tick: [`WriteBudget::part_share`]
+    /// capped at [`WriteBudget::parts_limit`]. The cap is the tick's own
+    /// cost: each unit's lookup and append costs about 830 M-cycles on top
+    /// of the scan that finds it, more than a tick the app has not filled
+    /// has to spare.
+    pub fn parts_share(&self, charged: u32) -> u32 {
+        self.part_share(charged).min(self.parts_limit)
     }
 
     /// A tick's visible-lane group as the charges of its items in drain

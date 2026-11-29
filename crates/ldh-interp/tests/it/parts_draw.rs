@@ -120,16 +120,16 @@ fn a_part_assigned_behind_the_implicit_cut_shows_at_once() {
     assert_eq!(column(&fs[0]), vec![2, 2, 3, 3, 3, 3, 3, 3, 3, 3]);
 }
 
-/// `who`'s ten tiles stream a unit (a slot's two tiles) at a time, four
-/// units a tick: after the assignment's tick slots 0 to 3 show b and slot
-/// 4 is still blank; a tick later all five show b. A slot never lands
-/// with one tile new and the other old.
+/// `who`'s ten tiles stream a unit (a slot's two tiles) at a time, one
+/// unit a tick (the cap): after the assignment's tick slot 0 shows b and
+/// slots 1 to 4 are still (a, bare); a tick later slots 0 and 1 show b. A
+/// slot never lands with one tile new and the other old.
 #[test]
 fn a_part_assigned_mid_scene_shows_as_its_tiles_land() {
     let fs = frames(&scene("  lead.who = .b\n"), 3, placement(), &Art::default());
     assert_eq!(column(&fs[0]), vec![1, 1, 1, 1, 1, 1, 1, 1, 0, 0]);
-    assert_eq!(column(&fs[1]), vec![3, 3, 3, 3, 3, 3, 3, 3, 0, 0]);
-    assert_eq!(column(&fs[2]), vec![3, 3, 3, 3, 3, 3, 3, 3, 3, 3]);
+    assert_eq!(column(&fs[1]), vec![3, 3, 1, 1, 1, 1, 1, 1, 0, 0]);
+    assert_eq!(column(&fs[2]), vec![3, 3, 3, 3, 1, 1, 1, 1, 0, 0]);
 }
 
 /// A later part's slots land with the whole look: `hat` streams slot 0

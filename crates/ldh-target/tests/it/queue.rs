@@ -151,12 +151,15 @@ fn the_stream_takes_the_room_the_ticks_other_writes_leave() {
 
 /// 04 §7 ▸ Sprite parts: a part's stream is queued a unit (two tiles,
 /// 32 contiguous bytes from the store) at a time, a record of its own that
-/// names the art to copy rather than carrying it. A unit charges 32 + E,
-/// 37, so with nothing else written the room is 4 units
-/// [I: floor((170 - 8) / 37)], and the record takes 8 bytes of the ring,
-/// its data in ROM.
+/// names the art to copy rather than carrying it. A unit charges 50, which
+/// covers its handler too: a banked drain's unit measured 222 M-cycles, 50
+/// charged bytes at the drain's 4.5, so with nothing else written the room
+/// is 3 units [I: floor((170 - 8) / 50)]. A tick queues at most
+/// `parts_limit` (1), since the scan that finds each unit costs more than a
+/// free tick has left. The record takes 8 bytes of the ring, its data in
+/// ROM.
 #[test]
-fn a_part_unit_is_one_record_charged_its_bytes_and_e() {
+fn a_part_unit_is_one_record_charged_its_handler() {
     let p = Target::Dmg.profile();
     let b = &p.write_budget;
     assert_eq!(
@@ -164,21 +167,18 @@ fn a_part_unit_is_one_record_charged_its_bytes_and_e() {
         "dw handler; db charge, bank; dw dest; dw src"
     );
     assert_eq!(b.ring.size(Record::Unit), 8);
-    assert_eq!(
-        b.stream_share(32, 8),
-        4,
-        "a unit room from the header alone"
-    );
-    assert_eq!(b.stream_share(32, 8 + 96), 1);
-    assert_eq!(b.stream_share(32, 8 + 148), 0);
-    assert_eq!(b.stream_share(32, 458), 0, "w past B");
-    assert_eq!(
-        b.charge(Entry {
-            address: 0x8000,
-            length: 32,
-        }),
-        37
-    );
+    assert_eq!(b.part_charge, 50, "222 M-cycles a unit at 4.5 a byte");
+    assert_eq!(b.part_share(8), 3, "a unit room from the header alone");
+    assert_eq!(b.part_share(8 + 100), 1);
+    assert_eq!(b.part_share(8 + 148), 0);
+    assert_eq!(b.part_share(458), 0, "w past B");
+    assert_eq!(b.parts_limit, 1, "a free tick queues one unit");
+    assert_eq!(b.parts_share(8), 1, "the room capped");
+    assert_eq!(b.parts_share(8 + 100), 1, "under the cap");
+    assert_eq!(b.parts_share(8 + 148), 0);
+    // A tileset tile's charge is untouched: its own limit still bounds it.
+    assert_eq!(b.stream_limit, 4);
+    assert_eq!(b.tiles_share(p.vram.tile_bytes, 8), 4);
 }
 
 /// Question 812 (b): a fill is shaped as a copy is, split at a page, and

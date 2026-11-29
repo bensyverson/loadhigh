@@ -65,7 +65,7 @@ pub(crate) fn looks(p: &ast::Program, memory: &lir::Memory) -> Vec<lir::Look> {
 
 /// The runtime's scratch while it streams or loads a sprite's slots
 /// (ldh-gb parts.asm's PT_ offsets).
-pub(crate) const SCRATCH: (&str, u16) = ("wPartsTmp", 12);
+pub(crate) const SCRATCH: (&str, u16) = ("wPartsTmp", 11);
 
 /// Each parted sprite's word placed from `*at`: its parts' variants, their
 /// tiles left, and the reload flag; then the runtime's scratch.
