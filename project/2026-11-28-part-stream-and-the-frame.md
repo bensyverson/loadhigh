@@ -101,6 +101,19 @@ probe should be built from.
 > the app reservation below stay as the fallbacks if the drain's budget cannot carry a
 > 32-byte unit cheaply. Leaf `rilP2r` carries the work.
 
+> **Ruled again 2026-11-29 (Ben), after the entry was built:** the premise above was wrong — the
+> entry alone is not the fix. Measured with `PartsStep` patched to `ret`, the app's own press
+> tick is 17,325 M of the 17,556 M frame, so a note-start tick has 231 M and no per-tick part
+> work fits it; the entry took the row test from 40 to 33 lag frames and left both sweeps red
+> ([the finding](2026-11-29-part-unit-entry.md)). The entry stays and the app's ROM0 is freed
+> for it (leaf `YcHEEW`), and the gate and cap come back **parts-only** — a sound-tick gate on
+> the part stream and a small unit limit, leaving the seamless tileset stream at its four a
+> tick, so the 22-frame Options>Stage regression the scratch build measured does not return.
+> The app-side reservation is not the first move: the 231 M is measured with `draw_budget`
+> already returning 0, so the tick that lags has nothing left to yield. The transition sweep's
+> 9 and 12 are the app's own scene draws and the seamless load, which is app work (its
+> `draw_budget` yielding during a seamless entry), not a kernel option.
+
 ## Reproduce
 
 ```
