@@ -36,7 +36,7 @@ LIGHT, MID, DARK, BLACK = 0, 1, 2, 3   # the mockup's four shades, paper to ink
 CREATURE_NAMES = [
     "FROGGY", "MISS AMELIA", "SOPHIA", "BREADCAT", "HUGGY", "ZOEY",
     "FLOPPY", "CINNAMON", "SNOWY", "SUNNY", "BEIJO",
-    "STRIPEY", "CHOCOLATE", "JIZO", "KETCHUP",
+    "STRIPEY", "CHOCOLATE", "JIZO", "SQUIRREL",
 ]
 ROLES = ["LEAD", "HARMONY", "BASS", "DRUMS"]
 COSTUMES = ["", "+ARP", "+ECHO", "+SWING", "+BEND", "+SYNC"]   # the kernel's Trick order

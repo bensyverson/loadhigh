@@ -91,7 +91,7 @@ The integrator proposed these on 2026-11-10 and Ben ruled items 1 to 4 and 6 the
    |---|---|---|
    | pulse | Lead, Harmony | Froggy (smiley green frog), Big Miss Amelia (small dusty-pink bunny), Sophia (hot pink sea otter), Breadcat (a cat that is a loaf of bread), Huggy (pink alien), Zoey (shaggy white dog) |
    | wave | Bass | Floppy (big light-pink bunny), Cinnamon (super round light brown bear), Snowy (big white bear), Sunny (big yellow sun), Beijo (orange tabby cat, the one real animal) |
-   | noise | Drums | Stripey (tiger), Chocolate (brown bear), Jizo (gray dog with a white muzzle, belly and legs), Ketchup (plush ketchup bottle) |
+   | noise | Drums | Stripey (tiger), Chocolate (brown bear), Jizo (gray dog with a white muzzle, belly and legs), Squirrel (plush squirrel) |
 
    > **Corrected 2026-11-10 (rulings ▸ Forty-second round 6 and 7):** this table said fourteen, called Big Miss Amelia "Little Miss Amelia" and gray, and had no Beijo; the tile count below was 56 for fourteen.
 
@@ -110,7 +110,9 @@ The integrator proposed these on 2026-11-10 and Ben ruled items 1 to 4 and 6 the
    - **Stripey:** an orange tiger with black stripes, white ear tufts and a white muzzle.
    - **Chocolate:** a dark brown bear with a wide lighter-brown muzzle. His eyes are small, dark and close above the muzzle, and nearly lost in the fur: the drawing will need to make them lighter or ring them.
    - **Jizo:** a gray-brown dog with a white muzzle, chest and legs, a black nose and flop ears.
-   - **Ketchup:** a red bottle with a ribbed cap, a green label reading KETCHUP, stub arms and a small smiling face under the label.
+   - **Squirrel (renamed from Ketchup, 2026-11-28):** the plush squirrel; the art stands as Ben drew it, unchanged by the rename.
+
+   > **Corrected 2026-11-28 (Ben):** the noise creature was called Ketchup and described as a red bottle; it is Squirrel now, and only the name changed.
 
    **In reserve: Little Miss Amelia** (rulings ▸ Forty-second round 9). Like Big Miss Amelia but smaller and light gray, with an alter ego, Trash Friend, who looks the same (Ben: "Trash Friend looks like a smaller BMA"). At 16 pixels in four shades she would read as Big Miss Amelia's twin, so if she joins, her drawing needs a mark of its own. She is not in the fifteen; Ben would add her to fill out a family, on drums.
 

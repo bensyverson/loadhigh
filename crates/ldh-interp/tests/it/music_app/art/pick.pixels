@@ -1,5 +1,5 @@
 format gbcli-pixels 1
-size 1408 8
+size 1400 8
 color 0 #ffffff
 color 1 #aaaaaa
 color 2 #555555
@@ -1226,63 +1226,52 @@ rows 880 0
 00000000
 00000000
 
-# t111: word KETCHUP
+# t111: word SQUIRREL
 rows 888 0
 00000000
 00000000
-00200202
+22002002
 00202002
-00220002
 00202002
-00200202
-00000000
+00202002
+22000220
+00200000
 
-# t112: word KETCHUP
+# t112: word SQUIRREL
 rows 896 0
 00000000
 00000000
-22202220
-00000200
-22000200
-00000200
-22200200
+02022200
+02020020
+02022200
+02020020
+02020020
 00000000
 
-# t113: word KETCHUP
+# t113: word SQUIRREL
 rows 904 0
 00000000
 00000000
-02200200
+22200222
 20020200
-20000222
+22200222
 20020200
-02200200
+20020222
 00000000
 
-# t114: word KETCHUP
+# t114: word SQUIRREL
 rows 912 0
 00000000
 00000000
-20200202
-20200202
-20200202
-20200202
-20022002
-00000000
-
-# t115: word KETCHUP
-rows 920 0
-00000000
-00000000
-22000000
+20200000
 00200000
-22000000
-00000000
-00000000
+00200000
+00200000
+20222200
 00000000
 
-# t116: candidate froggy
-rows 928 0
+# t115: candidate froggy
+rows 920 0
 00000000
 00000000
 00000000
@@ -1292,8 +1281,8 @@ rows 928 0
 00303033
 00301111
 
-# t117: candidate froggy
-rows 936 0
+# t116: candidate froggy
+rows 928 0
 00000000
 00000000
 00000000
@@ -1303,8 +1292,8 @@ rows 936 0
 33030300
 11110300
 
-# t118: candidate froggy
-rows 944 0
+# t117: candidate froggy
+rows 936 0
 00031111
 00311111
 03113111
@@ -1314,8 +1303,8 @@ rows 944 0
 00000333
 00000000
 
-# t119: candidate froggy
-rows 952 0
+# t118: candidate froggy
+rows 944 0
 11113000
 11111300
 11131130
@@ -1325,8 +1314,8 @@ rows 952 0
 33300000
 00000000
 
-# t120: candidate big-miss-amelia
-rows 960 0
+# t119: candidate big-miss-amelia
+rows 952 0
 00000000
 00000000
 00000033
@@ -1336,8 +1325,8 @@ rows 960 0
 03131311
 03131111
 
-# t121: candidate big-miss-amelia
-rows 968 0
+# t120: candidate big-miss-amelia
+rows 960 0
 00000000
 00000000
 33000000
@@ -1347,8 +1336,8 @@ rows 968 0
 11313130
 11113130
 
-# t122: candidate big-miss-amelia
-rows 976 0
+# t121: candidate big-miss-amelia
+rows 968 0
 03131110
 03113111
 03113311
@@ -1358,8 +1347,8 @@ rows 976 0
 00000333
 00000000
 
-# t123: candidate big-miss-amelia
-rows 984 0
+# t122: candidate big-miss-amelia
+rows 976 0
 01113130
 11131130
 11331130
@@ -1369,8 +1358,8 @@ rows 984 0
 33300000
 00000000
 
-# t124: candidate sophia
-rows 992 0
+# t123: candidate sophia
+rows 984 0
 00000000
 00000333
 00033222
@@ -1380,8 +1369,8 @@ rows 992 0
 03222003
 03222000
 
-# t125: candidate sophia
-rows 1000 0
+# t124: candidate sophia
+rows 992 0
 00000000
 33300000
 22233000
@@ -1391,8 +1380,8 @@ rows 1000 0
 30022230
 00022230
 
-# t126: candidate sophia
-rows 1008 0
+# t125: candidate sophia
+rows 1000 0
 03222001
 03222200
 03222222
@@ -1402,8 +1391,8 @@ rows 1008 0
 00333333
 00000000
 
-# t127: candidate sophia
-rows 1016 0
+# t126: candidate sophia
+rows 1008 0
 10022230
 00222230
 22222230
@@ -1413,8 +1402,8 @@ rows 1016 0
 33333300
 00000000
 
-# t128: candidate breadcat
-rows 1024 0
+# t127: candidate breadcat
+rows 1016 0
 00000000
 00033300
 00311130
@@ -1424,8 +1413,8 @@ rows 1024 0
 03100000
 03100300
 
-# t129: candidate breadcat
-rows 1032 0
+# t128: candidate breadcat
+rows 1024 0
 00000000
 00333000
 03111300
@@ -1435,8 +1424,8 @@ rows 1032 0
 00000130
 03000130
 
-# t130: candidate breadcat
-rows 1040 0
+# t129: candidate breadcat
+rows 1032 0
 03100003
 00310100
 00310000
@@ -1446,8 +1435,8 @@ rows 1040 0
 00033333
 00000000
 
-# t131: candidate breadcat
-rows 1048 0
+# t130: candidate breadcat
+rows 1040 0
 00000130
 01001300
 00001300
@@ -1457,8 +1446,8 @@ rows 1048 0
 33333000
 00000000
 
-# t132: candidate huggy
-rows 1056 0
+# t131: candidate huggy
+rows 1048 0
 00000000
 00000000
 00000033
@@ -1468,8 +1457,8 @@ rows 1056 0
 03113131
 03111311
 
-# t133: candidate huggy
-rows 1064 0
+# t132: candidate huggy
+rows 1056 0
 00000000
 00000000
 33000000
@@ -1479,8 +1468,8 @@ rows 1064 0
 13131130
 11311130
 
-# t134: candidate huggy
-rows 1072 0
+# t133: candidate huggy
+rows 1064 0
 03131111
 03113333
 03311111
@@ -1490,8 +1479,8 @@ rows 1072 0
 00000000
 00000000
 
-# t135: candidate huggy
-rows 1080 0
+# t134: candidate huggy
+rows 1072 0
 11113130
 33331130
 11111330
@@ -1501,8 +1490,8 @@ rows 1080 0
 00000000
 00000000
 
-# t136: candidate zoey
-rows 1088 0
+# t135: candidate zoey
+rows 1080 0
 00000000
 00330033
 03003300
@@ -1512,8 +1501,8 @@ rows 1088 0
 03010000
 00010033
 
-# t137: candidate zoey
-rows 1096 0
+# t136: candidate zoey
+rows 1088 0
 00000000
 30033000
 03300300
@@ -1523,8 +1512,8 @@ rows 1096 0
 00010030
 30010000
 
-# t138: candidate zoey
-rows 1104 0
+# t137: candidate zoey
+rows 1096 0
 03010003
 00010202
 03010020
@@ -1534,8 +1523,8 @@ rows 1104 0
 00000000
 00000000
 
-# t139: candidate zoey
-rows 1112 0
+# t138: candidate zoey
+rows 1104 0
 00010030
 02010000
 20010030
@@ -1545,8 +1534,8 @@ rows 1112 0
 00000000
 00000000
 
-# t140: candidate floppy
-rows 1120 0
+# t139: candidate floppy
+rows 1112 0
 00000000
 00000003
 00330331
@@ -1556,8 +1545,8 @@ rows 1120 0
 03131311
 03131111
 
-# t141: candidate floppy
-rows 1128 0
+# t140: candidate floppy
+rows 1120 0
 00000000
 30000000
 13303300
@@ -1567,8 +1556,8 @@ rows 1128 0
 11313130
 11113130
 
-# t142: candidate floppy
-rows 1136 0
+# t141: candidate floppy
+rows 1128 0
 03131113
 03123111
 03122311
@@ -1578,8 +1567,8 @@ rows 1136 0
 00033333
 00000000
 
-# t143: candidate floppy
-rows 1144 0
+# t142: candidate floppy
+rows 1136 0
 31113130
 11132130
 11322130
@@ -1589,8 +1578,8 @@ rows 1144 0
 33333000
 00000000
 
-# t144: candidate cinnamon
-rows 1152 0
+# t143: candidate cinnamon
+rows 1144 0
 00000000
 00330033
 03113311
@@ -1600,8 +1589,8 @@ rows 1152 0
 03111311
 03111110
 
-# t145: candidate cinnamon
-rows 1160 0
+# t144: candidate cinnamon
+rows 1152 0
 00000000
 33003300
 11331130
@@ -1611,8 +1600,8 @@ rows 1160 0
 11311130
 01111130
 
-# t146: candidate cinnamon
-rows 1168 0
+# t145: candidate cinnamon
+rows 1160 0
 03111103
 03111110
 00311111
@@ -1622,8 +1611,8 @@ rows 1168 0
 00000033
 00000000
 
-# t147: candidate cinnamon
-rows 1176 0
+# t146: candidate cinnamon
+rows 1168 0
 30111130
 01111130
 11111300
@@ -1633,8 +1622,8 @@ rows 1176 0
 33000000
 00000000
 
-# t148: candidate snowy
-rows 1184 0
+# t147: candidate snowy
+rows 1176 0
 00000000
 00000000
 00333000
@@ -1644,8 +1633,8 @@ rows 1184 0
 00300000
 03000300
 
-# t149: candidate snowy
-rows 1192 0
+# t148: candidate snowy
+rows 1184 0
 00000000
 00000000
 00033300
@@ -1655,8 +1644,8 @@ rows 1192 0
 00000300
 00300030
 
-# t150: candidate snowy
-rows 1200 0
+# t149: candidate snowy
+rows 1192 0
 03000111
 03001003
 03001200
@@ -1666,8 +1655,8 @@ rows 1200 0
 00000333
 00000000
 
-# t151: candidate snowy
-rows 1208 0
+# t150: candidate snowy
+rows 1200 0
 11100030
 30010030
 00210030
@@ -1677,8 +1666,8 @@ rows 1208 0
 33300000
 00000000
 
-# t152: candidate sunny
-rows 1216 0
+# t151: candidate sunny
+rows 1208 0
 00000000
 00003300
 00003130
@@ -1688,8 +1677,8 @@ rows 1216 0
 00300000
 03300300
 
-# t153: candidate sunny
-rows 1224 0
+# t152: candidate sunny
+rows 1216 0
 00000000
 00330000
 03130000
@@ -1699,8 +1688,8 @@ rows 1224 0
 00000300
 00300330
 
-# t154: candidate sunny
-rows 1232 0
+# t153: candidate sunny
+rows 1224 0
 31300000
 31300003
 03130000
@@ -1710,8 +1699,8 @@ rows 1232 0
 00003130
 00000300
 
-# t155: candidate sunny
-rows 1240 0
+# t154: candidate sunny
+rows 1232 0
 00000313
 30000313
 00003130
@@ -1721,8 +1710,8 @@ rows 1240 0
 03130000
 00300000
 
-# t156: candidate beijo
-rows 1248 0
+# t155: candidate beijo
+rows 1240 0
 00000000
 00033000
 00031300
@@ -1732,8 +1721,8 @@ rows 1248 0
 00031111
 00031131
 
-# t157: candidate beijo
-rows 1256 0
+# t156: candidate beijo
+rows 1248 0
 00000000
 00003300
 00031300
@@ -1743,8 +1732,8 @@ rows 1256 0
 11111300
 11311300
 
-# t158: candidate beijo
-rows 1264 0
+# t157: candidate beijo
+rows 1256 0
 00031111
 00031100
 00003102
@@ -1754,8 +1743,8 @@ rows 1264 0
 00003333
 00000000
 
-# t159: candidate beijo
-rows 1272 0
+# t158: candidate beijo
+rows 1264 0
 31111300
 21011300
 22013000
@@ -1765,8 +1754,8 @@ rows 1272 0
 33333000
 00000000
 
-# t160: candidate stripey
-rows 1280 0
+# t159: candidate stripey
+rows 1272 0
 00000000
 00000000
 00033000
@@ -1776,8 +1765,8 @@ rows 1280 0
 00031111
 00311311
 
-# t161: candidate stripey
-rows 1288 0
+# t160: candidate stripey
+rows 1280 0
 00000000
 00000000
 00033000
@@ -1787,8 +1776,8 @@ rows 1288 0
 11113000
 11311300
 
-# t162: candidate stripey
-rows 1296 0
+# t161: candidate stripey
+rows 1288 0
 00321103
 00311001
 00031002
@@ -1798,8 +1787,8 @@ rows 1296 0
 00033333
 00000000
 
-# t163: candidate stripey
-rows 1304 0
+# t162: candidate stripey
+rows 1296 0
 30112300
 10011300
 20013000
@@ -1809,8 +1798,8 @@ rows 1304 0
 33333000
 00000000
 
-# t164: candidate chocolate
-rows 1312 0
+# t163: candidate chocolate
+rows 1304 0
 00000000
 00000000
 00000000
@@ -1820,8 +1809,8 @@ rows 1312 0
 00322232
 00032222
 
-# t165: candidate chocolate
-rows 1320 0
+# t164: candidate chocolate
+rows 1312 0
 00000000
 00000000
 00000000
@@ -1831,8 +1820,8 @@ rows 1320 0
 23222300
 22223000
 
-# t166: candidate chocolate
-rows 1328 0
+# t165: candidate chocolate
+rows 1320 0
 00032213
 00032113
 00003111
@@ -1842,8 +1831,8 @@ rows 1328 0
 00033333
 00000000
 
-# t167: candidate chocolate
-rows 1336 0
+# t166: candidate chocolate
+rows 1328 0
 31223000
 31123000
 11130000
@@ -1853,8 +1842,8 @@ rows 1336 0
 33333000
 00000000
 
-# t168: candidate jizo
-rows 1344 0
+# t167: candidate jizo
+rows 1336 0
 00000000
 00000000
 00000333
@@ -1864,8 +1853,8 @@ rows 1344 0
 03120000
 03120003
 
-# t169: candidate jizo
-rows 1352 0
+# t168: candidate jizo
+rows 1344 0
 00000000
 00000000
 33300000
@@ -1875,8 +1864,8 @@ rows 1352 0
 00112130
 30012130
 
-# t170: candidate jizo
-rows 1360 0
+# t169: candidate jizo
+rows 1352 0
 03120000
 03113100
 00330031
@@ -1886,8 +1875,8 @@ rows 1360 0
 00033333
 00000000
 
-# t171: candidate jizo
-rows 1368 0
+# t170: candidate jizo
+rows 1360 0
 00012130
 00131130
 31003300
@@ -1897,8 +1886,8 @@ rows 1368 0
 33333000
 00000000
 
-# t172: candidate ketchup
-rows 1376 0
+# t171: candidate squirrel
+rows 1368 0
 00000000
 00000000
 00003300
@@ -1908,8 +1897,8 @@ rows 1376 0
 00002222
 00032322
 
-# t173: candidate ketchup
-rows 1384 0
+# t172: candidate squirrel
+rows 1376 0
 00000000
 00000000
 00330000
@@ -1919,8 +1908,8 @@ rows 1384 0
 22220000
 22323000
 
-# t174: candidate ketchup
-rows 1392 0
+# t173: candidate squirrel
+rows 1384 0
 00032222
 00032022
 00032002
@@ -1930,8 +1919,8 @@ rows 1392 0
 00033333
 00000000
 
-# t175: candidate ketchup
-rows 1400 0
+# t174: candidate squirrel
+rows 1392 0
 22223000
 22023000
 20023000

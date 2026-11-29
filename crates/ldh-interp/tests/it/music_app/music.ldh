@@ -22,7 +22,7 @@ sprite bass 32x32 from "art/wave.png" (rest, sing, change)
   part hat from "art/wave-hats.png" (triangle, saw, round, square)
   part trick from "art/wave-tricks.png" (plain, shades, phones, bowtie, feather, patch)
 sprite drums 32x32 from "art/noise.png" (rest, sing, change)
-  part who (stripey, chocolate, jizo, ketchup)
+  part who (stripey, chocolate, jizo, squirrel)
   part hat from "art/noise-hats.png" (hiss, buzz)
   part trick from "art/noise-tricks.png" (plain, shades, phones, bowtie, feather, patch)
 
@@ -248,7 +248,7 @@ let CAST: sequencer.Inst[15] = [
     sequencer.Drum(rate: 37, pace: 1, length: 12), sequencer.Drum(rate: 50, pace: 3, length: 0),
     sequencer.Drum(rate: 58, pace: 1, length: 3),
   ]),
-  sequencer.Inst(env: sound.Env(level: 15), kit: [                              // Ketchup: splats, short and bright
+  sequencer.Inst(env: sound.Env(level: 15), kit: [                              // Squirrel: splats, short and bright
     sequencer.Drum(rate: 40, pace: 1, length: 16), sequencer.Drum(rate: 52, pace: 1, length: 16),
     sequencer.Drum(rate: 59, pace: 1, length: 6),
   ]),
@@ -2178,7 +2178,7 @@ test M51 "Chooser: the arrows start on the picked row; up and down pick a row an
   expect focus == 3
   press left
   tick 1
-  expect piece.lineup[3] == 3 && drums.who == .ketchup
+  expect piece.lineup[3] == 3 && drums.who == .squirrel
   press right
   tick 1
   expect piece.lineup[3] == 0

@@ -82,7 +82,7 @@ SPRITE_POSES = POSES[:3]
 FAMILIES = {
     "pulse": ["froggy", "big-miss-amelia", "sophia", "breadcat", "huggy", "zoey"],
     "wave": ["floppy", "cinnamon", "snowy", "sunny", "beijo"],
-    "noise": ["stripey", "chocolate", "jizo", "ketchup"],
+    "noise": ["stripey", "chocolate", "jizo", "squirrel"],
 }
 ROSTER = [n for names in FAMILIES.values() for n in names]
 FAMILY_OF = {n: f for f, names in FAMILIES.items() for n in names}
