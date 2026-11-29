@@ -208,6 +208,43 @@ fn prerelease_a_seamless_goto_to_a_cell_16_ram_map_agrees_with_the_interpreter()
     must_agree("seam-cell16", CELL16, &ticks(30));
 }
 
+/// An odd-width `cell 8` map: each row's entry is an odd number of bytes,
+/// so the drain pops a pad byte the copier never stores, and the record's
+/// end is the row plus that pad (seamless.asm ▸ SeamRow). Had the tail
+/// stopped at the row, the next record would overwrite the padding.
+const ODD: &str = r#"game SeamOdd { target: dmg, edition: 1 }
+tiles tt (empty, wall)
+map odd cell 8 legend { '.': empty, '#': wall } """
+#.#.#.#.#.#
+.#.#.#.#.#.
+##........#
+"""
+var n: u8 = 0
+var seen: bool = false
+scene A {
+  every frame { n += 1 }
+  wait 1
+  goto B seamless
+}
+scene B {
+  map odd
+  every frame {
+    n += 1
+    seen = loading
+  }
+  text "HI" at (0, 0)
+  wait 6
+  goto A seamless
+}
+start A
+"#;
+
+#[test]
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_seamless_draw_of_an_odd_row_agrees_with_the_interpreter() {
+    must_agree("seam-odd", ODD, &ticks(30));
+}
+
 /// A scene's `voices` under `seamless`: a voice both scenes own keeps
 /// sounding (04 §7a ▸ At a scene's start), where a plain start stops it.
 const VOICES: &str = r"game SeamVoices { target: dmg, edition: 1 }

@@ -93,6 +93,13 @@ pacing (a row length known at codegen can copy without `SeamRow`'s byte loop, an
 is ~375 M an entry; or the draw could be paced across the loading ticks, which the group's tear
 rules would then have to allow). Filed as a leaf from aa7qmm.
 
+> **Corrected 2026-11-28 (leaf `pKMXeT`):** only one of the three lag frames is the map draw.
+> The map draw is now 12,410 → 8,774 M and its tick fits (63,984 T of 70,228, 6,240 T idle);
+> the scene change still lags 2 frames on the 8-note song (1 on the sparse one), and those are
+> note-start ticks (14,761 M) that the new scene's tileset stream (~3,700 M) pushes over.
+> [The seam draw note](2026-11-28-seam-draw.md) has the measurements and the options.
+
+
 ## What next session should know
 
 - The turn's tick is a bar's first tick, so it is also a note-start tick: the 8-note song starts

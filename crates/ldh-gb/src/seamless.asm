@@ -265,13 +265,90 @@ SeamPublish:
 	ld [hl], a
 	ret
 
-; One row of a seamless start's map draw, queued: B cells from HL, each
-; tile kind plus C (the map's first tile), as one entry to DE in the
-; hardware map (MapPictureRow's, through wTextBuf). Every register dies.
+; One entry of a seamless start's map draw: the record's header, its
+; copier and its tail, with the data area left for the caller to convert
+; into (SeamRow, SeamRow16). The cells are written straight into the ring:
+; the wTextBuf round trip this replaced cost 160 M a row of 20, which put
+; the map draw's tick over a frame (project/2026-11-28-seam-draw.md). The
+; record's layout is QAppendEntry's (and textvar.asm's VtTile); a change
+; to it changes this too. In: B = the data's length in bytes, C = the base
+; tile, DE = the destination, HL = the row. Out: HL = the row, DE = the
+; data area, BC = the length and the base tile. Every such register dies.
+SeamEntry:
+	push hl                 ; the row
+	push bc                 ; the length, the base tile
+	ld a, b
+	inc a
+	and $FE
+	ld c, a                 ; C = padlen
+	add REC_ENTRY
+	call QReserve           ; HL = the tail; B, C, D and E kept
+	ld a, LOW(EntryCheck)
+	ld [hl+], a
+	ld a, HIGH(EntryCheck)
+	ld [hl+], a
+	ld a, b
+	add DRAIN_E
+	ld [hl+], a             ; the charge
+	call AddCharge
+	ld a, c
+	ld [hl+], a             ; the padlen
+	ld a, e
+	ld [hl+], a
+	ld a, d
+	ld [hl+], a             ; the destination
+	push hl                 ; where the data goes
+	; the copier: (CopyEven0 or CopyOdd0) - 5 * (length / 2)
+	ld a, b
+	srl a
+	ld e, a
+	ld d, 0
+	ld h, d
+	ld l, e
+	add hl, hl
+	add hl, hl
+	add hl, de
+	ld de, CopyEven0
+	bit 0, b
+	jr z, .even
+	ld de, CopyOdd0
+.even
+	ld a, e
+	sub l
+	ld e, a
+	ld a, d
+	sbc h
+	ld d, a
+	pop hl                  ; the data area
+	ld a, e
+	ld [hl+], a
+	ld a, d
+	ld [hl+], a
+	ld d, h
+	ld e, l                 ; DE = the data
+	; the record's end: the data plus its padlen (an odd row's last byte
+	; is padding the drain pops and the copier never stores)
+	ld a, e
+	add c
+	ld e, a
+	ld a, d
+	adc 0
+	ld d, a
+	ld a, e
+	ldh [hQTail], a
+	ld a, d
+	ldh [hQTail + 1], a
+	ld d, h
+	ld e, l                 ; DE = the data
+	pop bc                  ; the length, the base tile
+	pop hl                  ; the row
+	ret
+
+; One row of a `cell 8` map's draw, queued: B cells from HL, each tile
+; kind plus C (the map's first tile), as one entry to DE in the hardware
+; map. Every register dies.
 SeamRow:
-	push de
-	ld de, wTextBuf
-	push bc
+	call SeamEntry
 .cell
 	ld a, [hl+]
 	add c
@@ -279,17 +356,17 @@ SeamRow:
 	inc de
 	dec b
 	jr nz, .cell
-	pop bc
-	pop de
-	ld hl, wTextBuf
-	jp QAppendEntry
+	ld hl, hPendingCount
+	inc [hl]
+	ret
 
 ; A `cell 16` map's tile row, queued: B cells from HL, each two tiles,
-; kind k showing C + 4k and C + 4k + 1 (MapPictureRow16's).
+; kind k showing C + 4k and C + 4k + 1 (MapPictureRow16's). Every
+; register dies.
 SeamRow16:
-	push de
-	ld de, wTextBuf
-	push bc
+	sla b                   ; the entry is two bytes a cell
+	call SeamEntry
+	srl b                   ; back to the cells
 .cell
 	ld a, [hl+]
 	add a
@@ -302,8 +379,6 @@ SeamRow16:
 	inc de
 	dec b
 	jr nz, .cell
-	pop bc
-	pop de
-	sla b
-	ld hl, wTextBuf
-	jp QAppendEntry
+	ld hl, hPendingCount
+	inc [hl]
+	ret
