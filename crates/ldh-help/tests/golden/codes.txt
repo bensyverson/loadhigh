@@ -169,6 +169,8 @@ ldh help <CODE> shows one code's page:
   D-NO-SAVE-RAM                    error    var {name} is saved, but a rom: 32k cartridge has no save RAM
   D-SAVE-NEEDS-SRAM                error    game {game} saves at {at} but declares no sram:
   D-MAP-OPTION                     error    map {map} {problem}
+  D-MAP-ROW-WIDTH                  error    map {map} row {row} is {cells} wide, and the map's width is {width}
+  D-MAP-CELL-CHARACTER             error    map {map} row {row} column {col} is {ch}, which the legend does not name
   D-MAP-NO-TILESET                 error    map {map} has no known tileset: {why}
   D-LEGEND-NO-TILE                 error    legend entry {ch} of map {map} names no tile kind, so no part says what its cells show
   D-LEGEND-SPAWN-SINGLE            error    legend entry {ch} of map {map} spawns {kind} on {cells} cells, but {kind} with no pool is one actor, so only one cell would make it

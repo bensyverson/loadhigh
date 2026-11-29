@@ -928,6 +928,14 @@ catalog! {
         "{fix}",
         [("map", "level"), ("problem", "declares both ram and edits 64"),
          ("fix", "keep one: ram keeps every cell in RAM, edits 64 logs up to 64 changes to a ROM map")];
+    MapRowWidth = "D-MAP-ROW-WIDTH", Never,
+        "map {map} row {row} is {cells} wide, and the map's width is {width}",
+        "write {width} in row {row}, as every row of a map is one width",
+        [("map", "level"), ("row", "2"), ("cells", "1 cell"), ("width", "2 cells")];
+    MapCellCharacter = "D-MAP-CELL-CHARACTER", Never,
+        "map {map} row {row} column {col} is {ch}, which the legend does not name",
+        "add {ch} to the legend, or write a character it names",
+        [("map", "level"), ("row", "2"), ("col", "2"), ("ch", "@")];
     MapNoTileset = "D-MAP-NO-TILESET", Never,
         "map {map} has no known tileset: {why}",
         "{fix}",

@@ -78,20 +78,22 @@ fn bucm8r_blank_rows_between_zero_runs_have_no_cells() {
     no_cells_once(&map("cell 8 ram", "'.': empty", "{.*0}\n\n{.*0}\n"));
 }
 
-/// A blank row before real rows: no part says what a blank row is, so
-/// the map keeps the reading it had before the no-cells check moved, rows
-/// of two widths, a gap (09 ▸ Map; 02 says only that a raw string's
-/// newlines are significant).
+/// A blank row before real rows: no part says what a blank row is, so the
+/// map keeps the reading it had before the no-cells check moved, rows of two
+/// widths, now refused at the narrow row (D-MAP-ROW-WIDTH; 02 says only that
+/// a raw string's newlines are significant).
 #[test]
 fn bucm8r_a_blank_first_row_is_rows_of_two_widths() {
     let src = map("cell 8 ram", "'.': empty", "\n..\n");
     let p = probe(&src);
     assert!(p.program.is_none(), "{p:?}");
-    assert!(
-        p.defects
-            .iter()
-            .any(|d| d.contains("a map whose rows differ in width: level")),
-        "{p:?}"
+    assert!(p.defects.is_empty(), "{p:?}");
+    let all = diags(&src);
+    let d: Vec<_> = all.iter().filter(|d| d.code == Code::MapRowWidth).collect();
+    assert_eq!(d.len(), 1, "{all:?}");
+    assert_eq!(
+        d[0].message,
+        "map level row 1 is 0 cells wide, and the map's width is 2 cells"
     );
 }
 

@@ -82,6 +82,16 @@ fn a_code_page_without_examples_renders_the_catalog_alone() {
 }
 
 #[test]
+fn the_map_grid_codes_have_pages_with_examples() {
+    for name in ["D-MAP-ROW-WIDTH", "D-MAP-CELL-CHARACTER"] {
+        let Page::Code(p) = page(&[name]) else {
+            panic!("ldh help {name}");
+        };
+        assert_eq!(p.examples.len(), 2, "{name}: failing and fixed");
+    }
+}
+
+#[test]
 fn a_code_is_found_in_any_case() {
     assert_eq!(page(&["d-loop-unbounded"]), page(&["D-LOOP-UNBOUNDED"]));
 }

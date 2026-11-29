@@ -648,7 +648,9 @@ fn rv63_legend_kinds_beside_spawns_and_points() {
         "{}",
         both(&ok)
     );
-    let bad = map("'@': rock spawn Hero");
+    let bad = format!(
+        "{GAME}{sets}map lv cell 8 ram tiles forest legend {{ '@': rock spawn Hero }} \"\"\"\n@\n\"\"\"\n"
+    );
     let want =
         ["D-UNKNOWN-NAME [rock] forest.rock is not declared | declare it, or fix the spelling"];
     assert_eq!(today(&bad), want, "{}", both(&bad));

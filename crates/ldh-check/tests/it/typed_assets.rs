@@ -4,9 +4,10 @@
 //! options and legend spawns, read from the map's text literal through its
 //! legend and `{c*n}` runs (09 ▸ Map), and a legend spawn's arguments. A
 //! grid the elaborator cannot read (a character the legend lacks, rows of
-//! two widths, a malformed run) is a checker defect, never a guess; the
-//! forms the checker refuses (map_anim_refusals.rs) leave no data and no
-//! defect.
+//! two widths, a malformed run) is refused where it stands
+//! (map_grid_faults.rs), so it leaves no data and no checker defect; the
+//! other forms the checker refuses (map_anim_refusals.rs) leave no data and
+//! no defect either.
 
 use super::core_elab_stmts::{probe, typed};
 
@@ -130,27 +131,24 @@ fn a_spawn_only_legend_entry_is_refused_without_a_defect() {
 }
 
 #[test]
-fn a_grid_character_the_legend_lacks_is_a_defect() {
-    defect(
-        &format!("{ASSETS}map level cell 8 ram legend {{ '.': empty }} \"\"\"\n.x\n\"\"\"\n"),
-        "a map cell whose character the legend lacks: level",
-    );
+fn a_grid_character_the_legend_lacks_leaves_no_defect() {
+    refused_without_a_defect(&format!(
+        "{ASSETS}map level cell 8 ram legend {{ '.': empty }} \"\"\"\n.x\n\"\"\"\n"
+    ));
 }
 
 #[test]
-fn rows_of_two_widths_are_a_defect() {
-    defect(
-        &format!("{ASSETS}map level cell 8 ram legend {{ '.': empty }} \"\"\"\n..\n.\n\"\"\"\n"),
-        "a map whose rows differ in width: level",
-    );
+fn rows_of_two_widths_leave_no_defect() {
+    refused_without_a_defect(&format!(
+        "{ASSETS}map level cell 8 ram legend {{ '.': empty }} \"\"\"\n..\n.\n\"\"\"\n"
+    ));
 }
 
 #[test]
-fn a_malformed_run_is_a_defect() {
-    defect(
-        &format!("{ASSETS}map level cell 8 ram legend {{ '.': empty }} \"\"\"\n{{.*x}}\n\"\"\"\n"),
-        "a map cell whose character the legend lacks: level",
-    );
+fn a_malformed_run_leaves_no_defect() {
+    refused_without_a_defect(&format!(
+        "{ASSETS}map level cell 8 ram legend {{ '.': empty }} \"\"\"\n{{.*x}}\n\"\"\"\n"
+    ));
 }
 
 // This was `a_legend_spawn_with_arguments_is_a_defect`: 05 ▸ Spawn points

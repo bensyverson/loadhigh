@@ -2,17 +2,19 @@
 //! `MapData`), read from its CST: its options, its text literal's rows
 //! through its legend and `{c*n}` runs (09 ▸ Map), and its legend spawns in
 //! reading order. What the typed AST cannot say is a gap
-//! (program_facts.rs), never a guess: a grid character the legend lacks,
-//! rows of two widths, a malformed run. A name or form another check
-//! refuses (a legend kind its tileset lacks, D-UNKNOWN-NAME; a character
-//! the legend gives twice, D-MEMBER-TWICE, legend_kinds.rs; a map option
-//! written twice, `ram` with `edits`, a `cell` other than 8 or 16, an
-//! `edits` count past a `u16`, a map of no cells, a legend spawn naming no
-//! tile kind, asset_checks.rs) leaves the map without data, as does a
-//! map whose tileset is not known, which 03 allows (a bare `map`, Revision
-//! 122): the interpreter stops where it reads such a map. A legend spawn's
-//! arguments are typed with the items (legend_args.rs), which fills them
-//! into the spawns read here.
+//! (program_facts.rs), never a guess. A grid fault is the author's and is
+//! refused where it stands (asset_checks.rs ▸ `grid_faults`): a row of
+//! another width (D-MAP-ROW-WIDTH), a character the legend does not name
+//! (D-MAP-CELL-CHARACTER), a run no map grammar reads (D-SYNTAX). A name or
+//! form another check refuses (a legend kind its tileset lacks,
+//! D-UNKNOWN-NAME; a character the legend gives twice, D-MEMBER-TWICE,
+//! legend_kinds.rs; a map option written twice, `ram` with `edits`, a `cell`
+//! other than 8 or 16, an `edits` count past a `u16`, a map of no cells, a
+//! legend spawn naming no tile kind, asset_checks.rs) leaves the map
+//! without data, as does a map whose tileset is not known, which 03 allows
+//! (a bare `map`, Revision 122): the interpreter stops where it reads such
+//! a map. A legend spawn's arguments are typed with the items
+//! (legend_args.rs), which fills them into the spawns read here.
 
 use ldh_ir::ast::{KindId, LegendSpawn, MapCells, MapData, MapStorage, PoolId};
 use ldh_syntax::ast::{Item, Node};
@@ -72,6 +74,11 @@ fn read_map(
     if !super::asset_checks::map_faults(node, name).is_empty() {
         return Err(Unread::Skip);
     }
+    // D-MAP-ROW-WIDTH's, D-MAP-CELL-CHARACTER's and D-SYNTAX's
+    // (asset_checks.rs ▸ grid_faults).
+    if !super::asset_checks::grid_faults(node).is_empty() {
+        return Err(Unread::Skip);
+    }
     let (cell, storage) = options(node);
     let mut legend: Vec<Entry> = Vec::new();
     for d in item.syntax().descendants() {
@@ -93,13 +100,10 @@ fn read_map(
     let mut rows = Vec::new();
     let mut spawns = Vec::new();
     for (r, line) in grid_lines(raw).into_iter().enumerate() {
-        let chars = expand(line).ok_or_else(|| Unread::Gap(lacks(name)))?;
+        let chars = expand(line).ok_or(Unread::Skip)?;
         let mut row = Vec::with_capacity(chars.len());
         for (c, ch) in chars.into_iter().enumerate() {
-            let e = legend
-                .iter()
-                .find(|e| e.ch == ch)
-                .ok_or_else(|| Unread::Gap(lacks(name)))?;
+            let e = legend.iter().find(|e| e.ch == ch).ok_or(Unread::Skip)?;
             row.push(e.kind);
             if let Some((kind, pool)) = e.spawn {
                 spawns.push(LegendSpawn {
@@ -114,7 +118,7 @@ fn read_map(
         rows.push(row);
     }
     if rows.windows(2).any(|w| w[0].len() != w[1].len()) {
-        return Err(format!("a map whose rows differ in width: {name}").into());
+        return Err(Unread::Skip);
     }
     Ok(MapData {
         tileset,
@@ -124,10 +128,6 @@ fn read_map(
         spawns,
         bank: bank_option(node),
     })
-}
-
-fn lacks(name: &str) -> String {
-    format!("a map cell whose character the legend lacks: {name}")
 }
 
 /// The name a map's `bank NAME` option writes.
@@ -240,50 +240,145 @@ pub(super) fn char_of(text: &str) -> Option<char> {
     (cs.next().is_none() && c != '\\').then_some(c)
 }
 
-/// A raw string's lines: the text between its `"""`s, less the empty
-/// first and last lines the delimiters stand on, and less each line's
-/// `\r`, so a file saved with CRLF line ends reads as one with LF.
+/// A raw string's row, its text and the byte where it starts in the source.
+pub(super) struct GridRow<'a> {
+    pub text: &'a str,
+    pub at: usize,
+}
+
+/// A raw string's lines, each with its first byte in the source (`base` is
+/// where `raw` starts): the text between its `"""`s, less the empty first
+/// and last lines the delimiters stand on, and less each line's `\r`, so a
+/// file saved with CRLF line ends reads as one with LF.
+pub(super) fn grid_rows(raw: &str, base: usize) -> Vec<GridRow<'_>> {
+    let (start, end) = match raw.strip_prefix("\"\"\"") {
+        Some(rest) => match rest.strip_suffix("\"\"\"") {
+            Some(_) => (3, raw.len() - 3),
+            None => (0, raw.len()),
+        },
+        None => (0, raw.len()),
+    };
+    let mut rows = Vec::new();
+    let mut at = start;
+    for line in raw[start..end].split('\n') {
+        rows.push(GridRow {
+            text: line.strip_suffix('\r').unwrap_or(line),
+            at: base + at,
+        });
+        at += line.len() + 1;
+    }
+    if rows.first().is_some_and(|r| r.text.trim().is_empty()) {
+        rows.remove(0);
+    }
+    if rows.last().is_some_and(|r| r.text.trim().is_empty()) {
+        rows.pop();
+    }
+    rows
+}
+
+/// A raw string's lines without their places.
 pub(super) fn grid_lines(raw: &str) -> Vec<&str> {
-    let inner = raw
-        .strip_prefix("\"\"\"")
-        .and_then(|s| s.strip_suffix("\"\"\""))
-        .unwrap_or(raw);
-    let mut lines: Vec<&str> = inner
-        .split('\n')
-        .map(|l| l.strip_suffix('\r').unwrap_or(l))
-        .collect();
-    if lines.first().is_some_and(|l| l.trim().is_empty()) {
-        lines.remove(0);
+    grid_rows(raw, 0).into_iter().map(|r| r.text).collect()
+}
+
+/// One cell of a row once its runs expand: its character, its 0-based
+/// column, and the byte its character is written at in the source.
+#[derive(Clone)]
+pub(super) struct Cell {
+    pub ch: char,
+    pub col: usize,
+    pub at: usize,
+}
+
+/// A `{c*n}` run no map grammar reads: the run as written, where its `{`
+/// stands in the source, and whether its character part is more than one
+/// character (`{##*20}`).
+pub(super) struct RunFault {
+    pub found: String,
+    pub at: usize,
+    pub multi: bool,
+}
+
+/// A row with each `{c*n}` run expanded, each cell with its place; the run
+/// that makes it unreadable, if one does.
+pub(super) fn cells(line: &str, base: usize) -> Result<Vec<Cell>, RunFault> {
+    let mut out = Vec::new();
+    let mut cs = line.char_indices().peekable();
+    while let Some((i, c)) = cs.next() {
+        if c != '{' {
+            out.push(Cell {
+                ch: c,
+                col: out.len(),
+                at: base + i,
+            });
+            continue;
+        }
+        let mut prefix = String::new();
+        let mut star = false;
+        while let Some(&(_, d)) = cs.peek() {
+            if d == '*' {
+                cs.next();
+                star = true;
+                break;
+            }
+            prefix.push(d);
+            cs.next();
+        }
+        let mut n = String::new();
+        let mut closed = false;
+        while star && let Some(&(_, d)) = cs.peek() {
+            match d {
+                '}' => {
+                    cs.next();
+                    closed = true;
+                    break;
+                }
+                d if d.is_ascii_digit() => {
+                    n.push(d);
+                    cs.next();
+                }
+                _ => break,
+            }
+        }
+        let fault = RunFault {
+            found: run_text(line, i),
+            at: base + i,
+            multi: prefix.chars().count() > 1,
+        };
+        let (Some(ch), true, true) = (prefix.chars().next(), prefix.chars().count() == 1, closed)
+        else {
+            return Err(fault);
+        };
+        let Some(count) = n.parse::<usize>().ok() else {
+            return Err(fault);
+        };
+        out.extend(std::iter::repeat_n(
+            Cell {
+                ch,
+                col: 0,
+                at: base + i + 1,
+            },
+            count,
+        ));
+        let last = out.len();
+        for (k, cell) in out[last - count..].iter_mut().enumerate() {
+            cell.col = last - count + k;
+        }
     }
-    if lines.last().is_some_and(|l| l.trim().is_empty()) {
-        lines.pop();
-    }
-    lines
+    Ok(out)
+}
+
+/// The `{…}` run `line` starts at byte `open`, as written: through its `}`,
+/// or to the line's end where it closes none.
+fn run_text(line: &str, open: usize) -> String {
+    let rest = &line[open..];
+    let end = rest.find('}').map_or(rest.len(), |i| i + 1);
+    rest[..end].to_owned()
 }
 
 /// A row with each `{c*n}` run expanded; None for a malformed run.
 pub(super) fn expand(line: &str) -> Option<Vec<char>> {
-    let mut out = Vec::new();
-    let mut cs = line.chars().peekable();
-    while let Some(c) = cs.next() {
-        if c != '{' {
-            out.push(c);
-            continue;
-        }
-        let ch = cs.next()?;
-        if cs.next()? != '*' {
-            return None;
-        }
-        let mut n = String::new();
-        loop {
-            match cs.next()? {
-                '}' => break,
-                d if d.is_ascii_digit() => n.push(d),
-                _ => return None,
-            }
-        }
-        let n: usize = n.parse().ok()?;
-        out.extend(std::iter::repeat_n(ch, n));
-    }
-    Some(out)
+    cells(line, 0)
+        .ok()
+        .map(|cs| cs.into_iter().map(|c| c.ch).collect())
 }

@@ -481,3 +481,7 @@ The runtime writes some local labels with no colon and a comment on the line (`.
 ## 2026-11-27 — A shorter tick can flip which frame an oracle probe compares
 
 ldh-oracle helpers that stop the ROM at a tick and then read "the next whole frame" decide from where the stop landed (raster_rom.rs ▸ lines_differ): a compiler change that only shortens a tick moved rv187's stop from line 0's drawing into its object scan and the probe compared the frame before, which a bisect then blamed on step 4.5's jump rewrites (leaf VTEF3Z). Before blaming a codegen commit for a raster or frame divergence, dump gbcli's raster timeline with the change on and off: identical drawn frames mean the probe, not the ROM. Timing-shift probes and the screenshot drain rule: leaf LNiXGK.
+
+## 2026-11-28 — rule: the Write and Edit tools resolve relative paths against the session's directory, not the worktree
+
+A subagent's shell calls reset their cwd, so every path there is absolute or `git -C <worktree>`; the file tools are the exception that bites: `Write` and `Edit` with a relative path wrote and edited files in the session's main checkout while the same paths in a `cd <worktree> &&` shell call hit the worktree. Use an absolute worktree path in every `Write`/`Edit` too, and check `git -C <main> status` after the first writes. Recovering is `git -C <main> restore -- <the files>` plus deleting the new ones, never a reset, since other agents write there.

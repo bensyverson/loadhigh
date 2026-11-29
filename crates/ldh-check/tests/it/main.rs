@@ -128,6 +128,7 @@ mod linear;
 mod literal_local_fix;
 mod literals;
 mod map_anim_refusals;
+mod map_grid_faults;
 mod map_no_tileset;
 mod map_tileset_option;
 mod match_fix;

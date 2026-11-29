@@ -249,6 +249,14 @@ const EXAMPLES: &[(&str, &str)] = &[
         include_str!("../text/codes/D-MAP-NO-TILESET.md"),
     ),
     (
+        "D-MAP-ROW-WIDTH",
+        include_str!("../text/codes/D-MAP-ROW-WIDTH.md"),
+    ),
+    (
+        "D-MAP-CELL-CHARACTER",
+        include_str!("../text/codes/D-MAP-CELL-CHARACTER.md"),
+    ),
+    (
         "D-DEFAULT-SPAWNS-OWN-KIND",
         include_str!("../text/codes/D-DEFAULT-SPAWNS-OWN-KIND.md"),
     ),

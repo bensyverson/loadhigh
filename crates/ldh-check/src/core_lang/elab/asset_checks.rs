@@ -2,8 +2,11 @@
 //! ▸ Eighty-second round 5, 6, 8 and 9; leaf `9qubaH`): a map option
 //! written twice (D-MEMBER-TWICE), a map that is both `ram` and `edits`,
 //! a `cell` other than 8 or 16, an `edits` count past a `u16` and a map of
-//! no cells (D-MAP-OPTION), a legend spawn entry naming no tile kind
-//! (D-LEGEND-NO-TILE), a legend spawn of a kind with no pool on more than
+//! no cells (D-MAP-OPTION), a map row of another width
+//! (D-MAP-ROW-WIDTH) and a cell whose character the legend does not name
+//! (D-MAP-CELL-CHARACTER), a `{c*n}` run no map grammar reads (D-SYNTAX), a
+//! legend spawn entry naming no tile kind (D-LEGEND-NO-TILE), a legend spawn
+//! of a kind with no pool on more than
 //! one cell (D-LEGEND-SPAWN-SINGLE, legend_single.rs), an animation with
 //! no `every` (D-ANIM-NO-EVERY),
 //! an animation whose cycle passes the 2-byte counter (D-COUNT-RANGE at its
@@ -163,8 +166,8 @@ pub(super) fn map_faults(node: Node<'_>, name: &str) -> Vec<MapFault> {
 
 /// Whether a map's text holds no cell once its `{c*n}` runs expand (09 ▸
 /// Map gives such a map no meaning): every row blank or zero runs alone
-/// (`{.*0}`). A map with a cell and a blank row is rows of two widths,
-/// which asset_maps.rs reads; a malformed run is its too.
+/// (`{.*0}`). A map with a cell and a blank row is a row of another width,
+/// and a malformed run a syntax error, each refused by [`grid_faults`].
 pub(super) fn no_cells(raw: &str) -> bool {
     use super::asset_maps::{expand, grid_lines};
     grid_lines(raw)
@@ -178,6 +181,108 @@ pub(super) fn no_cells(raw: &str) -> bool {
 pub(super) fn entry_without_tile(e: Node<'_>) -> Option<&'static str> {
     let w = e.words().next()?;
     ["spawn", "point"].into_iter().find(|k| *k == w.text)
+}
+
+/// One fault of a map's text: the author's grid, not a gap. Each names the
+/// map in its message; the code is in [`Elab::map_refusals`].
+pub(super) enum GridFault {
+    /// A row whose width differs from the map's (D-MAP-ROW-WIDTH).
+    RowWidth {
+        row: usize,
+        cells: usize,
+        width: usize,
+        at: std::ops::Range<usize>,
+    },
+    /// A cell whose character the legend does not name
+    /// (D-MAP-CELL-CHARACTER).
+    Cell {
+        row: usize,
+        col: usize,
+        ch: char,
+        at: std::ops::Range<usize>,
+    },
+    /// A `{c*n}` run no map grammar reads (D-SYNTAX).
+    Run {
+        found: String,
+        multi: bool,
+        at: std::ops::Range<usize>,
+    },
+}
+
+/// Map `node`'s grid faults, in reading order: a row of another width, a
+/// cell whose character the legend does not name, and a `{c*n}` run no
+/// grammar reads. The map's width is its first row with cells; a blank row
+/// is compared with it too. A repeat's cells name their character once,
+/// where it is written.
+pub(super) fn grid_faults(node: Node<'_>) -> Vec<GridFault> {
+    let Some(raw) = node.tokens().find(|t| t.kind == TokenKind::RawString) else {
+        return Vec::new();
+    };
+    let legend: Vec<char> = node
+        .node
+        .descendants()
+        .into_iter()
+        .filter(|d| d.kind == NodeKind::LegendEntry)
+        .filter_map(|d| {
+            let e = Node::new(d, node.source);
+            let t = e.tokens().find(|t| t.kind == TokenKind::Char)?;
+            super::asset_maps::char_of(t.text(node.source))
+        })
+        .collect();
+    let rows = super::asset_maps::grid_rows(raw.text(node.source), raw.start);
+    let mut out = Vec::new();
+    let mut widths: Vec<(usize, usize)> = Vec::new();
+    let mut named = None;
+    for (r, row) in rows.iter().enumerate() {
+        match super::asset_maps::cells(row.text, row.at) {
+            Err(f) => out.push(GridFault::Run {
+                at: f.at..f.at + f.found.len(),
+                found: f.found,
+                multi: f.multi,
+            }),
+            Ok(cells) => {
+                widths.push((r, cells.len()));
+                for c in cells {
+                    if !legend.contains(&c.ch) && named != Some((r, c.at)) {
+                        out.push(GridFault::Cell {
+                            row: r + 1,
+                            col: c.col + 1,
+                            ch: c.ch,
+                            at: c.at..c.at + c.ch.len_utf8(),
+                        });
+                        named = Some((r, c.at));
+                    }
+                }
+            }
+        }
+    }
+    if let Some(&(_, width)) = widths
+        .iter()
+        .find(|(_, w)| *w > 0)
+        .or_else(|| widths.first())
+    {
+        for &(r, cells) in &widths {
+            if cells != width {
+                let row = &rows[r];
+                out.push(GridFault::RowWidth {
+                    row: r + 1,
+                    cells,
+                    width,
+                    at: row.at..row.at + row.text.len(),
+                });
+            }
+        }
+    }
+    out
+}
+
+/// `n` as a cell count: `1 cell`, `0 cells`, `2 cells`.
+fn cells_word(n: usize) -> String {
+    if n == 1 {
+        "1 cell".to_owned()
+    } else {
+        format!("{n} cells")
+    }
 }
 
 impl Elab<'_, '_> {
@@ -393,6 +498,56 @@ impl Elab<'_, '_> {
             args.extend(f.args.iter().map(|(k, v)| (*k, v.as_str())));
             diags.push(catalog(parse, f.code, f.at, &args));
         }
+        for f in grid_faults(node) {
+            diags.push(match f {
+                GridFault::RowWidth {
+                    row,
+                    cells,
+                    width,
+                    at,
+                } => {
+                    let (row, cells, width) =
+                        (row.to_string(), cells_word(cells), cells_word(width));
+                    catalog_at(
+                        parse,
+                        Code::MapRowWidth,
+                        at,
+                        &[
+                            ("map", name),
+                            ("row", &row),
+                            ("cells", &cells),
+                            ("width", &width),
+                        ],
+                    )
+                }
+                GridFault::Cell { row, col, ch, at } => {
+                    let (row, col, ch) = (row.to_string(), col.to_string(), ch.to_string());
+                    catalog_at(
+                        parse,
+                        Code::MapCellCharacter,
+                        at,
+                        &[("map", name), ("row", &row), ("col", &col), ("ch", &ch)],
+                    )
+                }
+                GridFault::Run { found, multi, at } => {
+                    let expected = if multi {
+                        "a repeat of one character: a repeat takes one character"
+                    } else {
+                        "a repeat, {c*n}, of one character"
+                    };
+                    catalog_at(
+                        parse,
+                        Code::Syntax,
+                        at,
+                        &[
+                            ("found", &found),
+                            ("expected", expected),
+                            ("help", "ldh help drawing"),
+                        ],
+                    )
+                }
+            });
+        }
         let entries: Vec<Node<'_>> = node
             .node
             .descendants()
@@ -529,5 +684,16 @@ impl Elab<'_, '_> {
 /// `code` at token `at` of `parse`, with 08's first wording.
 fn catalog(parse: &Parse, code: Code, at: Token, args: &[(&str, &str)]) -> Diagnostic {
     Diagnostic::from_catalog(code, parse.span(at.start, at.end()), args)
+        .expect("08's template, filled with its holes")
+}
+
+/// `code` at bytes `at` of `parse`, with 08's first wording.
+fn catalog_at(
+    parse: &Parse,
+    code: Code,
+    at: std::ops::Range<usize>,
+    args: &[(&str, &str)],
+) -> Diagnostic {
+    Diagnostic::from_catalog(code, parse.span(at.start, at.end), args)
         .expect("08's template, filled with its holes")
 }
