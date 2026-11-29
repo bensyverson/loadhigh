@@ -37,6 +37,7 @@ mod origin;
 mod place;
 mod print;
 mod sent_names;
+mod sprite_order;
 mod stmt;
 mod ty;
 
@@ -69,6 +70,7 @@ pub use sent_names::{
     Clash, ImageDir, SentName, Stems, SymbolOwner, Symbols, declaration_order, named_palettes,
     palette_label, sent_images, sent_names,
 };
+pub use sprite_order::sprite_order;
 pub use stmt::{
     Arm, Binder, Block, Body, Clause, ForSource, Frozen, KillTarget, Layer, Local, Mask, Music,
     Mutability, Pattern, PatternKind, Seamless, Stmt, StmtKind, Suspended, TestStmt, TextStmt,

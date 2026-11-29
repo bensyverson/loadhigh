@@ -59,14 +59,15 @@ start S
 ";
 
 /// The ticks compared one after another, each from 1: scene S up to its
-/// `goto`'s tick (15).
+/// `goto`'s tick, 18 with the stream's one unit a tick (04 §7 ▸ Sprite
+/// parts, Revision 1964).
 const TICKS: u32 = 14;
 
 /// Ticks past the `goto` compared from power-on each: T's look loaded
 /// whole by the cut (`who` = b queued before the goto, the scene start
 /// loading every slot), then `who` = a in T's first tick with the display
-/// off, then the hat streamed in T.
-const AFTER: [u32; 3] = [18, 21, 26];
+/// off, then the hat streamed in T (14 tiles, seven ticks at one unit).
+const AFTER: [u32; 3] = [21, 24, 31];
 
 /// What a run of `SOURCE` gives: per tick, the pixels that differ, as
 /// `(tick, count, first (x, y, interpreter, ROM))`, and the interpreter's

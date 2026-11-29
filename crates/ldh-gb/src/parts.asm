@@ -425,8 +425,8 @@ ENDC
 	inc a
 	cp PARTS_N
 	jp c, .sprite
-	PARTS_RESTORE
 .out
+	PARTS_RESTORE
 	ret
 
 ; Unit PT_K ÷ 2 of the part being streamed, queued: pair PT_K ÷ 2 of the

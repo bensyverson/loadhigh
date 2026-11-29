@@ -244,7 +244,13 @@ pub fn before_drain(model: &Model<'_>, world: &mut World<'_>) {
     } else {
         b.parts_share(after)
     };
-    let part_tiles = crate::parts::take(model, world, 2 * units);
+    // Nothing fits: the tick queues nothing and reads no descriptor, as the
+    // cartridge's `PartsStep` returns before its scan.
+    let part_tiles = if units == 0 {
+        0
+    } else {
+        crate::parts::take(model, world, 2 * units)
+    };
     let how = Append {
         flushed: world.flushed(),
         ..Append::default()

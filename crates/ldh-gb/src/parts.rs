@@ -40,8 +40,12 @@ pub(crate) fn any(p: &Program) -> bool {
     !parted(p).is_empty()
 }
 
-/// The descriptor index of parted sprite `sprite`, where the build holds
-/// its art.
+/// The index `PartsSet`/`PartsPending` pass for sprite `sprite`, where the
+/// build holds its art. `sprite` is the lowering's number for it: its rank
+/// among the parted assets, in name order (`SpriteParts::sprite`,
+/// `sprite_looks::look_word`). The index is its position in
+/// `p.sprites.parts`, the order the backend placed the stores in (kind
+/// order), which is what `PartsDescs` and the store labels are numbered by.
 fn desc_of(p: &Program, sprite: u8) -> Option<usize> {
     parted(p).iter().position(|s| s.sprite == sprite)
 }
@@ -103,10 +107,12 @@ pub(crate) fn data(a: &mut Asm, p: &Program, file: &str) -> Result<(), EmitError
         return Ok(());
     }
     let banked = a.bank.banked();
-    // `PartsDescs` is indexed by the sprite's own number, which both a
-    // call (04 §7 ▸ Sprite parts) and `PartsStep` pass: its position
-    // among the parted sprites, the interpreter's order. The stores keep
-    // their emitted order, so no bank moves for it; only the index does.
+    // `PartsDescs` and its labels are numbered by a sprite's **position**
+    // among the parted sprites as `p.sprites.parts` holds them (the kind
+    // order `ldh-lower` places them in), because that is what both a call
+    // and `PartsStep` pass: `desc_of` turns the lowering's sprite rank into
+    // this position, and the stream walks 0..PARTS_N as positions. The
+    // interpreter streams in the same order (ldh-ir `sprite_order`).
     a.section(file, 1, "parts descriptors", "ROM0");
     a.label("PartsDescs");
     for i in 0..parted(p).len() {
@@ -118,8 +124,7 @@ pub(crate) fn data(a: &mut Asm, p: &Program, file: &str) -> Result<(), EmitError
         };
         a.op(format!("db {bank}"));
     }
-    for s in parted(p) {
-        let i = usize::from(s.sprite);
+    for (i, s) in parted(p).iter().enumerate() {
         let art = &s.art;
         let width = if art.unit_count() <= 255 { 1 } else { 2 };
         let wide = width == 2;

@@ -40,20 +40,24 @@ pub(crate) fn place(
     profile: &Profile,
 ) -> Result<Option<Sprites>, LowerError> {
     let mut sheets: Vec<&SheetArt> = Vec::new();
+    // The place's order is the stream's: each kind's sprite, in kind
+    // declaration order, once (ldh-ir's `sprite_order`), a kind whose
+    // sprite has no art left out.
+    let mut at: std::collections::BTreeMap<usize, usize> = std::collections::BTreeMap::new();
+    for a in ldh_ir::ast::sprite_order(m.p) {
+        let name = &m.p.assets[a.index()].name;
+        let Some(sheet) = art.iter().find(|s| &s.name == name) else {
+            continue;
+        };
+        at.insert(a.index(), sheets.len());
+        sheets.push(sheet);
+    }
     let kinds: Vec<Option<usize>> = m
         .kinds
         .iter()
         .map(|k| {
             let a = m.p.kinds[k.index()].sprite?;
-            let name = &m.p.assets[a.index()].name;
-            let sheet = art.iter().find(|s| &s.name == name)?;
-            Some(match sheets.iter().position(|s| s.name == *name) {
-                Some(i) => i,
-                None => {
-                    sheets.push(sheet);
-                    sheets.len() - 1
-                }
-            })
+            at.get(&a.index()).copied()
         })
         .collect();
     if sheets.is_empty() {

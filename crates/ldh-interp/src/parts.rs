@@ -198,15 +198,17 @@ pub fn scene_start(model: &Model<'_>, world: &mut World<'_>, seamless: bool) {
     world.part_waiting = kept;
 }
 
-/// Takes up to `room` of the waiting part tiles, in sprite and part
-/// order, and gives how many it took; `room` is even, since the cartridge
-/// streams a unit, a slot's two tiles, in one entry (04 §7 ▸ Sprite parts),
-/// so a part's count stays even. Each lands in its part's next slot tile
-/// under the look now (where the host gave the sprite's art).
+/// Takes up to `room` of the waiting part tiles, in the cartridge's sprite
+/// order and then part order, and gives how many it took; `room` is even,
+/// since the cartridge streams a unit, a slot's two tiles, in one entry
+/// (04 §7 ▸ Sprite parts), so a part's count stays even. Each lands in its
+/// part's next slot tile under the look now (where the host gave the
+/// sprite's art).
 pub fn take(model: &Model<'_>, world: &mut World<'_>, room: u32) -> u32 {
     let mut took = 0;
     let mut landed = Vec::new();
-    for (&(s, p), left) in world.part_waiting.iter_mut() {
+    for (s, p) in stream_order(model, &world.part_waiting) {
+        let left = world.part_waiting.get_mut(&(s, p)).expect("a waiting part");
         let n = (*left).min(room - took);
         let a = &model.typed.assets[s];
         let key = (a.name.clone(), a.parts[usize::from(p)].name.clone());
@@ -232,6 +234,30 @@ pub fn take(model: &Model<'_>, world: &mut World<'_>, room: u32) -> u32 {
         world.parts_loaded.landed.insert((s, slot, tile), look);
     }
     took
+}
+
+/// The waiting parts in the order the cartridge streams them: by sprite as
+/// the backend places it (ldh-ir's `sprite_order`, the first kind that draws
+/// it, in kind order), then by part. A sprite no kind draws cannot be
+/// spawned, so nothing waits for one; any that did would follow, in key
+/// order, so none is dropped.
+fn stream_order(
+    model: &Model<'_>,
+    waiting: &std::collections::BTreeMap<(usize, u16), u32>,
+) -> Vec<(usize, u16)> {
+    let mut out = Vec::with_capacity(waiting.len());
+    for a in ldh_ir::ast::sprite_order(model.typed) {
+        let s = a.index();
+        for (&key, _) in waiting.range((s, 0)..=(s, u16::MAX)) {
+            out.push(key);
+        }
+    }
+    for &key in waiting.keys() {
+        if !out.contains(&key) {
+            out.push(key);
+        }
+    }
+    out
 }
 
 /// The tiles of parts still waiting.
