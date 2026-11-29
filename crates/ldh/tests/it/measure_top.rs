@@ -111,6 +111,28 @@ fn an_overrun_scene_lists_the_routines_of_its_worst_tick() {
     );
 }
 
+/// A routine the machine enters without a call (start-up, a vector, a
+/// jump) has no caller to bound its "with callees" figure: the profiler
+/// counts that path's cycles whatever the tick, so the line shows a dash
+/// rather than a total larger than the tick (leaf NxeLAC item 8/12).
+#[test]
+fn a_routine_no_call_enters_shows_no_inclusive_total() {
+    let Some((out, err, code)) = run("root", &[]) else {
+        return;
+    };
+    assert_eq!(code, Some(0), "{out}{err}");
+    let line = out
+        .lines()
+        .find(|l| l.contains("start-up (0 calls)"))
+        .unwrap_or_else(|| panic!("no start-up line in: {out}"));
+    let cols: Vec<&str> = line.split_whitespace().collect();
+    assert_eq!(cols[1], "–", "the inclusive column of a root: {line}");
+    assert!(
+        !line.contains("70,"),
+        "a root's inclusive must not print as a number: {line}"
+    );
+}
+
 #[test]
 fn json_carries_the_same_routines_sorted_by_exclusive_cycles() {
     let Some((out, err, code)) = run("json", &["--json"]) else {

@@ -402,7 +402,7 @@ fn text(path: &str, target: &str, logic_ticks: u32, r: &Report, top: &[Top]) -> 
 /// with its callees', its calls, and the declaration it came from.
 fn top_lines(t: &Top) -> String {
     let mut out = format!(
-        "  top routines in scene {}, tick {} (M-cycles: own, with callees):\n",
+        "  top routines in scene {}, tick {} (M-cycles: own, with callees; – where no call enters it):\n",
         t.scene, t.tick
     );
     for r in &t.routines {
@@ -414,7 +414,11 @@ fn top_lines(t: &Top) -> String {
         out.push_str(&format!(
             "    {:>7} {:>7}  {} ({} {})\n",
             thousands(r.exclusive_m),
-            thousands(r.inclusive_m),
+            if r.calls == 0 {
+                "–".to_owned()
+            } else {
+                thousands(r.inclusive_m)
+            },
             what,
             r.calls,
             if r.calls == 1 { "call" } else { "calls" }
