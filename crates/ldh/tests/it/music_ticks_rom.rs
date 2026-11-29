@@ -142,7 +142,7 @@ fn prerelease_an_eight_note_song_turns_a_pattern_without_a_lag_frame() {
 /// at a time. The view is opened first so the hold is the clearing, not the
 /// band view's sit-out.
 #[test]
-#[ignore = "pre-release: builds the music app and runs 420 frames of gbcli (about 3.5 s); green since leaf aa7qmm (16 lagging frames of 80 before)"]
+#[ignore = "pre-release: builds the music app and runs 420 frames of gbcli (about 3.5 s); green since 2026-11-29 (the hold waits out the tick that starts a note)"]
 fn prerelease_an_eight_note_song_holds_b_without_a_lag_frame() {
     let dir = work("eight-hold");
     let game = composed_app(&dir, [2, 2, 2, 2]);
@@ -151,12 +151,13 @@ fn prerelease_an_eight_note_song_holds_b_without_a_lag_frame() {
 
 /// Leaf aa7qmm: SELECT into the Chooser, whose own tileset streams behind
 /// the change while its rows are painted: the paint spends the same playing
-/// budget the band does. The change's remaining lag frames are the kernel's
-/// seamless map draw (`SeamDraw` queues 18 rows, 10k M, in one tick), not
-/// the app's drawing: this stays red until that is paced (leaf filed from
-/// aa7qmm).
+/// budget the band does. One frame still lags, the entry tick itself and by
+/// a handful of cycles: the stream, the start's sweep of the roll and the
+/// four rows' drawing land together. This stays red until the app yields
+/// while a seamless entry loads (leaf a5SD72, `draw_budget`); the tabs left
+/// it at one frame from two, at handoff 93.
 #[test]
-#[ignore = "pre-release: builds the music app and runs 420 frames of gbcli (about 3.5 s); red on the seamless map draw (2 lagging frames; 18 of 80 before aa7qmm)"]
+#[ignore = "pre-release: builds the music app and runs 420 frames of gbcli (about 3.5 s); red on the seamless map draw and the part stream (1 lagging frame; 2 before the tabs)"]
 fn prerelease_an_eight_note_song_changes_scene_without_a_lag_frame() {
     let dir = work("eight-scene");
     let game = composed_app(&dir, [2, 2, 2, 2]);

@@ -692,7 +692,7 @@ scene Stage {
       sequencer.lift(&tracks[pick], clock, pick as sound.Voice)
       grab = 0
     }
-    if close && held.b && clock.playing {    // B held while playing: clear under the playhead
+    if close && held.b && clock.playing && !clock.fresh {   // B held while playing: clear under the playhead, on the tick after the one that starts notes
       take_out(pick, clock.at)
       if tracks[pick].note != 0 { sequencer.hush(&tracks[pick], pick as sound.Voice) }
     }
@@ -3167,4 +3167,25 @@ test M77 "the band view draws the song's notes at a scene's start with no edit" 
   tick 220
   expect !close
   expect tile_at(stage, 4, 5) == K[BAND[13]]       // a one-step pill, at its pitch in the row's lower tiles
+}
+
+test M78 "B held while playing clears the note from the tick after the step's first, so a note's own tick keeps its frame" {
+  tick 2
+  press start
+  tick 1
+  press a
+  tick 1
+  hold a until piece.patterns[0].parts[0].steps[0].note == 8 within 3
+  release a
+  tick 1
+  set clock.step = 15                        // B is held through the bar's turn into step 0, where the note starts
+  press start
+  tick 1
+  press b                                    // step 15 is empty: nothing to clear until step 0
+  hold b until clock.at == 0 && clock.fresh within 20
+  expect piece.patterns[0].parts[0].steps[0].note == 8   // the step's first tick: the note started, and B waits it out
+  tick 1
+  expect piece.patterns[0].parts[0].steps[0].note == 0
+  expect nt[0] == 0
+  release b
 }

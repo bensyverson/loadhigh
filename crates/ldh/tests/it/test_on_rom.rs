@@ -289,7 +289,7 @@ fn prerelease_the_scroller_passes_on_both() {
     );
 }
 
-/// The music app (leaf EugCo6) builds, and 75 of its 77 tests run on the
+/// The music app (leaf EugCo6) builds, and 76 of its 78 tests run on the
 /// ROM through all four screens (M15 to M27, leaf BodBhJ: holding A on a
 /// note in the paused creature view extends, shortens and moves it; M28 to
 /// M35: the same on a later step of a longer note, which A alone leaves be;
@@ -402,6 +402,7 @@ fn prerelease_the_music_app_passes_on_both() {
             ("M72", "pass", ""),
             ("M73", "pass", ""),
             ("M77", "pass", ""),
+            ("M78", "pass", ""),
         ],
         Some(PRERELEASE_WALL_GUARD),
     );

@@ -688,7 +688,7 @@ scene Stage {
       sequencer.lift(&tracks[pick], clock, pick as sound.Voice)
       grab = 0
     }
-    if close && held.b && clock.playing {    // B held while playing: clear under the playhead
+    if close && held.b && clock.playing && !clock.fresh {   // B held while playing: clear under the playhead, on the tick after the one that starts notes
       take_out(pick, clock.at)
       if tracks[pick].note != 0 { sequencer.hush(&tracks[pick], pick as sound.Voice) }
     }
