@@ -163,6 +163,203 @@ fn prerelease_an_eight_note_song_changes_scene_without_a_lag_frame() {
     a_tick_every_frame_with("eight-scene", &game, &["SELECT@0", "-SELECT@3"]);
 }
 
+/// Leaf `rilP2r`: every exit the app's four scenes have, driven on a heavy
+/// song. A transition may take longer to draw (playtest decision 1), but the
+/// step clock must not lose a tick: each window from one press to the next
+/// must have no lagging frame, and the ticks word must advance once a frame.
+#[test]
+#[ignore = "pre-release timing: builds the music app and runs 990 frames of gbcli"]
+fn prerelease_timing_every_screen_transition_keeps_a_heavy_song_in_time() {
+    let dir = work("transitions");
+    let game = composed_app(&dir, [2, 2, 2, 2]);
+    a_transition_sweep(&game);
+}
+
+/// The app's exits, in the order the sweep drives them, with the frame each
+/// press lands on: Stage>Select>Chooser, Chooser>Select>Flair,
+/// Flair>Select>Options, Options>B>Stage, Stage>Select>Chooser,
+/// Chooser>A>Stage. (Chooser's B and Options' Select are the same `goto` as
+/// the A and B here.)
+const TRANSITIONS: &[(&str, &str, u32)] = &[
+    ("Stage>Chooser", "SELECT", 10),
+    ("Chooser>Flair", "SELECT", 150),
+    ("Flair>Options", "SELECT", 290),
+    ("Options>Stage", "B", 430),
+    ("Stage>Chooser", "SELECT", 570),
+    ("Chooser>Stage", "A", 710),
+];
+
+/// Frames from one press to the next: a scene's tileset streams about 46
+/// ticks, and the change's own draw follows, so leave room to settle.
+const TRANSITION_WINDOW: u32 = 140;
+
+/// Builds `game`, drives `TRANSITIONS` in one run, and holds each window to
+/// no lagging frame and the whole run to a tick a frame.
+fn a_transition_sweep(game: &Path) {
+    let Some(bin) = gbcli() else {
+        eprintln!("skipped: no gbcli (set LDH_GBCLI)");
+        return;
+    };
+    let dir = work("transitions-rom");
+    let rom = dir.join("music.gb");
+    let built = Command::new(env!("CARGO_BIN_EXE_ldh"))
+        .args(["build", &game.display().to_string(), "--out"])
+        .arg(&rom)
+        .env("LDH_GBCLI", &bin)
+        .output()
+        .unwrap();
+    assert!(
+        built.status.success(),
+        "{}{}",
+        String::from_utf8_lossy(&built.stdout),
+        String::from_utf8_lossy(&built.stderr)
+    );
+    let ticks = format!("u16[0x{:X}]", address(&rom, "ticks"));
+    let name = rom.display().to_string();
+    let settled = run(
+        &bin,
+        &dir,
+        "m",
+        &[&name, "--frames", &SETTLE.to_string(), "--read", &ticks],
+    );
+    let before = settled["reads"][0]["value"].as_u64().unwrap();
+    let keys = TRANSITIONS
+        .iter()
+        .map(|(_, key, at)| format!("{key}@{at} -{key}@{}", at + 3))
+        .collect::<Vec<_>>()
+        .join(" ");
+    let measured_frames = (TRANSITIONS[TRANSITIONS.len() - 1].2 + TRANSITION_WINDOW).to_string();
+    let measured = run(
+        &bin,
+        &dir,
+        "m",
+        &[
+            "--frames",
+            &measured_frames,
+            "--frame-budget",
+            "--read",
+            &ticks,
+            "--keys",
+            &keys,
+        ],
+    );
+    let after = measured["reads"][0]["value"].as_u64().unwrap();
+    let frames = measured["frame_budget"]["frames"].as_array().unwrap();
+    let mut bad = Vec::new();
+    for (i, (label, _, at)) in TRANSITIONS.iter().enumerate() {
+        let end = TRANSITIONS
+            .get(i + 1)
+            .map(|next| next.2)
+            .unwrap_or(at + TRANSITION_WINDOW);
+        let lagging: Vec<u64> = frames
+            .iter()
+            .filter(|f| {
+                let n = f["frame"].as_u64().unwrap();
+                n >= u64::from(*at)
+                    && n < u64::from(end)
+                    && f["lag"] == true
+                    && f["lcd_off"] == false
+            })
+            .map(|f| f["frame"].as_u64().unwrap())
+            .collect();
+        if !lagging.is_empty() {
+            bad.push(format!(
+                "{label} (frames {at}..{end}): {} lag frames, first at {}",
+                lagging.len(),
+                lagging[0]
+            ));
+        }
+    }
+    assert!(
+        bad.is_empty(),
+        "these transitions lost frames:\n{}",
+        bad.join("\n")
+    );
+    assert_eq!(
+        after - before,
+        u64::from(TRANSITIONS[TRANSITIONS.len() - 1].2 + TRANSITION_WINDOW),
+        "ticks run: the band's step is a tick a frame only while no frame lags"
+    );
+}
+
+/// Leaf `rilP2r`: changing a band member in a row, in each of the four rows
+/// and both directions, must not cost a frame: the sprite's part change and
+/// the row's repaint spend the playing budget, and the song keeps its time.
+#[test]
+#[ignore = "pre-release timing: builds the music app and runs 480 frames of gbcli"]
+fn prerelease_timing_a_band_member_change_in_a_row_keeps_time() {
+    let dir = work("row-change");
+    let game = composed_app(&dir, [2, 2, 2, 2]);
+    a_row_change_keeps_time(&game);
+}
+
+/// Builds `game`, opens the Chooser, then presses RIGHT on rows 0 to 3 and
+/// LEFT back, holding the run to no lagging frame and a tick a frame.
+fn a_row_change_keeps_time(game: &Path) {
+    let Some(bin) = gbcli() else {
+        eprintln!("skipped: no gbcli (set LDH_GBCLI)");
+        return;
+    };
+    let dir = work("row-change-rom");
+    let rom = dir.join("music.gb");
+    let built = Command::new(env!("CARGO_BIN_EXE_ldh"))
+        .args(["build", &game.display().to_string(), "--out"])
+        .arg(&rom)
+        .env("LDH_GBCLI", &bin)
+        .output()
+        .unwrap();
+    assert!(
+        built.status.success(),
+        "{}{}",
+        String::from_utf8_lossy(&built.stdout),
+        String::from_utf8_lossy(&built.stderr)
+    );
+    let ticks = format!("u16[0x{:X}]", address(&rom, "ticks"));
+    let name = rom.display().to_string();
+    // Open the Chooser and let its change settle before the measured run.
+    run(
+        &bin,
+        &dir,
+        "m",
+        &[&name, "--frames", "200", "--keys", "SELECT@20 -SELECT@23"],
+    );
+    let before = run(&bin, &dir, "m", &["--frames", "1", "--read", &ticks])["reads"][0]["value"]
+        .as_u64()
+        .unwrap();
+    // RIGHT on each row (down between them), then LEFT back up the rows.
+    let keys = "RIGHT@10 -RIGHT@13 DOWN@40 -DOWN@43 RIGHT@70 -RIGHT@73 \
+                DOWN@100 -DOWN@103 RIGHT@130 -RIGHT@133 DOWN@160 -DOWN@163 \
+                RIGHT@190 -RIGHT@193 UP@220 -UP@223 LEFT@250 -LEFT@253 \
+                UP@280 -UP@283 LEFT@310 -LEFT@313 UP@340 -UP@343 LEFT@370 -LEFT@373";
+    let measured = run(
+        &bin,
+        &dir,
+        "m",
+        &[
+            "--frames",
+            "450",
+            "--frame-budget",
+            "--read",
+            &ticks,
+            "--keys",
+            keys,
+        ],
+    );
+    let after = measured["reads"][0]["value"].as_u64().unwrap();
+    let frames = measured["frame_budget"]["frames"].as_array().unwrap();
+    let lagging: Vec<u64> = frames
+        .iter()
+        .filter(|f| f["lag"] == true && f["lcd_off"] == false)
+        .map(|f| f["frame"].as_u64().unwrap())
+        .collect();
+    assert!(
+        lagging.is_empty(),
+        "a band-member change lost frames: {:?}",
+        lagging
+    );
+    assert_eq!(after - before, 450, "ticks run in 450 frames");
+}
+
 /// Builds `game` and holds the ROM to a tick a frame from frame `SETTLE`.
 fn a_tick_every_frame(name: &str, game: &Path) {
     a_tick_every_frame_with(name, game, &[]);
