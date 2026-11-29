@@ -1,0 +1,65 @@
+// The creature view's drawing: the portrait, the name column, the header and the window
+
+test M39 "the creature view: the name in the dark column and not over the creature, the picked note's row pointed at, and the note itself" {
+  tick 2
+  press start
+  tick 1
+  press a
+  tick 1
+  press a
+  tick 83
+  expect close && piece.patterns[0].parts[0].steps[0].note == 8
+  expect tile_at(stage, 0, 10) == K[LABEL[35]] && tile_at(stage, 1, 10) == K[LABEL[45]]
+  expect tile_at(stage, 3, 10) == K[ARROW]
+  expect tile_at(stage, 0, 11) == K[LABEL[2]] && tile_at(stage, 1, 11) == K[LABEL[12]]
+  expect tile_at(stage, 4, 4) == K[PCREATURE[0]]      // the playhead's bar, in the sequence's first row
+  expect tile_at(stage, 4, 0) == K[BAR] && tile_at(stage, 5, 0) == K[TOP[WORD_AT[1]]] &&
+    tile_at(stage, 5, 1) == K[BOTTOM[WORD_AT[1]]]
+  expect tile_at(stage, 0, 0) == K[GROUND] && tile_at(stage, 3, 3) == K[GROUND]
+  expect high(0) == 0 && high(1) == 144 && high(2) == 144 && high(3) == 144
+}
+
+test M70 "the portrait is paper and the name and role start a tile right of it" {
+  tick 2
+  press start
+  tick 1
+  press a
+  tick 1
+  tick 20
+  expect seen[0] == GROUND && GROUND == 0
+  expect seen[4] == BAR                            // the margin, on the name's row
+  expect seen[5] != BAR && seen[5] != 0            // and the name's first tile
+  expect seen[2 * 20 + 4] == BAR                   // the margin, on the role's row
+  expect seen[2 * 20 + 5] == HEAD_VOICE[pick]
+}
+
+test M71 "the label column follows the page: its bottom row names the base octave" {
+  tick 2
+  press start
+  tick 1
+  press a
+  tick 1
+  tick 40
+  expect seen[17 * 20 + 1] == LABEL[28]            // the tonic C4's digit, style 1
+  set place = 13
+  press up
+  tick 1
+  tick 30
+  expect seen[17 * 20 + 1] == LABEL[45]            // the picked C5's digit, style 2
+}
+
+test M73 "a note moved above the window's top row scrolls the view by a row" {
+  tick 2
+  press start
+  tick 1
+  press a
+  tick 1
+  set place = 13
+  press a
+  tick 1
+  hold a until piece.patterns[0].parts[0].steps[0].note == 14 within 3
+  press up
+  tick 1
+  expect piece.patterns[0].parts[0].steps[0].note == 15
+  expect place == 14 && base == 1
+}

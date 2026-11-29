@@ -1,27 +1,34 @@
-"""Copies the music app's program into design part 05's block, which a test holds the two the same.
+"""Copies the music app's program into design part 05's two blocks, which a test holds the same.
 
-  python3 -I -B scripts/sync_music_block.py          rewrites the block
-  python3 -I -B scripts/sync_music_block.py --check  fails if the block is not the program
+  python3 -I -B scripts/sync_music_block.py          rewrites the blocks
+  python3 -I -B scripts/sync_music_block.py --check  fails if a block is not its file
 
-The program is crates/ldh-interp/tests/it/music_app/music.ldh from `use std.sound` to the test
-blocks; the block is the first ```ldh fence under 05-kernel-sequencer.md's "What it looks like in
-a program" (crates/ldh-interp/tests/it/music_app/mod.rs ▸ the_program_is_05s_block).
+The program is crates/ldh-interp/tests/it/music_app/music.ldh from `use std.sound` on and
+scenes.ldh from its `use std.sound` on, its four scenes, Begin and their procs. The test blocks
+are tests_*.ldh, which the blocks do not hold. The blocks are the first two ```ldh fences under
+05-kernel-sequencer.md's "What it looks like in a program" (crates/ldh-interp/tests/it/music_app/
+mod.rs ▸ the_program_is_05s_block).
 """
 
 import os
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PROGRAM = os.path.join(ROOT, "crates", "ldh-interp", "tests", "it", "music_app", "music.ldh")
+APP = os.path.join(ROOT, "crates", "ldh-interp", "tests", "it", "music_app")
+PROGRAM = os.path.join(APP, "music.ldh")
+SCENES = os.path.join(APP, "scenes.ldh")
 DESIGN = os.path.join(ROOT, "project", "design", "05-kernel-sequencer.md")
 HEADING = "## What it looks like in a program"
 
 
-def program_text():
-    with open(PROGRAM) as f:
+def file_text(path):
+    with open(path) as f:
         source = f.read()
-    body = "use std.sound" + source.split("use std.sound", 1)[1]
-    return body.split("\n\n// ---- tests")[0].rstrip()
+    return ("use std.sound" + source.split("use std.sound", 1)[1]).rstrip()
+
+
+def program_text():
+    return [file_text(PROGRAM), file_text(SCENES)]
 
 
 def split_design():
@@ -29,23 +36,29 @@ def split_design():
         design = f.read()
     head, section = design.split(HEADING, 1)
     before, rest = section.split("```ldh\n", 1)
-    block, after = rest.split("\n```", 1)
-    return head + HEADING + before + "```ldh\n", block, "\n```" + after
+    first, rest = rest.split("\n```", 1)
+    middle, rest = rest.split("```ldh\n", 1)
+    second, after = rest.split("\n```", 1)
+    return head + HEADING + before, middle, after, [first, second]
 
 
 def main(argv):
-    before, block, after = split_design()
+    before, middle, after, blocks = split_design()
     want = program_text()
     if argv == ["--check"]:
-        if block.rstrip() != want:
-            print("05's block is not music.ldh's program; run scripts/sync_music_block.py", file=sys.stderr)
+        if [b.rstrip() for b in blocks] != want:
+            print(
+                "05's blocks are not music.ldh's and scenes.ldh's programs; "
+                "run scripts/sync_music_block.py",
+                file=sys.stderr,
+            )
             return 1
         return 0
     if argv:
         print(__doc__, file=sys.stderr)
         return 2
     with open(DESIGN, "w") as f:
-        f.write(before + want + after)
+        f.write(before + "```ldh\n" + want[0] + "\n```" + middle + "```ldh\n" + want[1] + "\n```" + after)
     return 0
 
 

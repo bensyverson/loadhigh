@@ -1,0 +1,118 @@
+// The Band tab: walking its rows, its creatures and its bar, and what it draws
+
+test M10 "Chooser: down enters a row and right steps its creature, never to the other pulse row's, and it is heard from the next note" {
+  tick 10
+  press select
+  tick 90
+  press down
+  tick 1
+  press right
+  tick 1
+  expect within 6: piece.lineup[0] == 2
+  expect piece.insts[0].wobble == 2
+  expect lead.who == .sophia
+  press right
+  tick 1
+  expect piece.lineup[0] == 3 && lead.who == .huggy
+  press a
+  tick 90
+  press b
+  tick 90
+  press b
+  tick 90
+  press select
+  tick 90
+  press down
+  tick 1
+  press right
+  tick 1
+  expect piece.lineup[0] == 4 && lead.who == .zoey
+}
+
+test M51 "Chooser: the tab bar is focused first; down enters the first row, up returns to the bar, and the arrows step each row's creature both ways" {
+  tick 10
+  press down
+  tick 1
+  press down
+  tick 1
+  press select
+  tick 90
+  expect bar && focus == 0
+  press down
+  tick 1
+  expect !bar && focus == 0
+  press down
+  tick 1
+  expect focus == 1
+  press right
+  tick 1
+  expect piece.lineup[1] == 2 && piece.lineup[0] == 0 && piece.lineup[2] == 0
+  expect harmony.who == .sophia
+  press left
+  tick 1
+  press left
+  tick 1
+  expect piece.lineup[1] == 4 && harmony.who == .zoey
+  press up
+  tick 1
+  expect focus == 0
+  press left
+  tick 1
+  expect piece.lineup[0] == 3 && lead.who == .huggy
+  press up
+  tick 1
+  expect bar
+  press down
+  tick 1
+  press down
+  tick 1
+  press down
+  tick 1
+  press down
+  tick 1
+  expect focus == 3
+  press left
+  tick 1
+  expect piece.lineup[3] == 4 && drums.who == .breadcat
+  press right
+  tick 1
+  expect piece.lineup[3] == 0
+  press down
+  tick 1
+  expect focus == 0
+  expect pick == 2
+}
+
+test M54 "Chooser: the tab bar is drawn with BAND inverse, and each row draws its creature's name and its family's candidates, the chosen one marked, and the focused row's cursor" {
+  tick 10
+  press select
+  tick 90
+  expect bar && focus == 0
+  expect tile_at(chmap, 12, 0) == KP[P_TAB_BAND_SEL[0]] &&
+    tile_at(chmap, 12, 1) == KP[P_TAB_BAND_SEL[1]]
+  expect tile_at(chmap, 2, 0) == KP[P_TAB_SONG[0]] && tile_at(chmap, 2, 1) == KP[P_TAB_SONG[1]]
+  press down
+  tick 20
+  expect !bar && focus == 0
+  expect tile_at(chmap, 3, 2) == KP[P_CURSOR] && tile_at(chmap, 3, 5) == KP[P_CURSOR_RULE]
+  expect tile_at(chmap, 3, 6) == KP[0] && tile_at(chmap, 3, 9) == KP[P_RULE]
+  expect tile_at(chmap, P_NAME_X[0], 2) == KP[P_NAME[P_NAME_AT[0]]]
+  expect tile_at(chmap, 5, 3) == KP[P_CAND[0]] && tile_at(chmap, 6, 4) == KP[P_CAND[3]]
+  expect tile_at(chmap, 8, 3) == KP[P_CAND[8]]
+  expect tile_at(chmap, 5, 5) == KP[P_MARK] && tile_at(chmap, 6, 5) == KP[P_MARK]
+  expect tile_at(chmap, 8, 5) == KP[P_RULE]
+  expect tile_at(chmap, 5, 7) == KP[P_CAND[4]] && tile_at(chmap, 5, 9) == KP[P_MARK]
+  expect tile_at(chmap, 5, 11) == KP[P_CAND[20]] && tile_at(chmap, 5, 13) == KP[P_MARK]
+  expect tile_at(chmap, 5, 15) == KP[P_CAND[40]] && tile_at(chmap, 14, 15) == KP[P_CAND[52]]
+  expect tile_at(chmap, 17, 15) == KP[P_CAND[56]]
+  press right
+  tick 40
+  expect within 6: piece.lineup[0] == 2
+  expect tile_at(chmap, P_NAME_X[0], 2) == KP[P_NAME[P_NAME_AT[2]]]
+  expect tile_at(chmap, 5, 5) == KP[P_RULE] && tile_at(chmap, 8, 5) == KP[P_MARK]
+  expect tile_at(chmap, 5, 7) == KP[P_CAND[0]] && tile_at(chmap, 8, 9) == KP[P_MARK]
+  press down
+  tick 20
+  expect focus == 1
+  expect tile_at(chmap, 3, 2) == KP[0] && tile_at(chmap, 3, 6) == KP[P_CURSOR]
+}

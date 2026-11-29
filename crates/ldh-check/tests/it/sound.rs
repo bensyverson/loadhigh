@@ -108,7 +108,7 @@ fn a_program_may_use_std_sequencer_without_std_sound() {
 /// The music example of 05-kernel-sequencer.md ▸ What it looks like in a
 /// program, as printed, its `use` lines included, beside the files it
 /// draws its screens from (`draw.ldh`, `screens.ldh` and the generated `ui.ldh`,
-/// `pick.ldh`, `flair.ldh` and `opts.ldh`: the block names their maps and procs,
+/// `pick.ldh`, `flair.ldh` and `opts.ldh`: the blocks name their maps and procs,
 /// and `ldh` takes the folder).
 #[test]
 fn the_parts_music_example_checks_clean() {
@@ -122,15 +122,24 @@ fn the_parts_music_example_checks_clean() {
     let section = PART
         .split("\n## What it looks like in a program\n")
         .nth(1)
-        .expect("the section");
-    let block = section
+        .expect("the section")
+        .split("\n## ")
+        .next()
+        .expect("the section's own text");
+    let blocks: Vec<&str> = section
         .split("```ldh\n")
-        .nth(1)
-        .and_then(|b| b.split("\n```").next())
-        .expect("its first ldh block");
-    assert!(block.starts_with("use std.sound\nuse std.sequencer\n"));
+        .skip(1)
+        .map(|b| b.split("\n```").next().expect("a closed block"))
+        .collect();
+    assert_eq!(blocks.len(), 2, "music.ldh's block and scenes.ldh's");
+    assert!(
+        blocks
+            .iter()
+            .all(|b| b.starts_with("use std.sound\nuse std.sequencer\n"))
+    );
     let parses = [
-        parse_ok(&format!("{block}\n")),
+        parse_ok(&format!("{}\n", blocks[0])),
+        parse_ok(&format!("{}\n", blocks[1])),
         ldh_syntax::check("draw.ldh", DRAW),
         ldh_syntax::check("ui.ldh", UI),
         ldh_syntax::check("screens.ldh", SCREENS),

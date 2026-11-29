@@ -1,0 +1,317 @@
+// Editing a note with A held: its length, its covered steps and its degree
+use std.sequencer
+
+test M25 "playing, A taps at the playhead and holding it lengthens the note, to the step before the next note" {
+  tick 2
+  press start
+  tick 1
+  press a
+  tick 1
+  press right
+  tick 1
+  press right
+  tick 1
+  press right
+  tick 1
+  press a
+  tick 1
+  press left
+  tick 1
+  press left
+  tick 1
+  press left
+  tick 1
+  press start
+  tick 1
+  expect clock.playing && clock.at == 0
+  hold a until piece.patterns[0].parts[0].steps[0].note == 8 within 3
+  tick 40
+  release a
+  tick 1
+  expect piece.patterns[0].parts[0].steps[0].len == 3
+  expect piece.patterns[0].parts[0].steps[3].note == 8
+  expect piece.patterns[0].parts[0].steps[3].len == 1
+}
+
+test M26 "playing, holding A lengthens a note a step as each step begins" {
+  tick 2
+  press a
+  tick 1
+  expect close
+  expect clock.playing
+  hold a until piece.patterns[0].parts[0].steps[1].note == 8 within 3
+  tick 30
+  release a
+  tick 1
+  expect piece.patterns[0].parts[0].steps[1].len >= 3
+  expect piece.patterns[0].parts[0].steps[1].len <= 5
+}
+
+test M27 "playing, right with A held still asks for the next pattern and does not lengthen the note" {
+  tick 2
+  press a
+  tick 1
+  hold a until piece.patterns[0].parts[0].steps[1].note == 8 within 3
+  press right
+  tick 1
+  expect asked == 2
+  expect piece.patterns[0].parts[0].steps[1].len <= 2
+  expect clock.playing
+  release a
+  tick 1
+}
+
+test M29 "paused, right with A held on a covered step extends the covering note's end a step at a time, and the cursor, the start and the pitch stay" {
+  tick 2
+  press start
+  tick 1
+  press a
+  tick 1
+  hold a until piece.patterns[0].parts[0].steps[0].note == 8 within 3
+  press right
+  tick 1
+  press right
+  tick 1
+  press right
+  tick 1
+  release a
+  tick 1
+  expect piece.patterns[0].parts[0].steps[0].len == 4
+  press right
+  tick 1
+  press right
+  tick 1
+  expect clock.step == 2
+  hold a until grab == 1 within 3
+  press right
+  tick 1
+  expect piece.patterns[0].parts[0].steps[0].len == 5
+  expect clock.step == 2 && place == 7 && shown == 0
+  expect piece.patterns[0].parts[0].steps[0].note == 8 &&
+    piece.patterns[0].parts[0].steps[2].note == 0
+  expect !sequencer.sounding(tracks[0])
+  press right
+  tick 1
+  press right
+  tick 1
+  expect piece.patterns[0].parts[0].steps[0].len == 7
+  expect clock.step == 2
+  release a
+  tick 1
+  expect piece.patterns[0].parts[0].steps[0].len == 7 &&
+    piece.patterns[0].parts[0].steps[2].note == 0
+  expect !sequencer.sounding(tracks[0])
+}
+
+test M30 "paused, left with A held on a covered step shortens the note's end to one step, the cursor staying past it, and A keeps editing that note" {
+  tick 2
+  press start
+  tick 1
+  press a
+  tick 1
+  hold a until piece.patterns[0].parts[0].steps[0].note == 8 within 3
+  press right
+  tick 1
+  press right
+  tick 1
+  press right
+  tick 1
+  release a
+  tick 1
+  expect piece.patterns[0].parts[0].steps[0].len == 4
+  press right
+  tick 1
+  press right
+  tick 1
+  expect clock.step == 2
+  hold a until grab == 1 within 3
+  press left
+  tick 1
+  expect piece.patterns[0].parts[0].steps[0].len == 3
+  expect clock.step == 2 && piece.patterns[0].parts[0].steps[0].note == 8
+  press left
+  tick 1
+  expect piece.patterns[0].parts[0].steps[0].len == 2
+  press left
+  tick 1
+  expect piece.patterns[0].parts[0].steps[0].len == 1
+  press left
+  tick 1
+  expect piece.patterns[0].parts[0].steps[0].len == 1 &&
+    piece.patterns[0].parts[0].steps[0].note == 8
+  expect clock.step == 2 && shown == 0
+  press right
+  tick 1
+  expect piece.patterns[0].parts[0].steps[0].len == 2
+  expect clock.step == 2 && piece.patterns[0].parts[0].steps[2].note == 0
+  press left
+  tick 1
+  release a
+  tick 1
+  expect piece.patterns[0].parts[0].steps[0].len == 1 && clock.step == 2
+  hold a until piece.patterns[0].parts[0].steps[2].note == 8 within 3
+  expect piece.patterns[0].parts[0].steps[2].len == 1 &&
+    piece.patterns[0].parts[0].steps[0].len == 1
+  release a
+  tick 1
+}
+
+test M31 "paused, extending from a covered step stops before the next note, which stays where it is" {
+  tick 2
+  press start
+  tick 1
+  press a
+  tick 1
+  hold a until piece.patterns[0].parts[0].steps[0].note == 8 within 3
+  press right
+  tick 1
+  press right
+  tick 1
+  press right
+  tick 1
+  release a
+  tick 1
+  expect piece.patterns[0].parts[0].steps[0].len == 4
+  press right
+  tick 1
+  press right
+  tick 1
+  expect clock.step == 2
+  hold a until grab == 1 within 3
+  release a
+  tick 1
+  set clock.step = 5
+  tick 1
+  hold a until piece.patterns[0].parts[0].steps[5].note == 8 within 3
+  release a
+  tick 1
+  set clock.step = 2
+  tick 1
+  hold a until grab == 1 within 3
+  press right
+  tick 1
+  expect piece.patterns[0].parts[0].steps[0].len == 5
+  press right
+  tick 1
+  expect piece.patterns[0].parts[0].steps[0].len == 5
+  expect piece.patterns[0].parts[0].steps[5].note == 8 &&
+    piece.patterns[0].parts[0].steps[5].len == 1
+  expect clock.step == 2
+  release a
+  tick 1
+}
+
+test M32 "paused, extending from a covered step stops at the bar's last step" {
+  tick 2
+  press start
+  tick 1
+  press a
+  tick 1
+  set clock.step = 12
+  tick 1
+  hold a until piece.patterns[0].parts[0].steps[12].note == 8 within 3
+  press right
+  tick 1
+  release a
+  tick 1
+  expect piece.patterns[0].parts[0].steps[12].len == 2
+  set clock.step = 13
+  tick 1
+  hold a until grab == 13 within 3
+  expect piece.patterns[0].parts[0].steps[13].note == 0 &&
+    piece.patterns[0].parts[0].steps[12].len == 2
+  press right
+  tick 1
+  press right
+  tick 1
+  expect piece.patterns[0].parts[0].steps[12].len == 4
+  press right
+  tick 1
+  expect piece.patterns[0].parts[0].steps[12].len == 4
+  expect clock.step == 13 && shown == 0
+  expect piece.patterns[0].parts[0].steps[0].note == 0
+  release a
+  tick 1
+}
+
+test M33 "paused, up and down with A held on a covered step move the covering note a degree, the vertical cursor following and the cursor's step staying" {
+  tick 2
+  press start
+  tick 1
+  press a
+  tick 1
+  hold a until piece.patterns[0].parts[0].steps[0].note == 8 within 3
+  press right
+  tick 1
+  press right
+  tick 1
+  press right
+  tick 1
+  release a
+  tick 1
+  expect piece.patterns[0].parts[0].steps[0].len == 4
+  press right
+  tick 1
+  press right
+  tick 1
+  expect clock.step == 2
+  hold a until grab == 1 within 3
+  press up
+  tick 1
+  expect piece.patterns[0].parts[0].steps[0].note == 9 &&
+    piece.patterns[0].parts[0].steps[0].len == 4
+  expect place == 8 && clock.step == 2
+  expect piece.patterns[0].parts[0].steps[2].note == 0
+  expect tracks[0].note == 9 && sequencer.sounding(tracks[0])
+  press down
+  tick 1
+  press down
+  tick 1
+  expect piece.patterns[0].parts[0].steps[0].note == 7 &&
+    piece.patterns[0].parts[0].steps[0].len == 4
+  expect place == 6 && clock.step == 2
+  release a
+  tick 1
+  expect !sequencer.sounding(tracks[0])
+  expect place == 6 && piece.patterns[0].parts[0].steps[0].note == 7 &&
+    piece.patterns[0].parts[0].steps[2].note == 0
+}
+
+test M34 "paused, a note shortened to end at the cursor is not grown by the key held there: up and down move it and its length stays" {
+  tick 2
+  press start
+  tick 1
+  press a
+  tick 1
+  hold a until piece.patterns[0].parts[0].steps[0].note == 8 within 3
+  press right
+  tick 1
+  press right
+  tick 1
+  press right
+  tick 1
+  release a
+  tick 1
+  expect piece.patterns[0].parts[0].steps[0].len == 4
+  press right
+  tick 1
+  press right
+  tick 1
+  expect clock.step == 2
+  hold a until grab == 1 within 3
+  press left
+  tick 1
+  press left
+  tick 1
+  expect piece.patterns[0].parts[0].steps[0].len == 2 && clock.step == 2
+  press up
+  tick 1
+  tick 3
+  expect piece.patterns[0].parts[0].steps[0].len == 2 &&
+    piece.patterns[0].parts[0].steps[0].note == 9
+  expect piece.patterns[0].parts[0].steps[2].note == 0
+  release a
+  tick 1
+  expect piece.patterns[0].parts[0].steps[0].len == 2 &&
+    piece.patterns[0].parts[0].steps[2].note == 0
+}

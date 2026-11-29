@@ -302,7 +302,7 @@ After `gbcli power-cycle` from the CLI, a `run` never leaves the DMG boot ROM (p
 
 ## 2026-11-20 — Reformatting an example game reaches design blocks and frozen copies; a few parses read spaces
 
-`ldh fmt` on `music.ldh` means the same edit to 05-kernel-sequencer's block (`music_app/mod.rs ▸ the_program_is_05s_block`) and `python3 -B -I scripts/freeze_fixtures.py syntax`, which renames every later `05-kernel-sequencer.L<line>` fixture and copies a reformatted example to `fixtures/parse/s4/`; std modules are tied to 05's blocks the same way. Spaces are not always trivia: `pos . x` is D-SYNTAX, and `b ?.x` before a `:` reads as a C conditional, so ldh-fmt reparses its output and refuses (exit 5) if the tree or tokens differ.
+`ldh fmt` on `music.ldh` or `scenes.ldh` means the same edit to 05-kernel-sequencer's two blocks, one a file (`music_app/mod.rs ▸ the_program_is_05s_block`, and `scripts/sync_music_block.py` rewrites them), then `python3 -B -I scripts/freeze_fixtures.py syntax`, which renames every later `05-kernel-sequencer.L<line>` fixture and copies a reformatted example to `fixtures/parse/s4/`; std modules are tied to 05's blocks the same way. Spaces are not always trivia: `pos . x` is D-SYNTAX, and `b ?.x` before a `:` reads as a C conditional, so ldh-fmt reparses its output and refuses (exit 5) if the tree or tokens differ.
 
 ## 2026-11-20 — A top-level constant's use is not in the typed AST, and a template's holes are not Ident tokens
 
@@ -502,3 +502,7 @@ Moving a creature between families in `music.ldh`'s `CAST` fails `crates/ldh-std
 ## 2026-11-29 — a gbcli session name is global, so a test's fixed name collides across checkouts
 
 `banks::a_banked_games_tileset_is_in_a_bank_and_loaded_at_power_on` names the session `banked-tiles`; after a hook run in a worktree, the same test in the main checkout fails with `bad_request: session "banked-tiles" runs <worktree>/target/tmp/...g.gb, not <main>/target/tmp/...g.gb`. The named session outlives the folder that made it. Fix: `gbcli sessions rm <name> --dir <the checkout's folder>` and rerun; a test that names a session from two checkouts needs its own per-checkout name to be safe (file it as a leaf if it recurs).
+
+## 2026-11-29 — The music app's scene order is its ROM, so its scenes are one file
+
+Splitting `music.ldh`'s scenes into files named for their scenes renumbers them, because a folder's sources are read sorted (`ldh-check/src/sources.rs`) and a scene's declaration order is its index in the ROM: the build still ran, but the ROM's hash moved. Keep Stage, Chooser, Flair, Options and Begin in `scenes.ldh` in that order, with each file's own `use` lines (imports are per file) (confirmed 2026-11-29, leaf `q0fn4I`).

@@ -1,0 +1,379 @@
+// The band view's tests: power-on, the rows and Start, the banner, the drawing and song mode
+
+test M1 "power-on: the band plays pattern 1 from step 1, Froggy leading and Big Miss Amelia singing harmony" {
+  tick 2
+  expect clock.playing
+  expect shown == 0 && source == 0 && clock.at == 0
+  expect piece.lineup[0] == 0 && piece.lineup[1] == 1 && piece.lineup[2] == 0 &&
+    piece.lineup[3] == 0
+  expect piece.insts[1].low == 48
+  expect lead.who == .froggy && harmony.who == .amelia
+}
+
+test M2 "Start pauses where the band is and plays on from there" {
+  tick 20
+  press start
+  tick 1
+  expect !clock.playing
+  expect clock.step == 2
+  tick 30
+  expect clock.step == 2
+  press start
+  tick 1
+  expect clock.playing && clock.at == 2
+}
+
+test M3 "up and down pick a row, round the four, and Up past the top row picks the Play mark" {
+  tick 2
+  press down
+  tick 1
+  expect pick == 1
+  press up
+  tick 1
+  expect pick == 0
+  press up
+  tick 1
+  expect play_mark && pick == 0
+  press up
+  tick 1
+  expect !play_mark && pick == 3
+}
+
+test M4 "B sits the picked creature out and A brings it back" {
+  tick 2
+  press down
+  tick 1
+  press b
+  tick 1
+  expect piece.patterns[0].parts[1].resting
+  expect !awake(1)
+  press a
+  tick 1
+  expect awake(1) && !close
+}
+
+test M5 "A opens an awake creature's view, and Select closes it" {
+  tick 2
+  press a
+  tick 1
+  expect close
+  press select
+  tick 1
+  expect !close
+}
+
+test M13 "pausing saves the song, and it comes back at power-on" {
+  tick 2
+  press down
+  tick 1
+  press b
+  tick 1
+  press start
+  tick 1
+  power_cycle
+  tick 2
+  expect piece.patterns[0].parts[1].resting
+  expect clock.playing && clock.at == 0
+}
+
+test M36 "the band view's banner: the song's name, twelve pattern dots in two rows of six, the play mark and the two-digit pattern number" {
+  tick 80
+  expect tile_at(stage, 0, 0) == K[TOP[WORD_AT[0]]] && tile_at(stage, 0, 1) == K[BOTTOM[WORD_AT[0]]]
+  expect tile_at(stage, 7, 0) == K[DOTS[0]] && tile_at(stage, 7, 1) == K[DOTS[2]]
+  expect tile_at(stage, 12, 0) == K[DOTS[2]] && tile_at(stage, 12, 1) == K[DOTS[2]]
+  expect tile_at(stage, 16, 0) == K[PLAY_DIM[0]] && tile_at(stage, 16, 1) == K[PLAY_DIM[1]]
+  expect tile_at(stage, 18, 0) == K[BAR] && tile_at(stage, 19, 0) == K[NUMERALS[2]]
+  expect tile_at(stage, 18, 1) == K[BAR] && tile_at(stage, 19, 1) == K[NUMERALS[3]]
+  expect tile_at(stage, 5, 3) == K[BAND[0]]
+}
+
+test M37 "the band view draws a note as a bar on its step, at its pitch, and draws it away when the note is taken out" {
+  tick 2
+  press start
+  tick 1
+  press a
+  tick 1
+  press a
+  tick 3
+  press select
+  tick 1
+  press right
+  tick 60
+  expect piece.patterns[0].parts[0].steps[0].note == 8 && clock.step == 1
+  expect tile_at(stage, 4, 5) == K[BAND[13]]       // a one-step pill, at its pitch in the row's lower tiles
+  expect tile_at(stage, 4, 2) == K[BAND[28]] && tile_at(stage, 4, 4) == K[BAND[0]]
+  expect tile_at(stage, 5, 5) == K[BAND[0]] && tile_at(stage, 4, 8) == K[BAND[0]]
+  press a
+  tick 1
+  press left
+  tick 1
+  press b
+  tick 1
+  press select
+  tick 60
+  expect piece.patterns[0].parts[0].steps[0].note == 0 && !close
+  expect tile_at(stage, 4, 5) == K[BAND[0]]
+}
+
+test M38 "a resting creature's notes are dim, and it shows its Z" {
+  tick 2
+  press start
+  tick 1
+  press a
+  tick 1
+  press a
+  tick 3
+  press select
+  tick 1
+  press right
+  tick 1
+  press b
+  tick 60
+  expect piece.patterns[0].parts[0].resting
+  expect tile_at(stage, 4, 5) == K[BAND[15]]       // the same pill, dim
+  expect tile_at(stage, 3, 2) == K[SLEEP[2]] && tile_at(stage, 3, 3) == K[SLEEP[3]]
+}
+
+test M40 "select closes the creature view and the band view comes back, drawn from its top" {
+  tick 2
+  press a
+  tick 80
+  expect close
+  press select
+  tick 80
+  expect !close
+  expect tile_at(stage, 0, 0) == K[TOP[WORD_AT[0]]]
+  expect tile_at(stage, 4, 2) == K[BAND[28]] && tile_at(stage, 3, 2) == K[CURSOR]
+  expect tile_at(stage, 19, 0) == K[NUMERALS[2]] && tile_at(stage, 19, 1) == K[NUMERALS[3]]
+}
+
+test M58 "a playhead the drawing cannot keep up with leaves one bar, at the step it stands on" {
+  tick 60
+  set piece.patterns[0].parts[0].steps[0].note = 8
+  set piece.patterns[0].parts[0].steps[0].len = 16
+  set piece.patterns[0].parts[1].steps[0].note = 6
+  set piece.patterns[0].parts[1].steps[0].len = 16
+  set piece.patterns[0].parts[2].steps[0].note = 4
+  set piece.patterns[0].parts[2].steps[0].len = 16
+  set piece.patterns[0].parts[3].steps[0].note = 1
+  set piece.patterns[0].parts[3].steps[0].len = 16
+  for i in 0..4 { refresh(i) }               // what the drawn notes are now, as an edit's refresh would make them
+  tick 400
+  expect tracks[0].note != 0 && tracks[1].note != 0 && tracks[2].note != 0 && tracks[3].note != 0
+  press start
+  tick 80
+  expect !clock.playing
+  expect clock.step == 13
+  // One bar, over the step the playhead stands on, and no other step barred.
+  expect tile_at(stage, 17, 2) == K[PBAND[0]]      // the playhead, over the fourteenth step
+  expect tile_at(stage, 4, 2) == K[BAND[28]]       // the first step's voice glyph
+  expect tile_at(stage, 5, 2) == K[BAND[0]]
+  expect tile_at(stage, 8, 2) == K[BAND[32]]       // and the beat's mark
+  expect tile_at(stage, 4, 5) == K[BAND[5]]        // the note's start pill, at its pitch
+  expect tile_at(stage, 5, 5) == K[BAND[1]]        // its body
+  expect tile_at(stage, 8, 5) == K[BAND[33]]       // its body on the beat
+  expect tile_at(stage, 19, 5) == K[BAND[9]]       // and its end
+}
+
+test M59 "a change of view over a band that plays draws the bar where the playhead is, in either view, and no other step is barred" {
+  tick 100
+  press a
+  tick 90
+  expect close
+  press start
+  tick 60
+  expect clock.step == 9
+  expect tile_at(stage, 13, 4) == K[PCREATURE[0]]
+  expect tile_at(stage, 4, 4) == K[CREATURE[0]] && tile_at(stage, 5, 4) == K[CREATURE[0]] &&
+    tile_at(stage, 6, 4) == K[CREATURE[0]] && tile_at(stage, 7, 4) == K[CREATURE[0]] &&
+    tile_at(stage, 8, 4) == K[CREATURE[8]] && tile_at(stage, 9, 4) == K[CREATURE[0]] &&
+    tile_at(stage, 10, 4) == K[CREATURE[0]] && tile_at(stage, 11, 4) == K[CREATURE[0]] &&
+    tile_at(stage, 12, 4) == K[CREATURE[8]] && tile_at(stage, 14, 4) == K[CREATURE[0]] &&
+    tile_at(stage, 15, 4) == K[CREATURE[0]] && tile_at(stage, 16, 4) == K[CREATURE[8]] &&
+    tile_at(stage, 17, 4) == K[CREATURE[0]] && tile_at(stage, 18, 4) == K[CREATURE[0]] &&
+    tile_at(stage, 19, 4) == K[CREATURE[0]]
+  press select
+  tick 90
+  expect !close
+  expect tile_at(stage, 13, 2) == K[PBAND[0]]
+  expect tile_at(stage, 4, 2) == K[BAND[28]] && tile_at(stage, 5, 2) == K[BAND[0]] &&
+    tile_at(stage, 6, 2) == K[BAND[0]] && tile_at(stage, 7, 2) == K[BAND[0]] &&
+    tile_at(stage, 8, 2) == K[BAND[32]] && tile_at(stage, 9, 2) == K[BAND[0]] &&
+    tile_at(stage, 10, 2) == K[BAND[0]] && tile_at(stage, 11, 2) == K[BAND[0]] &&
+    tile_at(stage, 12, 2) == K[BAND[32]] && tile_at(stage, 14, 2) == K[BAND[0]] &&
+    tile_at(stage, 15, 2) == K[BAND[0]] && tile_at(stage, 16, 2) == K[BAND[32]] &&
+    tile_at(stage, 17, 2) == K[BAND[0]] && tile_at(stage, 18, 2) == K[BAND[0]] &&
+    tile_at(stage, 19, 2) == K[BAND[0]]
+}
+
+test M60 "a turn to a pattern nobody changed refreshes no creature and marks nothing else" {
+  tick 140                                   // the start's sweep of the roll to finish
+  expect rq == 0 && !burst
+  press right
+  expect rq == 0 && !burst                   // a plain press queues the turn; it marks no note
+  tick 140                                   // the bar ends and the untouched pattern plays its source
+  expect shown == 1 && source == 0
+  expect rq == 0 && !burst
+}
+
+test M61 "a plain press and B over an empty step mark nothing" {
+  tick 140                                   // the start's sweep of the roll to finish
+  expect !burst
+  press down
+  expect rq == 0 && !burst
+  press start                                // paused: the creature view loads at the fast rate
+  press a
+  tick 40
+  expect close && !burst
+  press b                                    // the step has no note: nothing to empty, nothing to draw
+  expect rq == 0 && !burst
+  expect nt[(pick << 4) + clock.step] == 0
+}
+
+test M62 "Up past the top row picks the Play mark, Down comes back to the first row, and A on the mark turns song mode on and off" {
+  tick 100                                   // the start's sweep of the roll to finish
+  expect !play_mark && pick == 0 && mode == 0
+  press up
+  tick 40
+  expect play_mark && pick == 0
+  expect tile_at(stage, 15, 0) == K[MARKCUR] && tile_at(stage, 15, 1) == K[MARKCUR]
+  press down
+  tick 40
+  expect !play_mark && pick == 0
+  expect tile_at(stage, 15, 0) == K[BAR] && tile_at(stage, 15, 1) == K[BAR]
+  press down
+  tick 1
+  press down
+  tick 1
+  press down
+  tick 1
+  press down
+  tick 1
+  expect play_mark && pick == 3
+  press up
+  tick 1
+  expect !play_mark && pick == 3
+  press up
+  tick 1
+  press up
+  tick 1
+  press up
+  tick 1
+  expect !play_mark && pick == 0
+  press up
+  tick 1
+  press a
+  tick 1
+  expect mode == 1 && play_mark
+  press a
+  tick 1
+  expect mode == 0
+}
+
+test M63 "song mode turns on from the pattern shown at each bar's first tick, round the twelve, and an untouched pattern plays its source" {
+  tick 2
+  press up
+  tick 1
+  press a
+  tick 1
+  expect mode == 1
+  set clock.step = 15
+  set clock.left = 1
+  tick 2
+  expect shown == 1 && source == 0 && !piece.patterns[1].own
+  set clock.step = 15
+  set clock.left = 1
+  tick 2
+  expect shown == 2 && source == 0
+  set clock.step = 15
+  set clock.left = 1
+  tick 2
+  expect shown == 3 && source == 0
+  set shown = 11
+  set source = 11
+  set clock.step = 15
+  set clock.left = 1
+  tick 2
+  expect shown == 0 && source == 0                   // the twelfth bar loops to the first
+  expect clock.step == 0
+}
+
+test M64 "in song mode left and right still ask for a pattern at the bar's end, and the mode stays" {
+  tick 2
+  press up
+  tick 1
+  press a
+  tick 1
+  expect mode == 1
+  press right
+  tick 1
+  expect asked == 2 && mode == 1
+  set clock.step = 15
+  set clock.left = 1
+  tick 2
+  expect shown == 1 && asked == 0 && mode == 1
+  set clock.step = 15
+  set clock.left = 1
+  tick 2
+  expect shown == 2                                   // and on from the one asked for
+}
+
+test M65 "the banner's twelfth dot and the number 12 are drawn" {
+  tick 40
+  set shown = 11
+  set source = 11
+  restyled = true
+  tick 40
+  expect tile_at(stage, 12, 1) == K[DOTS[0]]          // the pattern shown: its dot large
+  expect tile_at(stage, 18, 0) == K[NUMERALS[2]] && tile_at(stage, 18, 1) == K[NUMERALS[3]]
+  expect tile_at(stage, 19, 0) == K[NUMERALS[4]] && tile_at(stage, 19, 1) == K[NUMERALS[5]]
+  expect tile_at(stage, 7, 0) == K[DOTS[1]]           // the first dot back to its own size
+}
+
+test M66 "a song's ninth to twelfth patterns save and come back at power-on" {
+  tick 2
+  set later[0].own = true
+  set later[0].parts[0].steps[0].note = 5
+  set later[0].parts[0].steps[0].len = 1
+  press start
+  tick 1
+  power_cycle
+  tick 2
+  expect later[0].own
+  expect later[0].parts[0].steps[0].note == 5
+  expect later[0].parts[0].steps[0].len == 1
+  expect !later[1].own && later[1].parts[0].steps[0].note == 0
+}
+
+test M77 "the band view draws the song's notes at a scene's start with no edit" {
+  tick 60
+  set piece.patterns[0].parts[0].steps[0].note = 8
+  set piece.patterns[0].parts[0].steps[0].len = 1
+  press select
+  tick 90
+  press select
+  tick 220
+  expect !close
+  expect tile_at(stage, 4, 5) == K[BAND[13]]       // a one-step pill, at its pitch in the row's lower tiles
+}
+
+test M78 "B held while playing clears the note from the tick after the step's first, so a note's own tick keeps its frame" {
+  tick 2
+  press start
+  tick 1
+  press a
+  tick 1
+  hold a until piece.patterns[0].parts[0].steps[0].note == 8 within 3
+  release a
+  tick 1
+  set clock.step = 15                        // B is held through the bar's turn into step 0, where the note starts
+  press start
+  tick 1
+  press b                                    // step 15 is empty: nothing to clear until step 0
+  hold b until clock.at == 0 && clock.fresh within 20
+  expect piece.patterns[0].parts[0].steps[0].note == 8   // the step's first tick: the note started, and B waits it out
+  tick 1
+  expect piece.patterns[0].parts[0].steps[0].note == 0
+  expect nt[0] == 0
+  release b
+}

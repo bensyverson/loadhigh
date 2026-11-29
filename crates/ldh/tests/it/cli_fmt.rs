@@ -164,12 +164,21 @@ fn the_example_games_pass_fmt_check() {
         "examples/scroller/scroller.ldh",
         "examples/adventure/adventure.ldh",
         "crates/ldh-interp/tests/it/music_app/music.ldh",
+        "crates/ldh-interp/tests/it/music_app/scenes.ldh",
         "crates/ldh-interp/tests/it/music_app/draw.ldh",
         "crates/ldh-interp/tests/it/music_app/ui.ldh",
         "crates/ldh-interp/tests/it/music_app/screens.ldh",
         "crates/ldh-interp/tests/it/music_app/pick.ldh",
         "crates/ldh-interp/tests/it/music_app/flair.ldh",
         "crates/ldh-interp/tests/it/music_app/opts.ldh",
+        "crates/ldh-interp/tests/it/music_app/tests_band.ldh",
+        "crates/ldh-interp/tests/it/music_app/tests_notes.ldh",
+        "crates/ldh-interp/tests/it/music_app/tests_held.ldh",
+        "crates/ldh-interp/tests/it/music_app/tests_drums.ldh",
+        "crates/ldh-interp/tests/it/music_app/tests_chooser.ldh",
+        "crates/ldh-interp/tests/it/music_app/tests_flair.ldh",
+        "crates/ldh-interp/tests/it/music_app/tests_options.ldh",
+        "crates/ldh-interp/tests/it/music_app/tests_view.ldh",
     ] {
         let o = ldh(&repo, &["fmt", "--check", game]);
         assert_eq!(o.status.code(), Some(0), "{game}: {}", stdout(&o));

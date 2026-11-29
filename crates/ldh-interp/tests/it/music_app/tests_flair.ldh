@@ -1,0 +1,232 @@
+// Flair: its hats and tricks, its Back bar, and what it draws
+
+test M11 "Flair: A tries the next hat, down to the trick row and A the next trick, on the pattern shown, and the row wears them" {
+  tick 10
+  press select
+  tick 90
+  press down
+  tick 1
+  press a
+  tick 90
+  press a
+  tick 1
+  expect piece.patterns[0].parts[0].timbre == 1 && lead.hat == .quarter
+  press down
+  tick 1
+  press a
+  tick 1
+  expect piece.patterns[0].parts[0].trick == .arp && lead.trick == .shades
+  press select
+  tick 90
+  press b
+  tick 90
+  press down
+  tick 1
+  press select
+  tick 90
+  press down
+  tick 1
+  press down
+  tick 1
+  press a
+  tick 90
+  press a
+  tick 1
+  expect piece.patterns[0].parts[1].timbre == 1 && harmony.hat == .quarter
+}
+
+test M14 "Flair: A on the hat row goes round the row's own hats, so every press shows and plays a different one" {
+  tick 10
+  press select
+  tick 90
+  press down
+  tick 1
+  press a
+  tick 90
+  press a
+  tick 1
+  press a
+  tick 1
+  expect lead.hat == .half
+  press a
+  tick 1
+  expect piece.patterns[0].parts[0].timbre == 0 && lead.hat == .eighth
+  press select
+  tick 90
+  press b
+  tick 90
+  press down
+  tick 1
+  press down
+  tick 1
+  press down
+  tick 1
+  press select
+  tick 90
+  press down
+  tick 1
+  press down
+  tick 1
+  press down
+  tick 1
+  press down
+  tick 1
+  press a
+  tick 90
+  press a
+  tick 1
+  expect drums.hat == .buzz
+  press a
+  tick 1
+  expect piece.patterns[0].parts[3].timbre == 0 && drums.hat == .hiss
+}
+
+test M52 "Flair: up and down pick the hat or trick row; A steps its choice forward and left and right both ways; Flair cannot change the creature" {
+  tick 10
+  press select
+  tick 90
+  press down
+  tick 1
+  press a
+  tick 90
+  expect focus == 0 && !bar
+  expect piece.lineup[0] == 0 && lead.who == .froggy
+  press a
+  tick 1
+  expect piece.patterns[0].parts[0].timbre == 1 && lead.hat == .quarter
+  expect piece.lineup[0] == 0 && lead.who == .froggy
+  press right
+  tick 1
+  expect piece.patterns[0].parts[0].timbre == 2 && lead.hat == .half
+  press left
+  tick 1
+  expect piece.patterns[0].parts[0].timbre == 1 && lead.hat == .quarter
+  press down
+  tick 1
+  expect focus == 1
+  press a
+  tick 1
+  expect piece.patterns[0].parts[0].trick == .arp && lead.trick == .shades
+  press right
+  tick 1
+  expect piece.patterns[0].parts[0].trick == .echo && lead.trick == .phones
+  press left
+  tick 1
+  press left
+  tick 1
+  expect piece.patterns[0].parts[0].trick == .plain && lead.trick == .plain
+  press up
+  tick 1
+  expect focus == 0
+  press up
+  tick 1
+  expect bar
+  press down
+  tick 1
+  expect !bar && focus == 0
+  press select
+  tick 90
+  expect bar
+}
+
+test M53 "Flair: left and right change the focused row's choice both ways, A steps it forward, and B returns to the Band tab without changing the pattern" {
+  tick 2
+  press start
+  tick 1
+  press select
+  tick 90
+  press down
+  tick 1
+  press a
+  tick 90
+  expect bar == false && focus == 0
+  press a
+  tick 1
+  expect piece.patterns[0].parts[0].timbre == 1 && lead.hat == .quarter
+  press right
+  tick 1
+  expect piece.patterns[0].parts[0].timbre == 2 && lead.hat == .half
+  press left
+  tick 1
+  press left
+  tick 1
+  expect piece.patterns[0].parts[0].timbre == 0 && lead.hat == .eighth
+  expect shown == 0 && source == 0
+  press b
+  tick 90
+  expect bar
+  press b
+  tick 140
+  expect tile_at(stage, 0, 0) == K[TOP[WORD_AT[0]]]
+}
+
+test M55 "Flair: the Back bar and the hat and trick rows draw their words, icons and the chosen one marked, and the bar and the pattern number below and above" {
+  tick 10
+  press select
+  tick 90
+  press down
+  tick 1
+  press a
+  tick 120
+  expect !bar && focus == 0
+  expect tile_at(flmap, 1, 0) == KF[F_BACK[0]] && tile_at(flmap, 1, 1) == KF[F_BACK[1]]
+  expect tile_at(flmap, 18, 0) == KF[F_BAR] && tile_at(flmap, 19, 1) == KF[F_NUMERALS[3]]
+  expect tile_at(flmap, 3, 2) == KF[F_CURSOR] && tile_at(flmap, 3, 6) == KF[0]
+  expect tile_at(flmap, F_HAT_X, 2) == KF[F_HATNAME[F_HATNAME_AT[0]]]
+  expect tile_at(flmap, 5, 3) == KF[F_HAT[0]] && tile_at(flmap, 5, 5) == KF[F_MARK]
+  expect tile_at(flmap, 7, 5) == KF[F_RULE] && tile_at(flmap, 1, 3) == KF[F_HAT[0]]
+  expect tile_at(flmap, F_TRICK_X, 6) == KF[F_TRICKNAME[F_TRICKNAME_AT[0]]]
+  expect tile_at(flmap, 5, 7) == KF[F_TRICK[0]] && tile_at(flmap, 5, 9) == KF[F_MARK]
+  expect tile_at(flmap, 4, 10) == KF[F_VOICE[0]] && tile_at(flmap, 4, 13) == KF[F_BAND[0]]
+  press a
+  tick 30
+  expect lead.hat == .quarter
+  expect tile_at(flmap, 5, 5) == KF[F_RULE] && tile_at(flmap, 7, 5) == KF[F_MARK]
+  expect tile_at(flmap, 1, 3) == KF[F_HAT[4]]
+  expect tile_at(flmap, F_HAT_X, 2) == KF[F_HATNAME[F_HATNAME_AT[1]]]
+  press down
+  tick 1
+  press a
+  tick 40
+  expect tile_at(flmap, 7, 9) == KF[F_MARK] && tile_at(flmap, 1, 7) == KF[F_TRICK[4]]
+  expect tile_at(flmap, F_TRICK_X, 6) == KF[F_TRICKNAME[F_TRICKNAME_AT[1]]]
+  press up
+  tick 1
+  press up
+  tick 20
+  expect bar
+  expect tile_at(flmap, 1, 0) == KF[F_BACK_SEL[0]] && tile_at(flmap, 1, 1) == KF[F_BACK_SEL[1]]
+  press down
+  tick 20
+  expect !bar && focus == 0
+  expect tile_at(flmap, 1, 0) == KF[F_BACK[0]]
+}
+
+test M57 "the creature view's costume is the trick of the pattern heard: a pattern nobody changed shows what the one it plays wears" {
+  tick 2
+  press start
+  tick 1
+  press select
+  tick 90
+  press down
+  tick 1
+  press a
+  tick 90
+  press down
+  tick 1
+  press a
+  tick 1
+  expect piece.patterns[0].parts[0].trick == .arp
+  press b
+  tick 90
+  press b
+  tick 90
+  set clock.step = 15
+  press right
+  tick 2
+  expect shown == 1 && source == 0 && !piece.patterns[1].own
+  press a
+  tick 80
+  expect close
+  expect tile_at(stage, 9, 2) == K[COSTUME[COSTUME_AT[1]]]
+}

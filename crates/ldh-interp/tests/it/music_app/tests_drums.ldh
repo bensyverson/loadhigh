@@ -1,0 +1,223 @@
+// The drums' six lanes, their editor's drawing, and the view's page over them
+
+test M22 "paused, the drums' six lanes: A drops a hit in the picked lane and takes it out again, and the arrows move the lane without moving the hit" {
+  tick 2
+  press down
+  tick 1
+  press down
+  tick 1
+  press down
+  tick 1
+  expect pick == 3
+  press start
+  tick 1
+  press a
+  tick 1
+  expect close
+  set place = 1
+  set clock.step = 0
+  press a                                    // an empty step: A drops the snare there
+  tick 1
+  expect piece.patterns[0].parts[3].steps[0].note == 2
+  press a                                    // the same lane again: A takes it out
+  tick 2
+  expect piece.patterns[0].parts[3].steps[0].note == 0
+  press a
+  tick 1
+  expect piece.patterns[0].parts[3].steps[0].note == 2
+  press up                                   // the lane moves; the hit stays on its step
+  tick 1
+  expect place == 2 && piece.patterns[0].parts[3].steps[0].note == 2
+  press up
+  tick 1
+  press up
+  tick 1
+  press up
+  tick 1
+  expect place == 5
+  press up
+  tick 1
+  expect place == 5                          // the sixth lane is the top
+  press a                                    // another drum's hit gives way to this lane's
+  tick 1
+  expect piece.patterns[0].parts[3].steps[0].note == 6
+  press down
+  tick 1
+  press down
+  tick 1
+  press down
+  tick 1
+  press down
+  tick 1
+  press down
+  tick 1
+  expect place == 0
+  press a
+  tick 1
+  expect piece.patterns[0].parts[3].steps[0].note == 1
+  press b                                    // B takes the hit out
+  tick 1
+  expect piece.patterns[0].parts[3].steps[0].note == 0
+}
+
+test M74 "the drum editor draws a lane's 16 x 16 icon, its beat bars and a playhead strip, and a hit as a pill" {
+  tick 2
+  press down
+  tick 1
+  press down
+  tick 1
+  press down
+  tick 1
+  press start
+  tick 1
+  press a                                    // the drums' view
+  tick 1
+  set place = 1
+  set clock.step = 0
+  press a                                    // the snare on step 1
+  tick 40
+  expect close
+  expect tile_at(stage, 0, 13) == K[DRUM[4]]  // the snare's lane: its icon's top left at map row 13
+  expect tile_at(stage, 1, 13) == K[DRUM[5]]  // top right
+  expect tile_at(stage, 0, 14) == K[DRUM[6]]  // bottom left
+  expect tile_at(stage, 1, 14) == K[DRUM[7]]  // bottom right
+  expect tile_at(stage, 0, 5) == K[DRUM[20]]  // the crash's at the top
+  expect tile_at(stage, 0, 15) == K[DRUM[0]]  // the kick's at the bottom
+  expect tile_at(stage, 3, 13) == K[ARROW]    // the picked lane, pointed at
+  expect tile_at(stage, 3, 5) == K[GROUND]    // and only that lane
+  expect tile_at(stage, 8, 13) == K[CREATURE[8]]   // a beat's bar runs through the icon row
+  expect tile_at(stage, 8, 14) == K[CREATURE[8]]   // and its step row
+  expect tile_at(stage, 4, 14) == K[CREATURE[4]]   // the hit: a one-step pill on the lane's steps row
+  expect tile_at(stage, 5, 13) == K[CREATURE[0]]
+  expect tile_at(stage, 4, 4) == K[DBAR]            // the playhead, in its strip above the top lane
+  expect tile_at(stage, 5, 4) == K[CREATURE[0]]
+  expect tile_at(stage, 4, 17) == K[CREATURE[0]]   // below the sixth lane: paper
+}
+
+test M75 "the band view's drum roll draws the same six lanes: the kick's hit at the bottom row, the crash's at the top" {
+  tick 60
+  set piece.patterns[0].parts[3].steps[0].note = 1
+  set piece.patterns[0].parts[3].steps[0].len = 1
+  set piece.patterns[0].parts[3].steps[1].note = 6
+  set piece.patterns[0].parts[3].steps[1].len = 1
+  for i in 0..4 { refresh(i) }
+  tick 20
+  expect tile_at(stage, 4, 14) == K[BAND[14]]     // the kick, on the bottom lane
+  expect tile_at(stage, 5, 17) == K[BAND[13]]     // the crash, on the top
+  expect tile_at(stage, 4, 17) == K[BAND[0]]
+  expect tile_at(stage, 5, 14) == K[BAND[0]]
+}
+
+test M76 "the drum notes 4 to 6 are stored and saved like any other, and an old song's 1 to 3 keep their bytes" {
+  tick 2
+  set piece.patterns[0].parts[3].steps[0].note = 4
+  set piece.patterns[0].parts[3].steps[0].len = 1
+  set piece.patterns[0].parts[3].steps[1].note = 6
+  set piece.patterns[0].parts[3].steps[1].len = 1
+  press start
+  tick 1
+  power_cycle
+  tick 2
+  expect piece.patterns[0].parts[3].steps[0].note == 4
+  expect piece.patterns[0].parts[3].steps[1].note == 6
+}
+
+test M67 "Up at the top row pages the view an octave up, the cursor at the bottom; Down mirrors it" {
+  tick 2
+  press start
+  tick 1
+  press a
+  tick 1
+  expect close && base == 0 && place == 7
+  set place = 13
+  press up
+  tick 1
+  expect base == 7 && place == 7
+  press down
+  tick 1
+  expect base == 0 && place == 13
+  set place = 0
+  press down
+  tick 1
+  expect base == 0 && place == 0
+  set base = 18
+  set place = 31
+  press up
+  tick 1
+  expect base == 18 && place == 31
+}
+
+test M68 "paged past the thirteenth place, A drops a note there, in the row the view shows" {
+  tick 2
+  press start
+  tick 1
+  press a
+  tick 1
+  set place = 13
+  press up
+  tick 1
+  expect base == 7 && place == 7
+  press up
+  tick 1
+  press up
+  tick 1
+  press up
+  tick 1
+  press up
+  tick 1
+  press up
+  tick 1
+  press up
+  tick 1
+  press up
+  tick 1
+  expect base == 7 && place == 14
+  press a
+  tick 1
+  expect piece.patterns[0].parts[0].steps[0].note == 15
+  tick 30
+  expect tile_at(stage, 4, 10) == K[CREATURE[20]]   // the row place 14, the picked one: a one-step note
+}
+
+test M69 "the header shows the base octave: C4 at the bottom, C5 after a page" {
+  tick 2
+  press start
+  tick 1
+  press a
+  tick 1
+  expect base_octave() == 4
+  tick 20
+  expect seen[3 * 20 + 7] == OCTAVE[3]             // the header's digit: 4
+  set place = 13
+  press up
+  tick 1
+  expect base == 7 && base_octave() == 5
+  tick 30
+  expect seen[3 * 20 + 7] == OCTAVE[4]             // and 5, after the page
+  press down
+  tick 1
+  expect base == 0 && base_octave() == 4
+}
+
+test M72 "opening the drums after a pulse row's page fits their six lanes" {
+  tick 2
+  press start
+  tick 1
+  press a
+  tick 1
+  set base = 14
+  set place = 27
+  press select
+  tick 1
+  expect !close
+  press down
+  tick 1
+  press down
+  tick 1
+  press down
+  tick 1
+  expect pick == 3
+  press a
+  tick 1
+  expect close && place == 5 && base == 0
+}

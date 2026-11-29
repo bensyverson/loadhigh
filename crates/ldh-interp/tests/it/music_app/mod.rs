@@ -1,9 +1,13 @@
 //! The music app (design part 05-kernel-sequencer ▸ What it looks like in
 //! a program; leaf cCaLig) run end to end: `music.ldh` beside this file is
 //! 05's program with its sprite sheets named for art/, which
-//! `scripts/creature_art.py assemble` makes from examples/music/art, and
-//! test blocks of its own. It checks clean, its test blocks pass, and a
-//! key script walks the four scenes pressing every button each gives,
+//! `scripts/creature_art.py assemble` makes from examples/music/art. Its
+//! four scenes and Begin are `scenes.ldh`, one file because a scene's
+//! declaration order is the ROM's (the folder is read sorted, so four files
+//! named for their scenes would renumber them), and its test blocks are
+//! `tests_*.ldh`, a file for each part of the app they exercise. It checks
+//! clean, its test blocks pass, and a key script walks the four scenes
+//! pressing every button each gives,
 //! with the placement's tables given by the host as `ldh run` gives none
 //! (question 475). The band view's notes were compared with spike S12's
 //! ROM by `scripts/music_s12_compare.py`, retired with that ROM on
@@ -17,23 +21,41 @@ use ldh_ir::{Button, TraceRecord};
 use crate::support::{check, parse_clean};
 
 const SOURCE: &str = include_str!("music.ldh");
+const SCENES: &str = include_str!("scenes.ldh");
 const DRAW: &str = include_str!("draw.ldh");
 const UI: &str = include_str!("ui.ldh");
 const SCREENS: &str = include_str!("screens.ldh");
 const PICK: &str = include_str!("pick.ldh");
 const FLAIR: &str = include_str!("flair.ldh");
 const OPTS: &str = include_str!("opts.ldh");
+const TESTS_BAND: &str = include_str!("tests_band.ldh");
+const TESTS_NOTES: &str = include_str!("tests_notes.ldh");
+const TESTS_HELD: &str = include_str!("tests_held.ldh");
+const TESTS_DRUMS: &str = include_str!("tests_drums.ldh");
+const TESTS_CHOOSER: &str = include_str!("tests_chooser.ldh");
+const TESTS_FLAIR: &str = include_str!("tests_flair.ldh");
+const TESTS_OPTIONS: &str = include_str!("tests_options.ldh");
+const TESTS_VIEW: &str = include_str!("tests_view.ldh");
 const SPRITES: [&str; 4] = ["lead", "harmony", "bass", "drums"];
 
 fn files() -> Vec<ldh_syntax::Parse> {
     [
         ("music.ldh", SOURCE),
+        ("scenes.ldh", SCENES),
         ("draw.ldh", DRAW),
         ("ui.ldh", UI),
         ("screens.ldh", SCREENS),
         ("pick.ldh", PICK),
         ("flair.ldh", FLAIR),
         ("opts.ldh", OPTS),
+        ("tests_band.ldh", TESTS_BAND),
+        ("tests_notes.ldh", TESTS_NOTES),
+        ("tests_held.ldh", TESTS_HELD),
+        ("tests_drums.ldh", TESTS_DRUMS),
+        ("tests_chooser.ldh", TESTS_CHOOSER),
+        ("tests_flair.ldh", TESTS_FLAIR),
+        ("tests_options.ldh", TESTS_OPTIONS),
+        ("tests_view.ldh", TESTS_VIEW),
     ]
     .into_iter()
     .flat_map(|(name, source)| parse_clean(name, source))
@@ -64,27 +86,33 @@ fn placement() -> Placement {
     p
 }
 
-/// The program is 05's block word for word: what follows the header
-/// comment up to `start Begin` is the `ldh` block under ▸ What it looks
-/// like in a program, so a change to either shows here.
+/// The program is 05's two blocks word for word: the first is music.ldh's
+/// text from `use std.sound` on, and the second scenes.ldh's, so a change to
+/// either file or its block shows here.
 #[test]
 fn the_program_is_05s_block() {
     let design = include_str!("../../../../../project/design/05-kernel-sequencer.md");
     let section = design
         .split("## What it looks like in a program")
         .nth(1)
-        .expect("05's section");
-    let block = section
+        .expect("05's section")
+        .split("\n## ")
+        .next()
+        .expect("the section's own text");
+    let blocks: Vec<&str> = section
         .split("```ldh\n")
-        .nth(1)
-        .and_then(|b| b.split("\n```").next())
-        .expect("its ldh block");
-    let body = SOURCE
-        .split_once("use std.sound")
-        .map(|(_, rest)| format!("use std.sound{rest}"))
-        .unwrap();
-    let program = body.split("\n\n// ---- tests").next().unwrap();
-    assert_eq!(program.trim_end(), block.trim_end());
+        .skip(1)
+        .map(|b| b.split("\n```").next().expect("a closed block"))
+        .collect();
+    assert_eq!(blocks.len(), 2, "the program's two files");
+    let program = |source: &'static str| {
+        source
+            .split_once("use std.sound")
+            .map(|(_, rest)| format!("use std.sound{rest}"))
+            .unwrap()
+    };
+    assert_eq!(program(SOURCE).trim_end(), blocks[0].trim_end());
+    assert_eq!(program(SCENES).trim_end(), blocks[1].trim_end());
 }
 
 /// `ldh check` gives the program no diagnostic at all.

@@ -342,6 +342,7 @@ fn mutant(dir: &Path) -> PathBuf {
         std::fs::copy(&f, to.join(f.file_name().unwrap())).unwrap();
     }
     for f in [
+        "scenes.ldh",
         "draw.ldh",
         "ui.ldh",
         "screens.ldh",
