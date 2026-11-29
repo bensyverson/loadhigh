@@ -210,7 +210,11 @@ fn rv90_s2_a_part_assigned_while_its_tiles_wait_in_the_stream_set_is_retargeted(
     let rs = into_holder(&["B"]);
     assert_eq!(rs[1].scene, "B");
     assert!(rs[1].stream.as_ref().unwrap().loading);
-    assert_eq!(tiles(&rs)[1..4], [20, 20, 20]);
+    // The entry queues the first part's 8 on top of the set's 20, as the
+    // cartridge's PartsSeamless does (04 §7 ▸ Sprite parts, Revision 1964;
+    // question 853 (b)); B's assignment then retargets it, so it is not
+    // queued twice and the count holds.
+    assert_eq!(tiles(&rs)[1..4], [26, 26, 26]);
     assert!(rs[3].stream.as_ref().unwrap().sprites["lead"].pending);
 }
 

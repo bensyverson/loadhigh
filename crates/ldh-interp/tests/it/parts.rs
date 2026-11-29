@@ -190,3 +190,47 @@ fn behind_the_implicit_cut_the_tiles_are_written_at_once() {
     let rs = run(&src, 2);
     assert_eq!(lead(&rs)[0], look("wide", "plain", false, 0));
 }
+
+/// A seamless entry into a scene that holds the sprite queues its first
+/// part's tiles under the look, whether or not a stream set carries the
+/// slots (04 §7 ▸ Sprite parts, Revision 1964; question 853 (b)): the
+/// cartridge's `PartsSeamless` does, so `pending` reads true until they
+/// land, and the interpreter must read the same or a program that yields
+/// to `pending` diverges between the two executors.
+#[test]
+fn a_seamless_entry_queues_the_held_sprites_first_part() {
+    let src = "game G { target: dmg, edition: 1 }\n\
+         sprite lead 16x16 (rest) part hat (bare, narrow, wide) part eyes from \"eyes.png\" (plain, shades)\n\
+         actor Singer 16x16 sprite lead { }\n\
+         scene A {\n  wait 2\n  goto B seamless\n}\n\
+         scene B {\n  spawn Singer\n  wait 40\n}\nstart A\n";
+    let files = parse_clean("t.ldh", src);
+    let checked = check(&files);
+    let mut i = Interp::new(&checked).unwrap();
+    i.set_shape(TraceShape {
+        stream: true,
+        ..TraceShape::default()
+    });
+    let mut p = Placement::default();
+    p.part_tiles.insert(("lead".into(), "hat".into()), 8);
+    p.part_tiles.insert(("lead".into(), "eyes".into()), 14);
+    p.holds.insert(("B".into(), "lead".into()));
+    p.stream_sets.insert(("A".into(), "B".into()), 4);
+    i.set_placement(p);
+    let rs: Vec<TraceRecord> = (0..8)
+        .map(|_| {
+            i.tick(&[]).unwrap();
+            i.record()
+        })
+        .collect();
+    let at = rs.iter().position(|r| r.scene == "B").expect("the change");
+    let pending: Vec<bool> = rs[at..]
+        .iter()
+        .map(|r| r.stream.as_ref().unwrap().sprites["lead"].pending)
+        .collect();
+    assert_eq!(
+        pending,
+        [true, true, true, false, false, false],
+        "the hat's 8 tiles land 2 a tick, and `pending` reads true until the last does"
+    );
+}

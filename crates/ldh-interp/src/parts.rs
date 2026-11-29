@@ -117,17 +117,13 @@ pub fn set_started(model: &Model<'_>, world: &mut World<'_>, from: usize, to: us
         .filter(|&s| !model.typed.assets[s].parts.is_empty())
         .filter(|&s| holds(model, world, to, s) && !holds(model, world, from, s))
         .collect::<BTreeSet<_>>();
-    // Which of the set's tiles are the sprite's is the placement's order
-    // (question 480), so with a stream set their slots are taken as
-    // loaded under the look at once; the old scene did not show the
-    // sprite. Without one, every slot is queued under the look as the ROM
-    // queues it: the first part's tiles, since it draws in every slot,
-    // streamed like an assignment's (question 853 (b)).
+    // The cartridge queues the sprite's first part under the look whether
+    // or not a stream set carries the slots (04 §7 ▸ Sprite parts,
+    // question 853 (b)): its tiles left are the part's whole count, so
+    // `pending` reads true until they land. The set's own tiles are the
+    // tileset's, and which of them are the sprite's is the placement's
+    // order (question 480), so the part's is queued here too.
     for &s in &sprites {
-        if world.stream_left > 0 {
-            load(world, s);
-            continue;
-        }
         let a = &model.typed.assets[s];
         let key = (a.name.clone(), a.parts[0].name.clone());
         let tiles = world.placement.part_tiles.get(&key).copied().unwrap_or(0);

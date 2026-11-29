@@ -137,7 +137,10 @@ fn into_holder(b_before: &str) -> String {
 }
 
 /// Retargeted into the set, lead is `pending` exactly while the set has
-/// tiles left, and not after the record whose drain takes the last.
+/// tiles left, and not after the record whose drain takes the last. The
+/// entry queues the first part's 8 beside the set's 20 (Revision 1964;
+/// question 853 (b)), and the assignment retargets it rather than adding
+/// another 8.
 #[test]
 fn rv91_ok_a_retargeted_sprite_is_pending_until_the_set_is_queued() {
     let rs = go(&into_holder(""), 14, holder_placement(20, 0));
@@ -146,7 +149,7 @@ fn rv91_ok_a_retargeted_sprite_is_pending_until_the_set_is_queued() {
     for k in 2..t.len() {
         assert_eq!(p[k], t[k] > 0, "tick {k}: tiles {t:?} pending {p:?}");
     }
-    assert!(t.contains(&0) && t[1] == 20, "{t:?}");
+    assert!(t.contains(&0) && t[1] == 26, "{t:?}");
 }
 
 /// Once some of the set has gone, the hat's tiles go on top (question 480
@@ -192,8 +195,11 @@ fn rv91_ok_a_second_change_into_the_holder_retargets_again() {
                 rs.iter().map(|r| r.scene.clone()).collect::<Vec<_>>()
             )
         });
-    assert_eq!(t[second], 20, "the second set, retargeted: {t:?}");
-    assert!(t[second..].iter().all(|&n| n <= 20), "{t:?}");
+    assert_eq!(
+        t[second], 26,
+        "the second set and the part, retargeted: {t:?}"
+    );
+    assert!(t[second..].iter().all(|&n| n <= 26), "{t:?}");
     assert!(pending(&rs)[second + 1], "{:?} {t:?}", pending(&rs));
     assert!(!pending(&rs)[39]);
     assert_eq!(
