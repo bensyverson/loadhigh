@@ -682,7 +682,7 @@ pub fn plan(p: &Program, banked: &Banked, map: &str) -> Result<BankPlan, RomOver
 
     // Each parted sprite's store, each tileset's, font's and picture's
     // tiles, first-fit largest first: every read of one maps its bank (the
-    // descriptor's `BANK(PartsStore_<i>)`, ProgramInit's
+    // ROM0 index's `BANK(PartsDesc_<i>)`, ProgramInit's
     // `BANK(TilesetTiles<i>)`, PicturesInit's `BANK(PictureTiles)`), so
     // any bank is right (patterns.md Errata 204).
     let mut stores: Vec<Unit> = banked

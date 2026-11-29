@@ -1,9 +1,9 @@
 //! Leaf PGh239 (2) (patterns.md Errata 204): in a banked game each parted
 //! sprite's store is a movable unit (`Unit::PartsStore`) the bank plan
-//! first-fits into the switchable banks, where it counted against ROM0's
-//! fixed bytes (Errata 178). The music app's three stores, about 31 KB,
-//! overflowed ROM0 at plan time; now they build banked, each in a bank
-//! its descriptor names.
+//! first-fits into the switchable banks. The music app's three stores,
+//! about 31 KB, overflowed ROM0 at plan time; now they build banked, each
+//! in a bank the ROM0 index names (Revision 1962), its descriptor and
+//! tables beside it.
 
 use std::path::Path;
 
@@ -91,19 +91,39 @@ fn a_banked_games_parts_stores_build_past_rom0() {
         return;
     };
     let sym = std::fs::read_to_string(rom.with_extension("sym")).unwrap();
-    for i in stores {
+    let bank_of = |label: &str| -> u16 {
+        let at = sym
+            .lines()
+            .find(|l| l.split_whitespace().nth(1) == Some(label))
+            .unwrap_or_else(|| panic!("no {label} in the .sym"));
+        u16::from_str_radix(at.split(':').next().unwrap(), 16).unwrap()
+    };
+    for &i in &stores {
         let Place::Bank(bank) = bank_plan.place(Unit::PartsStore(i)) else {
             panic!("store {i} in ROM0: {bank_plan:?}");
         };
         assert!(bank >= 1, "{bank_plan:?}");
-        let label = format!("PartsStore_{i}");
-        let at = sym
-            .lines()
-            .find(|l| l.split_whitespace().nth(1) == Some(label.as_str()))
-            .unwrap_or_else(|| panic!("no {label} in the .sym"));
-        let in_bank = u16::from_str_radix(at.split(':').next().unwrap(), 16).unwrap();
-        assert_eq!(in_bank, bank, "{at}");
+        assert_eq!(bank_of(&format!("PartsStore_{i}")), bank, "store {i}");
+        // Its descriptor and tables lie beside the store, so one mapping
+        // reaches all of them; only the index stays in ROM0.
+        for table in ["PartsDesc", "PartsVariants", "PartsTiles", "PartsHeld"] {
+            let label = format!("{table}_{i}");
+            assert_eq!(bank_of(&label), bank, "{label} is not in the store's bank");
+        }
     }
+    assert_eq!(bank_of("PartsDescs"), 0, "the index is in ROM0");
+    // Three bytes a sprite: its descriptor's address and the store's bank.
+    let map = std::fs::read_to_string(rom.with_extension("map")).unwrap();
+    let sizes = ldh_gb::section_sizes(&map);
+    let (name, bytes) = sizes
+        .iter()
+        .find(|(name, _)| name.ends_with(":parts descriptors"))
+        .unwrap_or_else(|| panic!("no parts descriptors section: {sizes:?}"));
+    assert_eq!(
+        *bytes,
+        3 * stores.len() as u32,
+        "{name} holds only the ROM0 index"
+    );
 }
 
 /// Review rv168 F2: a part's tile count is a byte on the ROM, and a part

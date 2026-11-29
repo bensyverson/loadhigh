@@ -1,8 +1,9 @@
 //! Sprite parts on the ROM (04 §7 ▸ Sprite parts; patterns.md Errata 175
 //! to 178): parts.asm's routines, embedded in a program with a parted
-//! sprite whose composed art the build holds, each sprite's descriptor and
-//! tables in ROM0, and its store (the units and the slot index) in ROMX,
-//! mapped around each read in a banked program. A part's assignment and
+//! sprite whose composed art the build holds, a ROM0 index of each
+//! sprite's descriptor address and store bank, and its descriptor, tables
+//! and store (the units and the slot index) together in ROMX, mapped once
+//! around a sprite's reads in a banked program. A part's assignment and
 //! `pending` call the routines; a parted sprite the build has no art for
 //! keeps only its look's bytes.
 
@@ -15,19 +16,19 @@ use crate::code::{load_byte, store_byte};
 /// The parts routines' assembly.
 pub(crate) const PARTS: &str = include_str!("parts.asm");
 
-/// The descriptor's byte offsets, parts.asm's PD_.
-const PD: [(&str, u8); 11] = [
+/// The descriptor's byte offsets, parts.asm's PD_. It lies beside the
+/// store, in the same bank, so it names no bank of its own.
+const PD: [(&str, u8); 10] = [
     ("PD_PARTS", 0),
     ("PD_SLOTS", 1),
     ("PD_TILE", 2),
     ("PD_WIDE", 3),
     ("PD_WORD", 4),
-    ("PD_BANK", 6),
-    ("PD_INDEX", 7),
-    ("PD_UNITS", 9),
-    ("PD_VARIANTS", 11),
-    ("PD_TILES", 13),
-    ("PD_HELD", 15),
+    ("PD_INDEX", 6),
+    ("PD_UNITS", 8),
+    ("PD_VARIANTS", 10),
+    ("PD_TILES", 12),
+    ("PD_HELD", 14),
 ];
 
 fn parted(p: &Program) -> &[SpriteParts] {
@@ -81,7 +82,9 @@ fn bytes(a: &mut Asm, data: &[u8]) {
     }
 }
 
-/// Each sprite's descriptor and tables in ROM0, and its store in ROMX.
+/// Each sprite's index entry in ROM0 (its descriptor's address and its
+/// store's bank); its descriptor, its tables and its store in the store's
+/// own section, where one mapping reaches them all.
 pub(crate) fn data(a: &mut Asm, p: &Program, file: &str) -> Result<(), EmitError> {
     if !any(p) {
         return Ok(());
@@ -91,26 +94,34 @@ pub(crate) fn data(a: &mut Asm, p: &Program, file: &str) -> Result<(), EmitError
     a.label("PartsDescs");
     for i in 0..parted(p).len() {
         a.op(format!("dw PartsDesc_{i}"));
+        let bank = if banked {
+            format!("BANK(PartsDesc_{i})")
+        } else {
+            "1".to_owned()
+        };
+        a.op(format!("db {bank}"));
     }
     for (i, s) in parted(p).iter().enumerate() {
         let art = &s.art;
-        let wide = if art.unit_count() <= 255 { 1 } else { 2 };
+        let width = if art.unit_count() <= 255 { 1 } else { 2 };
+        let wide = width == 2;
         let slots = u8::try_from(art.slots.len())
             .map_err(|_| EmitError::Lir(format!("sprite {}: past 255 slots", art.name)))?;
         let tile = u8::try_from(s.first_tile)
             .map_err(|_| EmitError::Lir(format!("sprite {}: slots past tile 255", art.name)))?;
-        let bank = if banked {
-            format!("BANK(PartsStore_{i})")
+        // Banked, a unit the plan places in a switchable bank (Errata 204).
+        let owner = format!("parts store {}", art.name);
+        if banked {
+            a.unit_section((file, 1, &owner), "ROMX", crate::banks::Unit::PartsStore(i));
         } else {
-            "1".to_owned()
-        };
+            a.section(file, 1, &owner, crate::rom0::BANK1);
+        }
         a.label(format!("PartsDesc_{i}"));
         a.op(format!(
-            "db {}, {slots}, {tile}, {wide}",
+            "db {}, {slots}, {tile}, {width}",
             art.variants.len()
         ));
         a.op(format!("dw {}", crate::asm::hex(s.word)));
-        a.op(format!("db {bank}"));
         a.op(format!(
             "dw PartsStore_{i}, PartsUnits_{i}, PartsVariants_{i}, PartsTiles_{i}, PartsHeld_{i}"
         ));
@@ -133,17 +144,6 @@ pub(crate) fn data(a: &mut Asm, p: &Program, file: &str) -> Result<(), EmitError
         bytes(a, &tiles);
         a.label(format!("PartsHeld_{i}"));
         bytes(a, &s.held.iter().map(|&h| u8::from(h)).collect::<Vec<_>>());
-    }
-    for (i, s) in parted(p).iter().enumerate() {
-        let art = &s.art;
-        let wide = art.unit_count() > 255;
-        // Banked, a unit the plan places in a switchable bank (Errata 204).
-        let owner = format!("parts store {}", art.name);
-        if banked {
-            a.unit_section((file, 1, &owner), "ROMX", crate::banks::Unit::PartsStore(i));
-        } else {
-            a.section(file, 1, &owner, crate::rom0::BANK1);
-        }
         a.label(format!("PartsStore_{i}"));
         let mut offset = 0usize;
         for slot in &art.slots {

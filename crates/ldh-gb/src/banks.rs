@@ -73,8 +73,9 @@ pub enum Unit {
     /// descriptor and flag table stay in ROM0 (question 753 (a)).
     Map(usize),
     /// Parted sprite `i`'s store, `PartsStore_<i>`: its slot index and
-    /// units; its descriptor and tables stay in ROM0 (patterns.md Errata
-    /// 178, 204).
+    /// units, beside its descriptor and tables in the same section; the
+    /// ROM0 index names the descriptor and this bank (patterns.md Errata
+    /// 178, Revision 1962).
     PartsStore(usize),
     /// Tileset run `i`'s tiles, `TilesetTiles<i>`, which ProgramInit
     /// copies to video memory with the run's bank mapped, so any bank is

@@ -251,8 +251,7 @@ impl Queue {
             self.open_tearing = Tearing::Allowed;
         }
         debug_assert!(
-            u32::from(w.address) % u32::from(b.page_bytes) + u32::from(w.length)
-                <= u32::from(b.page_bytes),
+            u32::from(w.address) % b.page_bytes + u32::from(w.length) <= b.page_bytes,
             "a part unit crosses a page"
         );
         let landing = Landing {

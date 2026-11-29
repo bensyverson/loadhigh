@@ -199,7 +199,7 @@ fn sprite_parts(
             pa.name
         )));
     }
-    if first_tile % 2 != 0 {
+    if !first_tile.is_multiple_of(2) {
         return Err(LowerError::Internal(format!(
             "sprite `{}`: parted slots from tile {first_tile}, not 32-byte aligned",
             pa.name

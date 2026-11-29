@@ -2,8 +2,9 @@
 ; to 178; leaf 1gx7cK), the interpreter's parts.rs as the cartridge runs
 ; it. ldh-gb embeds this, and defines PARTS, PARTS_N and the PD_ offsets,
 ; in a program with a parted sprite whose composed art the build holds;
-; parts.rs writes each sprite's descriptor (PartsDesc_<n>, listed in
-; PartsDescs), its tables in ROM0 and its store in ROMX.
+; parts.rs writes a ROM0 index of each sprite (PartsDesc_<n>, its
+; descriptor's address and the store's bank, listed in PartsDescs) and the
+; descriptor with its tables and its store in the store's own section.
 ;
 ; A sprite's look belongs to the sprite (04: two actors showing it show
 ; one look), so each has one program word, `wLook_<sprite>`: a byte a
@@ -12,6 +13,10 @@
 ; units, 32 bytes each, and an index by slot: a row of { dw its entries,
 ; db the mask of the parts that draw there }, then the entries, mixed
 ; radix in the parts' order, one or two bytes each (all ones: blank).
+; Each routine maps a sprite's store bank from the ROM0 index
+; (PartsDescOf) around its reads, and puts the caller's back, except a
+; cut's or a seamless scene start, whose SceneStart maps the new scene's
+; at once.
 ;
 ; - An assignment that changes a variant (PartsSet): with the display
 ;   off, every slot is loaded at once under the look (a scene's first
@@ -45,23 +50,21 @@ DEF PT_SPRITE EQU 6     ; the sprite being streamed
 DEF PT_BIT EQU 7        ; 1 << PT_PART
 DEF PT_MASK EQU 8       ; the slot's mask, shifted
 DEF PT_I EQU 9          ; the parts left to fold
-DEF PT_BANK EQU 10      ; the bank mapped before the store's
+DEF PT_SBANK EQU 10     ; the sprite's store bank, from the ROM0 index
 DEF PT_BUSY EQU 11      ; 1 when some part may have tiles left: set where they are set, cleared by a pass that finds none
 
-MACRO PARTS_MAP
+; The caller's bank, for PARTS_RESTORE. AF dies.
+MACRO PARTS_SAVE
 IF DEF(PARTS_BANKED)
 	ldh a, [hCurBank]
-	ld [wPartsTmp + PT_BANK], a
-	ld a, PD_BANK
-	call PartsDescByte
-	ldh [hCurBank], a
-	ld [rROMB0], a
+	push af
 ENDC
 ENDM
 
-MACRO PARTS_UNMAP
+; The bank PARTS_SAVE kept is mapped again.
+MACRO PARTS_RESTORE
 IF DEF(PARTS_BANKED)
-	ld a, [wPartsTmp + PT_BANK]
+	pop af
 	ldh [hCurBank], a
 	ld [rROMB0], a
 ENDC
@@ -92,17 +95,25 @@ PartsSet::
 	ret
 
 PartsSetBody:
-	push af
-	call PartsDescOf
+	ld d, a                 ; the value; PartsSet keeps DE
+	PARTS_SAVE
+	call PartsDescOf        ; maps the store's bank
 	ld a, c
 	call PartsWordAt        ; HL = the part's byte
-	pop af
+	ld a, d
 	cp [hl]
-	ret z                   ; the variant kept: no unit changed
+	jr nz, .changed
+	PARTS_RESTORE
+	ret                     ; the variant kept: no unit changed
+.changed
 	ld [hl], a
 	ldh a, [rLCDC]
 	bit 7, a
-	jp z, PartsLoad         ; the display off: every slot now
+	jr nz, .on
+	call PartsLoad          ; the display off: every slot now
+	PARTS_RESTORE
+	ret
+.on
 	ldh a, [hCutPending]
 	and a
 	jr nz, .reload
@@ -112,7 +123,10 @@ PartsSetBody:
 	ADD_HL_A
 	ld a, [hl]
 	and a
-	ret z                   ; a scene that does not hold it: the look alone
+	jr nz, .held
+	PARTS_RESTORE
+	ret                     ; a scene that does not hold it: the look alone
+.held
 	ld a, PD_TILES
 	call PartsDescWord
 	ld a, c
@@ -125,6 +139,7 @@ PartsSetBody:
 	ld [hl], b
 	ld a, 1
 	ld [wPartsTmp + PT_BUSY], a
+	PARTS_RESTORE
 	ret
 .reload
 	ld a, PD_PARTS
@@ -132,11 +147,13 @@ PartsSetBody:
 	add a
 	call PartsWordAt
 	ld [hl], 1
+	PARTS_RESTORE
 	ret
 
 ; A = 1 when sprite B has tiles left to stream, else 0. DE kept.
 PartsPending::
-	call PartsDescOf
+	PARTS_SAVE
+	call PartsDescOf        ; maps the store's bank
 	ld a, PD_PARTS
 	call PartsDescByte
 	ld c, a
@@ -147,18 +164,21 @@ PartsPending::
 	jr nz, .yes
 	dec c
 	jr nz, .part
+	PARTS_RESTORE
 	xor a
 	ret
 .yes
+	PARTS_RESTORE
 	ld a, 1
 	ret
 
 ; With the display off: each sprite marked to be loaded whole is.
 PartsReload::
+	PARTS_SAVE
 	ld b, 0
 .sprite
 	push bc
-	call PartsDescOf
+	call PartsDescOf        ; maps the store's bank
 	ld a, PD_PARTS
 	call PartsDescByte
 	add a
@@ -174,15 +194,17 @@ PartsReload::
 	ld a, b
 	cp PARTS_N
 	jr c, .sprite
+	PARTS_RESTORE
 	ret
 
 ; A cut's scene start: no tile left waiting, every sprite to be loaded
-; whole when the display is off. BC and DE kept.
+; whole when the display is off. BC and DE kept; the caller's bank is
+; not put back, since SceneStart maps the new scene's at once.
 PartsCut::
 	push bc
 	ld b, 0
 .sprite
-	call PartsDescOf
+	call PartsDescOf        ; maps the store's bank
 	ld a, PD_PARTS
 	call PartsDescByte
 	ld c, a
@@ -203,12 +225,14 @@ PartsCut::
 ; A seamless scene start from wScene into scene C: the waiting tiles of
 ; each sprite the new scene does not hold are dropped, and each one it
 ; holds and the old did not has its first part's whole count queued, so
-; every slot streams under the look (question 853 (b)). BC and DE kept.
+; every slot streams under the look (question 853 (b)). BC and DE kept;
+; the caller's bank is not put back, since SceneStart maps the new
+; scene's at once.
 PartsSeamless::
 	push bc
 	ld b, 0
 .sprite
-	call PartsDescOf
+	call PartsDescOf        ; maps the store's bank
 	ld a, PD_HELD
 	call PartsDescWord
 	push hl
@@ -263,6 +287,7 @@ PartsStep::
 	ret z                   ; no part has a tile left: the scan below would find none
 	xor a
 	ld [wPartsTmp + PT_BUSY], a ; set again by each part still waiting
+	PARTS_SAVE
 	ldh a, [hBacklog]       ; the backlog, the tick's charges, and its
 	ld l, a                 ; header's H unless they hold it already
 	ldh a, [hBacklog + 1]
@@ -301,8 +326,7 @@ PartsStep::
 .sprite
 	ld [wPartsTmp + PT_SPRITE], a
 	ld b, a
-	call PartsDescOf
-	PARTS_MAP
+	call PartsDescOf        ; maps the store's bank
 	xor a
 .part
 	ld [wPartsTmp + PT_PART], a
@@ -372,18 +396,18 @@ PartsStep::
 	ld a, [wPartsTmp + PT_PART]
 	inc a
 	cp b
-	jp c, .part             ; past jr's reach once PARTS_MAP is banked
-	PARTS_UNMAP
+	jp c, .part             ; past jr's reach once PartsDescOf is banked
 	ld a, [wPartsTmp + PT_SPRITE]
 	inc a
 	cp PARTS_N
 	jp c, .sprite
+	PARTS_RESTORE
 	ret
 
-; Unit PT_K ÷ 2 of part PT_BIT queued: pair PT_K ÷ 2 of the slots that
-; hold the part, under the look now, as a record the drain fills from the
-; store (04 §7 ▸ Sprite parts). The store's bank is mapped. Every
-; register dies.
+; Unit PT_K ÷ 2 of the part being streamed, queued: pair PT_K ÷ 2 of the
+; slots that hold the part, under the look now, as a record the drain
+; fills from the store (04 §7 ▸ Sprite parts). The store's bank is
+; mapped. Every register dies.
 PartsUnit:
 	ld a, [wPartsTmp + PT_K]
 	srl a
@@ -490,9 +514,9 @@ ENDR
 	jp DrainDone
 
 ; Every slot of the sprite at PT_DESC loaded under its look, straight
-; into video memory: the display is off. Every register dies.
+; into video memory: the display is off, and its store's bank is mapped.
+; Every register dies.
 PartsLoad:
-	PARTS_MAP
 	ld a, PD_SLOTS
 	call PartsDescByte
 	and a
@@ -520,7 +544,6 @@ PartsLoad:
 	cp b
 	jr c, .slot
 .done
-	PARTS_UNMAP
 	ret
 
 ; A = the slot of pair A of part PT_BIT: the A-th slot, from 0, whose
@@ -669,10 +692,13 @@ ENDR
 	ld e, l
 	ret
 
-; Sprite B's descriptor into PT_DESC. BC and DE kept.
+; Sprite B's descriptor into PT_DESC and its store's bank into PT_SBANK,
+; from the ROM0 index (3 bytes a sprite: the descriptor's address and the
+; store's bank), and the bank mapped. BC and DE kept.
 PartsDescOf:
 	ld a, b
 	add a
+	add b                   ; 3 * b
 	add LOW(PartsDescs)
 	ld l, a
 	adc HIGH(PartsDescs)
@@ -680,8 +706,14 @@ PartsDescOf:
 	ld h, a
 	ld a, [hl+]
 	ld [wPartsTmp + PT_DESC], a
-	ld a, [hl]
+	ld a, [hl+]
 	ld [wPartsTmp + PT_DESC + 1], a
+	ld a, [hl]
+	ld [wPartsTmp + PT_SBANK], a
+IF DEF(PARTS_BANKED)
+	ldh [hCurBank], a
+	ld [rROMB0], a
+ENDC
 	ret
 
 ; HL = the descriptor's byte A. BC and DE kept.
