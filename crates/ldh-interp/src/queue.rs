@@ -246,13 +246,7 @@ impl Queue {
     /// `Record::Unit`). The interpreter marks a slot's tiles loaded when
     /// the parts' stream takes them (`parts::take`), the tick they are
     /// queued, so the landing writes nothing known here.
-    pub fn write_unit(
-        &mut self,
-        b: &WriteBudget,
-        w: Write,
-        how: Append,
-        screen: &mut Screen,
-    ) {
+    pub fn write_unit(&mut self, b: &WriteBudget, w: Write, how: Append, screen: &mut Screen) {
         if how.allow_tear && self.open_tearing == Tearing::Refused {
             self.open_tearing = Tearing::Allowed;
         }

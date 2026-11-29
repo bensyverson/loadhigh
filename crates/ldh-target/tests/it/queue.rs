@@ -159,9 +159,16 @@ fn the_stream_takes_the_room_the_ticks_other_writes_leave() {
 fn a_part_unit_is_one_record_charged_its_bytes_and_e() {
     let p = Target::Dmg.profile();
     let b = &p.write_budget;
-    assert_eq!(b.ring.unit, 8, "dw handler; db charge, bank; dw dest; dw src");
+    assert_eq!(
+        b.ring.unit, 8,
+        "dw handler; db charge, bank; dw dest; dw src"
+    );
     assert_eq!(b.ring.size(Record::Unit), 8);
-    assert_eq!(b.stream_share(32, 8), 4, "a unit room from the header alone");
+    assert_eq!(
+        b.stream_share(32, 8),
+        4,
+        "a unit room from the header alone"
+    );
     assert_eq!(b.stream_share(32, 8 + 96), 1);
     assert_eq!(b.stream_share(32, 8 + 148), 0);
     assert_eq!(b.stream_share(32, 458), 0, "w past B");

@@ -387,6 +387,7 @@ PartsStep::
 PartsUnit:
 	ld a, [wPartsTmp + PT_K]
 	srl a
+	call PartsSlotOf        ; A = the slot
 	push af
 	call PartsSrc           ; HL = its unit
 	pop af
