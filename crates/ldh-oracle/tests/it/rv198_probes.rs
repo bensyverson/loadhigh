@@ -162,21 +162,30 @@ fn prerelease_rv198_a_band_request_at_the_tick_dispatch_returns_in_hblank() {
     held_returns_in_hblank(120);
 }
 
-/// The same over 600 frames: the plain variant's search finds no stop at
-/// all, and the predicate's every-instruction cadence makes it about 6 s.
+/// The same over 600 frames: the full drain's request still falls at the
+/// dispatch, and the plain tick's does not (it has no drain to hold one),
+/// which the 120-frame test cannot tell apart from a search that stopped
+/// too early. The predicate's every-instruction cadence makes it about 6 s.
 #[test]
-#[ignore = "pre-release: about 6 s; rv198_a_band_request_at_the_tick_dispatch_returns_in_hblank stays warm over 120 frames (the held-full stop falls at frame 53)"]
+#[ignore = "pre-release: about 6 s; prerelease_rv198_a_band_request_at_the_tick_dispatch_returns_in_hblank covers 120 frames and is pre-release too (the held-full stop falls at frame 53)"]
 fn prerelease_rv198_a_band_request_at_the_tick_dispatch_returns_in_hblank_over_600_frames() {
     held_returns_in_hblank(600);
 }
 
+/// The full drain's request is held by the tick dispatch and returns in
+/// HBlank (mode 0); the plain tick's never is, and asserting the absence
+/// is the check the `if let Some` above used to skip (review e1rev-tests
+/// F4): the search is not silent when it finds nothing.
 fn held_returns_in_hblank(frames: u64) {
-    for (name, text) in [("rv198-held", ""), ("rv198-held-full", WHOLE_BUDGET)] {
-        let name = &format!("{name}-{frames}");
-        if let Some(stop) = stat_held_at(name, &source(0, 40, text), frames, "RasterSettle") {
-            assert!(stop.contains("value: Some(0)"), "{name}: {stop}");
-        }
-    }
+    let full = format!("rv198-held-full-{frames}");
+    let stop = stat_held_at(&full, &source(0, 40, WHOLE_BUDGET), frames, "RasterSettle")
+        .unwrap_or_else(|| panic!("{full}: no held request in {frames} frames"));
+    assert!(stop.contains("value: Some(0)"), "{full}: {stop}");
+    let plain = format!("rv198-held-{frames}");
+    assert!(
+        stat_held_at(&plain, &source(0, 40, ""), frames, "RasterSettle").is_none(),
+        "{plain}: a plain tick has no drain, so no request is held at the dispatch"
+    );
 }
 
 /// Six rows of 20 and a text of 7: with the group's header, 170 units
