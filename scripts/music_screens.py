@@ -149,14 +149,14 @@ class Screen:
         return length
 
     def numerals(self):
-        """The pattern number at the banner's right, as in the band view: digit * 4 + (top left,
-        top right, bottom left, bottom right), 1 to 8."""
-        numerals = ui.sheet_glyphs("numerals-24", 16)
+        """The pattern number at the banner's right, as in the band view: digit * 2 + (top,
+        bottom), one column each, 0 to 9, so a two-digit number fits the banner's two cells."""
+        cells = ui.numeral_glyphs()
         out = []
         for d in ui.NUMBERS:
-            cols = numerals[d] + [[ui.blank(BLACK), ui.blank(BLACK)]] * (2 - len(numerals[d]))
-            out += [self.add(cols[c][r], f"number {d}") for r in range(2) for c in range(2)]
-        self.table("NUMERALS", out, "pattern number: digit * 4 + (top left, top right, bottom left, bottom right), 1 to 8")
+            out += [self.add(tile, f"number {d}") for tile in cells[d]]
+        self.table("NUMERALS", out, "pattern number: digit * 2 + (top, bottom), 0 to 9")
+        self.scalar("BAR", self.bar, "")
 
     # ---- output ----------------------------------------------------------------------------
 
@@ -366,7 +366,7 @@ def options():
     song = s.word("SONG", ink=BLACK)
     s.run(song, 5, 2)
     s.scalar("SLOT_X", 5 + len(song), "where the slot's number is, in the first row's title")
-    of = s.word(" OF 4", ink=BLACK)
+    of = s.word(" OF 3", ink=BLACK)
     s.run(of, 6 + len(song), 2)
     key = s.word("KEY", ink=BLACK)
     s.run(key, 5, 6)
@@ -388,8 +388,8 @@ def options():
         return s.add(ink_run(s.labels, text, left, ground, ink, 1)[0], f"picker {text} {'on' if selected else 'off'}")
     s.table("KEYCELL", [cell("#" if "#" in k else k, sel) for sel in (False, True) for k in KEYS],
             "a key's picker cell: selected * 12 + key")
-    s.table("SLOTCELL", [cell(str(n), sel) for sel in (False, True) for n in range(1, 5)],
-            "a slot's picker cell: selected * 4 + slot")
+    s.table("SLOTCELL", [cell(str(n), sel) for sel in (False, True) for n in range(1, 4)],
+            "a slot's picker cell: selected * 3 + slot")
     kl = s.words_table("KEYNAME", KEYS, "a key's name, two tiles", left=3)
     sl = s.words_table("SCALENAME", SCALES, "a scale's name", left=3)
     tl = s.words_table("TEMPONAME", [str(60 + 10 * n) for n in range(13)], "a tempo's beats a minute", left=3)

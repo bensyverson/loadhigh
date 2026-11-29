@@ -10,10 +10,10 @@ use std.sequencer
 var limit: u8 = 16                           // cells looked at each tick: draw_budget's, shared with draw.ldh; the ones that differ from the map are written, a queue entry each
 let NONE: u8 = 8                             // no row in progress
 let CELLS: u8[15] = [   // how many cells a screen's row draws: the chooser's rows, flair's four and its banner, options' rows
-  41, 41, 41, 41, 0, 11, 38, 50, 64, 4, 9, 18, 21, 19, 0,
+  41, 41, 41, 41, 0, 11, 38, 50, 64, 4, 8, 18, 21, 19, 0,
 ]
 let CURSOR_AT: u8[15] = [   // the first of the four cells that are a row's cursor
-  37, 37, 37, 37, 255, 7, 34, 46, 255, 255, 5, 14, 17, 15, 255,
+  37, 37, 37, 37, 255, 7, 34, 46, 255, 255, 4, 14, 17, 15, 255,
 ]
 var dirty: u8 = 0                            // the rows to draw again, a bit each
 var curs: u8 = 0                             // and the rows whose cursor alone is
@@ -24,8 +24,8 @@ var rowc: u8 = 8                             // the row in progress
 var cellc: u8 = 0                            // and its next cell
 var wrote: u8 = 0                            // cells looked at this tick: each costs about as much as a write does in the program's own tick
 var solo: bool = false                       // flair's mode: only the picked creature, at the first row
-var seen_shown: u8 = 8                       // flair: the pattern and the source its bar was drawn for
-var seen_source: u8 = 8
+var seen_shown: u8 = 12                      // flair: the pattern and the source its bar was drawn for
+var seen_source: u8 = 12
 var cur_hat: u8 = 0                          // flair: the picked row's hat and trick in the pattern heard, read as a row starts
 var cur_trick: u8 = 0
 var smask: u16 = 0                           // options: the semitones the scale has, from the key's root
@@ -109,7 +109,13 @@ proc flair_cell(r: u8, n: u8) {              // flair's row r, cell n
       flair_cursor(0, n - 7)
     }
   } else if r == 1 {                         // the hat: its name, the row's hats, a mark under the chosen one, its icon at the left
-    if n == 0 { cur_hat = min(piece.patterns[source].parts[pick].timbre, HATS[pick & 3] -| 1) }
+    if n == 0 {
+      var hat: u8 = 0
+      if source < 8 { hat = piece.patterns[source].parts[pick].timbre } else {
+        hat = later[source - 8].parts[pick].timbre
+      }
+      cur_hat = min(hat, HATS[pick & 3] -| 1)
+    }
     let base = HBASE[pick & 3]
     if n < 6 {
       let h = base + cur_hat
@@ -129,7 +135,11 @@ proc flair_cell(r: u8, n: u8) {              // flair's row r, cell n
       flair_cursor(1, n - 34)
     }
   } else if r == 2 {                         // the trick: likewise, six of them
-    if n == 0 { cur_trick = piece.patterns[source].parts[pick].trick as u8 }
+    if n == 0 {
+      if source < 8 { cur_trick = piece.patterns[source].parts[pick].trick as u8 } else {
+        cur_trick = later[source - 8].parts[pick].trick as u8
+      }
+    }
     if n < 6 {
       let t = cur_trick
       cf(F_TRICK_X + n, y0, if n < F_TRICKNAME_LEN[t] { F_TRICKNAME[F_TRICKNAME_AT[t] + n] } else { 0 })
@@ -148,8 +158,10 @@ proc flair_cell(r: u8, n: u8) {              // flair's row r, cell n
     }
   } else if r == 3 {                         // the bar: the picked creature's roll, as the band view draws it
     cf(4 + (n & 15), y0 + (n >> 4), F_BAND[bc[((pick as u16) << 6) + (n as u16)]])
-  } else {                                   // the banner: the pattern number
-    cf(18 + (n & 1), n >> 1, F_NUMERALS[(min(shown, 7) << 2) + n])
+  } else {                                   // the banner: the pattern number, two digits at 18 and 19
+    let num = shown + 1
+    let d = if (n & 1) == 0 { num / 10 } else { num % 10 }
+    cf(18 + (n & 1), n >> 1, if d == 0 { F_BAR } else { F_NUMERALS[(d << 1) + (n >> 1)] })
   }
 }
 
@@ -177,15 +189,15 @@ proc options_cursor(r: u8, m: u8) {
 
 proc options_cell(r: u8, n: u8) {            // the options' row r, cell n
   let y0 = 2 + (r << 2)
-  let here = min(slot, 3)
+  let here = min(slot, 2)
   if r == 0 {                                // the slot: its number in the title, then four numbers
     if n == 0 {
       co(O_SLOT_X, y0, O_SLOTCELL[here])
-    } else if n < 5 {
+    } else if n < 4 {
       let j = n - 1
-      co(5 + (j << 1), y0 + 1, O_SLOTCELL[(if j == here { 4 } else { 0 }) + j])
+      co(5 + (j << 1), y0 + 1, O_SLOTCELL[(if j == here { 3 } else { 0 }) + j])
     } else {
-      options_cursor(0, n - 5)
+      options_cursor(0, n - 4)
     }
   } else if r == 1 {                         // the key: its name, then the twelve
     let root = min(piece.key.root, 11)

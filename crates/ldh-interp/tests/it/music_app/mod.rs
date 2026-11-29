@@ -10,7 +10,7 @@
 //! 2026-11-20 (05-kernel-sequencer ▸ It runs).
 
 use ldh_interp::{
-    Control, Interp, Placement, STEPS_PER_TICK, TestOptions, TestOutcome, TraceShape,
+    Control, Interp, Placement, RunOptions, STEPS_PER_TICK, TestOptions, TestOutcome, TraceShape,
 };
 use ldh_ir::{Button, TraceRecord};
 
@@ -118,7 +118,7 @@ fn its_test_blocks_pass() {
         .map(|r| (r.name.clone(), r.outcome.clone()))
         .collect();
     assert!(failed.is_empty(), "{failed:#?}");
-    assert_eq!(run.reports.len(), 61);
+    assert_eq!(run.reports.len(), 66);
 }
 
 /// A player at the buttons: each press is one tick held and one let go.
@@ -227,10 +227,13 @@ fn walk(placement: Option<Placement>) {
     assert_eq!(w.var("pick"), 1);
     w.press(Button::B);
     w.press(Button::A);
-    w.press(Button::Up);
-    w.press(Button::Up);
-    assert_eq!(w.var("pick"), 3);
     w.press(Button::Down);
+    w.press(Button::Down);
+    assert_eq!(w.var("pick"), 3);
+    w.press(Button::Down); // past the last row: the Play mark
+    assert_eq!(w.var("play_mark"), 1);
+    w.press(Button::Down); // and back to the first row
+    assert_eq!(w.var("pick"), 0);
     w.press(Button::Right);
     assert_eq!(w.var("asked"), 2, "right while playing asks for pattern 2");
     w.press(Button::Left);
@@ -514,9 +517,9 @@ fn each_scene_changes_within_its_tileset_stream_and_the_fades() {
     let per = b.tiles_share(profile.vram.tile_bytes, b.group_header) as usize;
     for (to, tiles) in [
         ("Chooser", 175),
-        ("Flair", 239),
+        ("Flair", 230),
         ("Options", 117),
-        ("Stage", 229),
+        ("Stage", 220),
     ] {
         w.press(Button::Select);
         let n = w.settle();
@@ -530,4 +533,73 @@ fn each_scene_changes_within_its_tileset_stream_and_the_fades() {
     }
     // The measured ticks, for the record: the loop above fails on drift.
     assert_eq!(took.len(), 4, "{took:?}");
+}
+
+/// The song before this leaf grew it: `Song` with its eight patterns. A save made then must
+/// still restore the song's key, tempo and first eight patterns, because `piece` keeps that
+/// record's type (and so its save tag) and the twelfth pattern's four live in `later`.
+const OLD_APP: &str = "use std.sequencer
+game Old { target: dmg, edition: 1, sram: 8192, save_slots: 5 }
+record Pattern { parts: sequencer.Part[4], own: bool = false }
+record Song {
+  key: sequencer.Key = sequencer.Key(),
+  tempo: u8 = 6,
+  lineup: u8[4],
+  insts: sequencer.Inst[4],
+  patterns: Pattern[8],
+}
+var piece: Song saved
+var slot: u8 saved
+scene S {
+  piece.key.root = 5
+  piece.key.scale = .minor
+  piece.tempo = 9
+  piece.patterns[0].own = true
+  piece.patterns[0].parts[0].steps[3].note = 7
+  piece.patterns[0].parts[0].steps[3].len = 2
+  save(0)
+  loop { yield }
+}
+start S
+";
+
+#[test]
+fn a_save_from_before_twelve_patterns_restores_its_scale_and_notes() {
+    let old = parse_clean("old.ldh", OLD_APP);
+    let checked = check(&old);
+    let mut old_app = Interp::start(&checked, &RunOptions::default()).expect("the old app runs");
+    old_app.set_shape(TraceShape {
+        arrays: true,
+        ..TraceShape::default()
+    });
+    old_app
+        .tick(&[])
+        .expect("the old app's first tick saves slot 0");
+    let battery = old_app.battery().expect("the old app saved").to_vec();
+    assert_eq!(battery.len(), 8192);
+    let files = files();
+    let checked = check(&files);
+    let options = RunOptions {
+        battery: Some(battery),
+        ..RunOptions::default()
+    };
+    let mut app = Interp::start(&checked, &options).expect("the app runs on the old battery");
+    app.set_shape(TraceShape {
+        arrays: true,
+        ..TraceShape::default()
+    });
+    for _ in 0..4 {
+        app.tick(&[]).expect("the app's power-on");
+    }
+    let r = app.record();
+    assert_eq!(r.vars["piece.key.root"], 5);
+    assert_eq!(r.vars["piece.key.scale"], 1, "minor");
+    assert_eq!(r.vars["piece.tempo"], 9);
+    assert_eq!(r.vars["piece.patterns[0].own"], 1);
+    assert_eq!(r.vars["piece.patterns[0].parts[0].steps[3].note"], 7);
+    assert_eq!(r.vars["piece.patterns[0].parts[0].steps[3].len"], 2);
+    assert_eq!(
+        r.vars["later[0].own"], 0,
+        "patterns past the eighth open untouched"
+    );
 }

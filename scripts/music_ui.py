@@ -16,7 +16,7 @@ The tile art follows the mockup (project/mockups/music-app.umbra) in the shades 
 to darkest: the band view's rows of sixteen 8-pixel steps, each 32 pixels tall (a note is a
 2-pixel bar, a drum hit a 4-pixel square); the creature view's 14 rows of 8; the note names'
 glyphs and the voice and costume words from examples/music/fonts/labels.yaff; the song name and
-the creature names from names-14.png and the pattern numerals from numerals-24.png, light on the
+the creature names from names-14.png and the pattern numerals from numerals-20.png, light on the
 dark bar.
 """
 
@@ -41,7 +41,7 @@ CREATURE_NAMES = [
 ROLES = ["LEAD", "HARMONY", "BASS", "DRUMS"]
 COSTUMES = ["", "+ARP", "+ECHO", "+SWING", "+BEND", "+SYNC"]   # the kernel's Trick order
 SONG_NAME = "SONG 1"
-NUMBERS = "12345678"                                           # the pattern number, 1 to 8
+NUMBERS = "0123456789"                                         # the pattern number's digits, 1 to 12 uses 0 to 9
 ROLE_X = 43         # where the role label starts in the header, in pixels: after the voice glyph's tile and a gap (the mockup's starts at 46)
 COSTUME_GAP = 3     # pixels between the role and the costume
 
@@ -256,6 +256,32 @@ def sheet_glyphs(stem, cell):
     return out
 
 
+def numeral_glyphs():
+    """{digit: (top tile, bottom tile)}: the pattern number's digits in the 20 px face, each cut to
+    one 8-pixel column and shifted left by its bearing, so two digits fit the banner's two cells.
+    The 20 px face's digits are 7 or 8 pixels wide; the 24 px face's are 9 or 10."""
+    width, height, px = creature_art.read_png(os.path.join(FONTS, "numerals-20.png"))
+    chars = open(os.path.join(FONTS, "numerals-20.chars.txt")).read().splitlines()[-1]
+    out = {}
+    for ch in NUMBERS:
+        i = chars.index(ch)
+        ink = [(x, y) for y in range(height) for x in range(16) if px[y * width + i * 16 + x][:3] == INK]
+        left = min(x for x, _ in ink)
+        tiles = []
+        for r in range(2):
+            tiles.append([[LIGHT if (x + left, r * 8 + y) in ink else BLACK for x in range(8)]
+                          for y in range(8)])
+        out[ch] = tiles
+    return out
+
+
+def full_dot(size, shade):
+    """A pattern dot filling one tile: the banner shows sixteen in two rows of six."""
+    pad = (8 - size) // 2
+    return paint(blank(BLACK), pad, pad, size, size, shade)
+
+
+
 def build():
     t = Tiles()
     g = {}
@@ -292,15 +318,13 @@ def build():
     g["label"] = [[t.add(label_tile(labels, ch, 4 if ch in "ABCDEFG" else 0, ground, ink), f"label style{s} {ch}")
                    for ch in " " + LABEL_GLYPHS] for s, (ground, ink) in enumerate(STYLES)]
     g["arrow"] = t.add(over(blank(), G_ARROW, BLACK), "arrow")
-    g["dots"] = []   # three sizes, each a tile pair across the bar's two tile rows
-    for size in (6, 4, 2):
-        pad = (8 - size) // 2
-        shade = LIGHT if size == 6 else MID
-        top = paint(blank(BLACK), pad, 8 - size // 2, size, size // 2, shade)
-        bottom = paint(blank(BLACK), pad, 0, size, size // 2, shade)
-        g["dots"].append((t.add(top, f"dot{size} top"), t.add(bottom, f"dot{size} bottom")))
+    g["dots"] = [t.add(full_dot(size, shade), f"dot{size}")
+                 for size, shade in ((6, LIGHT), (4, MID), (2, MID))]   # shown, own, untouched
     mark = [[MID if ch == "#" else BLACK for ch in row] for row in ["........"] * 4 + G_PLAY + ["........"] * 4]
     g["play"] = (t.add(mark[:8], "play mark top"), t.add(mark[8:], "play mark bottom"))
+    dim = [[DARK if ch == "#" else BLACK for ch in row] for row in ["........"] * 4 + G_PLAY + ["........"] * 4]
+    g["play_dim"] = (t.add(dim[:8], "play mark dim top"), t.add(dim[8:], "play mark dim bottom"))
+    g["markcur"] = t.add(paint(blank(BLACK), 3, 0, 2, 8, LIGHT), "play mark cursor")
     g["bar"] = t.add(blank(BLACK), "bar")
     g["ground"] = t.add(blank(MID), "portrait ground")
 
@@ -329,12 +353,10 @@ def build():
         n = max(1, -(-(COSTUME_GAP + label_width(labels, s)) // 8))
         run = label_run(labels, s, COSTUME_GAP, n)
         g["costume"].append([t.add(tile, f"costume {s}") for tile in run])
-    numerals = sheet_glyphs("numerals-24", 16)
+    numerals = numeral_glyphs()
     g["numerals"] = []
     for d in NUMBERS:
-        cols = numerals[d]
-        cols = cols + [[blank(BLACK), blank(BLACK)]] * (2 - len(cols))
-        g["numerals"].append([t.add(cols[c][r], f"number {d}") for r in range(2) for c in range(2)])
+        g["numerals"].append([t.add(tile, f"number {d}") for tile in numerals[d]])
     return t, g
 
 
@@ -442,7 +464,9 @@ def ldh_text(t, g):
            wrapped("let K = [", [f"ui.t{i:03d}" for i in range(n)], "]"), "",
            f"let CURSOR: u8 = {g['cursor']}                            // the picked row's 2-pixel bar, in the creature's last column",
            f"let ARROW: u8 = {g['arrow']}                             // the picked note's pointer, after its name",
-           f"let PLAY: u8[2] = [{g['play'][0]}, {g['play'][1]}]                  // the banner's play mark, top and bottom",
+           f"let PLAY: u8[2] = [{g['play'][0]}, {g['play'][1]}]                  // the banner's play mark, top and bottom: song mode",
+           f"let PLAY_DIM: u8[2] = [{g['play_dim'][0]}, {g['play_dim'][1]}]                  // and pattern loop's, dim",
+           f"let MARKCUR: u8 = {g['markcur']}                            // the play mark's cursor when it has the focus",
            f"let BAR: u8 = {g['bar']}                               // the banner's solid dark",
            f"let GROUND: u8 = {g['ground']}                            // the portrait's ground in the creature view",
            "",
@@ -453,11 +477,11 @@ def ldh_text(t, g):
            table("u8", "HEAD_VOICE", g["head_voice"], "and light on the creature view's header"),
            table("u8", "SLEEP", g["sleep"], "Z, z, and each beside the cursor bar"),
            table("u8", "LABEL", flat(g["label"]), "note-name glyph: style * 16 + glyph (gap, A to G, #, 1 to 7); styles plain, tonic, picked"),
-           table("u8", "DOTS", flat(g["dots"]), "pattern dot: size * 2 + (top, bottom); large, medium, small"),
+           table("u8", "DOTS", g["dots"], "pattern dot: shown large, own medium, untouched small"),
            *words_tables(g),
            *run_tables("role", g["role"], "a row's role, a word of the labels face: LEAD, HARMONY, BASS, DRUMS"),
            *run_tables("costume", g["costume"], "a trick's costume, after the role, in the kernel's Trick order"),
-           table("u8", "NUMERALS", flat(g["numerals"]), "pattern number: digit * 4 + (top left, top right, bottom left, bottom right), 1 to 8"),
+           table("u8", "NUMERALS", flat(g["numerals"]), "pattern number: digit * 2 + (top, bottom), 0 to 9, one column each"),
            table("u8", "START", [legend_ids[c] for row in start_rows for c in row], "the starting map's tile ids, row by row: what the screen shows before the first drawing"),
            "",
            "// What the band view draws that never changes, so the first drawing writes only the song's.",

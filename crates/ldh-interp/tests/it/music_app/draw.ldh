@@ -51,10 +51,10 @@ var nt: u8[64]                               // creature i's step k, at i * 16 +
 var fl: u8[64]                               // and what the step is of it: bit 0 its first, bit 1 its last
 var ton: bool[14]                            // each note row of the creature view is the key's tonic
 var rs: bool[4]                              // each creature sits this pattern out, as drawn
-var bsig: u16 = 0                            // what the banner shows, apart from the play mark
+var bsig: u32 = 0                            // what the banner shows, apart from the play mark
 var hsig: u16 = 0                            // and the header
 var at_seen: u8 = 255                        // the playhead as drawn; 255: none
-var shown_seen: u8 = 8                       // the pattern drawn; 8: none
+var shown_seen: u8 = 12                      // the pattern drawn; 12: none
 var play_seen: bool = false
 var pick_seen: u8 = 0
 var place_seen: u8 = 255
@@ -146,7 +146,8 @@ proc mark_all(i: u8) {
 }
 
 proc refresh_start(i: u8) {                  // creature i's notes and rest as drawn, from the pattern heard: begun here, a few steps a tick by `refresh_run`
-  let pt = piece.patterns[source].parts[i]
+  var pt = piece.patterns[0].parts[0]
+  if source < 8 { pt = piece.patterns[source].parts[i] } else { pt = later[source - 8].parts[i] }
   let redo = rs[i] != pt.resting
   rs[i] = pt.resting
   r_any = redo
@@ -173,7 +174,8 @@ proc refresh_start(i: u8) {                  // creature i's notes and rest as d
 
 proc refresh_run(n: u8) {                    // up to n steps of the creature in progress
   let i = rf
-  let pt = piece.patterns[source].parts[i]
+  var pt = piece.patterns[0].parts[0]
+  if source < 8 { pt = piece.patterns[source].parts[i] } else { pt = later[source - 8].parts[i] }
   let b = i << 4
   var k = rk
   let to = min(k + n, 16)
@@ -214,11 +216,17 @@ proc refresh(i: u8) {                        // all of creature i's steps now
 
 proc sign() {                                // what the banner and the header show, as the song stands
   var own: u16 = 0
-  for d in 0..8 {
-    if piece.patterns[d].own { own += (1 as u16) << d }
+  for d in 0..12 {
+    if own_of(d) { own += (1 as u16) << d }
   }
-  let trick = piece.patterns[source].parts[pick].trick as u16
-  let b = (shown as u16) + own * 8
+  var trick: u16 = 0
+  if source < 8 { trick = piece.patterns[source].parts[pick].trick as u16 } else {
+    trick = later[source - 8].parts[pick].trick as u16
+  }
+  var b: u32 = shown as u32
+  b += (own as u32) << 4
+  b += (mode as u32) << 20
+  b += (play_mark as u32) << 21
   let h = (shown as u16) + trick * 8 + (pick as u16) * 64 + (piece.lineup[pick] as u16) * 256
   if b != bsig {
     bsig = b
@@ -416,21 +424,27 @@ proc paint_columns() {                       // the columns to draw, while the t
 
 // ---- a row ----------------------------------------------------------------------------------------
 
-fn number_at(x: u8, y: u8) -> u8 {           // the pattern number, top right, at one size in both views
-  return NUMERALS[(min(shown, 7) << 2) + (y << 1) + (x - 18)]
+fn number_at(x: u8, y: u8) -> u8 {           // the pattern number, top right, at one size in both views: tens at 18, units at 19
+  let n = shown + 1
+  let d = if x == 18 { n / 10 } else { n % 10 }
+  if d == 0 { return BAR }                   // no tens digit under ten
+  return NUMERALS[(d << 1) + y]
 }
 
 proc banner_cell(x: u8, y: u8) {             // the band view's row 0 or 1
   var id = BAR
   if x < WORD_LEN[0] {                       // the song's name
     id = if y == 1 { BOTTOM[WORD_AT[0] + x] } else { TOP[WORD_AT[0] + x] }
-  } else if x >= 8 && x < 16 {               // dots: the pattern shown large, the changed ones medium, the rest small
+  } else if x >= 7 && x < 13 {               // twelve dots in two rows of six: patterns 1-6 top, 7-12 below
+    let n = (x - 7) + (y * 6)
     var size: u8 = 2
-    if piece.patterns[x - 8].own { size = 1 }
-    if x - 8 == shown { size = 0 }
-    id = DOTS[(size << 1) + y]
-  } else if x == 16 && clock.playing {
-    id = PLAY[y]
+    if own_of(n) { size = 1 }
+    if n == shown { size = 0 }
+    id = DOTS[size]
+  } else if x == 15 && play_mark {
+    id = MARKCUR                             // the focus on the Play mark
+  } else if x == 16 {
+    id = if mode != 0 { PLAY[y] } else { PLAY_DIM[y] }
   } else if x >= 18 {
     id = number_at(x, y)
   }
@@ -456,7 +470,9 @@ proc header_cell(x: u8, y: u8) {             // the creature view's rows 0 to 3
   if x == 0 {
     hw = 1 + FIRST[pick] + min(piece.lineup[pick], SIZE[pick] -| 1)     // the creature's name, after the song's
     hr = ROLE_AT[pick]
-    hc = piece.patterns[source].parts[pick].trick as u8
+    if source < 8 { hc = piece.patterns[source].parts[pick].trick as u8 } else {
+      hc = later[source - 8].parts[pick].trick as u8
+    }
     hcost = 5 + ROLE_LEN[pick]
   }
   var id = BAR
@@ -616,7 +632,7 @@ proc start_drawing(part: u8) {               // the scene's first four ticks, a 
   }
   if part == 3 {
     at_seen = 255
-    shown_seen = 8
+    shown_seen = 12
     pick_seen = pick
     place_seen = 255
     play_seen = clock.playing

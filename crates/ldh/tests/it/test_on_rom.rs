@@ -289,13 +289,13 @@ fn prerelease_the_scroller_passes_on_both() {
     );
 }
 
-/// The music app (leaf EugCo6) builds, and all 57 of its tests run on the
+/// The music app (leaf EugCo6) builds, and 65 of its 66 tests run on the
 /// ROM through all four screens (M15 to M27, leaf BodBhJ: holding A on a
 /// note in the paused creature view extends, shortens and moves it; M28 to
 /// M35: the same on a later step of a longer note, which A alone leaves be;
 /// M36 to M40, leaf paFffw: the band view's and the creature view's map
-/// cells, read through `tile_at`; M41 to M53, leaf 0pGDRz: the four song
-/// slots, each its own save slot with a fifth that remembers the last one
+/// cells, read through `tile_at`; M41 to M53, leaf 0pGDRz: the three song
+/// slots, each its own save slot with a fourth that remembers the last one
 /// used, and the focused-row buttons of Options, Chooser and Flair; a test
 /// reads `has_save` on the interpreter alone, so these use what a slot
 /// restores instead; M54 to M56, leaf j36SUh: the chooser's, flair's and
@@ -304,7 +304,9 @@ fn prerelease_the_scroller_passes_on_both() {
 /// playhead's 2 px bar under load (M58 calls `refresh`, so it runs on the
 /// interpreter only) and a change of view over a playing band; M60 and M61: a
 /// turn to an untouched source and a plain press or B over an empty step mark
-/// nothing. A sprite's part (M1, M10, M11, M14) and
+/// nothing; M62 to M66, leaf SvdQuG: the Play mark's focus, song mode's order
+/// and loop, left and right in song mode, the twelfth dot and the number 12,
+/// and the ninth to twelfth patterns' save. A sprite's part (M1, M10, M11, M14) and
 /// `power_cycle` (M13) run on both since leaf h22o4w; an array's elements
 /// since question 925 (a), compared every tick: M6 reads `tracks[0]`
 /// (it was skipped by name), and M1, M4, M7, M10, M11, M13 and M14 read
@@ -377,6 +379,11 @@ fn prerelease_the_music_app_passes_on_both() {
             ("M59", "pass", ""),
             ("M60", "pass", ""),
             ("M61", "pass", ""),
+            ("M62", "pass", ""),
+            ("M63", "pass", ""),
+            ("M64", "pass", ""),
+            ("M65", "pass", ""),
+            ("M66", "pass", ""),
         ],
         Some(PRERELEASE_WALL_GUARD),
     );
