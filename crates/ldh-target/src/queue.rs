@@ -76,6 +76,18 @@ impl WriteBudget {
         self.budget.saturating_sub(charged) / (u32::from(tile_bytes) + self.entry)
     }
 
+    /// The tileset stream's share of a tick: [`WriteBudget::stream_share`]
+    /// capped at [`WriteBudget::stream_limit`]. The share bounds the
+    /// drain, not the tick's cycles: a streamed tile costs about 550
+    /// M-cycles to queue, so seven would overrun a tick that also starts
+    /// notes, while four fit one. The parted sprites' step keeps
+    /// [`WriteBudget::stream_share`] after this, taking what the drain's
+    /// room leaves.
+    pub fn tiles_share(&self, tile_bytes: u16, charged: u32) -> u32 {
+        self.stream_share(tile_bytes, charged)
+            .min(self.stream_limit)
+    }
+
     /// A tick's visible-lane group as the charges of its items in drain
     /// order: the group header H, then each entry's; nothing for a tick
     /// that queued no entry, since a lane's header is appended only when

@@ -912,7 +912,7 @@ test M9 "paused, left and right move the step, and past the bar's ends turn the 
 test M10 "Chooser: right steps the row's creature, never to the other pulse row's, and it is heard from the next note" {
   tick 10
   press select
-  tick 60
+  tick 90
   press right
   tick 1
   expect within 6: piece.lineup[0] == 2
@@ -922,13 +922,13 @@ test M10 "Chooser: right steps the row's creature, never to the other pulse row'
   tick 1
   expect piece.lineup[0] == 3 && lead.who == .breadcat
   press a
-  tick 60
+  tick 90
   press select
-  tick 60
+  tick 90
   press b
-  tick 60
+  tick 90
   press select
-  tick 60
+  tick 90
   press right
   tick 1
   expect piece.lineup[0] == 4
@@ -937,9 +937,9 @@ test M10 "Chooser: right steps the row's creature, never to the other pulse row'
 test M11 "Flair: down to the hat row and A tries the next hat, down to the trick row and A the next trick, on the pattern shown, and the row wears them" {
   tick 10
   press select
-  tick 60
+  tick 90
   press select
-  tick 60
+  tick 90
   press down
   tick 1
   press a
@@ -951,15 +951,15 @@ test M11 "Flair: down to the hat row and A tries the next hat, down to the trick
   tick 1
   expect piece.patterns[0].parts[0].trick == .arp && lead.trick == .shades
   press select
-  tick 60
+  tick 90
   press select
-  tick 60
+  tick 90
   press down
   tick 1
   press select
-  tick 60
+  tick 90
   press select
-  tick 60
+  tick 90
   press down
   tick 1
   press a
@@ -970,11 +970,11 @@ test M11 "Flair: down to the hat row and A tries the next hat, down to the trick
 test M12 "Options: down to the key row and left and right the key round the twelve, down to the tempo row and left and right the tempo within the thirteen; B and Select go back" {
   tick 10
   press select
-  tick 60
+  tick 90
   press select
-  tick 60
+  tick 90
   press select
-  tick 60
+  tick 90
   press down
   tick 1
   press left
@@ -1000,15 +1000,15 @@ test M12 "Options: down to the key row and left and right the key round the twel
   expect piece.tempo == 7
   expect piece.key.root == 1
   press b
-  tick 60
+  tick 90
   press select
-  tick 60
+  tick 90
   press select
-  tick 60
+  tick 90
   press select
-  tick 60
+  tick 90
   press select
-  tick 60
+  tick 90
   press a
   tick 1
   expect close
@@ -1031,9 +1031,9 @@ test M13 "pausing saves the song, and it comes back at power-on" {
 test M14 "Flair: A on the hat row goes round the row's own hats, so every press shows and plays a different one" {
   tick 10
   press select
-  tick 60
+  tick 90
   press select
-  tick 60
+  tick 90
   press down
   tick 1
   press a
@@ -1045,15 +1045,15 @@ test M14 "Flair: A on the hat row goes round the row's own hats, so every press 
   tick 1
   expect piece.patterns[0].parts[0].timbre == 0 && lead.hat == .eighth
   press select
-  tick 60
+  tick 90
   press select
-  tick 60
+  tick 90
   press up
   tick 1
   press select
-  tick 60
+  tick 90
   press select
-  tick 60
+  tick 90
   press down
   tick 1
   press a
@@ -1837,11 +1837,11 @@ test M40 "select closes the creature view and the band view comes back, drawn fr
 test M41 "Options: the arrows start on the slot row, and up and down pick a row round the four: slot, key, scale, tempo" {
   tick 10
   press select
-  tick 60
+  tick 90
   press select
-  tick 60
+  tick 90
   press select
-  tick 60
+  tick 90
   expect focus == 0
   press down
   tick 1
@@ -1863,11 +1863,11 @@ test M41 "Options: the arrows start on the slot row, and up and down pick a row 
 test M42 "Options: left and right change the scale round the four and the tempo within the thirteen, each only on its own row" {
   tick 10
   press select
-  tick 60
+  tick 90
   press select
-  tick 60
+  tick 90
   press select
-  tick 60
+  tick 90
   press down
   tick 1
   press down
@@ -1912,11 +1912,11 @@ test M43 "Options: right on the slot row saves the song and opens the next slot,
   tick 1
   expect piece.patterns[0].parts[1].resting
   press select
-  tick 60
+  tick 90
   press select
-  tick 60
+  tick 90
   press select
-  tick 60
+  tick 90
   expect slot == 0 && focus == 0
   press right
   tick 1
@@ -1937,11 +1937,11 @@ test M44 "each slot keeps its own song: leaving one and coming back finds it as 
   press b
   tick 1
   press select
-  tick 60
+  tick 90
   press select
-  tick 60
+  tick 90
   press select
-  tick 60
+  tick 90
   press right
   tick 1
   expect slot == 1 && !piece.patterns[0].parts[1].resting
@@ -1966,7 +1966,7 @@ test M44 "each slot keeps its own song: leaving one and coming back finds it as 
 test M45 "an empty slot is the default song whatever the song left behind: Froggy and Big Miss Amelia, C major, 120, an empty pattern 1" {
   tick 10
   press select
-  tick 60
+  tick 90
   press right
   tick 1
   press right
@@ -1979,7 +1979,7 @@ test M45 "an empty slot is the default song whatever the song left behind: Frogg
   tick 1
   expect piece.lineup[0] == 3 && piece.lineup[1] == 5
   press b
-  tick 60
+  tick 90
   press start
   tick 1
   set clock.step = 0
@@ -1989,13 +1989,13 @@ test M45 "an empty slot is the default song whatever the song left behind: Frogg
   tick 2
   expect piece.patterns[0].parts[0].steps[0].note == 8
   press select
-  tick 60
+  tick 90
   press select
-  tick 60
+  tick 90
   press select
-  tick 60
+  tick 90
   press select
-  tick 60
+  tick 90
   press down
   tick 1
   press down
@@ -2029,11 +2029,11 @@ test M45 "an empty slot is the default song whatever the song left behind: Frogg
 test M46 "changing slot while the band plays starts the new song's pattern 1 from its first step, playing" {
   tick 40
   press select
-  tick 60
+  tick 90
   press select
-  tick 60
+  tick 90
   press select
-  tick 60
+  tick 90
   press right
   tick 1
   expect slot == 1
@@ -2048,11 +2048,11 @@ test M47 "changing slot while paused leaves the band paused on the first step" {
   tick 1
   expect !clock.playing && clock.step == 2
   press select
-  tick 60
+  tick 90
   press select
-  tick 60
+  tick 90
   press select
-  tick 60
+  tick 90
   press right
   tick 1
   expect slot == 1
@@ -2064,15 +2064,15 @@ test M47 "changing slot while paused leaves the band paused on the first step" {
 test M48 "Start saves the song into the slot in use, and the others are left as they were" {
   tick 10
   press select
-  tick 60
+  tick 90
   press select
-  tick 60
+  tick 90
   press select
-  tick 60
+  tick 90
   press right
   tick 1
   press b
-  tick 60
+  tick 90
   press down
   tick 1
   press b
@@ -2085,11 +2085,11 @@ test M48 "Start saves the song into the slot in use, and the others are left as 
   expect slot == 1
   expect piece.patterns[0].parts[1].resting
   press select
-  tick 60
+  tick 90
   press select
-  tick 60
+  tick 90
   press select
-  tick 60
+  tick 90
   press left
   tick 1
   expect slot == 0 && !piece.patterns[0].parts[1].resting
@@ -2102,11 +2102,11 @@ test M49 "the app reopens on the last slot used, an empty one too, which is then
   press b
   tick 1
   press select
-  tick 60
+  tick 90
   press select
-  tick 60
+  tick 90
   press select
-  tick 60
+  tick 90
   press right
   tick 1
   press right
@@ -2123,11 +2123,11 @@ test M49 "the app reopens on the last slot used, an empty one too, which is then
 test M50 "the slot row goes round the four, in both directions" {
   tick 10
   press select
-  tick 60
+  tick 90
   press select
-  tick 60
+  tick 90
   press select
-  tick 60
+  tick 90
   press left
   tick 1
   expect slot == 3
@@ -2153,7 +2153,7 @@ test M51 "Chooser: the arrows start on the picked row; up and down pick a row an
   press down
   tick 1
   press select
-  tick 60
+  tick 90
   expect focus == 2 && pick == 2
   press up
   tick 1
@@ -2191,9 +2191,9 @@ test M51 "Chooser: the arrows start on the picked row; up and down pick a row an
 test M52 "Flair: up and down pick the who, hat or trick row; A steps its choice forward and B back, the row's creature for the song and the flair for the pattern" {
   tick 10
   press select
-  tick 60
+  tick 90
   press select
-  tick 60
+  tick 90
   expect focus == 0
   press a
   tick 1
@@ -2230,13 +2230,13 @@ test M52 "Flair: up and down pick the who, hat or trick row; A steps its choice 
   tick 1
   expect focus == 2
   press select
-  tick 60
+  tick 90
   press select
-  tick 60
+  tick 90
   press select
-  tick 60
+  tick 90
   press select
-  tick 60
+  tick 90
   expect piece.patterns[0].parts[0].trick == .arp
   expect focus == 0
 }
@@ -2246,9 +2246,9 @@ test M53 "Flair: left and right still change the pattern, a creature is dressed 
   press start
   tick 1
   press select
-  tick 60
+  tick 90
   press select
-  tick 60
+  tick 90
   press down
   tick 1
   press a
@@ -2302,7 +2302,7 @@ test M54 "Chooser: each row draws its creature's name and its family's candidate
 test M55 "Flair: the who, hat and trick rows draw their creature's name, hat and trick, the chosen one marked, and the bar and the pattern number below and above" {
   tick 10
   press select
-  tick 60
+  tick 90
   press select
   tick 120
   expect focus == 0
@@ -2335,7 +2335,7 @@ test M55 "Flair: the who, hat and trick rows draw their creature's name, hat and
 test M56 "Options: the slot, key, scale and tempo rows draw their value and their picker, the chosen one marked, and the focused row's cursor" {
   tick 10
   press select
-  tick 60
+  tick 90
   press select
   tick 120
   press select
@@ -2380,9 +2380,9 @@ test M57 "the creature view's costume is the trick of the pattern heard: a patte
   press start
   tick 1
   press select
-  tick 60
+  tick 90
   press select
-  tick 60
+  tick 90
   press down
   tick 1
   press down
@@ -2395,9 +2395,9 @@ test M57 "the creature view's costume is the trick of the pattern heard: a patte
   tick 2
   expect shown == 1 && source == 0 && !piece.patterns[1].own
   press select
-  tick 60
+  tick 90
   press select
-  tick 60
+  tick 90
   press a
   tick 80
   expect close

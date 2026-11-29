@@ -141,6 +141,7 @@ pub fn constants(a: &mut Asm, p: &Program) -> Result<(), EmitError> {
     let budget = byte("B", q.budget)?;
     let entry = byte("E", q.entry)?;
     let header = byte("H", q.header)?;
+    let stream = byte("STREAM_LIMIT", q.stream_limit)?;
     if q.page != PAGE {
         return Err(EmitError::NoRow(format!(
             "an entry split at a page of {}",
@@ -169,6 +170,7 @@ pub fn constants(a: &mut Asm, p: &Program) -> Result<(), EmitError> {
     a.op(format!("DEF DRAIN_B EQU {budget}"));
     a.op(format!("DEF DRAIN_E EQU {entry}"));
     a.op(format!("DEF GROUP_CHARGE EQU {header}"));
+    a.op(format!("DEF STREAM_LIMIT EQU {stream}"));
     a.op(format!("DEF TEXT_MAX EQU {}", q.max_text));
     // The ring's record sizes, which queue.asm's layouts assert.
     let r = q.records;

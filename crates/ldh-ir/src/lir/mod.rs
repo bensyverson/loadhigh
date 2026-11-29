@@ -296,6 +296,10 @@ pub struct WriteQueue {
     pub entry: u32,
     /// H: a group header's charge.
     pub header: u32,
+    /// The most tileset tiles a tick's seamless stream queues (04 §7 ▸
+    /// Tile data under `seamless` ▸ The order): the drain's room, at
+    /// most, and never more than this.
+    pub stream_limit: u32,
     /// An entry splits where it would cross a page of this size.
     pub page: u32,
     /// The most glyphs one text writes, which `text_buf` holds.

@@ -329,6 +329,12 @@ pub struct WriteBudget {
     pub budget: u32,
     /// E: each entry's charge beyond its length.
     pub entry: u32,
+    /// The most tileset tiles a tick's seamless stream queues (04 §7 ▸
+    /// Tile data under `seamless` ▸ The order). The share the drain
+    /// leaves may hold more, but a streamed tile costs about 550 M-cycles
+    /// in the tick that queues it, so a note-start tick, which has about
+    /// 2,800 T of idle, has room for four.
+    pub stream_limit: u32,
     /// H: a lane's group header, once in a tick that lane has an entry.
     pub group_header: u32,
     /// F: a `double` map's flip.

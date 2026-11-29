@@ -129,7 +129,9 @@ fn a_maps_cells_are_rows_of_its_width_from_its_base() {
 
 /// 04 §7 ▸ Tile data under `seamless` ▸ The order: max(0, ⌊(B − w) ÷ 21⌋)
 /// tiles a tick, a tile 16 bytes charged with E; with nothing else
-/// written w is the header alone, 7 tiles [I: ⌊(170 − 8) ÷ 21⌋].
+/// written w is the header alone, 7 tiles [I: ⌊(170 − 8) ÷ 21⌋]. The
+/// tileset stream's share is that at most `stream_limit` (4), since a
+/// note-start tick has room for four; the parts keep the raw share.
 #[test]
 fn the_stream_takes_the_room_the_ticks_other_writes_leave() {
     let p = Target::Dmg.profile();
@@ -141,6 +143,10 @@ fn the_stream_takes_the_room_the_ticks_other_writes_leave() {
     assert_eq!(b.stream_share(p.vram.tile_bytes, 8 + 96), 3);
     assert_eq!(b.stream_share(p.vram.tile_bytes, 158), 0);
     assert_eq!(b.stream_share(p.vram.tile_bytes, 458), 0, "w past B");
+    assert_eq!(b.stream_limit, 4);
+    assert_eq!(b.tiles_share(p.vram.tile_bytes, 8), 4, "capped");
+    assert_eq!(b.tiles_share(p.vram.tile_bytes, 8 + 96), 3, "under the cap");
+    assert_eq!(b.tiles_share(p.vram.tile_bytes, 158), 0);
 }
 
 /// Question 812 (b): a fill is shaped as a copy is, split at a page, and

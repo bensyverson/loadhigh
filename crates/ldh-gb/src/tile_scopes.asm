@@ -20,11 +20,12 @@
 ;   set. What was left of an earlier one is dropped.
 ; - Last in phase 6, before the parted sprites' (TilesStep), while the
 ;   change is loading, the room the tick's other writes leave,
-;   ⌊(B − w) ÷ (16 + E)⌋ (ldh-target's stream_share), goes to the set's
-;   tiles in order, each a 16-byte entry of the visible lane through
-;   QAppendEntry, a tile of an animated base holding the frame the base
-;   shows (TileShown). The change has landed only once none is left to queue
-;   (seamless.asm ▸ SeamTick).
+;   ⌊(B − w) ÷ (16 + E)⌋ (ldh-target's stream_share), at most
+;   STREAM_LIMIT (ldh-target's stream_limit: the drain's room is not the
+;   tick's cycles), goes to the set's tiles in order, each a 16-byte entry
+;   of the visible lane through QAppendEntry, a tile of an animated base
+;   holding the frame the base shows (TileShown). The change has landed
+;   only once none is left to queue (seamless.asm ▸ SeamTick).
 
 DEF TD_SRC EQU 0
 DEF TD_ID EQU 2
@@ -300,6 +301,10 @@ TilesStep::
 	jr .div
 .divided
 	ld a, b
+	cp STREAM_LIMIT
+	jr c, .limited
+	ld a, STREAM_LIMIT       ; the drain's room may hold more, but a
+.limited                     ; note-start tick has room for four (04 §7)
 	ld [wTiles + TS_ROOM], a
 .tile
 	ld a, [wTiles + TS_ROOM]

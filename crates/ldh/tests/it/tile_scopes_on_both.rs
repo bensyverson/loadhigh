@@ -249,7 +249,7 @@ fn build_warns_of_an_unfaded_seamless_change_that_streams() {
         err.contains("warning[W-SEAMLESS-STREAMS]: goto B seamless at :"),
         "{err}"
     );
-    assert!(err.contains("streams 200 tiles over 29 ticks"), "{err}");
+    assert!(err.contains("streams 200 tiles over 50 ticks"), "{err}");
     assert!(
         err.contains("remedy: add fade N: goto B seamless fade 4"),
         "{err}"

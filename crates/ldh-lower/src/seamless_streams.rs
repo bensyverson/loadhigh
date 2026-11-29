@@ -19,7 +19,8 @@ pub struct SeamlessStream {
     pub origin: Origin,
     /// The most tiles its change streams, of any scene it can run in.
     pub tiles: usize,
-    /// The ticks that takes with nothing else written (7 a tick on `dmg`).
+    /// The ticks that takes with nothing else written (4 a tick on
+    /// `dmg`, the profile's stream limit).
     pub ticks: usize,
 }
 
@@ -38,9 +39,10 @@ pub fn seamless_streams(
     let groups = crate::slot_groups::groups(&m)?;
     let profile = m.profile();
     let b = &profile.write_budget;
-    // Tiles a tick streams when nothing else is written: the header only.
+    // Tiles a tick streams when nothing else is written: the header only,
+    // and at most the profile's stream limit.
     let per_tick = b
-        .stream_share(profile.vram.tile_bytes, b.group_header)
+        .tiles_share(profile.vram.tile_bytes, b.group_header)
         .max(1) as usize;
     // Each trail's goto statements, by the scenes (walk order) its owner
     // can run in.

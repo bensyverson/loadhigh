@@ -121,20 +121,24 @@ fn a_faded_change_runs_every_tick_and_clears_loading_when_the_draw_lands() {
     assert_eq!(var(&rs[13], "done"), 9);
 }
 
-/// The stream set's tiles wait behind the map draw and then go 7 a tick:
-/// none while the draw leaves under 21 (ticks 6 to 8), then 7, 7 and 6.
-/// `loading` clears in the drain that lands the last of them.
+/// The stream set's tiles wait behind the map draw and then go 4 a tick
+/// (the profile's stream limit: the drain's room would hold 7, but a
+/// note-start tick has room for four): none while the draw leaves under
+/// 21 (ticks 6 to 8), then 4, 4, 4, 4 and 4. `loading` clears in the
+/// drain that lands the last of them.
 #[test]
 fn the_stream_set_drains_at_the_share_04_gives_and_holds_loading() {
     let streams = sets(20);
-    let rs = run(&program("goto B seamless fade 4", ""), 17, streams);
+    let rs = run(&program("goto B seamless fade 4", ""), 21, streams);
     let tiles: Vec<u32> = rs
         .iter()
         .map(|r| r.stream.as_ref().unwrap().tiles)
         .collect();
     assert_eq!(
         tiles,
-        [0, 0, 0, 0, 0, 20, 20, 20, 20, 13, 6, 0, 0, 0, 0, 0, 0]
+        [
+            0, 0, 0, 0, 0, 20, 20, 20, 20, 16, 12, 8, 4, 0, 0, 0, 0, 0, 0, 0, 0
+        ]
     );
     let backlog: Vec<u32> = rs
         .iter()
@@ -146,10 +150,10 @@ fn the_stream_set_drains_at_the_share_04_gives_and_holds_loading() {
         "each share lands whole"
     );
     let l = loading(&rs);
-    assert!(l[6..11].iter().all(|&b| b) && !l[11], "{l:?}");
-    assert_eq!(var(&rs[16], "done"), 12);
+    assert!(l[5..13].iter().all(|&b| b) && !l[13], "{l:?}");
+    assert_eq!(var(&rs[16], "done"), 14);
     assert_eq!(
-        rs[15].stream.as_ref().unwrap().fade.map(|f| f.shifts),
+        rs[17].stream.as_ref().unwrap().fade.map(|f| f.shifts),
         Some(0)
     );
 }
@@ -166,7 +170,7 @@ fn an_unfaded_change_streams_with_no_fade() {
         .iter()
         .map(|r| r.stream.as_ref().unwrap().tiles)
         .collect();
-    assert_eq!(tiles, [0, 8, 8, 8, 8, 1, 0, 0]);
+    assert_eq!(tiles, [0, 8, 8, 8, 8, 4, 0, 0]);
     assert_eq!(
         loading(&rs),
         [false, true, true, true, true, true, false, false]

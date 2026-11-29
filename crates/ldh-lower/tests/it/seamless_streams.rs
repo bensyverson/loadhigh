@@ -38,8 +38,9 @@ fn an_unfaded_change_that_streams_names_the_scene_the_tiles_and_the_ticks() {
     assert_eq!(s.len(), 1);
     assert_eq!(s[0].scene, "B");
     assert_eq!(s[0].tiles, 200);
-    // Seven tiles a tick when nothing else is written: ⌊(170 − 8) ÷ 21⌋.
-    assert_eq!(s[0].ticks, 29);
+    // Four tiles a tick: the profile's stream limit, under the room the
+    // drain leaves, ⌊(170 − 8) ÷ 21⌋ = 7.
+    assert_eq!(s[0].ticks, 50);
     assert!(s[0].origin.span.start > 0);
 }
 
@@ -107,5 +108,5 @@ fn a_goto_reached_through_several_trails_warns_for_its_largest_stream() {
     let s = streams(&program("leave()", "leave()"));
     assert_eq!(s.len(), 1, "one goto, one warning");
     assert_eq!(s[0].tiles, from_b);
-    assert_eq!(s[0].ticks, from_b.div_ceil(7));
+    assert_eq!(s[0].ticks, from_b.div_ceil(4));
 }

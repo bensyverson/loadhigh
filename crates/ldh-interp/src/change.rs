@@ -224,12 +224,16 @@ pub fn before_drain(model: &Model<'_>, world: &mut World<'_>) {
     let p = model.profile();
     let b = &p.write_budget;
     let charged = world.queue.charged() + b.group_header;
-    let room = b.stream_share(p.vram.tile_bytes, charged);
+    let room = b.tiles_share(p.vram.tile_bytes, charged);
     // The stream set's tiles, then the parts' (slot order is the
-    // placement's).
+    // placement's). The set's share is capped so a tick that also starts
+    // notes fits its frame; the parts then take the room the drain leaves
+    // after the set's entries, as the cartridge's PartsStep computes it.
     let from_set = room.min(set);
     world.stream_left -= from_set;
-    let share = from_set + crate::parts::take(model, world, room - from_set);
+    let after = charged + from_set * (u32::from(p.vram.tile_bytes) + b.entry);
+    let share =
+        from_set + crate::parts::take(model, world, b.stream_share(p.vram.tile_bytes, after));
     for k in 0..share {
         // Which slots the set holds is the placement's; every slot's data
         // is a whole tile within a page, so any one is shaped alike.

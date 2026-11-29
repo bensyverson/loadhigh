@@ -509,6 +509,9 @@ fn each_scene_changes_within_its_tileset_stream_and_the_fades() {
     let mut w = Walk::new(&checked, None);
     w.settle();
     let mut took = Vec::new();
+    let profile = ldh_target::Target::Dmg.profile();
+    let b = &profile.write_budget;
+    let per = b.tiles_share(profile.vram.tile_bytes, b.group_header) as usize;
     for (to, tiles) in [
         ("Chooser", 176),
         ("Flair", 239),
@@ -518,7 +521,7 @@ fn each_scene_changes_within_its_tileset_stream_and_the_fades() {
         w.press(Button::Select);
         let n = w.settle();
         assert_eq!(w.scene(), to);
-        let least = tiles / 7;
+        let least = tiles / per;
         assert!(
             (least..=least + 16).contains(&(n as usize)),
             "to {to}: {n} ticks for {tiles} tiles"
