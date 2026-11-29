@@ -648,7 +648,7 @@ proc redraw() {                              // a change of view: the band view'
   base_seen = base
 }
 
-proc start_drawing(part: u8) {               // the scene's first four ticks, a quarter each: the map ui.ldh starts with, and nothing drawn of creature `part`
+proc start_drawing(part: u8) {               // the scene's first four ticks, a quarter each: the map ui.ldh starts with, and the song's roll for creature `part`
   let from = (part as u16) * 90
   for i in 0..90 { seen[from + (i as u16)] = START[from + (i as u16)] }
   for t in 0..4 {                            // no notes: a row's first cell is its voice
@@ -657,11 +657,8 @@ proc start_drawing(part: u8) {               // the scene's first four ticks, a 
       bc[(part << 6) + (t << 4) + k] = v
     }
   }
-  for k in 0..16 {
-    nt[(part << 4) + k] = 0
-    fl[(part << 4) + k] = 0
-  }
   rs[part] = false
+  refresh(part)                              // the song's notes now, so the sweep below draws them rather than an empty roll
   if part == 0 {                             // the key's tonic places, which the view's cells read: they change only in the options
     let size = sequencer.size_of(piece.key.scale)
     for p in 0..32 { ton[p] = false }
@@ -681,8 +678,8 @@ proc start_drawing(part: u8) {               // the scene's first four ticks, a 
     rq = 0
     rf = 255
     redraw()
-    if !close {                              // the map starts as the band view with no notes and no playhead: nothing in the roll to draw until a note is found
-      ca = 16
+    if !close {                              // the map starts as the band view with no notes and no playhead: the columns are swept from the song's roll
+      ca = 0
       tc = 255
       pu = 255
       pw = true
@@ -723,9 +720,9 @@ proc paint_some() {                          // every tick: what changed, then t
     }
   }
   paint_playhead()
+  paint_rows()                               // the banner and the header first: a screen's top comes back before its roll
   paint_sides()
   paint_columns()
-  paint_rows()
   if burst {
     if rn == 0 && wk == 255 && ca >= 16 && need == 0 && side == 0 && ry == 255 && sy == 255 && rq == 0 && rf == 255 && !pw { burst = false }
   } else if looked == 0 && !clock.fresh {

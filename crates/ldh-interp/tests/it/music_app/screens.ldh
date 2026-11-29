@@ -1,22 +1,24 @@
 // The music app's other three screens, the chooser, flair and the song's options: each scene has a
 // tileset and a starting map of its own (pick.ldh, flair.ldh and opts.ldh, written by
 // scripts/music_screens.py), and draws what the song says into it a few cells a tick. A screen's
-// rows are four of four tile rows (and flair's banner); `CELLS` says how many cells each
-// row has, and `pick_cell`, `flair_cell` and `options_cell` draw one. Nothing rescans: a button or a turn of the
-// pattern marks the rows it changes in `dirty`, and the screen's paint draws a marked row from its
-// first cell, on from where the last tick stopped, until the tick's writes are spent.
+// rows are four of four tile rows (flair's three content rows, under its Back bar), `CELLS` says how
+// many cells each row has, and `pick_cell`, `flair_cell` and `options_cell` draw one. Nothing
+// rescans: a button or a turn of the pattern marks the rows it changes in `dirty`, and the screen's
+// paint draws a marked row from its first cell, on from where the last tick stopped, until the
+// tick's writes are spent.
 use std.sequencer
 
 var limit: u8 = 16                           // cells looked at each tick: draw_budget's, shared with draw.ldh; the ones that differ from the map are written, a queue entry each
 let NONE: u8 = 8                             // no row in progress
-let CELLS: u8[15] = [   // how many cells a screen's row draws: the chooser's rows, flair's four and its banner, options' rows
-  41, 41, 41, 41, 0, 11, 38, 50, 64, 4, 8, 18, 21, 19, 0,
+let CELLS: u8[15] = [   // how many cells a screen's row draws: the chooser's rows, flair's hat, trick, bar, back word and number, options' rows
+  41, 41, 41, 41, 0, 38, 50, 64, 10, 4, 8, 18, 21, 19, 0,
 ]
 let CURSOR_AT: u8[15] = [   // the first of the four cells that are a row's cursor
-  37, 37, 37, 37, 255, 7, 34, 46, 255, 255, 4, 14, 17, 15, 255,
+  37, 37, 37, 37, 255, 34, 46, 255, 255, 255, 4, 14, 17, 15, 255,
 ]
 var dirty: u8 = 0                            // the rows to draw again, a bit each
 var curs: u8 = 0                             // and the rows whose cursor alone is
+var cur_m: u8 = 0                            // the next cell of the cursor row in progress
 var ready: bool = false                      // `advance` found a cell: cell cur_n of row cur_r
 var cur_r: u8 = 0
 var cur_n: u8 = 0
@@ -32,6 +34,7 @@ var smask: u16 = 0                           // options: the semitones the scale
 
 proc begin(all: u8) {             // a screen's start: every row to draw
   curs = 0
+  cur_m = 0
   dirty = all
   rowc = NONE
   cellc = 0
@@ -79,7 +82,7 @@ proc pick_cell(r: u8, n: u8) {               // the chooser's row r, cell n: the
   } else {
     let m = n - 37
     var id: u8 = if m == 3 { P_RULE } else { 0 }
-    if focus == r { id = if m == 3 { P_CURSOR_RULE } else { P_CURSOR } }
+    if !bar && focus == r { id = if m == 3 { P_CURSOR_RULE } else { P_CURSOR } }
     cp(3, y0 + m, id)
   }
 }
@@ -95,20 +98,13 @@ proc cf(x: u8, y: u8, id: u8) {
 
 proc flair_cursor(r: u8, m: u8) {            // row r's cursor cell m, in the third column
   var id: u8 = if m == 3 { F_RULE } else { 0 }
-  if focus == r { id = if m == 3 { F_CURSOR_RULE } else { F_CURSOR } }
+  if !bar && focus == r { id = if m == 3 { F_CURSOR_RULE } else { F_CURSOR } }
   cf(3, 2 + (r << 2) + m, id)
 }
 
-proc flair_cell(r: u8, n: u8) {              // flair's row r, cell n
-  let y0 = 2 + (r << 2)
-  if r == 0 {                                // who it is: the creature's name
-    if n < 7 {
-      let w = who_of(pick)
-      cf(5 + n, y0, if n < F_NAME_LEN[w] { F_NAME[F_NAME_AT[w] + n] } else { 0 })
-    } else {
-      flair_cursor(0, n - 7)
-    }
-  } else if r == 1 {                         // the hat: its name, the row's hats, a mark under the chosen one, its icon at the left
+proc flair_cell(r: u8, n: u8) {              // flair's hat row, trick row, bar, Back word or number, cell n
+  if r == 0 {                                // the hat: its name, the row's hats, a mark under the chosen one, its icon at the left
+    let y0: u8 = 2
     if n == 0 {
       var hat: u8 = 0
       if source < 8 { hat = piece.patterns[source].parts[pick].timbre } else {
@@ -132,9 +128,10 @@ proc flair_cell(r: u8, n: u8) {              // flair's row r, cell n
       let m = n - 30
       cf(1 + (m & 1), y0 + 1 + (m >> 1), F_HAT[((base + cur_hat) << 2) + m])
     } else {
-      flair_cursor(1, n - 34)
+      flair_cursor(0, n - 34)
     }
-  } else if r == 2 {                         // the trick: likewise, six of them
+  } else if r == 1 {                         // the trick: likewise, six of them
+    let y0: u8 = 6
     if n == 0 {
       if source < 8 { cur_trick = piece.patterns[source].parts[pick].trick as u8 } else {
         cur_trick = later[source - 8].parts[pick].trick as u8
@@ -154,10 +151,19 @@ proc flair_cell(r: u8, n: u8) {              // flair's row r, cell n
       let m = n - 42
       cf(1 + (m & 1), y0 + 1 + (m >> 1), F_TRICK[(cur_trick << 2) + m])
     } else {
-      flair_cursor(2, n - 46)
+      flair_cursor(1, n - 46)
     }
-  } else if r == 3 {                         // the bar: the picked creature's roll, as the band view draws it
+  } else if r == 2 {                         // the bar: the picked creature's roll, as the band view draws it
+    let y0: u8 = 10
     cf(4 + (n & 15), y0 + (n >> 4), F_BAND[bc[((pick as u16) << 6) + (n as u16)]])
+  } else if r == 3 {                         // the Back bar: its word, inverse while it has the focus
+    let col = n % 5
+    let row = n / 5
+    if bar {
+      cf(F_BACK_X + col, row, F_BACK_SEL[(col << 1) + row])
+    } else {
+      cf(F_BACK_X + col, row, F_BACK[(col << 1) + row])
+    }
   } else {                                   // the banner: the pattern number, two digits at 18 and 19
     let num = shown + 1
     let d = if (n & 1) == 0 { num / 10 } else { num % 10 }
@@ -170,7 +176,7 @@ proc flair_watch() {                         // every tick: the pattern turned, 
     seen_shown = shown
     seen_source = source
     refresh(pick)
-    dirty = dirty | 30
+    dirty = dirty | 23
   }
 }
 
@@ -183,7 +189,7 @@ proc co(x: u8, y: u8, id: u8) {
 
 proc options_cursor(r: u8, m: u8) {
   var id: u8 = if m == 3 { O_RULE } else { 0 }
-  if focus == r { id = if m == 3 { O_CURSOR_RULE } else { O_CURSOR } }
+  if !bar && focus == r { id = if m == 3 { O_CURSOR_RULE } else { O_CURSOR } }
   co(3, 2 + (r << 2) + m, id)
 }
 
@@ -265,9 +271,18 @@ proc paint_pick() {                          // every tick: the cursors that mov
   wrote = 0
   limit = draw_budget()
   for r in 0..4 {
-    if (curs & bit(r)) != 0 && wrote + 4 <= limit {
-      curs = curs ^ bit(r)
-      for m in 0..4 { pick_cell(r, CURSOR_AT[r] + m) }
+    if (curs & bit(r)) != 0 && wrote < limit {
+      var m = cur_m
+      while m < 4 && wrote < limit max 4 {
+        pick_cell(r, CURSOR_AT[r] + m)
+        m += 1
+      }
+      cur_m = m
+      if m == 4 {
+        curs = curs ^ bit(r)
+        cur_m = 0
+      }
+      break
     }
   }
   advance(0)
@@ -280,10 +295,19 @@ proc paint_pick() {                          // every tick: the cursors that mov
 proc paint_flair() {
   wrote = 0
   limit = draw_budget()
-  for r in 0..3 {
-    if (curs & bit(r)) != 0 && wrote + 4 <= limit {
-      curs = curs ^ bit(r)
-      for m in 0..4 { flair_cell(r, CURSOR_AT[5 + r] + m) }
+  for r in 0..2 {
+    if (curs & bit(r)) != 0 && wrote < limit {
+      var m = cur_m
+      while m < 4 && wrote < limit max 4 {
+        flair_cell(r, CURSOR_AT[5 + r] + m)
+        m += 1
+      }
+      cur_m = m
+      if m == 4 {
+        curs = curs ^ bit(r)
+        cur_m = 0
+      }
+      break
     }
   }
   advance(5)
@@ -297,9 +321,18 @@ proc paint_options() {
   wrote = 0
   limit = draw_budget()
   for r in 0..4 {
-    if (curs & bit(r)) != 0 && wrote + 4 <= limit {
-      curs = curs ^ bit(r)
-      for m in 0..4 { options_cell(r, CURSOR_AT[10 + r] + m) }
+    if (curs & bit(r)) != 0 && wrote < limit {
+      var m = cur_m
+      while m < 4 && wrote < limit max 4 {
+        options_cell(r, CURSOR_AT[10 + r] + m)
+        m += 1
+      }
+      cur_m = m
+      if m == 4 {
+        curs = curs ^ bit(r)
+        cur_m = 0
+      }
+      break
     }
   }
   advance(10)
@@ -310,5 +343,6 @@ proc paint_options() {
 }
 
 proc mark_cursors(old: u8, now: u8) {        // the focus moved: both rows' cursors are to draw again
+  cur_m = 0                                  // and any half-drawn cursor starts from its first cell
   curs = curs | bit(old) | bit(now)
 }

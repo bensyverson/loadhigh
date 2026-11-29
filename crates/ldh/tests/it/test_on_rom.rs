@@ -289,17 +289,18 @@ fn prerelease_the_scroller_passes_on_both() {
     );
 }
 
-/// The music app (leaf EugCo6) builds, and 65 of its 66 tests run on the
+/// The music app (leaf EugCo6) builds, and 75 of its 77 tests run on the
 /// ROM through all four screens (M15 to M27, leaf BodBhJ: holding A on a
 /// note in the paused creature view extends, shortens and moves it; M28 to
 /// M35: the same on a later step of a longer note, which A alone leaves be;
 /// M36 to M40, leaf paFffw: the band view's and the creature view's map
 /// cells, read through `tile_at`; M41 to M53, leaf 0pGDRz: the three song
 /// slots, each its own save slot with a fourth that remembers the last one
-/// used, and the focused-row buttons of Options, Chooser and Flair; a test
+/// used, and the focused-row buttons of the Song and Band tabs and Flair; a test
 /// reads `has_save` on the interpreter alone, so these use what a slot
 /// restores instead; M54 to M56, leaf j36SUh: the chooser's, flair's and
-/// options' map cells, each screen's own tileset; M57, a regression: the creature
+/// options' map cells, each screen's own tileset, and since leaf zf5I2a the
+/// tab bars; M57, a regression: the creature
 /// view's costume is the trick of the pattern heard; M58 and M59, leaf aa7qmm: the
 /// playhead's 2 px bar under load (M58 calls `refresh`, so it runs on the
 /// interpreter only) and a change of view over a playing band; M60 and M61: a
@@ -309,7 +310,9 @@ fn prerelease_the_scroller_passes_on_both() {
 /// and the ninth to twelfth patterns' save; M67 to M73, leaf L8OQkl: octave paging and
 /// its `OCT` header, a note above the window, and the portrait's paper with the name's
 /// margin; M74 to M76, leaf JRFIV2: the drum editor's icons, beat bars and pills,
-/// the band roll's six lanes (M75 calls `refresh`) and the drum notes 4 to 6 saved. A
+/// the band roll's six lanes (M75 calls `refresh`) and the drum notes 4 to 6 saved;
+/// M77, leaf OuWp9D: a song's notes in the band view at a scene's start, with no
+/// edit first. A
 /// sprite's part (M1, M10, M11, M14) and
 /// `power_cycle` (M13) run on both since leaf h22o4w; an array's elements
 /// since question 925 (a), compared every tick: M6 reads `tracks[0]`
@@ -398,6 +401,7 @@ fn prerelease_the_music_app_passes_on_both() {
             ("M71", "pass", ""),
             ("M72", "pass", ""),
             ("M73", "pass", ""),
+            ("M77", "pass", ""),
         ],
         Some(PRERELEASE_WALL_GUARD),
     );

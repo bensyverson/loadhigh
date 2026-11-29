@@ -30,7 +30,7 @@ class Budget(unittest.TestCase):
             self.assertEqual(set(make().t.pixels[0]), {ui.LIGHT})
 
     def test_the_four_tilesets_total_more_than_a_scene_so_they_are_scoped(self):
-        total = sum(len(make().t.pixels) for make in sc.SCREENS) + 223    # Stage's, from music_ui
+        total = sum(len(make().t.pixels) for make in sc.SCREENS) + len(ui.build()[0].pixels)
         self.assertGreater(total, 255)
 
 
@@ -49,6 +49,35 @@ class Chooser(unittest.TestCase):
             self.assertEqual(s.grid[2 + 4 * r + 3][10], s.rule)
 
 
+class Tabs(unittest.TestCase):
+    def test_the_selected_tab_is_inverse_and_the_other_plain(self):
+        for make, selected in ((sc.chooser, 1), (sc.options, 0)):
+            s = make()
+            self.assertEqual(s.grid[0][0], 0 if selected == 0 else s.bar, s.name)
+            self.assertEqual(s.grid[0][10], 0 if selected == 1 else s.bar, s.name)
+            self.assertEqual(s.grid[1][0], s.grid[0][0], s.name)
+            self.assertEqual(s.grid[1][10], s.grid[0][10], s.name)
+
+    def test_each_tab_draws_its_word_in_its_half(self):
+        c = sc.chooser()
+        song = next(v for n, v, _ in c.tables if n == "P_TAB_SONG")
+        band = next(v for n, v, _ in c.tables if n == "P_TAB_BAND_SEL")
+        self.assertIn(c.grid[0][2], song)
+        self.assertIn(c.grid[0][12], band)
+        self.assertNotEqual(song[0], band[0])
+
+    def test_the_two_words_have_plain_and_inverse_tiles(self):
+        for make, tag in ((sc.chooser, "P_"), (sc.options, "O_")):
+            s = make()
+            names = [n for n, _, _ in s.tables]
+            for word in ("SONG", "BAND"):
+                plain = next(v for n, v, _ in s.tables if n == tag + "TAB_" + word)
+                inverse = next(v for n, v, _ in s.tables if n == tag + "TAB_" + word + "_SEL")
+                self.assertEqual(len(plain), len(inverse))
+                self.assertTrue(all(a != b for a, b in zip(plain, inverse)))
+            self.assertIn(tag + "TAB_SONG", names)
+
+
 class Flair(unittest.TestCase):
     def test_a_hat_icon_is_wider_at_the_crown_for_a_wider_duty(self):
         def crown(kind):
@@ -60,6 +89,16 @@ class Flair(unittest.TestCase):
         icons = [tuple(map(tuple, sc.hat_icon(k))) for k in sc.HATS]
         icons += [tuple(map(tuple, sc.trick_icon(k))) for k in sc.TRICKS]
         self.assertEqual(len(set(icons)), len(icons))
+
+    def test_there_is_no_who_row_and_the_back_bar_is_drawn(self):
+        s = sc.flair()
+        self.assertNotIn("F_NAME", [n for n, _, _ in s.tables])
+        back = next(v for n, v, _ in s.tables if n == "F_BACK")
+        focused = next(v for n, v, _ in s.tables if n == "F_BACK_SEL")
+        self.assertEqual(len(back), len(focused))
+        self.assertIn(s.grid[0][1], back)
+        self.assertNotEqual(back[0], focused[0])
+        self.assertEqual(s.grid[0][18], s.bar)     # the pattern number's tens cell is clear
 
 
 class Options(unittest.TestCase):

@@ -118,7 +118,7 @@ fn its_test_blocks_pass() {
         .map(|r| (r.name.clone(), r.outcome.clone()))
         .collect();
     assert!(failed.is_empty(), "{failed:#?}");
-    assert_eq!(run.reports.len(), 76);
+    assert_eq!(run.reports.len(), 77);
 }
 
 /// A player at the buttons: each press is one tick held and one let go.
@@ -259,11 +259,26 @@ fn walk(placement: Option<Placement>) {
     assert_eq!(w.var("clock.playing"), 1);
     w.press(Button::Select);
     assert_eq!(w.var("close"), 0);
-    // Chooser.
+    // Chooser, the Band tab, its bar focused.
     w.press(Button::Select);
     w.settle();
     assert_eq!(w.scene(), "Chooser");
+    assert_eq!(w.var("bar"), 1);
+    assert_eq!(w.var("focus"), 0);
+    // The bar's right and left switch tabs, and back.
+    w.press(Button::Right);
+    w.settle();
+    assert_eq!(w.scene(), "Options");
+    assert_eq!(w.var("bar"), 1);
+    w.press(Button::Left);
+    w.settle();
+    assert_eq!(w.scene(), "Chooser");
+    // Down enters the first row, up returns to the bar.
+    w.press(Button::Down);
+    assert_eq!(w.var("bar"), 0);
+    assert_eq!(w.var("focus"), 0);
     w.press(Button::Up);
+    assert_eq!(w.var("bar"), 1);
     w.press(Button::Down);
     w.press(Button::Right);
     assert_eq!(w.pending("lead"), placed, "the who part's tiles");
@@ -275,53 +290,55 @@ fn walk(placement: Option<Placement>) {
     assert_eq!(w.look("lead", "who"), "froggy", "left steps back");
     w.press(Button::Right);
     w.settle();
+    // A on a row opens Flair for that row.
     w.press(Button::A);
     w.settle();
-    assert_eq!(w.scene(), "Stage");
-    w.press(Button::Select);
-    w.settle();
-    w.press(Button::B);
-    w.settle();
-    assert_eq!(w.scene(), "Stage");
-    w.press(Button::Select);
-    w.settle();
-    // Flair.
-    w.press(Button::Select);
-    w.settle();
     assert_eq!(w.scene(), "Flair");
-    // The who row first, then the hat row and the trick row.
+    assert_eq!(w.var("bar"), 0);
     assert_eq!(w.var("focus"), 0);
-    w.press(Button::Up);
-    w.press(Button::Down);
+    assert_eq!(w.var("pick"), 0);
     w.press(Button::Down);
     assert_eq!(w.var("focus"), 1);
-    // A pulse row's hat is 14 tiles since frames share slots (04 §7 ▸
+    // A pulse row's trick is 32 tiles since frames share slots (04 §7 ▸
     // Sprite parts, Revision 168), which land within a press's two ticks,
     // so `pending` is read on the tick A is held.
     w.step(&[Button::A]);
-    assert_eq!(w.pending("lead"), placed, "the hat part's tiles");
+    assert_eq!(w.pending("lead"), placed, "the trick part's tiles");
     w.step(&[]);
     w.settle();
-    w.press(Button::Down);
-    w.press(Button::A);
-    assert_eq!(w.pending("lead"), placed, "the trick part's tiles");
-    w.settle();
     assert!(!w.pending("lead"));
-    assert_eq!(w.look("lead", "hat"), "quarter");
     assert_eq!(w.look("lead", "trick"), "shades");
+    w.press(Button::Left);
+    w.settle();
+    assert_eq!(w.look("lead", "trick"), "plain", "left steps back");
+    w.press(Button::Right);
+    w.settle();
+    assert_eq!(w.look("lead", "trick"), "shades");
+    // Up to the Back bar, Down back to the first row.
+    w.press(Button::Up);
+    assert_eq!(w.var("focus"), 0);
+    w.press(Button::Up);
+    assert_eq!(w.var("bar"), 1);
+    w.press(Button::Down);
+    assert_eq!(w.var("bar"), 0);
+    assert_eq!(w.var("focus"), 0);
+    // B returns to the Band tab, whose bar has the focus.
     w.press(Button::B);
     w.settle();
-    assert_eq!(w.look("lead", "trick"), "plain", "B steps back");
-    w.press(Button::A);
+    assert_eq!(w.scene(), "Chooser");
+    assert_eq!(w.var("bar"), 1);
+    w.press(Button::B);
     w.settle();
-    assert_eq!(w.look("lead", "trick"), "shades");
-    w.press(Button::Right);
-    w.press(Button::Left);
-    assert_eq!(w.scene(), "Flair", "B no longer leaves Flair");
-    // Options.
+    assert_eq!(w.scene(), "Stage");
+    // Song, the other tab, from the Chooser's bar.
     w.press(Button::Select);
     w.settle();
+    w.press(Button::Right);
+    w.settle();
     assert_eq!(w.scene(), "Options");
+    assert_eq!(w.var("bar"), 1);
+    w.press(Button::Down);
+    assert_eq!(w.var("bar"), 0);
     w.press(Button::Down);
     w.press(Button::Right);
     w.press(Button::Left);
@@ -351,21 +368,24 @@ fn walk(placement: Option<Placement>) {
         "slot 0 kept the song as it was left"
     );
     assert_eq!(w.var("piece.tempo"), 5);
+    // B leaves the Song tab, and Select leaves it too.
     w.press(Button::B);
     w.settle();
     assert_eq!(w.scene(), "Stage");
-    for _ in 0..3 {
-        w.press(Button::Select);
-        w.settle();
-    }
     w.press(Button::Select);
     w.settle();
+    w.press(Button::Right);
+    w.settle();
+    assert_eq!(w.scene(), "Options");
+    w.press(Button::Select);
+    w.settle();
+    assert_eq!(w.scene(), "Stage");
     w.tick(240);
     assert_eq!(
         w.scenes,
         [
-            "Stage", "Chooser", "Stage", "Chooser", "Stage", "Chooser", "Flair", "Options",
-            "Stage", "Chooser", "Flair", "Options", "Stage"
+            "Stage", "Chooser", "Options", "Chooser", "Flair", "Chooser", "Stage", "Chooser",
+            "Options", "Stage", "Chooser", "Options", "Stage"
         ]
     );
 }
@@ -389,10 +409,10 @@ fn a_key_script_walks_all_four_screens_with_the_hosts_placement() {
 /// Chooser's `when !loading` drops a right pressed while its tiles
 /// stream, and a change of creature keeps `lead.pending` true for the who
 /// part's 40 tiles. With no host table the interpreter reads the shared
-/// tile slots (ldh-ir tile_slots.rs): Chooser's own tileset, 175 tiles,
+/// tile slots (ldh-ir tile_slots.rs): Chooser's own tileset, 185 tiles,
 /// streams at 7 a tick behind the map clear; a host table of none for the
 /// pair ends `loading` with the fade-out and the map clear (eleven ticks
-/// after Select, where 175 tiles still stream at twelve), and a right then
+/// after Select, where 185 tiles still stream at twelve), and a right then
 /// lands with `pending` false.
 #[test]
 fn choosers_right_waits_for_loading_and_its_look_for_the_stream() {
@@ -402,7 +422,8 @@ fn choosers_right_waits_for_loading_and_its_look_for_the_stream() {
     w.settle();
     w.press(Button::Select);
     w.tick(12);
-    assert!(w.stream().loading, "Chooser's own 175 tiles stream");
+    assert!(w.stream().loading, "Chooser's own 185 tiles stream");
+    w.press(Button::Down);
     w.press(Button::Right);
     assert_eq!(w.look("lead", "who"), "froggy", "dropped while loading");
     let mut none = Placement::default();
@@ -413,6 +434,7 @@ fn choosers_right_waits_for_loading_and_its_look_for_the_stream() {
     w.press(Button::Select);
     w.tick(12);
     assert!(!w.stream().loading, "the fade-out and the map clear alone");
+    w.press(Button::Down);
     w.press(Button::Right);
     assert_eq!(w.look("lead", "who"), "sophia", "lands with no stream set");
     assert!(!w.pending("lead"));
@@ -425,6 +447,7 @@ fn choosers_right_waits_for_loading_and_its_look_for_the_stream() {
     w.press(Button::Select);
     w.tick(12);
     assert!(w.stream().loading, "197 tiles stream behind the map clear");
+    w.press(Button::Down);
     w.press(Button::Right);
     assert_eq!(w.look("lead", "who"), "froggy", "dropped while loading");
     w.settle();
@@ -500,10 +523,10 @@ fn prerelease_a_row_half_closes_its_mouth_between_notes() {
 
 /// Each screen holds its own tileset, so a change streams the new scene's
 /// whole tileset at the stream limit, 4 tiles a tick, behind the fade-out and
-/// the map draw: ldh-ir tile_slots.rs counts Stage 244, Chooser 175, Flair 221
-/// and Options 115 tiles (`ldh budget --rom`, which scripts/music_screens.py
+/// the map draw: ldh-ir tile_slots.rs counts Stage 244, Chooser 185, Flair 173
+/// and Options 135 tiles (`ldh budget --rom`, which scripts/music_screens.py
 /// keeps under the 255 a scene holds), and the interpreter's `loading` holds
-/// for them. The ticks from Select to a settled change are the tiles over 4,
+/// for them. The ticks from a press to a settled change are the tiles over 4,
 /// plus the fade-out and the map's draw, plus the fade-in.
 #[test]
 fn each_scene_changes_within_its_tileset_stream_and_the_fades() {
@@ -515,13 +538,13 @@ fn each_scene_changes_within_its_tileset_stream_and_the_fades() {
     let profile = ldh_target::Target::Dmg.profile();
     let b = &profile.write_budget;
     let per = b.tiles_share(profile.vram.tile_bytes, b.group_header) as usize;
-    for (to, tiles) in [
-        ("Chooser", 175),
-        ("Flair", 221),
-        ("Options", 115),
-        ("Stage", 244),
+    for (to, tiles, key) in [
+        ("Chooser", 185, Button::Select),
+        ("Options", 135, Button::Right),
+        ("Chooser", 185, Button::Left),
+        ("Stage", 244, Button::Select),
     ] {
-        w.press(Button::Select);
+        w.press(key);
         let n = w.settle();
         assert_eq!(w.scene(), to);
         let least = tiles / per;

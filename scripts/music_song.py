@@ -18,6 +18,10 @@ APP = os.path.join(ROOT, "crates", "ldh-interp", "tests", "it", "music_app")
 
 ANCHOR = "  for i in 0..4 { cast_in(i) }\n}\n"
 
+# --no-draw takes out the Stage's one paint call. The exact line is the anchor: a change to the
+# Stage's frame makes the flag fail here rather than silently measuring a screen that still draws.
+NO_DRAW = "    if drawn && !loading && !leaving { paint_some() }"
+
 
 def fill(every):
     return (
@@ -50,8 +54,14 @@ def main():
     assert text.count(ANCHOR) == 1, "defaults() changed shape"
     text = text.replace(ANCHOR, fill(a.every))
     if a.no_draw:
-        assert text.count("if drawn { paint_some() }") == 1
-        text = text.replace("if drawn { paint_some() }", "")
+        n = text.count(NO_DRAW)
+        if n != 1:
+            raise SystemExit(
+                f"music_song.py --no-draw: music.ldh holds {n} of the Stage's paint line, not 1:\n"
+                f"  {NO_DRAW!r}\n"
+                "The Stage's frame changed shape; update NO_DRAW here and the timing test."
+            )
+        text = text.replace(NO_DRAW, "")
     open(path, "w").write(text)
 
 

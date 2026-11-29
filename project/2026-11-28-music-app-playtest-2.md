@@ -96,6 +96,15 @@ form. The change is a paced `goto ... seamless`; a brief load is acceptable and 
 visually rich. Keeping one scene stays possible later if the art shrinks, but nothing depends on
 it.
 
+**Built 2026-11-29 (leaf `zf5I2a`).** Chooser is the Band tab and Options the Song tab, each with
+the same 16 px bar (`SONG`, `BAND`, the selected tab inverse) in its former banner rows; Stage's
+Select opens the Band tab with the bar focused, left/right on the bar change tabs with
+`goto … seamless fade 4`, down enters the first row and up returns to the bar, Select returns to
+Stage and B keeps its Stage shortcut. A on a Band row opens Flair for that row. Flair's rows are
+the hat and the trick under a 16 px Back bar (Up focuses it, Down returns, A/Select leaves, B or
+Up+A returns to Band); it cannot change the creature. The song plays through every change. The
+counts are Stage 244, Chooser 185, Flair 173 and Options 135 tiles.
+
 ### 4. Song tab visuals and scales
 
 The mockup's left icon column comes back: a large glyph for the slot, the key letter, the scale

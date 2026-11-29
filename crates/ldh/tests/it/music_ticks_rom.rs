@@ -168,7 +168,7 @@ fn prerelease_an_eight_note_song_changes_scene_without_a_lag_frame() {
 /// step clock must not lose a tick: each window from one press to the next
 /// must have no lagging frame, and the ticks word must advance once a frame.
 #[test]
-#[ignore = "pre-release timing: builds the music app and runs 1930 frames of gbcli"]
+#[ignore = "pre-release timing: builds the music app and runs 3010 frames of gbcli"]
 fn prerelease_timing_every_screen_transition_keeps_a_heavy_song_in_time() {
     let dir = work("transitions");
     let game = composed_app(&dir, [2, 2, 2, 2]);
@@ -176,24 +176,30 @@ fn prerelease_timing_every_screen_transition_keeps_a_heavy_song_in_time() {
 }
 
 /// The app's exits, in the order the sweep drives them, with the frame each
-/// press lands on: Stage>Select>Chooser, Chooser>Select>Flair,
-/// Flair>Select>Options, Options>B>Stage, Stage>Select>Chooser,
-/// Chooser>A>Stage. (Chooser's B and Options' Select are the same `goto` as
-/// the A and B here.)
+/// press lands on: Stage>Select>Chooser (its bar focused), the bar's
+/// Right>Options, its Left>Chooser, Down into the first row (the one press
+/// that is a focus, not an exit, which lets A open Flair), A>Flair,
+/// B>Chooser, Select>Stage, Select>Chooser, Right>Options, B>Stage.
+/// (Chooser's B and Options' Select are the same `goto` as the A and B here.)
 const TRANSITIONS: &[(&str, &str, u32)] = &[
     ("Stage>Chooser", "SELECT", 10),
-    ("Chooser>Flair", "SELECT", 310),
-    ("Flair>Options", "SELECT", 610),
-    ("Options>Stage", "B", 910),
-    ("Stage>Chooser", "SELECT", 1210),
-    ("Chooser>Stage", "A", 1510),
+    ("Chooser>Options", "RIGHT", 310),
+    ("Options>Chooser", "LEFT", 610),
+    ("Chooser>Band rows", "DOWN", 910),
+    ("Chooser>Flair", "A", 1210),
+    ("Flair>Chooser", "B", 1510),
+    ("Chooser>Stage", "SELECT", 1810),
+    ("Stage>Chooser", "SELECT", 2110),
+    ("Chooser>Options", "RIGHT", 2410),
+    ("Options>Stage", "B", 2710),
 ];
 
 /// Frames from one press to the next. A scene entry streams its tileset (about
 /// 46 ticks) and, when it holds sprites the old scene did not, every slot of
-/// them: Options holds none, so Stage's return streams 128 tiles, and the
-/// queue's backlog can starve that stream for 300 ticks. The window is the
-/// entry's whole settle, so its tail cannot be blamed on the next press.
+/// them: the screens each hold a tileset of their own, so a return to Stage
+/// streams its 244 tiles, and the queue's backlog can starve that stream for
+/// 300 ticks. The window is the entry's whole settle, so its tail cannot be
+/// blamed on the next press.
 const TRANSITION_WINDOW: u32 = 300;
 
 /// Builds `game`, drives `TRANSITIONS` in one run, and holds each window to
@@ -296,8 +302,9 @@ fn prerelease_timing_a_band_member_change_in_a_row_keeps_time() {
     a_row_change_keeps_time(&game);
 }
 
-/// Builds `game`, opens the Chooser, then presses RIGHT on rows 0 to 3 and
-/// LEFT back, holding the run to no lagging frame and a tick a frame.
+/// Builds `game`, opens the Chooser, enters its first row, then presses
+/// RIGHT on rows 0 to 3 and LEFT back, holding the run to no lagging frame
+/// and a tick a frame.
 fn a_row_change_keeps_time(game: &Path) {
     let Some(bin) = gbcli() else {
         eprintln!("skipped: no gbcli (set LDH_GBCLI)");
@@ -329,8 +336,8 @@ fn a_row_change_keeps_time(game: &Path) {
     let before = run(&bin, &dir, "m", &["--frames", "1", "--read", &ticks])["reads"][0]["value"]
         .as_u64()
         .unwrap();
-    // RIGHT on each row (down between them), then LEFT back up the rows.
-    let keys = "RIGHT@10 -RIGHT@13 DOWN@40 -DOWN@43 RIGHT@70 -RIGHT@73 \
+    // RIGHT on each row (down into the first, and between them), then LEFT back up the rows.
+    let keys = "DOWN@4 -DOWN@7 RIGHT@10 -RIGHT@13 DOWN@40 -DOWN@43 RIGHT@70 -RIGHT@73 \
                 DOWN@100 -DOWN@103 RIGHT@130 -RIGHT@133 DOWN@160 -DOWN@163 \
                 RIGHT@190 -RIGHT@193 UP@220 -UP@223 LEFT@250 -LEFT@253 \
                 UP@280 -UP@283 LEFT@310 -LEFT@313 UP@340 -UP@343 LEFT@370 -LEFT@373";

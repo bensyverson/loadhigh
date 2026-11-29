@@ -2,7 +2,7 @@
 
 Part of the [LoadHigh design](../2026-11-07-loadhigh-design.md), under [05-runtime-kernels.md](05-runtime-kernels.md) ▸ Kernels. Written 2026-11-10 (leaf `5vUXyz`) for the example-games test (leaf `TLRpK3`), on the model of [05-kernel-shmup.md](05-kernel-shmup.md) and, for a surface that is still a proposal, [05-kernel-draw.md](05-kernel-draw.md). Revised the same day (leaf `9BWfvG`) when the example changed from a hex tracker to a band of creatures.
 
-**Status: the sound service and the kernel's five questions are ruled, and the bodies follow all five.** Ben ruled questions 86 to 90 on 2026-11-10 (rulings ▸ Thirty-sixth round 25 to 29). The fifth named the kernel `std.sequencer`; it was `std.tracker`, and this file `05-kernel-tracker.md`, until Revision 4. Ben ruled how a program plays the sound channels, who owns a voice, and what an effect is (questions 74, 75 and 77; rulings ▸ Thirty-fourth round 9, Thirty-fifth round 1). He then ruled that the music example is not a hex tracker but a band of creatures a child plays in (rulings ▸ Thirty-fourth round 10, Thirty-fifth round 5, Thirty-sixth round; [the interface](../2026-11-10-music-app-interface.md)), and `std.sequencer` below is redesigned for that. Since Revision 7 the sound service is in parts 02 to 09 (04 §7a is normative; ▸ Where it lands lists what each part gained). The bodies below parse and their names resolve today (▸ What was checked; a clean `ldh check` does not yet prove typing, gotchas 2026-11-10); the one new piece of syntax, the scene declaration `voices`, parses since Revision 7. **Revision 5 (2026-11-10, leaf `WjOBei`):** the example is now the app's four scenes, Stage, Chooser, Flair and Options, changed with `goto … seamless fade 4`, and its four row sprites have parts that `wear` sets after `dress` (rulings ▸ Thirty-seventh round; 04 §7); both pieces of syntax parse and check.
+**Status: the sound service and the kernel's five questions are ruled, and the bodies follow all five.** Ben ruled questions 86 to 90 on 2026-11-10 (rulings ▸ Thirty-sixth round 25 to 29). The fifth named the kernel `std.sequencer`; it was `std.tracker`, and this file `05-kernel-tracker.md`, until Revision 4. Ben ruled how a program plays the sound channels, who owns a voice, and what an effect is (questions 74, 75 and 77; rulings ▸ Thirty-fourth round 9, Thirty-fifth round 1). He then ruled that the music example is not a hex tracker but a band of creatures a child plays in (rulings ▸ Thirty-fourth round 10, Thirty-fifth round 5, Thirty-sixth round; [the interface](../2026-11-10-music-app-interface.md)), and `std.sequencer` below is redesigned for that. Since Revision 7 the sound service is in parts 02 to 09 (04 §7a is normative; ▸ Where it lands lists what each part gained). The bodies below parse and their names resolve today (▸ What was checked; a clean `ldh check` does not yet prove typing, gotchas 2026-11-10); the one new piece of syntax, the scene declaration `voices`, parses since Revision 7. **Revision 5 (2026-11-10, leaf `WjOBei`):** the example is now the app's four scenes, Stage, Chooser, Flair and Options, changed with `goto … seamless fade 4`, and its four row sprites have parts that `wear` sets after `dress` (rulings ▸ Thirty-seventh round; 04 §7); both pieces of syntax parse and check. **Revision 1968 (2026-11-29, leaf `zf5I2a`):** Chooser is the Band tab and Options the Song tab of one 16 px bar, Flair's rows are its hat and trick under a Back bar, and A opens Flair from a Band row (▸ The music app; ▸ What it looks like in a program).
 
 Evidence markers are the design set's: **[V]** verified against a named source, **[I]** inference with the arithmetic shown, **[R]** recollection.
 
@@ -111,7 +111,7 @@ Finer timing would mean running the player from the timer interrupt, outside the
 
 ## What it looks like in a program
 
-The music app as four scenes (rulings ▸ Thirty-seventh round 1; 04 §7 ▸ Tile data under `seamless`): **Stage**, the band view and the creature view, which are one scene with two modes; **Chooser**, who plays the picked row; **Flair**, the pattern's hat and trick for the picked row; and **Options**, the song's key and tempo. Select walks Stage, Chooser, Flair, Options and back to Stage, and B leaves Chooser and Options for Stage (**Corrected 2026-11-26, leaf `0pGDRz`:** this said B leaves any of the other three; in Flair B now steps a choice back, as the interface's buttons give it, and Select is the way out); the real app's buttons are the [interface](../2026-11-10-music-app-interface.md)'s. Every change is `goto … seamless fade 4`, so ticks never stop and each scene steps the song from its own `every frame` (`run`). The four rows are four sprites, each with three parts (04 §7 ▸ Sprite parts): who stands there, the hat and the trick's accessory. After `dress` changes a pattern's flair, and whenever the pattern shown turns, `wear` sets the row's parts from the pattern. Every scene declares `voices all`, since each plays all four voices itself: the four screens step the song, and Begin's `rewind` stops every voice (04 §7a: a `std.sound` call on a voice the scene does not own stops the interpreter). (**Revision 7 (2026-11-10, leaf `5vUXyz`):** the declaration was a comment in Stage alone, since it did not parse; the other four scenes lacked it, and Begin's `rewind`, which calls `halt` and so `sound.stop` on each voice, would have stopped the interpreter.)
+The music app as four scenes (rulings ▸ Thirty-seventh round 1; 04 §7 ▸ Tile data under `seamless`): **Stage**, the band view and the creature view, which are one scene with two modes; **Chooser**, the Band tab, who plays each row; **Flair**, the pattern's hat and trick for the picked row; and **Options**, the Song tab, the song's slot, key, scale and tempo. Stage's Select opens the Band tab with its tab bar focused; left and right on the bar change tabs, down enters the tab's first row and up returns to the bar, and Select from either tab returns to Stage (B keeps its old Stage shortcut from both). A on a Band row opens Flair for that row; Flair's rows are the hat and the trick, its Back bar is reached by Up from the hat and returns by A or Select, and B or Up+A returns to the Band tab; Flair cannot change the creature. Every change is `goto … seamless fade 4`, so ticks never stop and each scene steps the song from its own `every frame` (`run`). The four rows are four sprites, each with three parts (04 §7 ▸ Sprite parts): who stands there, the hat and the trick's accessory. After `dress` changes a pattern's flair, and whenever the pattern shown turns, `wear` sets the row's parts from the pattern. Every scene declares `voices all`, since each plays all four voices itself: the four screens step the song, and Begin's `rewind` stops every voice (04 §7a: a `std.sound` call on a voice the scene does not own stops the interpreter). (**Revision 7 (2026-11-10, leaf `5vUXyz`):** the declaration was a comment in Stage alone, since it did not parse; the other four scenes lacked it, and Begin's `rewind`, which calls `halt` and so `sound.stop` on each voice, would have stopped the interpreter.) (**Revision 1968 (2026-11-29, leaf `zf5I2a`):** Select opened Chooser, Select again Flair and Select again Options, and Flair's rows were who, hat and trick; B stepped a Flair choice back. The tabbed hierarchy above replaces that walk: Chooser and Options are the Band and Song tabs of one bar, Flair's Who row is gone, and A opens Flair.)
 
 ```ldh
 use std.sound
@@ -156,6 +156,7 @@ var piece: Song saved                        // the song: patterns 1 to 8, its k
 var later: Pattern[4] saved                  // and patterns 9 to 12
 var slot: u8 saved                           // the song slot in use, 0 to 2; slot 3 is the memory of the last one used
 var focus: u8 = 0                            // the row the arrows are on in Chooser, Flair and Options
+var bar: bool = false                        // a screen's top bar has the focus: the tabs, or Flair's Back
 var clock: sequencer.Clock
 var tracks: sequencer.Track[4]               // row i plays voice i: pulse one, pulse two, the wave, noise
 var shown: u8 = 0                            // the pattern on screen and under the keys, 0 to 11
@@ -903,35 +904,66 @@ scene Stage {
   loop { yield }
 }
 
-// ---- Chooser: who plays each row ----------------------------------------------------------------
+// ---- Chooser: who plays each row, and the Band tab ---------------------------------------------
 
 scene Chooser {
-  map chmap                                  // its own tileset: the names, the candidates' pictures, the marks
+  map chmap                                  // its own tileset: the tabs, the names, the candidates' pictures, the marks
   voices all                                 // each scene plays all four voices itself
   drawn: bool = false                        // the screen's cells are drawn on, a few a tick
   every frame {
     run()
     if drawn && !leaving { paint_pick() }
   }
-  on press up {                              // the row whose creature the arrows change
-    mark_cursors(focus, (focus + 3) & 3)
-    focus = (focus + 3) & 3
+  on press up {                              // the bar is the top; below it, the row whose creature the arrows change
+    if !bar {
+      if focus == 0 {
+        bar = true
+        mark_cursors(0, 0)
+      } else {
+        mark_cursors(focus, focus - 1)
+        focus -= 1
+      }
+    }
   }
   on press down {
-    mark_cursors(focus, (focus + 1) & 3)
-    focus = (focus + 1) & 3
+    if bar {
+      bar = false
+      focus = 0
+      mark_cursors(0, 0)
+    } else {
+      let n = (focus + 1) & 3
+      mark_cursors(focus, n)
+      focus = n
+    }
   }
-  on press right when !loading {             // the next creature of the row's family; the look changes in view
-    step_who(focus, true)
-    dirty = dirty | bit(focus) | bit(focus ^ 1)   // the other pulse row's candidates lose the one taken
+  on press right when !loading {             // on the bar: the other tab; on a row: the next creature of its family
+    if bar {
+      leaving = true
+      goto Options seamless fade 4
+    } else {
+      step_who(focus, true)
+      dirty = dirty | bit(focus) | bit(focus ^ 1)   // the other pulse row's candidates lose the one taken
+    }
   }
   on press left when !loading {
-    step_who(focus, false)
-    dirty = dirty | bit(focus) | bit(focus ^ 1)
+    if bar {
+      leaving = true
+      goto Options seamless fade 4
+    } else {
+      step_who(focus, false)
+      dirty = dirty | bit(focus) | bit(focus ^ 1)
+    }
   }
   on press a {
-    leaving = true
-    goto Stage seamless fade 4
+    if bar {                                 // enters the first row, as down does
+      bar = false
+      focus = 0
+      mark_cursors(0, 0)
+    } else {
+      pick = focus                            // Flair dresses the row A was pressed on
+      leaving = true
+      goto Flair seamless fade 4
+    }
   }
   on press b {
     leaving = true
@@ -939,11 +971,12 @@ scene Chooser {
   }
   on press select {
     leaving = true
-    goto Flair seamless fade 4
+    goto Stage seamless fade 4
   }
   leaving = false
   solo = false
-  focus = pick
+  bar = true                                 // it opens on the tab bar
+  focus = 0
   spawn Lead(pos: (0, 16))                   // all four stand at the left, as on the Stage
   spawn Harmony(pos: (0, 48))
   spawn Bass(pos: (0, 80))
@@ -958,22 +991,22 @@ scene Chooser {
 
 let HATS: u8[4] = [3, 3, 4, 2]               // each row's hats: its part's variants
 
-proc flair(forward: bool) {                  // the focused row's next or previous choice: who the row is, its hat, its trick
+proc flair(forward: bool) {                  // the focused row's next or previous choice: its hat or trick
   var pt = piece.patterns[0].parts[0]        // what is heard, which a pattern nobody changed shares
   if source < 8 { pt = piece.patterns[source].parts[pick & 3] } else {
     pt = later[source - 8].parts[pick & 3]
   }
-  match focus {
-    0 => { step_who(pick, forward) }
-    1 => { dress(pick, around(pt.timbre, HATS[pick & 3], forward), pt.trick) }   // round the row's own hats, so each press is a new one
-    _ => { dress(pick, pt.timbre, around(pt.trick as u8, 6, forward) as sequencer.Trick) }
+  if focus == 0 {
+    dress(pick, around(pt.timbre, HATS[pick & 3], forward), pt.trick)   // round the row's own hats, so each press is a new one
+  } else {
+    dress(pick, pt.timbre, around(pt.trick as u8, 6, forward) as sequencer.Trick)
   }
   wear(pick)                                 // the row's sprite shows it as soon as the tiles land
   dirty = dirty | bit(focus)
 }
 
 scene Flair {
-  map flmap                                  // its own tileset: the names, the hats' and tricks' icons, the bar's roll
+  map flmap                                  // its own tileset: the Back bar, the hats' and tricks' icons, the bar's roll
   voices all
   drawn: bool = false
   every frame {
@@ -983,25 +1016,54 @@ scene Flair {
       paint_flair()
     }
   }
-  on press up {                              // the rows: who it is, its hat, its trick
-    mark_cursors(focus, (focus + 2) % 3)
-    focus = (focus + 2) % 3
+  on press up {                              // the Back bar is above the hat; Down returns to it
+    if !bar {
+      if focus == 0 {
+        bar = true
+        dirty = dirty | bit(3)
+        mark_cursors(0, 0)
+      } else {
+        mark_cursors(1, 0)
+        focus = 0
+      }
+    }
   }
   on press down {
-    mark_cursors(focus, (focus + 1) % 3)
-    focus = (focus + 1) % 3
+    if bar {
+      bar = false
+      dirty = dirty | bit(3)
+      focus = 0
+      mark_cursors(0, 0)
+    } else if focus == 0 {
+      mark_cursors(0, 1)
+      focus = 1
+    } else {
+      mark_cursors(1, 0)
+      focus = 0
+    }
   }
-  on press a when !loading { flair(true) }
-  on press b when !loading { flair(false) }
-  on press right { shift(true) }             // still the pattern, so a creature is dressed for one after another
-  on press left { shift(false) }
+  on press a when !loading {                 // a row steps forward; the Back bar, or up+A, returns to Band
+    if bar || held.up {
+      leaving = true
+      goto Chooser seamless fade 4
+    } else {
+      flair(true)
+    }
+  }
+  on press right when !loading { if !bar { flair(true) } }
+  on press left when !loading { if !bar { flair(false) } }
+  on press b when !loading {                 // no longer steps a choice back
+    leaving = true
+    goto Chooser seamless fade 4
+  }
   on press select {
     leaving = true
-    goto Options seamless fade 4
+    goto Chooser seamless fade 4
   }
   leaving = false
   solo = true                                // the picked creature alone, at the top row
-  focus = 0
+  bar = false
+  focus = 0                                  // the hat row
   show(pick)
   wait until !loading
   seen_shown = shown
@@ -1012,7 +1074,7 @@ scene Flair {
   loop { yield }
 }
 
-// ---- Options: the song's slot, key, scale and tempo ----------------------------------------------------
+// ---- Options: the song's slot, key, scale and tempo, the Song tab ------------------------------------
 
 proc choose(forward: bool) {                 // the focused row's next or previous choice
   match focus {
@@ -1025,7 +1087,7 @@ proc choose(forward: bool) {                 // the focused row's next or previo
 }
 
 scene Options {                              // four rows: song slot, key, scale, tempo
-  map opmap                                  // its own tileset: the words, the pickers, the scale's steps and the slider
+  map opmap                                  // its own tileset: the tabs, the words, the pickers, the scale's steps and the slider
   voices all
   drawn: bool = false
   every frame {
@@ -1033,22 +1095,61 @@ scene Options {                              // four rows: song slot, key, scale
     if drawn && !leaving { paint_options() }
   }
   on press up {
-    mark_cursors(focus, (focus + 3) & 3)
-    focus = (focus + 3) & 3
+    if !bar {
+      if focus == 0 {
+        bar = true
+        mark_cursors(0, 0)
+      } else {
+        mark_cursors(focus, focus - 1)
+        focus -= 1
+      }
+    }
   }
   on press down {
-    mark_cursors(focus, (focus + 1) & 3)
-    focus = (focus + 1) & 3
+    if bar {
+      bar = false
+      focus = 0
+      mark_cursors(0, 0)
+    } else {
+      let n = (focus + 1) & 3
+      mark_cursors(focus, n)
+      focus = n
+    }
   }
-  on press right { choose(true) }
-  on press left { choose(false) }
+  on press right when !loading {             // on the bar: the other tab; on a row: its next choice
+    if bar {
+      leaving = true
+      goto Chooser seamless fade 4
+    } else {
+      choose(true)
+    }
+  }
+  on press left when !loading {
+    if bar {
+      leaving = true
+      goto Chooser seamless fade 4
+    } else {
+      choose(false)
+    }
+  }
+  on press a {                               // enters the first row, as down does
+    if bar {
+      bar = false
+      focus = 0
+      mark_cursors(0, 0)
+    }
+  }
   on press b {
     leaving = true
     goto Stage seamless fade 4
   }
-  on press select { goto Stage seamless fade 4 }
+  on press select {
+    leaving = true
+    goto Stage seamless fade 4
+  }
   leaving = false
   solo = false
+  bar = true                                 // it opens on the tab bar
   focus = 0
   wait until !loading
   begin(15)
@@ -1072,7 +1173,7 @@ Every effect is visible where it happens: `&clock` and `&tracks[i]` are what the
 
 **Stage draws its screens from two sibling files (2026-11-26, leaf `paFffw`).** The block names `map stage`, `redraw()`, `start_drawing(part)` and `paint_some()`; the program is a folder, `music.ldh` beside `draw.ldh` (the drawing, hand-written) and `ui.ldh` (the tileset, the starting map and the tables the drawing indexes, written by `scripts/music_ui.py` from the mockup's rules and `examples/music/fonts/`; the tiles are `art/ui.pixels`), and `ldh` takes the folder, not `music.ldh` alone. The starting map is the band view with no notes, so a start draws only what the song says. The ROM then draws the changes a few cells a tick, because the program's own tick is long: `ldh measure` finds `put` costing about 1,000 M-cycles a cell, a frame being 17,556, so `watch` looks at what changed (a button down, the playhead moving, the pattern turning), keeps each creature's drawn notes (`refresh`) and sets the smallest piece to draw again: a column of one creature's roll, a row's first four cells, a whole row. The scene holds 229 background tiles beside the 128 object tiles, since the program's glyphs (Options' `text`) are numbered with them: 1 blank and 25 glyphs, 255 of the 256. The note names are in the dark column and not over a creature, which stands at the top left in the creature view.
 
-**The chooser, flair and the options draw their own screens (2026-11-27, leaf `j36SUh`).** Each is a scene with a tileset and a starting map of its own, so the app's tilesets total 760 tiles and the ROM scopes them to scenes (06 Revision 1929): Stage 229, Chooser 175, Flair 239 and Options 117, each beside the 9 tiles the blank and the program's glyphs take, and a `goto … seamless fade 4` streams the new scene's, about 7 tiles a tick, so a change takes 28 to 46 ticks in the interpreter (`each_scene_changes_within_its_tileset_stream_and_the_fades`) before the screen's own cells are drawn. `Begin`'s change to Stage is a plain `goto`, a cut that loads Stage's tiles with the display off, since a seamless one would hold the first 33 ticks of the app for them. The tiles, the starting map and their tables are `pick.ldh`, `flair.ldh` and `opts.ldh` and `art/pick.pixels`, `flair.pixels` and `opts.pixels`, written by `scripts/music_screens.py` from the mockup, the real chooser pictures (`examples/music/art/NAME-chooser.png`, 60 tiles for the 15 creatures), the hat and trick icons the script draws, and the fonts; the drawing is `screens.ldh`. A screen's rows are marked in `dirty` by the button or the turn of the pattern that changes them, and `paint_pick`, `paint_flair` and `paint_options` look at 16 cells a tick from the first marked row on (`advance`), writing only the cells that differ from what the map shows, so a row that changed little costs little; there is no rescan. The backend lowers a `settile` of a `ram` map only from code its own scene runs, which is why each screen has its own paint. Chooser draws all four creatures at the left as Stage does, each row's name, its family's candidates 16 pixels square (the other pulse row's creature left out) and a mark under the chosen one; Flair shows the picked creature alone at the top row, with its name, hat and trick rows and the bar's roll; Options the slot, key, scale as its steps out of twelve, and tempo as a slider. Not drawn: the mockup's tint of the focused row and box round the chosen candidate (the cursor bar and the mark stand for them), Flair's candidate pictures for who it is (the name stands; 60 more tiles would not fit) and the big numerals at the left of the options.
+**The chooser, flair and the options draw their own screens (2026-11-27, leaf `j36SUh`).** Each is a scene with a tileset and a starting map of its own, so the app's tilesets total 737 tiles and the ROM scopes them to scenes (06 Revision 1929): Stage 244, Chooser 185, Flair 173 and Options 135, and a `goto … seamless fade 4` streams the new scene's at the stream limit, 4 tiles a tick, so a change takes about 28 to 61 ticks in the interpreter (`each_scene_changes_within_its_tileset_stream_and_the_fades`) before the screen's own cells are drawn. `Begin`'s change to Stage is a plain `goto`, a cut that loads Stage's tiles with the display off, since a seamless one would hold the first 33 ticks of the app for them. The tiles, the starting map and their tables are `pick.ldh`, `flair.ldh` and `opts.ldh` and `art/pick.pixels`, `flair.pixels` and `opts.pixels`, written by `scripts/music_screens.py` from the mockup, the real chooser pictures (`examples/music/art/NAME-chooser.png`, 60 tiles for the 15 creatures), the hat and trick icons the script draws, and the fonts; the drawing is `screens.ldh`. Chooser and Options each start with the same 16 px tab bar in their former banner rows, SONG and BAND with the selected tab inverse, and Flair with a Back bar there, its word inverse while the bar has the focus; the bar is drawn by the generator, not by the program, so a tab change is the scene change. A screen's rows are marked in `dirty` by the button or the turn of the pattern that changes them, and `paint_pick`, `paint_flair` and `paint_options` look at 16 cells a tick from the first marked row on (`advance`), writing only the cells that differ from what the map shows, so a row that changed little costs little; there is no rescan. The backend lowers a `settile` of a `ram` map only from code its own scene runs, which is why each screen has its own paint. Chooser draws all four creatures at the left as Stage does, each row's name, its family's candidates 16 pixels square (the other pulse row's creature left out) and a mark under the chosen one; Flair shows the picked creature alone, with its hat and trick rows and the bar's roll, and cannot change who it is; Options the slot, key, scale as its steps out of twelve, and tempo as a slider. Not drawn: the mockup's tint of the focused row and box round the chosen candidate (the cursor bar and the mark stand for them), and the big numerals at the left of the options. (**Revision 1968 (2026-11-29, leaf `zf5I2a`):** the counts were Stage 229, Chooser 175, Flair 239 and Options 117; the screens had title banners, Flair a Who row and no Back bar, and the tabs did not exist. The tab bar reuses the banner rows, and Flair's Who row's name table freed 48 of its tiles, so the total fell from 760 to 737.)
 
 > **Corrects the paragraph above (2026-11-27):** it said Stage's scene holds 229 tiles beside 25 glyphs of Options' `text`, 255 of the 256. Options' `text` is gone (the options are tiles now), so no 25 glyphs are numbered with Stage's tiles: a scene's tiles start at tile 9, `ldh budget --rom`'s figure, which the blank tile and what glyphs the ROM still numbers take.
 
@@ -1082,7 +1183,7 @@ Every effect is visible where it happens: `&clock` and `&tracks[i]` are what the
 
 **The cast.** The program's `CAST` holds the fifteen creatures' `Inst`s in the roster's order ([the interface](../2026-11-10-music-app-interface.md) ▸ Flair, the tricks and the band, 5): five pulse, five wave, five noise. `Song.lineup` is each row's creature counted within its family, and `cast_in` copies its `Inst` into `Song.insts`, at a new song and whenever Chooser changes the row's creature; Chooser's right steps through the family, and the two pulse rows never hold the same creature (rulings ▸ Thirty-sixth round 35). The values are spike S15's as Ben heard them (all but Breadcat's, whose kit is new since Revision 1945) (rulings ▸ Eighty-fourth round 7; [the finding](../2026-11-14-spike-s15-audition.md) ▸ The cast), in the kernel's units: S15's octave is `low` (pulse from C4, 36; the wave from C2, 12), and a wave creature's three levels and stage ticks are its envelope's level, way and pace. Squirrel's hits are 16, 16 and 6 256ths of a second, lengthened from 6, 6 and 2 after Ben listened (**Revision 1940 (2026-11-28):** the noise creature was called Ketchup; Ben renamed it Squirrel, and its sound is unchanged). (**Revision 37 (2026-11-14, leaf `ynf9wH`):** the program named three placeholder creatures a row, Froggy, Mimi and Moss and so on, stepped `lineup` modulo 3, and only said in a comment that it copies an `Inst` from its own cast, which did not exist.) (**Revision 1945 (2026-11-28, leaf `FBe6ZI`):** Ben moved Breadcat from the pulse to the noise family, evening the families at five each. It is appended after Squirrel, so the noise family's stored indices 0 to 3 keep their creatures; its three-drum kit is new (rates 33, 43 and 55 with lengths 20, 6 and 4), so it is the one creature S15 never heard; `crates/ldh-std/tests/it/cast_s15.rs` compares the other fourteen by name. A saved song's `lineup` is an index within a family: a pulse row saved at 3 or 4 now shows Huggy or Zoey, one saved at 5 clamps to Zoey, and a noise row's 4 is Breadcat.)
 
-**It runs.** The program above is `crates/ldh-interp/tests/it/music_app/music.ldh`, word for word but for a header comment, with thirty-five test blocks of its own after `start Begin`; ldh-interp's tests check it clean, pass its test blocks, and walk the four scenes pressing every button each gives, with and without the placement's tables (`music_app/mod.rs`). `scripts/music_s12_compare.py`, retired with S12's ROM on 2026-11-20 (git history keeps both), played spike S12's song into it through the creature view and compared it with S12's ROM by behavior: the same notes start on the same steps on the same voices in the same places over the first 61 steps and after a pause, with down, A, B, up and Start pressed on the same steps on both; the harmony sounds an octave above S12's and the bass an octave below, the cast's `low` (▸ The cast), and steps begin up to a frame apart, since `sequencer.resume` keeps the remainder of the step it paused in where S12 resets it. Where they differ by design: up and down go round the four rows here and stop at the ends in S12; A on an awake creature opens its view here and does nothing in S12; left, right and Select do nothing in S12. Every scene change clears the whole hardware map, since no scene declares a map ([question 456](11-answered-questions.md#456-how-a-seamless-starts-map-draw-is-shaped-found-2026-11-14-leaf-3677ry--ruled-2026-11-15-rulings--eighty-eighth-round-5-as-built-b-draws-nothing) (b)): about eight ticks of `loading` before any stream set, so a Select pressed in Begin's change, the first eight ticks after power-on, changes nothing. (**Revision 43 (2026-11-14, leaf `cCaLig`):** the sprites named a sheet per row, `lead.png`, `lead-hats.png` and so on, which did not exist; the art is a set of sheets per creature (`examples/music/art/`), and a parted sprite's sheet holds its first part's variants down (09 ▸ Sprite parts), so the sprites now name a sheet per family, which `python3 -I scripts/creature_art.py assemble` writes from the creatures' sheets, keeping the two poses the sprites declare and putting a clear `plain` cell before the five tricks; [question 481](11-answered-questions.md#481-the-art-is-drawn-a-sheet-per-creature-a-parted-sprite-reads-a-sheet-per-family-found-2026-11-14-leaf-ccalig--ruled-2026-11-14-rulings--eighty-sixth-round-11-a) and [question 482](11-answered-questions.md#482-the-art-draws-three-poses-the-program-declares-two-found-2026-11-14-leaf-ccalig--ruled-2026-11-14-rulings--eighty-sixth-round-13-stored-once-three-poses).) (**Revision 44 (2026-11-14, leaf `cCaLig`):** Flair's up went round four hats on every row, `(hat + 1) % 4`, so a pulse row's fourth press stored timbre 3, which `wear` and the sound both clamp to the half hat it already wore, and a drum row's third and fourth pressed nothing new; it now goes round the row's own hats, `HATS`, three, three, four and two (the interpreter's test M14).) (**Revision 45 (2026-11-14, rulings ▸ Eighty-sixth round 13, [question 482](11-answered-questions.md#482-the-art-draws-three-poses-the-program-declares-two-found-2026-11-14-leaf-ccalig--ruled-2026-11-14-rulings--eighty-sixth-round-13-stored-once-three-poses), leaf `4g19Pd`):** the sprites declared `(rest, sing)` and each actor showed `sing` while its note sounded and `rest` otherwise; they now declare `(rest, sing, change)`, the third pose every creature's sheet already drew (the interface's mouth half open between notes), and each actor keeps `shut`, the ticks of `change` still to show, set to `CLOSING` while it sings. Of the rules that read as "between notes", this is the simplest that needs no look ahead into the pattern: a short close after every note, which back-to-back notes, sounding without a gap, do not show. `python3 -I scripts/creature_art.py assemble` keeps all three poses, and the interpreter's test `a_row_half_closes_its_mouth_between_notes` plays a note into each row and watches the frames: never `rest` straight from `sing`, never `change` but after `sing`, and at most four ticks of it. The part tiles the host gives in `music_app/mod.rs` are now three poses' and count two tiles for each 8 × 16 unit a part draws in (09 ▸ Sprite parts, Revision 25): 48, 18 and 48 for the pulse rows' who, hat and trick, 48, 12 and 48 for the bass and the drums; they were two poses' 8 × 8 tiles, 32, 12 and 28 for the pulse rows, 32, 8 and 28 for the bass and 32, 8 and 26 for the drums.) (**Revision 46 (2026-11-14, rulings ▸ Eighty-sixth round 14, question 483 (b), leaf `at5QCi`):** frames now share a cell's video-memory slot where they draw the same unit (04 §7 ▸ Sprite parts, Revision 168), so the host's counts are two tiles for each slot a part draws in: 32, 14 and 32 for the pulse rows' who, hat and trick, 24, 4 and 24 for the bass and the drums; the four sprites take 112 object tiles, where a slot per cell took 192 (`python3 -I scripts/creature_art.py check examples/music/art`).)
+**It runs.** The program above is `crates/ldh-interp/tests/it/music_app/music.ldh`, word for word but for a header comment, with seventy-seven test blocks of its own after `start Begin`; ldh-interp's tests check it clean, pass its test blocks, and walk the four scenes pressing every button each gives, with and without the placement's tables (`music_app/mod.rs`). `scripts/music_s12_compare.py`, retired with S12's ROM on 2026-11-20 (git history keeps both), played spike S12's song into it through the creature view and compared it with S12's ROM by behavior: the same notes start on the same steps on the same voices in the same places over the first 61 steps and after a pause, with down, A, B, up and Start pressed on the same steps on both; the harmony sounds an octave above S12's and the bass an octave below, the cast's `low` (▸ The cast), and steps begin up to a frame apart, since `sequencer.resume` keeps the remainder of the step it paused in where S12 resets it. Where they differ by design: up and down go round the four rows here and stop at the ends in S12; A on an awake creature opens its view here and does nothing in S12; left, right and Select do nothing in S12. Every scene change clears the whole hardware map, since no scene declares a map ([question 456](11-answered-questions.md#456-how-a-seamless-starts-map-draw-is-shaped-found-2026-11-14-leaf-3677ry--ruled-2026-11-15-rulings--eighty-eighth-round-5-as-built-b-draws-nothing) (b)): about eight ticks of `loading` before any stream set, so a Select pressed in Begin's change, the first eight ticks after power-on, changes nothing. (**Revision 43 (2026-11-14, leaf `cCaLig`):** the sprites named a sheet per row, `lead.png`, `lead-hats.png` and so on, which did not exist; the art is a set of sheets per creature (`examples/music/art/`), and a parted sprite's sheet holds its first part's variants down (09 ▸ Sprite parts), so the sprites now name a sheet per family, which `python3 -I scripts/creature_art.py assemble` writes from the creatures' sheets, keeping the two poses the sprites declare and putting a clear `plain` cell before the five tricks; [question 481](11-answered-questions.md#481-the-art-is-drawn-a-sheet-per-creature-a-parted-sprite-reads-a-sheet-per-family-found-2026-11-14-leaf-ccalig--ruled-2026-11-14-rulings--eighty-sixth-round-11-a) and [question 482](11-answered-questions.md#482-the-art-draws-three-poses-the-program-declares-two-found-2026-11-14-leaf-ccalig--ruled-2026-11-14-rulings--eighty-sixth-round-13-stored-once-three-poses).) (**Revision 44 (2026-11-14, leaf `cCaLig`):** Flair's up went round four hats on every row, `(hat + 1) % 4`, so a pulse row's fourth press stored timbre 3, which `wear` and the sound both clamp to the half hat it already wore, and a drum row's third and fourth pressed nothing new; it now goes round the row's own hats, `HATS`, three, three, four and two (the interpreter's test M14).) (**Revision 45 (2026-11-14, rulings ▸ Eighty-sixth round 13, [question 482](11-answered-questions.md#482-the-art-draws-three-poses-the-program-declares-two-found-2026-11-14-leaf-ccalig--ruled-2026-11-14-rulings--eighty-sixth-round-13-stored-once-three-poses), leaf `4g19Pd`):** the sprites declared `(rest, sing)` and each actor showed `sing` while its note sounded and `rest` otherwise; they now declare `(rest, sing, change)`, the third pose every creature's sheet already drew (the interface's mouth half open between notes), and each actor keeps `shut`, the ticks of `change` still to show, set to `CLOSING` while it sings. Of the rules that read as "between notes", this is the simplest that needs no look ahead into the pattern: a short close after every note, which back-to-back notes, sounding without a gap, do not show. `python3 -I scripts/creature_art.py assemble` keeps all three poses, and the interpreter's test `a_row_half_closes_its_mouth_between_notes` plays a note into each row and watches the frames: never `rest` straight from `sing`, never `change` but after `sing`, and at most four ticks of it. The part tiles the host gives in `music_app/mod.rs` are now three poses' and count two tiles for each 8 × 16 unit a part draws in (09 ▸ Sprite parts, Revision 25): 48, 18 and 48 for the pulse rows' who, hat and trick, 48, 12 and 48 for the bass and the drums; they were two poses' 8 × 8 tiles, 32, 12 and 28 for the pulse rows, 32, 8 and 28 for the bass and 32, 8 and 26 for the drums.) (**Revision 46 (2026-11-14, rulings ▸ Eighty-sixth round 14, question 483 (b), leaf `at5QCi`):** frames now share a cell's video-memory slot where they draw the same unit (04 §7 ▸ Sprite parts, Revision 168), so the host's counts are two tiles for each slot a part draws in: 32, 14 and 32 for the pulse rows' who, hat and trick, 24, 4 and 24 for the bass and the drums; the four sprites take 112 object tiles, where a slot per cell took 192 (`python3 -I scripts/creature_art.py check examples/music/art`).)
 
 ## The module, `std.sound`
 
@@ -2033,7 +2134,7 @@ The bodies were taken from this part's code blocks by a scratch script and run t
 
 > **Note (2026-11-26, Ben's clarification, leaf `noteedit2`; the same feature, a covered step).** A on a step that a longer note covers, and that is not the note's first step, does nothing: it drops no note, clips or replaces nothing, moves nothing and sounds nothing (it used to drop a new note there and cut the covering one short, since the app asked whether the step itself held a note). A held there, though, takes hold of the covering note: left and right move its **end** (right a step later, left a step sooner, one step long at the least, never past the next note or the bar's last step) and up and down move it along the scale with `place` going with it, while the cursor's step and the note's start stay where they are; the cursor may end up past a shortened note's last step, and A keeps editing that same note. The app remembers which note A took hold of in a new top-level `grab`, the note's first step plus 1 (0: none), set on the keydown from `cover` (a new note: its own step; a note's first step: that note; a covered step: the covering note's start), cleared when A comes up or the creature view closes, and at a turn of pattern; `editing`, `stretch` and `slide` read it instead of the track's `rec`, which is set only when a note sounds. The pattern is claimed (made the song's own, `claim`) by the first edit through a covered step, not by A alone, so `editing` reads the pattern heard (`source`). The only audible edit is up and down (the note sounds at its new place, as on a first step); right, left and A itself are silent. Because `rec` is now set with the cursor off the note's first step, the app calls `hold` only while playing: paused, `hold` would have grown a note shortened to end at the cursor, and paused it had no other use once the arrows own the length. M18 changed: its note from step 14 covers step 15, so it now takes the note out there with B before dropping a new one. No kernel member changed. Tests: the app's M28 to M35, run on the ROM by `prerelease_the_music_app_passes_on_both`.
 
-> **Note (2026-11-26, leaf `0pGDRz`; [the music app's interface](../2026-11-10-music-app-interface.md) ▸ Starting up, The buttons and The screens).** The app has four song slots and the focused-row buttons of Options, Chooser and Flair. **Slots.** `save(n)` writes every `saved` var as one record in slot `n`, so there is no per-var slot; the app adds a `saved` `slot` (0 to 3, the slot in use) beside `piece`, declares `save_slots: 5` (stride 1,634 bytes; the derived count is 6 and would move every slot but the first if the saved set changed) and uses slots 0 to 3 for songs and slot 4, `MEMORY`, for the memory of the last slot used: only its `slot` is read, at power-on (`Begin`: `restore(MEMORY)`, then `open_slot` of that slot, or of slot 0 where there is no memory). A song's record is 1,222 bytes (`piece` 1,211 with its tag and length, `slot` 5, the end tag 2), well under the stride. `open_slot(n)` restores slot `n` or, where it holds no save, builds the default song (`defaults`: empty, C major, 120, Froggy leading and Big Miss Amelia in harmony; it sets every row's creature, not just the harmony's, which `Begin`'s first-start code had left to the zeros) and then rewinds to pattern 1, step 1, keeping the clock stopped. Slot row, right or left: `change_slot` saves the song in hand into its slot, moves `slot` round the four, saves `MEMORY` (which also writes `piece` into slot 4, unread), opens the new slot and resumes the clock if it was playing; Start's pause saves into `slot` where it saved slot 0. An edit not yet saved by a pause or a slot change is lost at power-off, as before. **Buttons.** A top-level `focus` is the row the arrows are on, reset where each scene starts (0 in Options and Flair, the picked row in Chooser). Options: up and down pick among slot, key, scale, tempo (round the four); left and right change that row (the slot, the key round the twelve, the scale round its four, the tempo within the thirteen). Chooser: up and down pick a row (round the four), left and right step its creature back and forward in its family (`prev_of`, `next_of`; the two pulse rows still never share one); `pick` stays, and the scene still shows only the picked row's creature. Flair: up and down pick the who, hat or trick row (round the three), A steps its choice forward and B back, and left and right turn the pattern as in the band view (`shift`). Flair's hat and trick are read from the pattern heard (`source`) and no longer held in scene fields, so a pattern nobody changed steps from what it plays. **A bug fixed on the way:** `wear` read the pattern shown, and an untouched pattern's own part holds defaults, so the band showed a plain hat and trick on a pattern that plays another's flair; it reads `source` now (M53). **Changed tests:** M11 and M14 (Flair's up, right and B-to-leave became down, A and Select), M12 (Options' arrows now need the row picked first). New: M41 to M53, on both executors by `prerelease_the_music_app_passes_on_both` (three read `has_save`, which runs on the interpreter alone, so they were rewritten to check what a slot restores). The save's reach is unmeasured: `change_slot` runs `save`, `save` and `restore` in one tick, each over 1.2 KB. Not built: the slot and scale rows' drawing, the focus cursor and the chooser's four rows (the screens leaf); Options still draws only the key and the tempo.
+> **Note (2026-11-26, leaf `0pGDRz`; [the music app's interface](../2026-11-10-music-app-interface.md) ▸ Starting up, The buttons and The screens).** The app has four song slots and the focused-row buttons of Options, Chooser and Flair. **Slots.** `save(n)` writes every `saved` var as one record in slot `n`, so there is no per-var slot; the app adds a `saved` `slot` (0 to 3, the slot in use) beside `piece`, declares `save_slots: 5` (stride 1,634 bytes; the derived count is 6 and would move every slot but the first if the saved set changed) and uses slots 0 to 3 for songs and slot 4, `MEMORY`, for the memory of the last slot used: only its `slot` is read, at power-on (`Begin`: `restore(MEMORY)`, then `open_slot` of that slot, or of slot 0 where there is no memory). A song's record is 1,222 bytes (`piece` 1,211 with its tag and length, `slot` 5, the end tag 2), well under the stride. `open_slot(n)` restores slot `n` or, where it holds no save, builds the default song (`defaults`: empty, C major, 120, Froggy leading and Big Miss Amelia in harmony; it sets every row's creature, not just the harmony's, which `Begin`'s first-start code had left to the zeros) and then rewinds to pattern 1, step 1, keeping the clock stopped. Slot row, right or left: `change_slot` saves the song in hand into its slot, moves `slot` round the four, saves `MEMORY` (which also writes `piece` into slot 4, unread), opens the new slot and resumes the clock if it was playing; Start's pause saves into `slot` where it saved slot 0. An edit not yet saved by a pause or a slot change is lost at power-off, as before. **Buttons.** A top-level `focus` is the row the arrows are on, reset where each scene starts (0 in Options and Flair, the picked row in Chooser). Options: up and down pick among slot, key, scale, tempo (round the four); left and right change that row (the slot, the key round the twelve, the scale round its four, the tempo within the thirteen). Chooser: up and down pick a row (round the four), left and right step its creature back and forward in its family (`prev_of`, `next_of`; the two pulse rows still never share one); `pick` stays, and the scene still shows only the picked row's creature. Flair: up and down pick the who, hat or trick row (round the three), A steps its choice forward and B back, and left and right turn the pattern as in the band view (`shift`). Flair's hat and trick are read from the pattern heard (`source`) and no longer held in scene fields, so a pattern nobody changed steps from what it plays. **A bug fixed on the way:** `wear` read the pattern shown, and an untouched pattern's own part holds defaults, so the band showed a plain hat and trick on a pattern that plays another's flair; it reads `source` now (M53). **Changed tests:** M11 and M14 (Flair's up, right and B-to-leave became down, A and Select), M12 (Options' arrows now need the row picked first). New: M41 to M53, on both executors by `prerelease_the_music_app_passes_on_both` (three read `has_save`, which runs on the interpreter alone, so they were rewritten to check what a slot restores). The save's reach is unmeasured: `change_slot` runs `save`, `save` and `restore` in one tick, each over 1.2 KB. Not built: the slot and scale rows' drawing, the focus cursor and the chooser's four rows (the screens leaf); Options still draws only the key and the tempo. **Corrected 2026-11-29 (leaf `zf5I2a`):** the button map above was the tabbed screens' former one. Chooser and Options now start with the tab bar focused (their rows start at 0 below it); A on a Band row opens Flair, whose rows are hat and trick with left/right changing them, A stepping forward and B leaving for the Band tab; left and right in Flair no longer turn the pattern.
 
 > **Revision 1950 (2026-11-29, leaf `SvdQuG`; [the second playtest](../2026-11-28-music-app-playtest-2.md) ▸ Decisions 2).** The app plays a song as well as a pattern, and its song is twelve patterns rather than eight. **The mode.** A top-level `mode` is 0 pattern loop or 1 song loop, and a top-level `play_mark` is the band view's focus on the Play mark: Up from the first row and Down from the last pick it, and A on it toggles `mode` (M62). In song mode `run` compares the tick before's step with the bar's last (`last + 1 == sequencer.bar(clock.size)`, since `Clock.size` 0 is sixteen) and turns to the next pattern at the bar's first tick, round the twelve; a pattern left or right asked for still plays that bar, and the next bar goes on from it (M63, M64). An untouched pattern still plays `source`, the pattern it was arrived at from. **The song and the save.** `Song` stays the eight-pattern record a save from before the change holds, so `piece` kept its type and its save tag, and `later: Pattern[4] saved` holds patterns 9 to 12; an old slot restores its key, tempo, lineup, instruments and first eight patterns, and the patterns past the eighth open untouched (M66; `a_save_from_before_twelve_patterns_restores_its_scale_and_notes` runs an eight-pattern program's save through the app). Every edit branches on `shown < 8` so a part is read and written in the half that holds it. `save_slots: 4` is three songs (slots 0 to 2) and the memory (3); a slot's records are 1,790 bytes, 2,044 apart in the first bank. **Sixteen patterns do not fit.** A 16-pattern song is 2,339 bytes, its record with `slot` 2,354, and four slots in the first 8 KiB bank are 2,044 apart; `sram: 32768` does not help, since question 771's ruling (a) lays every slot in the first bank. The playtest's fallback, twelve patterns with three songs in 8 KB, is what is built; sixteen wants question 771 (b), the save code switching RAM banks across a slot, which is `ldh-gb saves.asm` and `ldh-ir sav.rs` and a leaf of its own. **The banner.** Twelve dots in two rows of six (x 7 to 12; patterns 1 to 6 above and 7 to 12 below; the shown dot large, an own one medium, an untouched one small), the Play mark at x 16 (dim in pattern loop, plain in song mode) with the focus cursor at x 15, and the pattern number at x 18 and 19: each digit one 8-pixel column in the 20 px Jersey face (`numerals-20`, cut to one column and shifted by its bearing), tens at 18 and units at 19, blank under ten, in both views. The scene's tiles are 220 of its 230: the numerals cost 18 (was 27), three single-row dots replace the six half-dots, and the dim mark and its cursor are 3; Flair's banner numeral is the same face, 230 of its 255. `music_ui.py`, `music_screens.py`, `ui.ldh` and `flair.ldh` carry it. **Tests.** M3, M9, M14, M22, M36, M40, M50, M55 and M61 changed where the mark or the twelve patterns moved their expectations; new M62 to M66. The app is 66 tests on both executors.
 >

@@ -1,6 +1,8 @@
 """The music app's other three screens' background tiles: a tileset, a starting map and the tables
 the drawing indexes them by for each of the chooser, flair and the song's options, from the
-mockup's rules, the real creatures' chooser pictures and examples/music/fonts/.
+mockup's rules, the real creatures' chooser pictures and examples/music/fonts/. The chooser and the
+options start with the same 16 px SONG/BAND tab bar (the selected tab inverse), and flair with a
+Back bar, all of them in the rows the old title banners used.
 
   python3 -I -B scripts/music_screens.py write OUT_DIR   writes OUT_DIR/art/{pick,flair,opts}.pixels and OUT_DIR/{pick,flair,opts}.ldh
   python3 -I -B scripts/music_screens.py check OUT_DIR   fails if a file differs from what write makes
@@ -86,38 +88,70 @@ class Screen:
     def word(self, text, ground=LIGHT, ink=DARK, left=0):
         return [self.add(t, f"word {text}") for t in ink_run(self.labels, text, left, ground, ink)]
 
-    def title(self, text):
-        """Two-row words of the names face on the dark banner, from the left, each glyph as wide as
-        its ink and two pixels apart, so the word is set as the mockup sets it and cut into tiles."""
-        strip = [[BLACK] * 160 for _ in range(16)]
-        x = 0
+    def banner_word(self, text, x0, inverse=False, place=True):
+        """A two-row word of the names face at pixel x0, light on the dark bar or its inverse; the
+        tiles it takes, each column's top then bottom. `place` puts it in the starting map."""
+        ink, ground = (DARK, LIGHT) if inverse else (LIGHT, BLACK)
+        start, off = x0 // 8, x0 % 8
+        cells, width = [], 0
         for ch in text:
             if ch == " ":
-                x += 6
+                width += 6
                 continue
             cols = self.names[ch]
             cell = [[cols[x8 // 8][y // 8][y % 8][x8 % 8] for x8 in range(8 * len(cols))] for y in range(16)]
             inked = [c for c in range(8 * len(cols)) if any(cell[y][c] == LIGHT for y in range(16))]
-            left, right = inked[0], inked[-1]
+            cells.append((cell, inked[0], inked[-1]))
+            width += inked[-1] - inked[0] + 3
+        width = width - 3 if cells else 0
+        span = -(-(off + width) // 8)
+        strip = [[ground] * (8 * span) for _ in range(16)]
+        x = off
+        for cell, left, right in cells:
             for c in range(left, right + 1):
                 for y in range(16):
-                    strip[y][x + c - left] = cell[y][c]
+                    strip[y][x + c - left] = ink if cell[y][c] == LIGHT else ground
             x += right - left + 3
-        for t in range(-(-x // 8)):
-            self.put(t, 0, self.add([row[8 * t:8 * t + 8] for row in strip[:8]], f"name {text} {t} top"))
-            self.put(t, 1, self.add([row[8 * t:8 * t + 8] for row in strip[8:]], f"name {text} {t} bottom"))
-        for y in (0, 1):
-            for i in range(20):
-                if self.grid[y][i] == 0:
-                    self.grid[y][i] = self.bar
+        ids = []
+        for t in range(span):
+            top = [row[8 * t:8 * t + 8] for row in strip[:8]]
+            bottom = [row[8 * t:8 * t + 8] for row in strip[8:]]
+            ids.append(self.add(top, f"tab {text} {'inverse' if inverse else 'plain'} {t} top"))
+            ids.append(self.add(bottom, f"tab {text} {'inverse' if inverse else 'plain'} {t} bottom"))
+            if place:
+                self.put(start + t, 0, ids[-2])
+                self.put(start + t, 1, ids[-1])
+        return ids
 
-    def frame(self, dividers=True, bar_row=None):
+    def tabs(self, selected):
+        """The 16 px tab bar: SONG and BAND, half the bar each, the selected one inverse."""
+        for x in range(20):
+            for y in (0, 1):
+                self.put(x, y, 0 if x // 10 == selected else self.bar)
+        for i, text in enumerate(("SONG", "BAND")):
+            for inverse in (False, True):
+                ids = self.banner_word(text, 20 + 80 * i, inverse, place=(inverse == (i == selected)))
+                self.table("TAB_" + text + ("_SEL" if inverse else ""), ids,
+                           f"the {text.lower()} tab's word, each column's top then bottom")
+
+    def back(self):
+        """Flair's 16 px Back bar: its word, plain and inverse, at the left of the bar."""
+        for x in range(20):
+            for y in (0, 1):
+                self.put(x, y, self.bar)
+        for inverse in (False, True):
+            ids = self.banner_word("BACK", 12, inverse, place=not inverse)
+            self.table("BACK" + ("_SEL" if inverse else ""), ids,
+                       "the Back bar's word, each column's top then bottom, focused or not")
+        self.scalar("BACK_X", 1, "where the Back bar's word starts")
+
+    def frame(self, dividers=True, bar_row=None, rows=4):
         """The banner's dark rows, and the four rows' rules: each row's bottom tile row, with a
         divider in its fifth column"""
         for x in range(20):
             for y in (0, 1):
                 self.put(x, y, self.bar)
-        for r in range(4):
+        for r in range(rows):
             for t in range(4):
                 for x in range(20):
                     y = 2 + 4 * r + t
@@ -295,7 +329,7 @@ NAMES = ui.CREATURE_NAMES
 def chooser():
     s = Screen("P", "ptiles", "chmap", "pick")
     s.frame()
-    s.title("PICK YOUR BAND")
+    s.tabs(1)
     voices = [s.add(ui.over(ui.blank(), pic, DARK), "voice glyph") for pic in ui.VOICES]
     xs = []
     for r, role in enumerate(ui.ROLES):
@@ -320,20 +354,19 @@ def chooser():
 
 def flair():
     s = Screen("F", "ftiles", "flmap", "flair")
-    s.frame(bar_row=3)
-    s.title("FLAIR")
+    s.frame(bar_row=2, rows=3)
+    s.back()
     s.numerals()
     voices = [s.add(ui.over(ui.blank(), pic, DARK), "voice glyph") for pic in ui.VOICES]
     s.table("VOICE", voices, "a row's voice glyph, the bar's first cell")
-    s.words_table("NAME", NAMES, "who it is: a creature's name in the labels face, in the cast's order")
     hat_len = s.words_table("HATNAME", HATS, "a hat's name, the pulse's three, the wave's four and the noise's two", left=3)
     trick_len = s.words_table("TRICKNAME", TRICKS, "a trick's name, in the kernel's Trick order", left=3)
     hat_word = s.word("HAT", ink=BLACK)
     trick_word = s.word("TRICK", ink=BLACK)
     bar_word = s.word("BAR", ink=BLACK)
-    for r, word in [(1, hat_word), (2, trick_word)]:
+    for r, word in [(0, hat_word), (1, trick_word)]:
         s.run(word, 5, 2 + 4 * r)
-    s.run(bar_word, 1, 2 + 4 * 3 + 1)
+    s.run(bar_word, 1, 2 + 4 * 2 + 1)
     s.scalar("HAT_X", 5 + len(hat_word), "where the hat's name starts")
     s.scalar("TRICK_X", 5 + len(trick_word), "and the trick's")
     assert s.tables[-1] and 5 + len(hat_word) + max(hat_len) <= 20
@@ -359,7 +392,7 @@ def flair():
 def options():
     s = Screen("O", "otiles", "opmap", "opts")
     s.frame()
-    s.title("THE SONG")
+    s.tabs(0)
     song = s.word("SONG", ink=BLACK)
     s.run(song, 5, 2)
     s.scalar("SLOT_X", 5 + len(song), "where the slot's number is, in the first row's title")
