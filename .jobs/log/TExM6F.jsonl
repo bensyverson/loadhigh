@@ -9727,3 +9727,4 @@
 {"v":1,"rep":"TExM6F","seq":9727,"ts":1795995066086,"actor":"claude","type":"done","task":"Ds2ieE","data":{"cascade":false,"was_status":"available"}}
 {"v":1,"rep":"TExM6F","seq":9728,"ts":1795995168169,"actor":"claude","type":"noted","task":"Ds2ieE","data":{"text":"Correction: the commit on main is fd163955, not the 7c8dd9a9 the note above names (that hash was written before the commit existed; handoff 95 has the right one)."}}
 {"v":1,"rep":"TExM6F","seq":9729,"ts":1795995926273,"actor":"claude","type":"claimed","task":"q0fn4I","data":{"duration":"2h","expires_at":1796003126}}
+{"v":1,"rep":"TExM6F","seq":9730,"ts":1795996166950,"actor":"fonts-agent","type":"claimed","task":"0XQYsM","data":{"duration":"2h","expires_at":1796003366}}
