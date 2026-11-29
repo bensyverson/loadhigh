@@ -471,6 +471,32 @@ fn choosers_right_waits_for_loading_and_its_look_for_the_stream() {
     assert!(!looks["lead"].pending);
 }
 
+/// Leaf a5SD72: a creature change streams its parts for several ticks, and
+/// the frame belongs to the song (playtest decision 1), so the picture
+/// yields: while any part is `pending` a tick looks at no cell, and the
+/// cells it owed are drawn once the stream has landed.
+#[test]
+fn a_tick_draws_nothing_while_a_portraits_parts_are_pending() {
+    let files = files();
+    let checked = check(&files);
+    let mut w = Walk::new(&checked, Some(placement()));
+    w.settle();
+    w.press(Button::Select);
+    w.settle();
+    w.press(Button::Down);
+    w.press(Button::Right);
+    assert!(w.pending("lead"), "row 0's creature changed: 40 tiles");
+    let mut ticks = 0;
+    while w.pending("lead") && ticks < 40 {
+        w.tick(1);
+        ticks += 1;
+        assert_eq!(w.var("wrote"), 0, "the picture yields, tick {ticks}");
+    }
+    assert!(ticks < 40, "the stream lands");
+    w.tick(1);
+    assert!(w.var("wrote") > 0, "and the row is drawn once it has");
+}
+
 /// Each row shows `change`, the mouth half open, for `CLOSING` ticks after
 /// its note ends (05 ▸ What it looks like in a program, Revision 45): sing,
 /// then change, then rest or the next note's sing; never rest straight

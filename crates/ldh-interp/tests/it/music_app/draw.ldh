@@ -5,8 +5,8 @@
 // The band plays at 120 bpm on the ROM only while every tick fits a frame, and the program's own tick
 // takes most of one (project/2026-11-26-music-tick-cost.md, 2026-11-28-music-app-playtest-2.md), so the
 // picture spends only what the sequencer leaves: `draw_budget` is the one budget draw.ldh and
-// screens.ldh spend, zero on a tick that starts notes, the calm rate while the song plays, and fast
-// while it is paused. A cell is decided once and written once, and only if it differs from `seen`, the
+// screens.ldh spend, zero on a tick that starts notes and while a look's tiles are landing, the calm
+// rate while the song plays, and fast while it is paused. A cell is decided once and written once, and only if it differs from `seen`, the
 // tile number each map cell shows; nothing is looked at twice, because each kind of piece keeps the
 // place it stopped, and the tick that ran out of room goes on from there. `watch` finds what changed
 // since its last look and marks the smallest piece that holds it:
@@ -94,11 +94,17 @@ var hw: u8 = 0                               // the creature view's header row: 
 var hr: u8 = 0
 var hc: u8 = 0
 var hcost: u8 = 0
+var landing: bool = false                    // a scene started or a row changed: its label's tiles may still be streaming, and the picture yields until they have
 
 fn playhead() -> u8 { return if clock.playing { clock.at } else { clock.step } }
 
+fn awaiting() -> bool {                      // a scene is loading, or a portrait's parts are still landing. `pending` walks a sprite's parts (206 M), so it is asked only while `landing` may hold
+  return loading || lead.pending || harmony.pending || bass.pending || drums.pending
+}
+
 fn draw_budget() -> u8 {                     // the cells this tick may write: the song first, then the picture. draw.ldh and screens.ldh share it
   if !clock.playing { return FAST_WRITES }   // paused, nothing is playing to keep in time
+  if landing { return 0 }                    // a look's tiles are still landing, and the stream has the frame
   var singers: u8 = 0
   if tracks[0].note != 0 { singers += 1 }
   if tracks[1].note != 0 { singers += 1 }

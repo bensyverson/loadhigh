@@ -538,6 +538,7 @@ proc wear(i: u8) {                           // row i shows who plays it and the
   var pt = piece.patterns[0].parts[0]
   if source < 8 { pt = piece.patterns[source].parts[i & 3] } else { pt = later[source - 8].parts[i & 3] }
   let who = piece.lineup[i & 3]
+  landing = true                             // its parts may stream: the picture yields until they have
   match i & 3 {
     0 => { wear_lead(who, pt) }
     1 => { wear_harmony(who, pt) }
@@ -646,6 +647,9 @@ proc run() {                                 // every scene, every tick: the son
   } else if wearing != 0 {
     wear(wearing - 1)
     wearing = if wearing == 4 { 0 } else { wearing + 1 }
+  }
+  if landing {                               // a look is streaming: the picture yields until it has landed
+    if !awaiting() { landing = false }
   }
 }
 
@@ -822,6 +826,7 @@ scene Stage {
   spawn Harmony(pos: (0, 48))
   spawn Bass(pos: (0, 80))
   spawn Drums(pos: (0, 112))
+  landing = true                             // a new scene's look may stream: the picture yields until it lands
   wait until !loading
   for part in 0..4 {                         // the map the scene starts with is drawn in, a quarter a tick
     start_drawing(part)
@@ -908,6 +913,7 @@ scene Chooser {
   spawn Harmony(pos: (0, 48))
   spawn Bass(pos: (0, 80))
   spawn Drums(pos: (0, 112))
+  landing = true                             // a new scene's look may stream: the picture yields until it lands
   wait until !loading
   begin(15)
   drawn = true
@@ -992,6 +998,7 @@ scene Flair {
   bar = false
   focus = 0                                  // the hat row
   show(pick)
+  landing = true                             // a new scene's look may stream: the picture yields until it lands
   wait until !loading
   seen_shown = shown
   seen_source = source
