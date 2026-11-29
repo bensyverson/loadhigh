@@ -455,16 +455,15 @@ fn choosers_right_waits_for_loading_and_its_look_for_the_stream() {
     assert_eq!(w.look("lead", "who"), "sophia");
     let looks = &w.stream().sprites;
     assert!(looks["lead"].pending);
-    // The press's two ticks and two more stream 28 of the 40 tiles at 7
-    // a tick (frames share a cell's slots, 04 §7 ▸ Sprite parts, Revision
-    // 168), the chooser's own redraw (the name, the marks and the other
-    // pulse row's candidates, a few cells a tick) takes queue room the
-    // stream shares, so the rest lands up to three ticks later.
+    // The parts stream takes one unit, two tiles, a tick (04 §7 ▸ Sprite
+    // parts, Revision 1965: the room is two units and `parts_limit` is 1),
+    // so the press's 40 tiles take 20 ticks, shared with the chooser's own
+    // redraw (the name, the marks and the other pulse row's candidates).
     w.tick(2);
     let looks = &w.stream().sprites;
-    assert!(looks["lead"].pending, "40 tiles at 7 a tick take 6 ticks");
+    assert!(looks["lead"].pending, "40 tiles at a unit a tick take 20 ticks");
     let n = w.settle();
-    assert!((1..=3).contains(&n), "40 tiles at 7 a tick: 4 + {n}");
+    assert_eq!(n, 16, "40 tiles at a unit (two) a tick: 4 + {n} is 20");
     let looks = &w.stream().sprites;
     assert!(!looks["lead"].pending);
 }

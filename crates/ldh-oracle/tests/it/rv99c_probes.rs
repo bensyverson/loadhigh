@@ -105,6 +105,11 @@ scene V {
 start S
 ";
 
+/// The ticks the run is held to: U's 40-tile trick is 20 units, one a
+/// tick, and V is entered at tick 61; 75 leaves V's display-off first tick
+/// and its look set, and the final reads settle.
+const TICKS: u32 = 75;
+
 /// The app's three-sprite program with the scenes above.
 fn source() -> String {
     let base = parts_banks::source();
@@ -187,13 +192,13 @@ fn rv99_f8_a_banked_cut_and_seamless_change_keep_the_banks() {
     let mut before: Option<Vec<u8>> = None;
     let mut in_scene = 0u32;
     let mut blanks = 0;
-    for tick in 1..=40u32 {
+    for tick in 1..=TICKS {
         interp.tick(&[]).unwrap();
         let want = interp.frame(&art);
-        if let Some(b) = &before {
-            if *b != want.shades {
-                changed += 1;
-            }
+        if let Some(b) = &before
+            && *b != want.shades
+        {
+            changed += 1;
         }
         before = Some(want.shades.clone());
         in_scene = if scenes.last().map(String::as_str) == Some(interp.scene()) {
@@ -207,10 +212,10 @@ fn rv99_f8_a_banked_cut_and_seamless_change_keep_the_banks() {
         // after a display-off one (gotchas 2026-11-19 and 2026-11-24): the
         // compared ticks are the ones at least three into S, T and U, and
         // V is covered byte for byte by the slot check at the end.
-        // U's `goto V` is at tick 23, and the VBlank after a `goto`'s tick
-        // turns the LCD off, so tick 23's frame is the cut's blank one; V's
-        // own first ticks are display-off too. Ticks 1 to 22 are the cut
-        // into T, T's assignment, the seamless start and U's stream.
+        // Ticks 1 to 22 are the cut into T, T's assignment, the seamless
+        // start and U's stream; U's `goto V` is at tick 61 with the stream's
+        // one unit a tick (04 §7 ▸ Sprite parts, Revision 1964), and V's
+        // first ticks are display-off, so `TICKS` 75 runs past them all.
         if in_scene < 3 || tick > 22 {
             continue;
         }
@@ -260,7 +265,7 @@ fn rv99_f8_a_banked_cut_and_seamless_change_keep_the_banks() {
         &mut serve,
         &rplan,
         &Input {
-            ticks: 40,
+            ticks: TICKS,
             keys: Vec::new(),
             pokes: Vec::new(),
         },
