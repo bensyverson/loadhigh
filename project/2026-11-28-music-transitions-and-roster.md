@@ -65,7 +65,9 @@ on `4706ae0e`:
 
 - `prerelease_timing_every_screen_transition_keeps_a_heavy_song_in_time` drives every distinct exit
   on the eight-note song (Stage>Chooser, Chooser>Flair, Flair>Options, Options>Stage, and back with
-  A) in one run, one 300-frame window per press, and names the transitions that lost a frame.
+  A) in one run, one 300-frame window per press, and names the transitions that lost a frame. On
+  `70accf97` it reads Chooser>Flair 1, Flair>Options 1, Options>Stage 12, Chooser>Stage 8; the
+  entries that lost frames are the ones whose new scene holds sprites the old scene did not.
 - `prerelease_timing_a_band_member_change_in_a_row_keeps_time` presses RIGHT on each row and LEFT
   back over 800 frames.
 
@@ -75,6 +77,5 @@ Run either with:
 LDH_GBCLI=/opt/homebrew/bin/gbcli cargo test -p ldh --test it music_ticks_rom::prerelease_timing_ -- --ignored --nocapture
 ```
 
-The checks in `5/5/5`'s roster move (leaf `FBe6ZI`) and the map diagnostics of leaf `fZS6vu` are
-the other work in flight from this session; the six-drum editor is `JRFIV2`, the tabbed screens
-`zf5I2a`.
+The roster move (leaf `FBe6ZI`) and the map diagnostics of leaf `fZS6vu` are the other work in
+flight from this session; the six-drum editor is `JRFIV2`, the tabbed screens `zf5I2a`.
