@@ -123,8 +123,54 @@ fn prerelease_a_note_on_every_step_plays_a_tick_every_frame() {
     a_tick_every_frame("dense", &game);
 }
 
+/// Leaf aa7qmm: eight notes a row (a note every two steps) and a pattern
+/// turn. RIGHT while playing queues a pattern at the bar end; the press and
+/// the turn must draw inside the frame the sequencer leaves, and the step
+/// clock must keep a tick a frame. The pattern it turns to is untouched and
+/// plays its source, so nothing in the band changed.
+#[test]
+#[ignore = "pre-release: builds the music app and runs 420 frames of gbcli (about 3.5 s); green since leaf aa7qmm (6 lagging frames of 11 before)"]
+fn prerelease_an_eight_note_song_turns_a_pattern_without_a_lag_frame() {
+    let dir = work("eight-turn");
+    let game = composed_app(&dir, [2, 2, 2, 2]);
+    a_tick_every_frame_with("eight-turn", &game, &["RIGHT@0", "-RIGHT@3"]);
+}
+
+/// Leaf aa7qmm: B held for 40 frames in the creature view over a song with
+/// notes: it empties the step under the playhead and must do nothing on a
+/// step that has none, drawing only the cells it changed, one tick's budget
+/// at a time. The view is opened first so the hold is the clearing, not the
+/// band view's sit-out.
+#[test]
+#[ignore = "pre-release: builds the music app and runs 420 frames of gbcli (about 3.5 s); green since leaf aa7qmm (16 lagging frames of 80 before)"]
+fn prerelease_an_eight_note_song_holds_b_without_a_lag_frame() {
+    let dir = work("eight-hold");
+    let game = composed_app(&dir, [2, 2, 2, 2]);
+    a_tick_every_frame_with("eight-hold", &game, &["A@0", "-A@2", "B@60", "-B@100"]);
+}
+
+/// Leaf aa7qmm: SELECT into the Chooser, whose own tileset streams behind
+/// the change while its rows are painted: the paint spends the same playing
+/// budget the band does. The change's remaining lag frames are the kernel's
+/// seamless map draw (`SeamDraw` queues 18 rows, 10k M, in one tick), not
+/// the app's drawing: this stays red until that is paced (leaf filed from
+/// aa7qmm).
+#[test]
+#[ignore = "pre-release: builds the music app and runs 420 frames of gbcli (about 3.5 s); red on the seamless map draw (2 lagging frames; 18 of 80 before aa7qmm)"]
+fn prerelease_an_eight_note_song_changes_scene_without_a_lag_frame() {
+    let dir = work("eight-scene");
+    let game = composed_app(&dir, [2, 2, 2, 2]);
+    a_tick_every_frame_with("eight-scene", &game, &["SELECT@0", "-SELECT@3"]);
+}
+
 /// Builds `game` and holds the ROM to a tick a frame from frame `SETTLE`.
 fn a_tick_every_frame(name: &str, game: &Path) {
+    a_tick_every_frame_with(name, game, &[]);
+}
+
+/// Builds `game` and holds the ROM to a tick a frame from frame `SETTLE`,
+/// with `keys` pressed on the measured run (`K@N -K@N`).
+fn a_tick_every_frame_with(name: &str, game: &Path, keys: &[&str]) {
     let Some(bin) = gbcli() else {
         eprintln!("skipped: no gbcli (set LDH_GBCLI)");
         return;
@@ -154,18 +200,20 @@ fn a_tick_every_frame(name: &str, game: &Path) {
         &[&name, "--frames", &SETTLE.to_string(), "--read", &ticks],
     );
     let before = settled["reads"][0]["value"].as_u64().unwrap();
-    let measured = run(
-        &bin,
-        &dir,
-        "m",
-        &[
-            "--frames",
-            &MEASURED.to_string(),
-            "--frame-budget",
-            "--read",
-            &ticks,
-        ],
-    );
+    let frames = MEASURED.to_string();
+    let mut args: Vec<String> = vec![
+        "--frames".into(),
+        frames,
+        "--frame-budget".into(),
+        "--read".into(),
+        ticks.clone(),
+    ];
+    if !keys.is_empty() {
+        args.push("--keys".into());
+        args.push(keys.join(" "));
+    }
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    let measured = run(&bin, &dir, "m", &args);
     let after = measured["reads"][0]["value"].as_u64().unwrap();
     let frames = measured["frame_budget"]["frames"].as_array().unwrap();
     let lagging = frames

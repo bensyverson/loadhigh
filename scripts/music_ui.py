@@ -126,7 +126,7 @@ def band_reaches():
     cells = set()
     for ty in range(4):
         rule = int(ty == 3)
-        for bg in range(3):
+        for bg in range(2):
             cells.add((rule, bg, 0))
             for top in range(2, 30, 2):
                 if top >> 3 == ty:
@@ -137,7 +137,6 @@ def band_reaches():
             if ty >= 1:
                 cells.update({band_canon(rule, bg, 17), band_canon(rule, bg, 18)})
     return cells
-
 
 def band_cell(bg, rule, content):
     tile = blank(MID if bg == BG_LIT else LIGHT)
@@ -151,6 +150,16 @@ def band_cell(bg, rule, content):
     elif content >= 17:
         paint(tile, 2, 2, 4, 4, MID if content == 18 else BLACK)
     return tile
+
+
+def barred(tile):
+    """The same cell with the playhead's 2 px bar across its top: one tile a step, so a move is two cells."""
+    out = [row[:] for row in tile]
+    for y in range(2):
+        for x in range(8):
+            out[y][x] = DARK
+    return out
+
 
 
 # ---- the creature view's roll: a cell is a step wide and a note row tall ---------------------
@@ -258,14 +267,23 @@ def build():
         for bg in range(4):
             for c in range(32):
                 cell = band_canon(rule, bg, c)
-                made = bg < 3 and c < BAND_CONTENTS and cell in reached
+                made = bg < 2 and c < BAND_CONTENTS and cell in reached   # bg 2 was the playhead's tint; the bar is a tile of its own now
                 g["band"].append(t.add(band_cell(cell[1], cell[0], cell[2]), f"band bg{cell[1]} rule{cell[0]} content{cell[2]}") if made else 0)
     g["creature"] = [t.add(creature_cell(bg, beat, p), f"creature bg{bg} beat{beat} part{p}") if p < CR_PARTS else 0
-                     for bg in range(3) for beat in (0, 1) for p in range(8)]
+                     for bg in range(2) for beat in (0, 1) for p in range(8)]
     g["voice"] = [t.add(over(blank(), pic, DARK), "voice glyph") for pic in VOICES]
-    for bg in range(3):     # a roll's first cell shows its voice where no note is: contents 28 to 31 of the plain row
-        for i in range(4):
-            g["band"][(bg << 5) + 28 + i] = g["voice"][i]
+    for i in range(4):      # a roll's first cell shows its voice where no note is: content 28 to 31 of the plain row
+        g["band"][28 + i] = g["voice"][i]
+    # The playhead's 2 px bar, one tile a step: the first row's background under a DARK top two rows.
+    # It is drawn over that cell's own content for the one tick the playhead is there (Ben accepted
+    # the overlap), which is why one tile a background serves every step: the alternative, a barred
+    # variant of every cell, was 30 tiles the scene does not have.
+    g["bar_band"] = [t.add(barred(band_cell(bg, 0, 0)), f"playhead bar band bg{bg}") for bg in (BG_PLAIN, BG_BEAT)]
+    g["bar_creature"] = [t.add(barred(creature_cell(bg, beat, 0)), f"playhead bar creature bg{bg} beat{beat}")
+                         for bg in (CR_PLAIN, CR_TONIC) for beat in (0, 1)]
+    g["pband"] = [g["bar_band"][(i >> 5) & 1] if i < 64 else 0 for i in range(256)]
+    g["pcreature"] = [g["bar_creature"][(bg << 1) | beat] if bg < 2 else 0
+                      for bg in range(2) for beat in (0, 1) for p in range(8)]
     g["head_voice"] = [t.add(over(blank(BLACK), pic, LIGHT), "header voice glyph") for pic in VOICES]
     g["cursor"] = t.add(paint(blank(), 6, 0, 2, 8, BLACK), "cursor bar")
     g["sleep"] = [t.add(over(blank(), G_Z, DARK), "z"), t.add(over(blank(), G_ZZ, DARK), "zz"),
@@ -428,8 +446,10 @@ def ldh_text(t, g):
            f"let BAR: u8 = {g['bar']}                               // the banner's solid dark",
            f"let GROUND: u8 = {g['ground']}                            // the portrait's ground in the creature view",
            "",
-           table("u8", "BAND", g["band"], "band view roll cell: (rule << 7) + (bg << 5) + content; bg plain, beat, lit; contents 0 to 18, and 28 to 31 a row's voice glyph"),
-           table("u8", "CREATURE", g["creature"], "creature view roll cell: (bg << 4) + (beat << 3) + part; bg plain, tonic, lit; parts 0 to 4"),
+           table("u8", "BAND", g["band"], "band view roll cell: (rule << 7) + (bg << 5) + content; bg plain, beat; contents 0 to 18, and 28 to 31 a row's voice glyph"),
+           table("u8", "PBAND", g["pband"], "the first tile row's playhead: the bar over the step's background (plain, beat), 0 elsewhere"),
+           table("u8", "CREATURE", g["creature"], "creature view roll cell: (bg << 4) + (beat << 3) + part; bg plain, tonic; parts 0 to 4"),
+           table("u8", "PCREATURE", g["pcreature"], "the first note row's playhead: the bar over the step's background (plain, tonic, beat)"),
            table("u8", "HEAD_VOICE", g["head_voice"], "and light on the creature view's header"),
            table("u8", "SLEEP", g["sleep"], "Z, z, and each beside the cursor bar"),
            table("u8", "LABEL", flat(g["label"]), "note-name glyph: style * 16 + glyph (gap, A to G, #, 1 to 7); styles plain, tonic, picked"),

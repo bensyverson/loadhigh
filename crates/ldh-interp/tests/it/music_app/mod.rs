@@ -118,7 +118,7 @@ fn its_test_blocks_pass() {
         .map(|r| (r.name.clone(), r.outcome.clone()))
         .collect();
     assert!(failed.is_empty(), "{failed:#?}");
-    assert_eq!(run.reports.len(), 59);
+    assert_eq!(run.reports.len(), 61);
 }
 
 /// A player at the buttons: each press is one tick held and one let go.

@@ -162,6 +162,11 @@ var close: bool = false                      // the Stage's mode: false the band
 var place: u8 = 7                            // the row of notes picked in the creature view, 0 to 13
 var grab: u8 = 0                             // the note A took hold of, by its first step plus 1; 0: none. The arrows edit it while A is held
 var worn: u8 = 8                             // the pattern the band is dressed for; 8: none yet
+var wearing: u8 = 0                          // and the next of its four rows to dress, 0 when dressed: one row a tick
+var turned: bool = false                     // the pattern heard changed: every row's notes are to draw again
+var edited: u8 = 0                           // the rows whose notes an edit changed, a bit each: the drawing refreshes them, and nothing else
+var restyled: bool = false                   // the banner or the header changed (the pattern's own mark, a hat, a trick, the picked row)
+var leaving: bool = false                    // a goto is fading out: the picture stops, the music plays on
 
 proc reset() {                               // an empty song in C major at 120
   piece.key = sequencer.Key()
@@ -191,14 +196,30 @@ proc rewind() {                              // after `reset` or loading a song:
 
 proc turn_to(n: u8) {
   shown = min(n, 7)
-  if piece.patterns[shown].own { source = shown }
-  for i in 0..4 {                            // a key held across the turn stops writing: its note stays where it was tapped
-    if tracks[i].rec != 0 {
-      if clock.playing { tracks[i].left = 1 } else { sequencer.hush(&tracks[i], i as sound.Voice) }
-    }
-    tracks[i].rec = 0
-    tracks[i].skip = false
+  if piece.patterns[shown].own {
+    if source != shown { turned = true }     // the notes heard change; an untouched pattern plays its source, so they do not
+    source = shown
   }
+  if tracks[0].rec != 0 {                    // a key held across the turn stops writing: its note stays where it was tapped
+    if clock.playing { tracks[0].left = 1 } else { sequencer.hush(&tracks[0], .pulse1) }
+  }
+  if tracks[1].rec != 0 {
+    if clock.playing { tracks[1].left = 1 } else { sequencer.hush(&tracks[1], .pulse2) }
+  }
+  if tracks[2].rec != 0 {
+    if clock.playing { tracks[2].left = 1 } else { sequencer.hush(&tracks[2], .wave) }
+  }
+  if tracks[3].rec != 0 {
+    if clock.playing { tracks[3].left = 1 } else { sequencer.hush(&tracks[3], .noise) }
+  }
+  tracks[0].rec = 0                          // one call a row, not a loop: a computed track is about 1,000 M-cycles on the worst tick
+  tracks[1].rec = 0
+  tracks[2].rec = 0
+  tracks[3].rec = 0
+  tracks[0].skip = false
+  tracks[1].skip = false
+  tracks[2].skip = false
+  tracks[3].skip = false
   grab = 0
 }
 
@@ -207,6 +228,7 @@ proc claim() {                               // before any change: make the patt
   piece.patterns[shown] = piece.patterns[source]
   piece.patterns[shown].own = true
   source = shown
+  restyled = true                            // the banner's dots gain its mark
 }
 
 proc shift(forward: bool) {                  // right or left: a pattern while playing, a step while paused
@@ -243,6 +265,7 @@ proc tap_in(i: u8, row: u8) {                // the note at `row` now, kept on t
   let who = piece.insts[r]
   sequencer.tap(&piece.patterns[shown].parts[r], &tracks[r], clock, key, who, r as sound.Voice,
     min(row, 13))
+  edited = edited | CBIT[r]
 }
 
 proc play_in(i: u8, row: u8) {               // paused: the note at `row` on the step the cursor stands on; one already there keeps its length, and a longer note's later step is left alone
@@ -262,13 +285,29 @@ proc play_in(i: u8, row: u8) {               // paused: the note at `row` on the
   let v = r as sound.Voice
   sequencer.repitch(&piece.patterns[shown].parts[r], 16, v, k, min(row, 13))
   sequencer.touch(&piece.patterns[shown].parts[r], &tracks[r], key, who, v, k)
+  edited = edited | CBIT[r]
 }
 
 proc take_out(i: u8, k: u8) {                // empty a step, or end the note that reaches it; claims nothing if there is none
   let r = i & 3
-  if sequencer.cover(piece.patterns[source].parts[r], k, 16) == 0 { return }
+  let b = r << 4
+  if nt[b + (k & 15)] == 0 { return }        // no note under the playhead as drawn: B does nothing, and scans nothing
+  let c = sequencer.cover(piece.patterns[source].parts[r], k, 16)
+  if c == 0 { return }
   claim()
-  sequencer.clear(&piece.patterns[shown].parts[r], 16, k)
+  let old = piece.patterns[shown].parts[r].steps[c - 1].len
+  if c - 1 == k {                            // the note starts here: it goes
+    piece.patterns[shown].parts[r].steps[k] = sequencer.Step()
+  } else {                                   // a longer one reaches here: it ends the step before
+    piece.patterns[shown].parts[r].steps[c - 1].len = k - (c - 1)
+  }
+  for j in k..(c - 1 + old) {                // what it covered is empty now: its cells and columns are drawn from that, not rescanned
+    nt[b + j] = 0
+    fl[b + j] = 0
+    cells(r, j, 0, 0)
+    mark(j, CBIT[r])
+  }
+  burst = true
 }
 
 proc sit_out(i: u8, resting: bool) {         // a creature sits this pattern out, or comes back
@@ -276,12 +315,14 @@ proc sit_out(i: u8, resting: bool) {         // a creature sits this pattern out
   if piece.patterns[source].parts[r].resting == resting { return }
   claim()
   sequencer.sit(&piece.patterns[shown].parts[r], &tracks[r], r as sound.Voice, resting)
+  edited = edited | CBIT[r]
 }
 
 proc dress(i: u8, hat: u8, trick: sequencer.Trick) {   // a row's flair for this pattern: its hat is the part's timbre
   claim()
   piece.patterns[shown].parts[i & 3].timbre = hat
   piece.patterns[shown].parts[i & 3].trick = trick
+  restyled = true
 }
 
 fn awake(i: u8) -> bool { return !piece.patterns[source].parts[i & 3].resting }
@@ -349,6 +390,7 @@ proc step_who(i: u8, forward: bool) {        // row i's next or previous creatur
   piece.lineup[r] = if forward { next_of(r) } else { prev_of(r) }
   cast_in(r)
   wear(r)
+  restyled = true
 }
 
 fn around(n: u8, count: u8, forward: bool) -> u8 {   // a choice's next or previous, round its count
@@ -371,6 +413,7 @@ proc open_slot(n: u8) {                      // song slot n comes back, or the d
   if !loaded { defaults() }
   slot = n
   worn = 8                                   // every row is dressed again, for the song that came
+  restyled = true
   rewind()
 }
 
@@ -405,56 +448,64 @@ let CLOSING: u8 = 4                          // ticks a row shows `change`, its 
 actor Lead 32x32 sprite lead {
   shut: u8 = 0                               // ticks of `change` still to show
   every frame {
-    if !clock.fresh { pos = (0, high(0)) }   // a step's first tick starts its notes: the bob waits a frame
-    if singing(0) {
-      frame = lead.sing
-      shut = CLOSING
-    } else if shut > 0 {
-      frame = lead.change
-      shut -= 1
-    } else { frame = lead.rest }
+    if !loading && !leaving {                            // a change of scene is loading: the picture is the kernel's, the music still plays
+      if !clock.fresh { pos = (0, high(0)) }   // a step's first tick starts its notes: the bob waits a frame
+      if singing(0) {
+        frame = lead.sing
+        shut = CLOSING
+      } else if shut > 0 {
+        frame = lead.change
+        shut -= 1
+      } else { frame = lead.rest }
+    }
   }
 }
 
 actor Harmony 32x32 sprite harmony {
   shut: u8 = 0                               // ticks of `change` still to show
   every frame {
-    if !clock.fresh { pos = (0, high(1)) }   // a step's first tick starts its notes: the bob waits a frame
-    if singing(1) {
-      frame = harmony.sing
-      shut = CLOSING
-    } else if shut > 0 {
-      frame = harmony.change
-      shut -= 1
-    } else { frame = harmony.rest }
+    if !loading && !leaving {
+      if !clock.fresh { pos = (0, high(1)) }   // a step's first tick starts its notes: the bob waits a frame
+      if singing(1) {
+        frame = harmony.sing
+        shut = CLOSING
+      } else if shut > 0 {
+        frame = harmony.change
+        shut -= 1
+      } else { frame = harmony.rest }
+    }
   }
 }
 
 actor Bass 32x32 sprite bass {
   shut: u8 = 0                               // ticks of `change` still to show
   every frame {
-    if !clock.fresh { pos = (0, high(2)) }   // a step's first tick starts its notes: the bob waits a frame
-    if singing(2) {
-      frame = bass.sing
-      shut = CLOSING
-    } else if shut > 0 {
-      frame = bass.change
-      shut -= 1
-    } else { frame = bass.rest }
+    if !loading && !leaving {
+      if !clock.fresh { pos = (0, high(2)) }   // a step's first tick starts its notes: the bob waits a frame
+      if singing(2) {
+        frame = bass.sing
+        shut = CLOSING
+      } else if shut > 0 {
+        frame = bass.change
+        shut -= 1
+      } else { frame = bass.rest }
+    }
   }
 }
 
 actor Drums 32x32 sprite drums {
   shut: u8 = 0                               // ticks of `change` still to show
   every frame {
-    if !clock.fresh { pos = (0, high(3)) }   // a step's first tick starts its notes: the bob waits a frame
-    if singing(3) {
-      frame = drums.sing
-      shut = CLOSING
-    } else if shut > 0 {
-      frame = drums.change
-      shut -= 1
-    } else { frame = drums.rest }
+    if !loading && !leaving {
+      if !clock.fresh { pos = (0, high(3)) }   // a step's first tick starts its notes: the bob waits a frame
+      if singing(3) {
+        frame = drums.sing
+        shut = CLOSING
+      } else if shut > 0 {
+        frame = drums.change
+        shut -= 1
+      } else { frame = drums.rest }
+    }
   }
 }
 
@@ -553,9 +604,17 @@ proc run() {                                 // every scene, every tick: the son
     .wave)
   sequencer.perform(&tracks[3], clock, piece.key, piece.insts[3], piece.patterns[src].parts[3],
     .noise)
-  if shown != worn {
+  if shown != worn {                         // a turn dresses a row a tick, so its part's tiles stream beside the music; a new song is dressed at once
+    let first = worn == 8
     worn = shown
-    for i in 0..4 { wear(i) }
+    if first {
+      for i in 0..4 { wear(i) }
+    } else {
+      wearing = 1                            // the first row waits a tick: the turn's own tick is a step's first
+    }
+  } else if wearing != 0 {
+    wear(wearing - 1)
+    wearing = if wearing == 4 { 0 } else { wearing + 1 }
   }
 }
 
@@ -572,6 +631,7 @@ proc stretch(forward: bool) {                // the note A took hold of: its end
   let k = (grab -| 1) & 15
   let len = piece.patterns[shown].parts[pick].steps[k].len
   sequencer.resize(&piece.patterns[shown].parts[pick], 16, k, if forward { len + 1 } else { len -| 1 })
+  edited = edited | CBIT[pick & 3]
 }
 
 proc slide(up: bool) {                       // the note A took hold of: to the next or previous degree, within the voice's rows; the cursor goes with it
@@ -586,6 +646,7 @@ proc slide(up: bool) {                       // the note A took hold of: to the 
   let key = piece.key
   let who = piece.insts[r]
   sequencer.touch(&piece.patterns[shown].parts[r], &tracks[r], key, who, v, k)   // heard at the new pitch
+  edited = edited | CBIT[r]
 }
 
 scene Stage {
@@ -594,7 +655,7 @@ scene Stage {
   drawn: bool = false                        // the first drawing is done, so the ticks may draw on
   every frame {
     run()
-    if drawn { paint_some() }
+    if drawn && !loading && !leaving { paint_some() }    // a change of scene is loading: its stream has the frame
     if close && held.a {
       if clock.playing {                     // paused, the note keeps the length the arrows give it
         sequencer.hold(&piece.patterns[shown].parts[pick], tracks[pick], clock)   // the pattern its tap claimed
@@ -655,8 +716,12 @@ scene Stage {
     if close {
       close = false
       redraw()
-    } else { goto Chooser seamless fade 4 }
+    } else {
+      leaving = true
+      goto Chooser seamless fade 4
+    }
   }
+  leaving = false
   solo = false
   spawn Lead(pos: (0, 16))
   spawn Harmony(pos: (0, 48))
@@ -679,7 +744,7 @@ scene Chooser {
   drawn: bool = false                        // the screen's cells are drawn on, a few a tick
   every frame {
     run()
-    if drawn { paint_pick() }
+    if drawn && !leaving { paint_pick() }
   }
   on press up {                              // the row whose creature the arrows change
     mark_cursors(focus, (focus + 3) & 3)
@@ -697,9 +762,19 @@ scene Chooser {
     step_who(focus, false)
     dirty = dirty | bit(focus) | bit(focus ^ 1)
   }
-  on press a { goto Stage seamless fade 4 }
-  on press b { goto Stage seamless fade 4 }
-  on press select { goto Flair seamless fade 4 }
+  on press a {
+    leaving = true
+    goto Stage seamless fade 4
+  }
+  on press b {
+    leaving = true
+    goto Stage seamless fade 4
+  }
+  on press select {
+    leaving = true
+    goto Flair seamless fade 4
+  }
+  leaving = false
   solo = false
   focus = pick
   spawn Lead(pos: (0, 16))                   // all four stand at the left, as on the Stage
@@ -733,7 +808,7 @@ scene Flair {
   drawn: bool = false
   every frame {
     run()
-    if drawn {
+    if drawn && !leaving {
       flair_watch()
       paint_flair()
     }
@@ -750,7 +825,11 @@ scene Flair {
   on press b when !loading { flair(false) }
   on press right { shift(true) }             // still the pattern, so a creature is dressed for one after another
   on press left { shift(false) }
-  on press select { goto Options seamless fade 4 }
+  on press select {
+    leaving = true
+    goto Options seamless fade 4
+  }
+  leaving = false
   solo = true                                // the picked creature alone, at the top row
   focus = 0
   show(pick)
@@ -781,7 +860,7 @@ scene Options {                              // four rows: song slot, key, scale
   drawn: bool = false
   every frame {
     run()
-    if drawn { paint_options() }
+    if drawn && !leaving { paint_options() }
   }
   on press up {
     mark_cursors(focus, (focus + 3) & 3)
@@ -793,8 +872,12 @@ scene Options {                              // four rows: song slot, key, scale
   }
   on press right { choose(true) }
   on press left { choose(false) }
-  on press b { goto Stage seamless fade 4 }
+  on press b {
+    leaving = true
+    goto Stage seamless fade 4
+  }
   on press select { goto Stage seamless fade 4 }
+  leaving = false
   solo = false
   focus = 0
   wait until !loading

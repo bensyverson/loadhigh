@@ -62,12 +62,23 @@ class Cells(unittest.TestCase):
     def test_a_cell_nothing_asks_for_has_no_tile_of_its_own(self):
         _, g = ui.build()
         self.assertEqual(g["band"][(1 << 7) + (3 << 5) + 0], 0)
+        self.assertEqual(g["band"][(2 << 5) + 0], 0)      # bg 2, the old playhead tint: the bar is a tile of its own now
         bar = 1 + 2 * 4                          # q 2
         resting = lambda bg, ending: g["band"][(bg << 5) + bar + 1 + 2 * ending]       # noqa: E731
         active = lambda bg, ending: g["band"][(bg << 5) + bar + 2 * ending]            # noqa: E731
         self.assertEqual(resting(ui.BG_PLAIN, 0), resting(ui.BG_PLAIN, 1))
-        self.assertEqual(active(ui.BG_LIT, 0), active(ui.BG_LIT, 1))
         self.assertNotEqual(active(ui.BG_PLAIN, 0), active(ui.BG_PLAIN, 1))
+
+    def test_the_playheads_bar_is_a_dark_top_two_rows_on_the_steps_background(self):
+        tile = ui.band_cell(ui.BG_PLAIN, 0, 0)
+        bar = ui.barred(tile)
+        self.assertEqual(rows(bar)[:2], ["22222222", "22222222"])
+        self.assertEqual(rows(bar)[2:], rows(tile)[2:])
+        _, g = ui.build()
+        self.assertTrue(g["pband"][0])
+        self.assertEqual(rows(ui.band_cell(ui.BG_BEAT, 0, 0))[0], "10000000")
+        self.assertEqual(g["pband"][64], 0)      # no rule row is barred
+
 
 
 class Map(unittest.TestCase):
@@ -89,8 +100,7 @@ class Map(unittest.TestCase):
     def test_the_voices_are_in_the_band_table_for_the_rolls_first_cell(self):
         _, g = ui.build()
         for i in range(4):
-            for bg in range(3):
-                self.assertEqual(g["band"][(bg << 5) + 28 + i], g["voice"][i])
+            self.assertEqual(g["band"][28 + i], g["voice"][i])
 
 
 class Words(unittest.TestCase):

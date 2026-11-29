@@ -7,7 +7,7 @@
 // first cell, on from where the last tick stopped, until the tick's writes are spent.
 use std.sequencer
 
-let LIMIT: u8 = 16                           // cells looked at each tick; the ones that differ from the map are written, a queue entry each
+var limit: u8 = 16                           // cells looked at each tick: draw_budget's, shared with draw.ldh; the ones that differ from the map are written, a queue entry each
 let NONE: u8 = 8                             // no row in progress
 let CELLS: u8[15] = [   // how many cells a screen's row draws: the chooser's rows, flair's four and its banner, options' rows
   41, 41, 41, 41, 0, 11, 38, 50, 64, 4, 9, 18, 21, 19, 0,
@@ -233,7 +233,7 @@ proc options_cell(r: u8, n: u8) {            // the options' row r, cell n
 
 proc advance(base: u8) {                     // the next cell to draw, if the tick has writes left: `ready`, and it is cell `cur_n` of row `cur_r`
   ready = false
-  if wrote >= LIMIT { return }
+  if wrote >= limit { return }
   if rowc >= NONE {
     if dirty == 0 { return }
     var r: u8 = 0
@@ -251,8 +251,9 @@ proc advance(base: u8) {                     // the next cell to draw, if the ti
 
 proc paint_pick() {                          // every tick: the cursors that moved, then marked rows drawn on, from where the last tick stopped
   wrote = 0
+  limit = draw_budget()
   for r in 0..4 {
-    if (curs & bit(r)) != 0 && wrote + 4 <= LIMIT {
+    if (curs & bit(r)) != 0 && wrote + 4 <= limit {
       curs = curs ^ bit(r)
       for m in 0..4 { pick_cell(r, CURSOR_AT[r] + m) }
     }
@@ -266,8 +267,9 @@ proc paint_pick() {                          // every tick: the cursors that mov
 
 proc paint_flair() {
   wrote = 0
+  limit = draw_budget()
   for r in 0..3 {
-    if (curs & bit(r)) != 0 && wrote + 4 <= LIMIT {
+    if (curs & bit(r)) != 0 && wrote + 4 <= limit {
       curs = curs ^ bit(r)
       for m in 0..4 { flair_cell(r, CURSOR_AT[5 + r] + m) }
     }
@@ -281,8 +283,9 @@ proc paint_flair() {
 
 proc paint_options() {
   wrote = 0
+  limit = draw_budget()
   for r in 0..4 {
-    if (curs & bit(r)) != 0 && wrote + 4 <= LIMIT {
+    if (curs & bit(r)) != 0 && wrote + 4 <= limit {
       curs = curs ^ bit(r)
       for m in 0..4 { options_cell(r, CURSOR_AT[10 + r] + m) }
     }
