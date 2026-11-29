@@ -124,8 +124,8 @@ pub(crate) fn measure_page() -> VerbPage {
         verb: "measure",
         summary: "the worst tick per scene on the built ROM, in M-cycles",
         usage: "ldh measure [PATH] [--logic-ticks N] [--keys \"A@10 -A@12 …\"] \
-                [--keys-file f] [--target T] [--passes LIST] [--deny-warnings] \
-                [--wall-guard SECONDS] [--json] [--]",
+                [--keys-file f] [--target T] [--passes LIST] [--profile T] [--top N] \
+                [--deny-warnings] [--wall-guard SECONDS] [--json] [--]",
         body: "\
 Builds the game as ldh build does, into a folder of its own, and runs the
 ROM in gbcli for --logic-ticks ticks (default 600) under the key script,
@@ -148,7 +148,10 @@ for it: that list, where the cycles went after the inliner has folded
 the calls together, is what to read before rewriting anything. A line from
 the runtime rather than your game (runtime start-up shows 0 calls) is not
 your code, and the with-callees column can add up past the tick: read the
-list for where the cycles go, not as a sum. Choose keys
+list for where the cycles go, not as a sum. --profile T lists the costliest
+routines of any tick, in the frame or over it, which is how to read a tick
+that is close to the frame without passing it; --top N sets how many rows
+each list shows (default 8). Choose keys
 that drive the costly paths: the figure covers only the ticks that ran,
 and a scene the keys never reach is \"not reached\". A script that visits
 every action is long, so keep it beside the game as keys.txt, one event
@@ -177,6 +180,14 @@ cycle figure; gbcli measure FROM..TO times one address span.",
             },
             passes_flag(),
             Flag {
+                name: "--profile T",
+                help: "list tick T's costliest routines, over the frame or not",
+            },
+            Flag {
+                name: "--top N",
+                help: "how many routines each list shows (default 8)",
+            },
+            Flag {
                 name: "--deny-warnings",
                 help: "exit 1 when a tick overran the frame",
             },
@@ -187,7 +198,7 @@ cycle figure; gbcli measure FROM..TO times one address span.",
             Flag {
                 name: "--json",
                 help: "print {ok, result: {target, logic_ticks, frame_m, scenes, top, \
-                       unapplied_keys}, warnings} as one line",
+                       profile?, unapplied_keys}, warnings} as one line",
             },
         ],
         exits: vec![

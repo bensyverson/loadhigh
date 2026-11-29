@@ -133,6 +133,54 @@ fn a_routine_no_call_enters_shows_no_inclusive_total() {
     );
 }
 
+/// Leaf NxeLAC: `--profile T` names any tick's costliest routines, in the
+/// frame or over it, where the overrun report could only profile the worst
+/// tick of a scene that overran.
+#[test]
+fn a_profile_of_one_tick_lists_its_routines_without_an_overrun() {
+    let Some((out, err, code)) = run("one", &["--profile", "1", "--top", "3"]) else {
+        return;
+    };
+    assert_eq!(code, Some(0), "{out}{err}");
+    let at = out
+        .lines()
+        .position(|l| l.contains("profile of tick 1"))
+        .unwrap_or_else(|| panic!("no profile section in: {out}"));
+    let rows: Vec<&str> = out
+        .lines()
+        .skip(at + 1)
+        .filter(|l| !l.trim().is_empty())
+        .collect();
+    assert!(
+        !rows.is_empty() && rows.len() <= 3,
+        "--top 3 lists at most three rows: {rows:?}"
+    );
+    assert!(out.contains("game.ldh:3 grind"), "{out}");
+}
+
+#[test]
+fn json_carries_a_profiled_tick_beside_the_overruns() {
+    let Some((out, err, code)) = run("profile-json", &["--profile", "1", "--top", "2", "--json"])
+    else {
+        return;
+    };
+    assert_eq!(code, Some(0), "{out}{err}");
+    let v: serde_json::Value = serde_json::from_str(out.trim()).unwrap();
+    let p = &v["result"]["profile"];
+    assert_eq!(p["tick"], 1, "{out}");
+    let rows = p["routines"].as_array().expect("routines");
+    assert!(!rows.is_empty() && rows.len() <= 2, "{out}");
+}
+
+#[test]
+fn a_profile_past_the_measured_ticks_is_refused() {
+    let Some((out, err, code)) = run("past", &["--profile", "6"]) else {
+        return;
+    };
+    assert_ne!(code, Some(0), "{out}{err}");
+    assert!(err.contains("past the 6 logic ticks"), "{err}");
+}
+
 #[test]
 fn json_carries_the_same_routines_sorted_by_exclusive_cycles() {
     let Some((out, err, code)) = run("json", &["--json"]) else {

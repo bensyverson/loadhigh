@@ -1,7 +1,7 @@
 ldh measure: the worst tick per scene on the built ROM, in M-cycles
 
 USAGE
-  ldh measure [PATH] [--logic-ticks N] [--keys "A@10 -A@12 …"] [--keys-file f] [--target T] [--passes LIST] [--deny-warnings] [--wall-guard SECONDS] [--json] [--]
+  ldh measure [PATH] [--logic-ticks N] [--keys "A@10 -A@12 …"] [--keys-file f] [--target T] [--passes LIST] [--profile T] [--top N] [--deny-warnings] [--wall-guard SECONDS] [--json] [--]
 
 Builds the game as ldh build does, into a folder of its own, and runs the
 ROM in gbcli for --logic-ticks ticks (default 600) under the key script,
@@ -24,7 +24,10 @@ for it: that list, where the cycles went after the inliner has folded
 the calls together, is what to read before rewriting anything. A line from
 the runtime rather than your game (runtime start-up shows 0 calls) is not
 your code, and the with-callees column can add up past the tick: read the
-list for where the cycles go, not as a sum. Choose keys
+list for where the cycles go, not as a sum. --profile T lists the costliest
+routines of any tick, in the frame or over it, which is how to read a tick
+that is close to the frame without passing it; --top N sets how many rows
+each list shows (default 8). Choose keys
 that drive the costly paths: the figure covers only the ticks that ran,
 and a scene the keys never reach is "not reached". A script that visits
 every action is long, so keep it beside the game as keys.txt, one event
@@ -42,9 +45,11 @@ FLAGS
   --keys-file f         key events from a file, after --keys
   --target T            the machine to build for (default the game's target:; dmg)
   --passes LIST         the optimization passes run on the LIR: all (default), none, or names joined by commas (inline,forward)
+  --profile T           list tick T's costliest routines, over the frame or not
+  --top N               how many routines each list shows (default 8)
   --deny-warnings       exit 1 when a tick overran the frame
   --wall-guard SECONDS  gbcli's host-time guard on each request, 1-3600 (default 60)
-  --json                print {ok, result: {target, logic_ticks, frame_m, scenes, top, unapplied_keys}, warnings} as one line
+  --json                print {ok, result: {target, logic_ticks, frame_m, scenes, top, profile?, unapplied_keys}, warnings} as one line
 
 EXIT
   0  measured; a tick over the frame is a warning

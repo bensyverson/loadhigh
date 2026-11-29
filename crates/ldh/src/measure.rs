@@ -43,6 +43,10 @@ pub struct MeasureArgs {
     pub wall_guard: Option<WallGuardSeconds>,
     /// The optimization passes the ROM is built with.
     pub passes: ldh_opt::Passes,
+    /// The tick whose top routines the report shows, overruns or not.
+    pub profile: Option<u32>,
+    /// How many routines each list shows (default [`TOP_ROUTINES`]).
+    pub top: Option<u32>,
 }
 
 /// 07's flags this `ldh` has not built: one scene's figures alone.
@@ -102,6 +106,20 @@ pub fn parse(rest: &[String]) -> Result<MeasureArgs, UsageError> {
                         .map_err(|_| UsageError::UnknownTarget { given })?,
                 );
             }
+            "--profile" => {
+                let v = value(&mut args, "--profile")?;
+                out.profile = Some(v.parse().map_err(|_| UsageError::BadValue {
+                    flag: "--profile".into(),
+                    message: format!("--profile takes a tick number, not `{v}`"),
+                })?);
+            }
+            "--top" => {
+                let v = value(&mut args, "--top")?;
+                out.top = Some(v.parse().map_err(|_| UsageError::BadValue {
+                    flag: "--top".into(),
+                    message: format!("--top takes a count of routines, not `{v}`"),
+                })?);
+            }
             flag if NOT_BUILT.contains(&flag) => {
                 return Err(UsageError::FlagNotBuilt {
                     verb,
@@ -147,6 +165,10 @@ struct Measured<'a> {
     /// points here); absent when no scene overran.
     #[serde(skip_serializing_if = "<[Top]>::is_empty")]
     top: &'a [Top],
+    /// The tick `--profile` asked for, its costliest routines; absent
+    /// without the flag.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    profile: Option<Profiled>,
     unapplied_keys: &'a [String],
 }
 
@@ -158,6 +180,14 @@ const TOP_ROUTINES: u32 = 8;
 #[derive(Serialize)]
 struct Top {
     scene: String,
+    tick: u32,
+    routines: Vec<TopRoutine>,
+}
+
+/// One tick's costliest routines, for `--profile`: the tick and the rows
+/// an overran scene's list carries.
+#[derive(Serialize)]
+struct Profiled {
     tick: u32,
     routines: Vec<TopRoutine>,
 }
@@ -182,13 +212,14 @@ fn tops(
     script: &Script,
     r: &Report,
     map: &Sections,
+    top: u32,
 ) -> Result<Vec<Top>, MeasureError> {
     let overruns = r.overruns();
     let ticks: Vec<u32> = overruns.iter().map(|(_, w)| w.tick).collect();
     if ticks.is_empty() {
         return Ok(Vec::new());
     }
-    let profiles: Vec<TickProfile> = profile_ticks(serve, probe, script, &ticks, TOP_ROUTINES)?;
+    let profiles: Vec<TickProfile> = profile_ticks(serve, probe, script, &ticks, top)?;
     Ok(overruns
         .iter()
         .filter_map(|(scene, w)| {
@@ -196,28 +227,32 @@ fn tops(
             Some(Top {
                 scene: (*scene).to_owned(),
                 tick: w.tick,
-                routines: p
-                    .routines
-                    .iter()
-                    .map(|c| TopRoutine {
-                        name: c.name.clone(),
-                        // The file's own name: the map holds the path the
-                        // build was given, which a reader of the report
-                        // has no use for.
-                        source: map.locate(c.bank, c.addr).map(|s| Source {
-                            file: std::path::Path::new(&s.file)
-                                .file_name()
-                                .map_or(s.file.clone(), |n| n.to_string_lossy().into_owned()),
-                            ..s.clone()
-                        }),
-                        calls: c.calls,
-                        exclusive_m: c.exclusive_m,
-                        inclusive_m: c.inclusive_m,
-                    })
-                    .collect(),
+                routines: top_routines(&p.routines, map),
             })
         })
         .collect())
+}
+
+/// One tick's routines as the report lists them, each with the declaration
+/// its code came from.
+fn top_routines(routines: &[ldh_gbcli::measure::RoutineCost], map: &Sections) -> Vec<TopRoutine> {
+    routines
+        .iter()
+        .map(|c| TopRoutine {
+            name: c.name.clone(),
+            // The file's own name: the map holds the path the build was
+            // given, which a reader of the report has no use for.
+            source: map.locate(c.bank, c.addr).map(|s| Source {
+                file: std::path::Path::new(&s.file)
+                    .file_name()
+                    .map_or(s.file.clone(), |n| n.to_string_lossy().into_owned()),
+                ..s.clone()
+            }),
+            calls: c.calls,
+            exclusive_m: c.exclusive_m,
+            inclusive_m: c.inclusive_m,
+        })
+        .collect()
 }
 
 pub fn measure_verb(a: &MeasureArgs) -> Result<Output, CliError> {
@@ -257,8 +292,31 @@ pub fn measure_verb(a: &MeasureArgs) -> Result<Output, CliError> {
     let frame_m = frame_m(g.target);
     let r = report(&costs, names, frame_m);
     let map = std::fs::read_to_string(rom.with_extension("map")).unwrap_or_default();
-    let top = tops(&mut serve, &probe, &script, &r, &Sections::parse(&map))
+    let sections = Sections::parse(&map);
+    let top_n = a.top.unwrap_or(TOP_ROUTINES);
+    let top = tops(&mut serve, &probe, &script, &r, &sections, top_n)
         .map_err(|e| harness_error(path, e))?;
+    let profile = match a.profile {
+        Some(tick) => {
+            if tick >= logic_ticks {
+                return Err(UsageError::BadValue {
+                    flag: "--profile".into(),
+                    message: format!(
+                        "tick {tick} is past the {logic_ticks} logic ticks measured; \
+                         raise --logic-ticks or name a lower tick"
+                    ),
+                }
+                .into());
+            }
+            let p = profile_ticks(&mut serve, &probe, &script, &[tick], top_n)
+                .map_err(|e| harness_error(path, e))?;
+            p.into_iter().next().map(|p| Profiled {
+                tick,
+                routines: top_routines(&p.routines, &sections),
+            })
+        }
+        None => None,
+    };
     drop(serve);
     let warnings = overrun_warnings(&r, &g.parses);
     let unapplied: Vec<String> = keys.unapplied.iter().map(|e| e.to_string()).collect();
@@ -286,6 +344,7 @@ pub fn measure_verb(a: &MeasureArgs) -> Result<Output, CliError> {
         frame_m,
         scenes: &r.scenes,
         top: &top,
+        profile,
         unapplied_keys: &unapplied,
     };
     if a.json {
@@ -296,7 +355,14 @@ pub fn measure_verb(a: &MeasureArgs) -> Result<Output, CliError> {
         });
     }
     Ok(Output {
-        stdout: text(path, g.target.name(), logic_ticks, &r, &top),
+        stdout: text(
+            path,
+            g.target.name(),
+            logic_ticks,
+            &r,
+            &top,
+            result.profile.as_ref(),
+        ),
         stderr,
         exit,
     })
@@ -329,7 +395,14 @@ fn share(per_mille: u64) -> String {
 /// One line per scene, its exempt ticks (scene changes and display-off
 /// ticks) and its cuts' between-ticks waits indented under it in tick
 /// order.
-fn text(path: &str, target: &str, logic_ticks: u32, r: &Report, top: &[Top]) -> String {
+fn text(
+    path: &str,
+    target: &str,
+    logic_ticks: u32,
+    r: &Report,
+    top: &[Top],
+    profile: Option<&Profiled>,
+) -> String {
     let mut out = format!(
         "measured {path} on {target}: {logic_ticks} logic ticks, frame {} M-cycles\n",
         thousands(r.frame_m)
@@ -395,6 +468,9 @@ fn text(path: &str, target: &str, logic_ticks: u32, r: &Report, top: &[Top]) -> 
             out.push_str(&top_lines(t));
         }
     }
+    if let Some(p) = profile {
+        out.push_str(&profile_lines(p));
+    }
     out
 }
 
@@ -405,7 +481,23 @@ fn top_lines(t: &Top) -> String {
         "  top routines in scene {}, tick {} (M-cycles: own, with callees; – where no call enters it):\n",
         t.scene, t.tick
     );
-    for r in &t.routines {
+    routine_rows(&mut out, &t.routines);
+    out
+}
+
+/// The tick `--profile` asked for, in the frame or over it.
+fn profile_lines(p: &Profiled) -> String {
+    let mut out = format!(
+        "  profile of tick {} (M-cycles: own, with callees; – where no call enters it):\n",
+        p.tick
+    );
+    routine_rows(&mut out, &p.routines);
+    out
+}
+
+/// Each routine as one line, most exclusive cycles first.
+fn routine_rows(out: &mut String, routines: &[TopRoutine]) {
+    for r in routines {
         let what = match (&r.source, &r.name) {
             (Some(s), _) => format!("{}:{} {}", s.file, s.line, s.what),
             (None, Some(n)) => n.clone(),
@@ -424,7 +516,6 @@ fn top_lines(t: &Top) -> String {
             if r.calls == 1 { "call" } else { "calls" }
         ));
     }
-    out
 }
 
 /// Each scene's declaration, by name: where its overrun warning points.
