@@ -4,12 +4,12 @@ a0f8803dd849089f    23070 das.ldh (plain)
 8a178539043c4e9c    23108 event.ldh (plain)
 4366237fbc09911d    23300 event.ldh (marked)
 f4d55c24abf783ac    24102 event.ldh (measuring)
-2f61551a8accaa7d   131400 plat.ldh (plain)
-123b6bcd3604088c   138229 plat.ldh (marked)
-ce73b0d0811e89e3   132203 plat.ldh (measuring)
-c73fbad8beaa2c05    71080 pong.ldh (plain)
-d6d983b58e0cd90c    72775 pong.ldh (marked)
-eaf391e8a00e205c    72265 pong.ldh (measuring)
+b7459f91447f5253   131870 plat.ldh (plain)
+de1d3ed14fb7d8b6   138699 plat.ldh (marked)
+ee7868394023092d   132673 plat.ldh (measuring)
+840f2a1dd257c317    71550 pong.ldh (plain)
+835b01d7bcd24b92    73245 pong.ldh (marked)
+78b6a393b934109a    72735 pong.ldh (measuring)
 29c29cfbc87e99f2    25548 r13-for.ldh (plain)
 fcab6145487b69b3    25812 r13-for.ldh (marked)
 42b95910d09cbed8    26542 r13-for.ldh (measuring)
@@ -55,17 +55,17 @@ a10401a7a4e75de5    29014 r19-susp.ldh (marked)
 d210175ee3eb3d1e    30212 r19-vec.ldh (plain)
 33653b0568e99a48    30596 r19-vec.ldh (marked)
 7172f0886bfd4e46    31205 r19-vec.ldh (measuring)
-0931d215d3dc2bea   206405 examples/adventure
-72593825b7bb814e   220175 examples/haiku-platformer
-ff789aa1fb32a253   295909 examples/haiku-rogue
-a1624937090bb231   179682 examples/haiku-shmup
-a94ea51d0c88bb5e   239330 examples/paint
-20856c91a4700c7f   147609 examples/platformer
-467c46ab9ba779a6    99564 examples/pong
-c71f48ec5b8060b1   221468 examples/racer
-61ad681562043d4d   146434 examples/raycaster
-1e3f151bee3732bb   451323 examples/rogue
-2addbed730f2dc5b   379908 examples/rpg
-091b67f6a5281554   264171 examples/scroller
-ce7c20f7e7281d6e   328002 examples/shmup
-4507d91042238cb7   188437 examples/sokoban
+6978df541eac54bc   206875 examples/adventure
+fee50b20c354c598   220645 examples/haiku-platformer
+e87513e1b39309f1   296379 examples/haiku-rogue
+8264ec1c52a5de13   180152 examples/haiku-shmup
+87194112c0260534   239800 examples/paint
+202f1e2eb4b0ce51   148079 examples/platformer
+25d16153f3dd3018   100034 examples/pong
+4b4fd73b6717784b   221938 examples/racer
+b2133ca237d21aeb   146904 examples/raycaster
+3a6576698669a119   451793 examples/rogue
+310a8959037cdba1   380378 examples/rpg
+c269e151d0001e9e   264641 examples/scroller
+0e2724fcae581660   328472 examples/shmup
+5273e86f676254f9   188907 examples/sokoban

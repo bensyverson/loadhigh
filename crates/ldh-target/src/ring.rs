@@ -21,6 +21,10 @@ pub struct QueueRing {
     /// One cell of the camera streamer's column: `dw ColumnRec; db charge,
     /// tile; dw dest` (stream.asm).
     pub column: u16,
+    /// A part unit, 32 bytes of a parted sprite's art copied from the ROM
+    /// by the drain: `dw UnitCheck; db charge, bank; dw dest, src`, its
+    /// data in the store, not in the ring (04 §7 ▸ Sprite parts).
+    pub unit: u16,
     /// A fill, one byte repeated: an entry's layout with the byte where a
     /// copy has its pad length and no data, `dw EntryCheck; db charge,
     /// byte; dw dest; dw copier`, however long the run (question 812).
@@ -42,6 +46,9 @@ pub enum Record {
     Entry(u16),
     /// One cell of the camera streamer's column, an entry of one byte.
     Column,
+    /// A part unit: the drain copies 32 bytes from ROM art into its
+    /// destination; the record carries no data of its own.
+    Unit,
     /// A fill of 1 to `fill_max` bytes of one value, within a page.
     Fill,
 }
@@ -61,6 +68,7 @@ impl QueueRing {
             Record::Header => self.header,
             Record::Entry(length) => self.entry + length.div_ceil(2) * 2,
             Record::Column => self.column,
+            Record::Unit => self.unit,
             Record::Fill => self.fill,
         }
     }

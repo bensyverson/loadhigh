@@ -199,6 +199,12 @@ fn sprite_parts(
             pa.name
         )));
     }
+    if first_tile % 2 != 0 {
+        return Err(LowerError::Internal(format!(
+            "sprite `{}`: parted slots from tile {first_tile}, not 32-byte aligned",
+            pa.name
+        )));
+    }
     let held = (0..m.scenes.len())
         .map(|si| crate::sprite_looks::held(m, &statics.groups, si, asset))
         .collect();

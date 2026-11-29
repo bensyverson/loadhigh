@@ -232,9 +232,17 @@ pub fn before_drain(model: &Model<'_>, world: &mut World<'_>) {
     let from_set = room.min(set);
     world.stream_left -= from_set;
     let after = charged + from_set * (u32::from(p.vram.tile_bytes) + b.entry);
-    let share =
-        from_set + crate::parts::take(model, world, b.stream_share(p.vram.tile_bytes, after));
-    for k in 0..share {
+    // A part's stream is queued a unit, its slot's two tiles, in one entry
+    // charged 32 + E: the cartridge copies the store's unit in the drain
+    // (04 §7 ▸ Sprite parts), so the tick pays to name it, not to copy it.
+    let unit_bytes = ldh_ir::lir::UNIT_BYTES as u16;
+    let units = b.stream_share(unit_bytes, after);
+    let part_tiles = crate::parts::take(model, world, 2 * units);
+    let how = Append {
+        flushed: world.flushed(),
+        ..Append::default()
+    };
+    for k in 0..from_set {
         // Which slots the set holds is the placement's; every slot's data
         // is a whole tile within a page, so any one is shaped alike.
         let slot = (k as u16) % p.vram.tiles;
@@ -243,11 +251,19 @@ pub fn before_drain(model: &Model<'_>, world: &mut World<'_>) {
                 address,
                 length: p.vram.tile_bytes,
             };
-            let how = Append {
-                flushed: world.flushed(),
-                ..Append::default()
-            };
             world.queue.write(b, w, how, None, &mut world.screen);
+        }
+    }
+    for k in 0..part_tiles / 2 {
+        // A unit starts on an even tile, so its 32 bytes lie within a page;
+        // which slots the parts draw in is the placement's.
+        let tile = (2 * k as u16) % (p.vram.tiles & !1);
+        if let Some(address) = p.vram.tile_address(tile) {
+            let w = Write {
+                address,
+                length: unit_bytes,
+            };
+            world.queue.write_unit(b, w, how, &mut world.screen);
         }
     }
 }

@@ -4,8 +4,8 @@
 //! blank entry still an object; a scene start loads every slot under the
 //! look, an assignment behind the implicit cut writes them at once, and
 //! one in a scene that holds the sprite lands its part's slots tile by
-//! tile at the stream's share (dmg: 7 tiles a tick with nothing else
-//! written), so the screen shows the new look as the tiles land. A grid
+//! unit at the stream's share (dmg: 4 units a tick, 8 tiles, with nothing
+//! else written), so the screen shows the new look as the tiles land. A grid
 //! sheet's frames are read across, then down.
 
 use std::collections::BTreeMap;
@@ -120,14 +120,15 @@ fn a_part_assigned_behind_the_implicit_cut_shows_at_once() {
     assert_eq!(column(&fs[0]), vec![2, 2, 3, 3, 3, 3, 3, 3, 3, 3]);
 }
 
-/// `who`'s ten tiles stream at 7 a tick: after the assignment's tick
-/// slots 0 to 2 and slot 3's top tile show b, slot 3's bottom tile still
-/// a and slot 4 still blank; a tick later all five show b.
+/// `who`'s ten tiles stream a unit (a slot's two tiles) at a time, four
+/// units a tick: after the assignment's tick slots 0 to 3 show b and slot
+/// 4 is still blank; a tick later all five show b. A slot never lands
+/// with one tile new and the other old.
 #[test]
 fn a_part_assigned_mid_scene_shows_as_its_tiles_land() {
     let fs = frames(&scene("  lead.who = .b\n"), 3, placement(), &Art::default());
     assert_eq!(column(&fs[0]), vec![1, 1, 1, 1, 1, 1, 1, 1, 0, 0]);
-    assert_eq!(column(&fs[1]), vec![3, 3, 3, 3, 3, 3, 3, 1, 0, 0]);
+    assert_eq!(column(&fs[1]), vec![3, 3, 3, 3, 3, 3, 3, 3, 0, 0]);
     assert_eq!(column(&fs[2]), vec![3, 3, 3, 3, 3, 3, 3, 3, 3, 3]);
 }
 

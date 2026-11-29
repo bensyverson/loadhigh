@@ -16,6 +16,9 @@
 ;   group  dw GroupRec   ; db charge (H), flags
 ;   entry  dw EntryCheck ; db charge (length + E), padlen ; dw dest
 ;          dw copier ; data, padded to even
+;   unit   dw UnitCheck ; db charge (32 + E), bank ; dw dest ; dw src
+;          (a parted sprite's unit, copied from the store in ROM by the
+;          drain; 04 §7 ▸ Sprite parts, parts.asm)
 ;   fill   dw EntryCheck ; db charge (length + E), byte ; dw dest
 ;          dw FillEnd - 2 * length (no data: one byte repeated; question 812)
 ; A tick's group header is appended with its first entry, so a tick that
@@ -28,6 +31,7 @@
 	ASSERT REC_HEADER == 4  ; the group layout above
 	ASSERT REC_ENTRY == 8   ; the entry layout above, before its data
 	ASSERT REC_COLUMN == 6  ; stream.asm's ColumnRec
+	ASSERT REC_UNIT == 8    ; the unit layout above
 	ASSERT REC_FILL == 8    ; the fill layout above
 	ASSERT FILL_MAX * 2 < 256 ; QAppendFill's copier arithmetic in a byte
 	ASSERT REC_WRAP == 2    ; dw WrapRec: QFits keeps it past every record
@@ -154,6 +158,17 @@ DrainDone:
 	ld [hQHead], sp
 	ld c, STOP_NONE
 DrainExit:
+IF DEF(PARTS_BANKED)
+	ldh a, [hUnitBank]      ; a unit left the store's bank mapped
+	and a
+	jr z, .unbanked
+	xor a
+	ldh [hUnitBank], a
+	ldh a, [hUnitSave]
+	ldh [hCurBank], a
+	ld [rROMB0], a
+.unbanked
+ENDC
 	ld hl, hSavedSP
 	ld a, [hl+]
 	ld h, [hl]

@@ -62,7 +62,8 @@ fn rv90_f1_assigning_the_current_variant_streams_nothing() {
 }
 
 /// The share counts the tick's own writes: a 20-glyph text each tick is
-/// 25 charged, so ⌊(170 − 8 − 25) ÷ 21⌋ = 6 tiles a tick, not 7.
+/// 25 charged, so the parts' ⌊(170 − 8 − 25) ÷ 37⌋ = 3 units, 6 tiles, a
+/// tick, each unit an entry of its own (04 §7 ▸ Sprite parts).
 #[test]
 fn rv90_ok_the_share_counts_the_ticks_own_writes() {
     let src = format!(
@@ -150,10 +151,10 @@ fn rv90_ok_a_wear_in_the_fade_out_follows_the_new_scenes_holdings() {
     let extra = "  every frame { if ticks == 3 { lead.hat = .wide } }\n";
     let src = faded("goto B seamless fade 4", extra);
     let rs = go(&src, 7, hat_placement(40, &["A"]));
-    assert_eq!(tiles(&rs)[..6], [0, 0, 0, 33, 26, 0]);
+    assert_eq!(tiles(&rs)[..6], [0, 0, 0, 32, 24, 0]);
     assert!(!rs[5].stream.as_ref().unwrap().sprites["lead"].pending);
     let rs = go(&src, 7, hat_placement(40, &["A", "B"]));
-    assert_eq!(tiles(&rs)[..6], [0, 0, 0, 33, 26, 19]);
+    assert_eq!(tiles(&rs)[..6], [0, 0, 0, 32, 24, 16]);
     assert!(rs[5].stream.as_ref().unwrap().sprites["lead"].pending);
     assert_eq!(
         rs[6].stream.as_ref().unwrap().sprites["lead"].variants["hat"],

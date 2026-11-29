@@ -240,6 +240,39 @@ impl Queue {
         self.push(b, w, how, payload, screen);
     }
 
+    /// One part unit in this tick's group: `w` its 32 bytes of the sprite
+    /// store, which the drain copies into video memory, in a record of its
+    /// own that carries no data (04 §7 ▸ Sprite parts; the ring's
+    /// `Record::Unit`). The interpreter marks a slot's tiles loaded when
+    /// the parts' stream takes them (`parts::take`), the tick they are
+    /// queued, so the landing writes nothing known here.
+    pub fn write_unit(
+        &mut self,
+        b: &WriteBudget,
+        w: Write,
+        how: Append,
+        screen: &mut Screen,
+    ) {
+        if how.allow_tear && self.open_tearing == Tearing::Refused {
+            self.open_tearing = Tearing::Allowed;
+        }
+        debug_assert!(
+            u32::from(w.address) % u32::from(b.page_bytes) + u32::from(w.length)
+                <= u32::from(b.page_bytes),
+            "a part unit crosses a page"
+        );
+        let landing = Landing {
+            entry: Entry {
+                address: w.address,
+                length: w.length,
+            },
+            cells: None,
+            owned: None,
+            frame: None,
+        };
+        self.append(b, Record::Unit, landing, how.flushed, screen);
+    }
+
     /// `w`'s entries, each with its share of `cells`.
     fn push(
         &mut self,

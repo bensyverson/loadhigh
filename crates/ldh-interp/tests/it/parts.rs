@@ -72,21 +72,23 @@ fn look(hat: &str, eyes: &str, pending: bool, tiles: u32) -> (String, String, bo
     (hat.into(), eyes.into(), pending, tiles)
 }
 
-/// A hat of 8 tiles lands in two ticks, 7 then 1; `pending` reads true
-/// in the tick after the assignment and false once they have landed, and
-/// the part reads back what was assigned at once.
+/// A hat of 8 tiles lands whole in the tick it is assigned: the room is
+/// four units of two tiles, 8 [I: floor((170 - 8) / 37)], and the stream
+/// is queued a unit (32 + E = 37) at a time. `pending` reads true in the
+/// tick after the assignment and false once they have landed, and the
+/// part reads back what was assigned at once.
 #[test]
 fn a_wear_streams_the_parts_tiles_and_pending_clears_when_they_land() {
-    let body = "  lead.hat = .wide\n  hat_read = lead.hat as u8\n  wait 1\n  was_pending = lead.pending\n  wait 2\n  now_pending = lead.pending\n";
+    let body = "  lead.hat = .wide\n  lead.eyes = .shades\n  hat_read = lead.hat as u8\n  wait 1\n  was_pending = lead.pending\n  wait 2\n  now_pending = lead.pending\n";
     let rs = run(&program(body), 5);
     assert_eq!(
         lead(&rs),
         [
             look("bare", "plain", false, 0),
-            look("wide", "plain", true, 1),
-            look("wide", "plain", false, 0),
-            look("wide", "plain", false, 0),
-            look("wide", "plain", false, 0),
+            look("wide", "shades", true, 14),
+            look("wide", "shades", true, 6),
+            look("wide", "shades", false, 0),
+            look("wide", "shades", false, 0),
         ]
     );
     let v = &rs[4].vars;
@@ -99,14 +101,29 @@ fn a_wear_streams_the_parts_tiles_and_pending_clears_when_they_land() {
 /// they are not queued twice. Another part's tiles are added.
 #[test]
 fn a_waiting_parts_tiles_are_retargeted_not_queued_twice() {
-    // Tick 1 queues 7 of the hat's 8; tick 2 sets it again: the one still
-    // waiting is retargeted and the 7 that landed change again, 8 in all,
-    // not 9; the eyes add 14: 22, of which tick 2's share is 7.
+    // Tick 1 lands the hat's 8 whole; tick 2 sets it again, 8 more, and
+    // the eyes add 14: 22, of which tick 2's room is 8, and an entry is a
+    // unit (two tiles), so the counts stay even: 14 then 6.
     let body = "  lead.hat = .wide\n  wait 1\n  lead.hat = .narrow\n  lead.eyes = .shades\n";
+    let rs = run(&program(body), 5);
+    let tiles: Vec<u32> = lead(&rs).iter().map(|l| l.3).collect();
+    assert_eq!(tiles, [0, 0, 14, 6, 0]);
+    assert_eq!(lead(&rs)[2].0, "narrow");
+}
+
+/// 04 §7 ▸ Sprite parts: the stream queues a slot's two tiles in one entry,
+/// a unit, charged 32 + E = 37, so a tick with nothing else written takes
+/// floor((170 - 8) / 37) = 4 units, 8 tiles, where a tile's 21 took 7: a
+/// 22-tile stream is 8 then 8 then 6, never an odd count.
+#[test]
+fn a_part_streams_a_unit_of_two_tiles_at_the_rooms_rate() {
+    let body = "  lead.hat = .wide\n  lead.eyes = .shades\n  wait 1\n  wait 1\n";
     let rs = run(&program(body), 4);
     let tiles: Vec<u32> = lead(&rs).iter().map(|l| l.3).collect();
-    assert_eq!(tiles, [0, 1, 15, 8]);
-    assert_eq!(lead(&rs)[2].0, "narrow");
+    assert_eq!(tiles, [0, 14, 6, 0]);
+    assert!(lead(&rs)[1].2, "pending while the eyes wait");
+    assert!(lead(&rs)[2].2, "still pending with 6 to land");
+    assert!(!lead(&rs)[3].2, "and false once all have landed");
 }
 
 /// In a scene that does not hold the sprite an assignment sets the look

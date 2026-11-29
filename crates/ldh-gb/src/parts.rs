@@ -57,6 +57,7 @@ pub(crate) fn constants(a: &mut Asm, p: &Program) -> Result<(), EmitError> {
         .map_err(|_| EmitError::Lir("more than 255 parted sprites".into()))?;
     a.op("DEF PARTS EQU 1");
     a.op(format!("DEF PARTS_N EQU {n}"));
+    a.op(format!("DEF PART_UNIT EQU {}", ldh_ir::lir::UNIT_BYTES));
     if a.bank.banked() {
         a.op("DEF PARTS_BANKED EQU 1");
     }

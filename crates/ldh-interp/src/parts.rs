@@ -199,8 +199,10 @@ pub fn scene_start(model: &Model<'_>, world: &mut World<'_>, seamless: bool) {
 }
 
 /// Takes up to `room` of the waiting part tiles, in sprite and part
-/// order, and gives how many it took; each lands in its part's next slot
-/// tile under the look now (where the host gave the sprite's art).
+/// order, and gives how many it took; `room` is even, since the cartridge
+/// streams a unit, a slot's two tiles, in one entry (04 §7 ▸ Sprite parts),
+/// so a part's count stays even. Each lands in its part's next slot tile
+/// under the look now (where the host gave the sprite's art).
 pub fn take(model: &Model<'_>, world: &mut World<'_>, room: u32) -> u32 {
     let mut took = 0;
     let mut landed = Vec::new();

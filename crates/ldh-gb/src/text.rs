@@ -177,6 +177,7 @@ pub fn constants(a: &mut Asm, p: &Program) -> Result<(), EmitError> {
     a.op(format!("DEF REC_HEADER EQU {}", r.header));
     a.op(format!("DEF REC_ENTRY EQU {}", r.entry));
     a.op(format!("DEF REC_COLUMN EQU {}", r.column));
+    a.op(format!("DEF REC_UNIT EQU {}", r.unit));
     a.op(format!("DEF REC_FILL EQU {}", r.fill));
     a.op(format!("DEF FILL_MAX EQU {}", r.fill_max));
     a.op(format!("DEF REC_WRAP EQU {}", r.wrap));

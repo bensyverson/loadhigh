@@ -3,7 +3,7 @@
 //! tick's group is charged, on the `dmg` profile (B = 170, E = 5, H = 8,
 //! pages of 256 bytes).
 
-use ldh_target::{Entry, Target, Write};
+use ldh_target::{Entry, Record, Target, Write};
 
 fn dmg() -> &'static ldh_target::WriteBudget {
     &Target::Dmg.profile().write_budget
@@ -147,6 +147,31 @@ fn the_stream_takes_the_room_the_ticks_other_writes_leave() {
     assert_eq!(b.tiles_share(p.vram.tile_bytes, 8), 4, "capped");
     assert_eq!(b.tiles_share(p.vram.tile_bytes, 8 + 96), 3, "under the cap");
     assert_eq!(b.tiles_share(p.vram.tile_bytes, 158), 0);
+}
+
+/// 04 §7 ▸ Sprite parts: a part's stream is queued a unit (two tiles,
+/// 32 contiguous bytes from the store) at a time, a record of its own that
+/// names the art to copy rather than carrying it. A unit charges 32 + E,
+/// 37, so with nothing else written the room is 4 units
+/// [I: floor((170 - 8) / 37)], and the record takes 8 bytes of the ring,
+/// its data in ROM.
+#[test]
+fn a_part_unit_is_one_record_charged_its_bytes_and_e() {
+    let p = Target::Dmg.profile();
+    let b = &p.write_budget;
+    assert_eq!(b.ring.unit, 8, "dw handler; db charge, bank; dw dest; dw src");
+    assert_eq!(b.ring.size(Record::Unit), 8);
+    assert_eq!(b.stream_share(32, 8), 4, "a unit room from the header alone");
+    assert_eq!(b.stream_share(32, 8 + 96), 1);
+    assert_eq!(b.stream_share(32, 8 + 148), 0);
+    assert_eq!(b.stream_share(32, 458), 0, "w past B");
+    assert_eq!(
+        b.charge(Entry {
+            address: 0x8000,
+            length: 32,
+        }),
+        37
+    );
 }
 
 /// Question 812 (b): a fill is shaped as a copy is, split at a page, and

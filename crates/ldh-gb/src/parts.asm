@@ -23,10 +23,12 @@
 ;   (question 484 (a)), restarting one already waiting; in any other scene
 ;   only the byte is set.
 ; - Last in phase 6 (PartsStep), the room the tick's other writes leave,
-;   ⌊(B − w) ÷ (16 + E)⌋ (ldh-target's stream_share), goes to the waiting
-;   tiles by sprite, then part, each tile a 16-byte entry of the visible
-;   lane through QAppendEntry: the part's slots in order, top tile then
-;   bottom, each under the look when it is queued.
+;   ⌊(B − w) ÷ (32 + E)⌋ (ldh-target's stream_share), goes to the waiting
+;   units by sprite, then part: the part's slots in order, a slot's whole
+;   8x16 unit (32 bytes) in one entry of the visible lane, UnitCheck, which
+;   names the store's bank, destination and source; the VBlank drain copies
+;   the art from ROM (04 §7 ▸ Sprite parts, Revision 1946), so the tick
+;   pays to name a unit, not to carry it.
 ; - A cut's scene start (PartsCut) drops every waiting tile and marks
 ;   every sprite to be loaded whole; a seamless one (PartsSeamless) drops
 ;   the tiles of sprites the new scene does not hold, and queues every
@@ -35,10 +37,10 @@
 ;   (b)).
 
 DEF PT_DESC EQU 0       ; dw the sprite's descriptor
-DEF PT_ROOM EQU 2       ; the tiles the tick has room for
+DEF PT_ROOM EQU 2       ; the units the tick has room for
 DEF PT_PART EQU 3       ; the part being streamed
-DEF PT_K EQU 4          ; its next tile
-DEF PT_N EQU 5          ; the tiles left to queue of it this tick
+DEF PT_K EQU 4          ; its next tile (even: a unit is two)
+DEF PT_N EQU 5          ; the units left to queue of it this tick
 DEF PT_SPRITE EQU 6     ; the sprite being streamed
 DEF PT_BIT EQU 7        ; 1 << PT_PART
 DEF PT_MASK EQU 8       ; the slot's mask, shifted
@@ -73,6 +75,12 @@ MACRO ADD_HL_A
 	sub l
 	ld h, a
 ENDM
+
+IF DEF(PARTS_BANKED)
+SECTION "parts.asm:@LINE@:unit bank", HRAM
+hUnitSave:: db          ; the bank mapped before a unit's, for the drain's end
+hUnitBank:: db          ; the store's bank a unit left mapped; 0, none yet
+ENDC
 
 SECTION "parts.asm:@LINE@:parts", ROM0
 
@@ -248,7 +256,7 @@ PartsSeamless::
 	ret
 
 ; Last in phase 6: the waiting tiles in the room the tick's other writes
-; leave. Every register dies.
+; leave, a unit (a slot's two tiles) an entry. Every register dies.
 PartsStep::
 	ld a, [wPartsTmp + PT_BUSY]
 	and a
@@ -281,14 +289,14 @@ PartsStep::
 .room
 	ld b, 0
 .div
-	cp 16 + DRAIN_E
+	cp PART_UNIT + DRAIN_E
 	jr c, .divided
-	sub 16 + DRAIN_E
+	sub PART_UNIT + DRAIN_E
 	inc b
 	jr .div
 .divided
 	ld a, b
-	ld [wPartsTmp + PT_ROOM], a
+	ld [wPartsTmp + PT_ROOM], a ; the units this tick has room for
 	xor a
 .sprite
 	ld [wPartsTmp + PT_SPRITE], a
@@ -309,23 +317,24 @@ PartsStep::
 	ld b, a                 ; B = the tiles left
 	ld a, 1
 	ld [wPartsTmp + PT_BUSY], a
+	ld a, b
+	srl a                   ; its units left
+	ld c, a
 	ld a, [wPartsTmp + PT_ROOM]
-	cp b
+	cp c
 	jr c, .some
-	ld a, b                 ; all of them
+	ld a, c                 ; all of them
 .some
 	and a
 	jr z, .nextPart         ; no room left
-	ld c, a                 ; C = the tiles queued now
-	ld a, b
-	sub c
-	ld [hl], a
-	ld a, [wPartsTmp + PT_ROOM]
-	sub c
-	ld [wPartsTmp + PT_ROOM], a
-	ld a, c
+	ld c, a                 ; C = the units queued now
 	ld [wPartsTmp + PT_N], a
-	push bc
+	add a
+	ld d, a                 ; the tiles queued now
+	ld a, b
+	sub d
+	ld [hl], a              ; the tiles left after this tick
+	push bc                 ; B = the tiles left before it
 	ld a, PD_TILES
 	call PartsDescWord
 	ld a, [wPartsTmp + PT_PART]
@@ -334,6 +343,9 @@ PartsStep::
 	ld a, [hl]
 	sub b
 	ld [wPartsTmp + PT_K], a ; the first not yet queued: its whole less what is left
+	ld a, [wPartsTmp + PT_ROOM]
+	sub c
+	ld [wPartsTmp + PT_ROOM], a
 	ld a, [wPartsTmp + PT_PART]
 	ld b, a
 	inc b
@@ -345,13 +357,14 @@ PartsStep::
 	jr .bit
 .bitDone
 	ld [wPartsTmp + PT_BIT], a
-.tile
-	call PartsTile
+.unit
+	call PartsUnit
 	ld hl, wPartsTmp + PT_K
+	inc [hl]
 	inc [hl]
 	ld hl, wPartsTmp + PT_N
 	dec [hl]
-	jr nz, .tile
+	jr nz, .unit
 .nextPart
 	ld a, PD_PARTS
 	call PartsDescByte
@@ -367,33 +380,113 @@ PartsStep::
 	jp c, .sprite
 	ret
 
-; Tile PT_K of part PT_BIT queued: pair PT_K ÷ 2 of the slots that hold
-; the part, its top tile for an even PT_K, under the look now. The
-; store's bank is mapped. Every register dies.
-PartsTile:
+; Unit PT_K ÷ 2 of part PT_BIT queued: pair PT_K ÷ 2 of the slots that
+; hold the part, under the look now, as a record the drain fills from the
+; store (04 §7 ▸ Sprite parts). The store's bank is mapped. Every
+; register dies.
+PartsUnit:
 	ld a, [wPartsTmp + PT_K]
 	srl a
-	call PartsSlotOf        ; A = the slot
 	push af
 	call PartsSrc           ; HL = its unit
 	pop af
 	push hl
 	call PartsDest          ; DE = its top tile
 	pop hl
-	ld a, [wPartsTmp + PT_K]
-	and 1
-	jr z, .top
-	ld bc, 16
-	add hl, bc
+IF DEF(PARTS_BANKED)
+	ldh a, [hCurBank]       ; the bank the drain reads the unit in
+ELSE
+	ld a, 0                 ; one ROM0 store: no bank to name
+ENDC
+	jp QAppendUnit          ; A = the bank, DE = the destination, HL = the source
+
+; A = the store's bank, DE = the destination, HL = the source: one unit
+; record of the visible lane, charged PART_UNIT + E, its data in ROM
+; (queue.asm's unit layout). Every register dies.
+QAppendUnit:
+	push hl
+	push de
+	push af
+	ld a, REC_UNIT
+	call QReserve           ; HL = the tail
+	ld a, LOW(UnitCheck)
+	ld [hl+], a
+	ld a, HIGH(UnitCheck)
+	ld [hl+], a
+	ld a, PART_UNIT + DRAIN_E
+	ld [hl+], a             ; the charge
+	call AddCharge
+	pop af
+	ld [hl+], a             ; the bank the drain maps
+	pop de
 	ld a, e
-	add 16
+	ld [hl+], a
+	ld a, d
+	ld [hl+], a             ; the destination
+	pop de                  ; the source
+	ld a, e
+	ld [hl+], a
+	ld a, d
+	ld [hl], a              ; the source
+	inc hl
+	ld a, l
+	ldh [hQTail], a
+	ld a, h
+	ldh [hQTail + 1], a
+	ld hl, hPendingCount
+	inc [hl]
+	ret
+
+; A part unit: charge it, map the store's bank (once a drain, while the
+; units share one), and copy its PART_UNIT bytes from ROM into video
+; memory; DrainExit puts back the bank the drain found, as the audio tick
+; does (06 ▸ Interrupts ▸ Bank-switch protocol). The destination is
+; 32-byte aligned and each pass keeps to its page; a unit copies at about
+; 5 M-cycles a byte, which is what E prices (04 §7 ▸ Sprite parts).
+; Dispatched with SP at the record's charge, as every entry is.
+UnitCheck:
+	pop bc                  ; C = the charge, B = the bank
+	ld a, e
+	sub c
+	jp c, StopEntry
 	ld e, a
-	adc d
-	sub e
-	ld d, a
-.top
-	ld b, 16
-	jp QAppendEntry
+IF DEF(PARTS_BANKED)
+	ldh a, [hUnitBank]
+	cp b
+	jr z, .mapped           ; this drain mapped it already
+	and a
+	jr nz, .switch          ; another unit's bank is mapped; the first's is saved
+	ldh a, [hCurBank]
+	ldh [hUnitSave], a
+.switch
+	ld a, b
+	ldh [hUnitBank], a
+	ldh [hCurBank], a
+	ld [rROMB0], a
+.mapped
+ENDC
+	pop hl                  ; the destination
+	pop bc                  ; the source, its high byte in B
+	push de                 ; the records left (D) and the budget left (E)
+	ld d, h
+	ld e, l                 ; DE = the destination
+	ld h, b
+	ld l, c                 ; HL = the source
+	ld c, PART_UNIT / 8
+.copy
+REPT 8
+	ldi a, [hl]
+	ld [de], a
+	inc e
+ENDR
+	dec c
+	jr nz, .copy
+	pop de
+	dec d
+	jr z, .done
+	ret
+.done
+	jp DrainDone
 
 ; Every slot of the sprite at PT_DESC loaded under its look, straight
 ; into video memory: the display is off. Every register dies.

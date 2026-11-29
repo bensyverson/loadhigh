@@ -77,6 +77,7 @@ pub(crate) const PROFILE: Profile = Profile {
             header: 4,
             entry: 8,
             column: 6,
+            unit: 8,
             fill: 8,
             fill_max: 32,
             wrap: 2,
