@@ -10,11 +10,11 @@ game Music { target: dmg, edition: 1, sram: 8192, save_slots: 5 }
 // each a part drawn over all three poses. A family's sheets are its creatures down (09 ▸ Sprite parts),
 // so the two pulse rows share theirs.
 sprite lead 32x32 from "art/pulse.png" (rest, sing, change)
-  part who (froggy, amelia, sophia, breadcat, huggy, zoey)
+  part who (froggy, amelia, sophia, huggy, zoey)
   part hat from "art/pulse-hats.png" (eighth, quarter, half)
   part trick from "art/pulse-tricks.png" (plain, shades, phones, bowtie, feather, patch)
 sprite harmony 32x32 from "art/pulse.png" (rest, sing, change)
-  part who (froggy, amelia, sophia, breadcat, huggy, zoey)
+  part who (froggy, amelia, sophia, huggy, zoey)
   part hat from "art/pulse-hats.png" (eighth, quarter, half)
   part trick from "art/pulse-tricks.png" (plain, shades, phones, bowtie, feather, patch)
 sprite bass 32x32 from "art/wave.png" (rest, sing, change)
@@ -22,7 +22,7 @@ sprite bass 32x32 from "art/wave.png" (rest, sing, change)
   part hat from "art/wave-hats.png" (triangle, saw, round, square)
   part trick from "art/wave-tricks.png" (plain, shades, phones, bowtie, feather, patch)
 sprite drums 32x32 from "art/noise.png" (rest, sing, change)
-  part who (stripey, chocolate, jizo, squirrel)
+  part who (stripey, chocolate, jizo, squirrel, breadcat)
   part hat from "art/noise-hats.png" (hiss, buzz)
   part trick from "art/noise-tricks.png" (plain, shades, phones, bowtie, feather, patch)
 
@@ -220,13 +220,12 @@ fn awake(i: u8) -> bool { return !piece.patterns[source].parts[i & 3].resting }
 // A creature is an Inst with its family's handles: pulse an envelope, a length, a wobble and a
 // slide-in (pulse one's alone); wave a stepped level (its envelope's way and pace, a stage every
 // pace ticks); noise a kit. `Song.lineup` is each row's creature, counted within its family.
-let FIRST: u8[4] = [0, 0, 6, 11]             // where each row's family starts in CAST: pulse, pulse, wave, noise
-let SIZE: u8[4] = [6, 6, 5, 4]
+let FIRST: u8[4] = [0, 0, 5, 10]             // where each row's family starts in CAST: pulse, pulse, wave, noise
+let SIZE: u8[4] = [5, 5, 5, 5]
 let CAST: sequencer.Inst[15] = [
   sequencer.Inst(env: sound.Env(level: 15, way: .down, pace: 1), length: 24),   // Froggy: a short, bright pluck
   sequencer.Inst(env: sound.Env(level: 6, way: .down, pace: 5), low: 48),       // Big Miss Amelia: soft and high
   sequencer.Inst(env: sound.Env(level: 10, way: .down, pace: 6), wobble: 2),    // Sophia: a watery waver
-  sequencer.Inst(env: sound.Env(level: 2, way: .up, pace: 2)),                  // Breadcat: a swell, rising like dough
   sequencer.Inst(env: sound.Env(level: 12, pace: 0), wobble: 3,                 // Huggy: held, wavering, sliding down into each note
     slide: sound.Sweep(pace: 2, way: .down, shift: 7), land: 5),
   sequencer.Inst(env: sound.Env(level: 15, way: .down, pace: 3),                // Zoey: a bark, chirping up into each note
@@ -251,6 +250,10 @@ let CAST: sequencer.Inst[15] = [
   sequencer.Inst(env: sound.Env(level: 15), kit: [                              // Squirrel: splats, short and bright
     sequencer.Drum(rate: 40, pace: 1, length: 16), sequencer.Drum(rate: 52, pace: 1, length: 16),
     sequencer.Drum(rate: 59, pace: 1, length: 6),
+  ]),
+  sequencer.Inst(env: sound.Env(level: 12), kit: [                              // Breadcat: a soft, doughy thump
+    sequencer.Drum(rate: 33, pace: 3, length: 20), sequencer.Drum(rate: 43, pace: 4, length: 6),
+    sequencer.Drum(rate: 55, pace: 2, length: 4),
   ]),
 ]
 
@@ -422,7 +425,7 @@ proc wear(i: u8) {                           // row i shows who plays it and the
 // A number becomes a part's variant with `as`, kept below the part's count with `min` as the
 // `match`es' last arms did; the kernel's Trick and a row's accessories are different enums.
 proc wear_lead(who: u8, pt: sequencer.Part) {
-  lead.who = min(who, 5) as lead.Who
+  lead.who = min(who, 4) as lead.Who
   lead.hat = min(pt.timbre, 2) as lead.Hat
   match pt.trick {
     .plain => { lead.trick = .plain }
@@ -435,7 +438,7 @@ proc wear_lead(who: u8, pt: sequencer.Part) {
 }
 
 proc wear_harmony(who: u8, pt: sequencer.Part) {
-  harmony.who = min(who, 5) as harmony.Who
+  harmony.who = min(who, 4) as harmony.Who
   harmony.hat = min(pt.timbre, 2) as harmony.Hat
   match pt.trick {
     .plain => { harmony.trick = .plain }
@@ -461,7 +464,7 @@ proc wear_bass(who: u8, pt: sequencer.Part) {
 }
 
 proc wear_drums(who: u8, pt: sequencer.Part) {
-  drums.who = min(who, 3) as drums.Who
+  drums.who = min(who, 4) as drums.Who
   drums.hat = min(pt.timbre, 1) as drums.Hat
   match pt.trick {
     .plain => { drums.trick = .plain }
@@ -920,7 +923,7 @@ test M10 "Chooser: right steps the row's creature, never to the other pulse row'
   expect lead.who == .sophia
   press right
   tick 1
-  expect piece.lineup[0] == 3 && lead.who == .breadcat
+  expect piece.lineup[0] == 3 && lead.who == .huggy
   press a
   tick 90
   press select
@@ -931,7 +934,7 @@ test M10 "Chooser: right steps the row's creature, never to the other pulse row'
   tick 90
   press right
   tick 1
-  expect piece.lineup[0] == 4
+  expect piece.lineup[0] == 4 && lead.who == .zoey
 }
 
 test M11 "Flair: down to the hat row and A tries the next hat, down to the trick row and A the next trick, on the pattern shown, and the row wears them" {
@@ -1977,7 +1980,7 @@ test M45 "an empty slot is the default song whatever the song left behind: Frogg
   tick 1
   press left
   tick 1
-  expect piece.lineup[0] == 3 && piece.lineup[1] == 5
+  expect piece.lineup[0] == 3 && piece.lineup[1] == 4
   press b
   tick 90
   press start
@@ -2166,19 +2169,19 @@ test M51 "Chooser: the arrows start on the picked row; up and down pick a row an
   tick 1
   press left
   tick 1
-  expect piece.lineup[1] == 5 && harmony.who == .zoey
+  expect piece.lineup[1] == 4 && harmony.who == .zoey
   press up
   tick 1
   expect focus == 0
   press left
   tick 1
-  expect piece.lineup[0] == 4 && lead.who == .huggy
+  expect piece.lineup[0] == 3 && lead.who == .huggy
   press up
   tick 1
   expect focus == 3
   press left
   tick 1
-  expect piece.lineup[3] == 3 && drums.who == .squirrel
+  expect piece.lineup[3] == 4 && drums.who == .breadcat
   press right
   tick 1
   expect piece.lineup[3] == 0
@@ -2284,9 +2287,9 @@ test M54 "Chooser: each row draws its creature's name and its family's candidate
   expect tile_at(chmap, 5, 5) == KP[P_MARK] && tile_at(chmap, 6, 5) == KP[P_MARK]
   expect tile_at(chmap, 8, 5) == KP[P_RULE]
   expect tile_at(chmap, 5, 7) == KP[P_CAND[4]] && tile_at(chmap, 5, 9) == KP[P_MARK]
-  expect tile_at(chmap, 5, 11) == KP[P_CAND[24]] && tile_at(chmap, 5, 13) == KP[P_MARK]
-  expect tile_at(chmap, 5, 15) == KP[P_CAND[44]] && tile_at(chmap, 14, 15) == KP[P_CAND[60 - 4]]
-  expect tile_at(chmap, 17, 15) == KP[0]
+  expect tile_at(chmap, 5, 11) == KP[P_CAND[20]] && tile_at(chmap, 5, 13) == KP[P_MARK]
+  expect tile_at(chmap, 5, 15) == KP[P_CAND[40]] && tile_at(chmap, 14, 15) == KP[P_CAND[52]]
+  expect tile_at(chmap, 17, 15) == KP[P_CAND[56]]
   press right
   tick 40
   expect within 6: piece.lineup[0] == 2

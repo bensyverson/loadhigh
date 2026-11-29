@@ -89,11 +89,13 @@ The integrator proposed these on 2026-11-10 and Ben ruled items 1 to 4 and 6 the
 
    | family | rows | creatures |
    |---|---|---|
-   | pulse | Lead, Harmony | Froggy (smiley green frog), Big Miss Amelia (small dusty-pink bunny), Sophia (hot pink sea otter), Breadcat (a cat that is a loaf of bread), Huggy (pink alien), Zoey (shaggy white dog) |
+   | pulse | Lead, Harmony | Froggy (smiley green frog), Big Miss Amelia (small dusty-pink bunny), Sophia (hot pink sea otter), Huggy (pink alien), Zoey (shaggy white dog) |
    | wave | Bass | Floppy (big light-pink bunny), Cinnamon (super round light brown bear), Snowy (big white bear), Sunny (big yellow sun), Beijo (orange tabby cat, the one real animal) |
-   | noise | Drums | Stripey (tiger), Chocolate (brown bear), Jizo (gray dog with a white muzzle, belly and legs), Squirrel (plush squirrel) |
+   | noise | Drums | Stripey (tiger), Chocolate (brown bear), Jizo (gray dog with a white muzzle, belly and legs), Squirrel (plush squirrel), Breadcat (a cat that is a loaf of bread) |
 
    > **Corrected 2026-11-10 (rulings ▸ Forty-second round 6 and 7):** this table said fourteen, called Big Miss Amelia "Little Miss Amelia" and gray, and had no Beijo; the tile count below was 56 for fourteen.
+
+   > **Corrected 2026-11-28 (Ben; Revision 1946):** Breadcat moved from the pulse to the noise family, evening the families at five each and giving the drums row its fifth candidate. It keeps its drawing and wears the noise's two hats now; its sound is a new three-drum kit. A saved song's `lineup` is an index within a row's family, so a pulse row saved at 3 or 4 now shows Huggy or Zoey rather than Breadcat or Huggy, and one saved at 5 clamps to Zoey; a noise row's 0 to 3 still mean Stripey, Chocolate, Jizo and Squirrel, and 4 is Breadcat.
 
    **What the photos show** (read 2026-11-10 from `local/creature-photos/`; no photo yet of Snowy or Sunny; Snowy is described from a stand-in):
 
@@ -116,7 +118,7 @@ The integrator proposed these on 2026-11-10 and Ben ruled items 1 to 4 and 6 the
 
    **In reserve: Little Miss Amelia** (rulings ▸ Forty-second round 9). Like Big Miss Amelia but smaller and light gray, with an alter ego, Trash Friend, who looks the same (Ben: "Trash Friend looks like a smaller BMA"). At 16 pixels in four shades she would read as Big Miss Amelia's twin, so if she joins, her drawing needs a mark of its own. She is not in the fifteen; Ben would add her to fill out a family, on drums.
 
-   **The two pulse rows share the pulse family's six** (rulings ▸ Thirty-sixth round 35): any of them can sing lead or harmony, and a creature is in one slot at a time, so the one in the other pulse row shows as taken. Six candidates fit a chooser row at 16 pixels. By arithmetic, fifteen 16 × 16 candidates are 60 tiles and the four 32 × 32 players on stage are 64 for each pose. The placeholder art (a frog, bunnies, a cat, a chick, an alien, bears, a hippo, an elephant, a ghost) stands in until the real ones are drawn. Two things to settle then: several of these are known by their color (hot pink, light pink, yellow, brown), which four shades of gray cannot show, and Ben held color until `ldh` supports the Game Boy Color (rulings ▸ Thirty-sixth round 34; [backlog](backlog.md)); and Breadcat should be drawn as the family's own bread cat, not as the branded character the toy is.
+   **The two pulse rows share the pulse family's five** (rulings ▸ Thirty-sixth round 35): any of them can sing lead or harmony, and a creature is in one slot at a time, so the one in the other pulse row shows as taken. Five candidates fit a chooser row at 16 pixels. By arithmetic, fifteen 16 × 16 candidates are 60 tiles and the four 32 × 32 players on stage are 64 for each pose. The placeholder art (a frog, bunnies, a cat, a chick, an alien, bears, a hippo, an elephant, a ghost) stands in until the real ones are drawn. Two things to settle then: several of these are known by their color (hot pink, light pink, yellow, brown), which four shades of gray cannot show, and Ben held color until `ldh` supports the Game Boy Color (rulings ▸ Thirty-sixth round 34; [backlog](backlog.md)); and Breadcat should be drawn as the family's own bread cat, not as the branded character the toy is.
 6. **The chooser of the whole band ("Pick your band") opens when a new song is started;** after that a creature is swapped in its own flair screen.
 
 ## Open

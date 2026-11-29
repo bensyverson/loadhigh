@@ -39,7 +39,7 @@ pub(crate) fn source() -> String {
         family(
             "lead",
             "pulse",
-            "froggy, amelia, sophia, breadcat, huggy, zoey",
+            "froggy, amelia, sophia, huggy, zoey",
             "eighth, quarter, half"
         ),
         family(
@@ -51,7 +51,7 @@ pub(crate) fn source() -> String {
         family(
             "drums",
             "noise",
-            "stripey, chocolate, jizo, squirrel",
+            "stripey, chocolate, jizo, squirrel, breadcat",
             "hiss, buzz"
         ),
     )

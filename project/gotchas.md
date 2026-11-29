@@ -494,3 +494,7 @@ ldh-oracle helpers that stop the ROM at a tick and then read "the next whole fra
 ## 2026-11-28 — rule: the Write and Edit tools resolve relative paths against the session's directory, not the worktree
 
 A subagent's shell calls reset their cwd, so every path there is absolute or `git -C <worktree>`; the file tools are the exception that bites: `Write` and `Edit` with a relative path wrote and edited files in the session's main checkout while the same paths in a `cd <worktree> &&` shell call hit the worktree. Use an absolute worktree path in every `Write`/`Edit` too, and check `git -C <main> status` after the first writes. Recovering is `git -C <main> restore -- <the files>` plus deleting the new ones, never a reset, since other agents write there.
+
+## 2026-11-28 — The music app's CAST order is pinned by cast_s15, not only by the app
+
+Moving a creature between families in `music.ldh`'s `CAST` fails `crates/ldh-std/tests/it/cast_s15.rs`, which zipped the fifteen `Inst`s against `fixtures/roms/s15/cast.asm` by position; the brief for the move (leaf FBe6ZI) named the roster tests in `assets_parts.rs` and `parts_banks.rs` but not this one. Match the two by creature name (the asm's trailing comment) and exempt a creature whose sound postdates S15, as Breadcat's drums kit does (05 Revision 1945); the fixture's comment still said Ketchup until the name match needed it.

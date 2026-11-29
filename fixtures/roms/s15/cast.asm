@@ -80,7 +80,7 @@ Cast::
 	NOISE  15,    36,   1,   24,       46,   2,   0,         56,  1,   6    ; Stripey: punchy
 	NOISE  10,    32,   4,   0,        40,   5,   0,         48,  3,   0    ; Chocolate: deep, soft thumps, long fades
 	NOISE  8,     37,   1,   12,       50,   3,   0,         58,  1,   3    ; Jizo: light, brushed, short hats
-	NOISE  15,    40,   1,   16,       52,   1,   16,        59,  1,   6    ; Ketchup: splats, short and bright
+	NOISE  15,    40,   1,   16,       52,   1,   16,        59,  1,   6    ; Squirrel: splats, short and bright
 	; A rate below about 32 is silent at first: a trigger fills the noise
 	; register with ones, and the voice sounds only after 15 of its clocks
 	; (a rate of 14, the kernel's kick, waits 290 ms; 32 waits 13 ms).

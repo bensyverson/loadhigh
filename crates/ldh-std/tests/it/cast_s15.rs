@@ -1,8 +1,11 @@
 //! The music app's `CAST` (05-kernel-sequencer.md ▸ What it looks like in a
 //! program) is spike S15's cast as Ben ruled it by ear (rulings ▸
-//! Eighty-fourth round 7), in the kernel's units: each of the fifteen
-//! `Inst`s here is read from the part and compared with the creature's line
-//! in `fixtures/roms/s15/cast.asm`, so a mistranscription fails.
+//! Eighty-fourth round 7), in the kernel's units: each of the fourteen
+//! surviving `Inst`s here is read from the part and compared with the
+//! creature's line in `fixtures/roms/s15/cast.asm`, so a mistranscription
+//! fails. Breadcat's is exempt: Ben moved it to the drums on 2026-11-28 with
+//! a kit S15 never heard (05 Revision 1945), so only its three-drum shape is
+//! checked here.
 //!
 //! The units differ in three places: S15's octave is `low` (pulse from C4,
 //! 36; the wave from C2, 12); a wave creature's three levels and stage ticks
@@ -149,8 +152,9 @@ fn fields(v: &Value, ty: &str) -> Vec<(String, Value)> {
     }
 }
 
-/// The part's `CAST`, read as the kernel would fill each `Inst` in.
-fn part_cast() -> Vec<Inst> {
+/// The part's `CAST`, read as the kernel would fill each `Inst` in, with
+/// each entry's comment naming its creature.
+fn part_cast() -> Vec<(String, Inst)> {
     let start = PART
         .find("let CAST: sequencer.Inst[15] = ")
         .expect("the part's CAST");
@@ -162,7 +166,26 @@ fn part_cast() -> Vec<Inst> {
     let Value::List(items) = p.value() else {
         panic!("CAST is a list")
     };
-    items.iter().map(inst).collect()
+    let names: Vec<String> = text[..p.at]
+        .lines()
+        .filter(|l| l.contains("sequencer.Inst("))
+        .map(|l| {
+            l.split("//")
+                .nth(1)
+                .expect("every cast entry is named")
+                .split(':')
+                .next()
+                .unwrap()
+                .trim()
+                .to_string()
+        })
+        .collect();
+    assert_eq!(items.len(), names.len(), "a name for every entry");
+    items
+        .iter()
+        .zip(names)
+        .map(|(v, name)| (name, inst(v)))
+        .collect()
 }
 
 fn inst(v: &Value) -> Inst {
@@ -272,7 +295,30 @@ fn the_parts_cast_is_spike_s15s_cast_in_the_kernels_units() {
     let spike = asm_cast();
     assert_eq!(part.len(), 15, "fifteen creatures in the part");
     assert_eq!(spike.len(), 15, "fifteen creatures in S15");
-    for (inst, (mac, a, name)) in part.iter().zip(&spike) {
+    for (name, inst) in &part {
+        let Some((mac, a, _)) = spike.iter().find(|(_, _, n)| n == name) else {
+            panic!("S15 has no {name}");
+        };
+        // Ben moved Breadcat to the drums on 2026-11-28, with a kit S15 never
+        // heard; the other fourteen are still the sounds he ruled by ear.
+        if name == "Breadcat" {
+            let kit = inst.kit.as_ref().expect("Breadcat now plays drums");
+            assert_eq!(kit.len(), 3, "Breadcat: a three-drum kit");
+            assert!(
+                kit.iter().all(|(rate, _, _)| (32..=59).contains(rate)),
+                "Breadcat: rates within the noise voice's 32 to 59: {kit:?}"
+            );
+            for (other, i) in &part {
+                if other != name && i.kit.is_some() {
+                    assert_ne!(
+                        i.kit.as_ref(),
+                        inst.kit.as_ref(),
+                        "{other} shares Breadcat's kit"
+                    );
+                }
+            }
+            continue;
+        }
         let n = |k: usize| -> i64 { a[k].parse().unwrap_or_else(|_| panic!("{name}: {a:?}")) };
         match mac.as_str() {
             "PULSE" => {

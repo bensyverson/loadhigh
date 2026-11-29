@@ -80,14 +80,15 @@ class Assemble(unittest.TestCase):
     def test_the_tricks_sheet_opens_with_a_clear_plain_cell(self):
         path = os.path.join(self.out, "pulse-tricks.png")
         width, height, _ = art.read_png(path)
-        self.assertEqual((width, height), (art.FRAME * (1 + len(art.TRICKS)), art.FRAME * 6))
+        self.assertEqual((width, height),
+                         (art.FRAME * (1 + len(art.TRICKS)), art.FRAME * len(art.FAMILIES["pulse"])))
         zoey = art.ROSTER.index("zoey")
-        self.assertEqual(cell(path, 5, 0), mark(0, 0))
-        self.assertEqual(cell(path, 5, 3), mark(3, zoey))   # bowtie, the third trick
+        self.assertEqual(cell(path, zoey, 0), mark(0, 0))
+        self.assertEqual(cell(path, zoey, 3), mark(3, zoey))   # bowtie, the third trick
 
     def test_a_part_draws_in_the_units_any_of_its_variants_paints(self):
-        # Each family's creatures mark row 0 at their roster index: pulse 0-5
-        # (unit 0), wave 6-10 (units 0 and 1), noise 11-14 (unit 1); a part
+        # Each family's creatures mark row 0 at their roster index: pulse 0-4
+        # (unit 0), wave 5-9 (units 0 and 1), noise 10-14 (unit 1); a part
         # is drawn over all three poses, and a unit streams whole, so each
         # unit counts two tiles a pose.
         self.assertEqual(art.part_tiles(self.art)["pulse"], {"who": 6, "hat": 6, "trick": 6})

@@ -80,9 +80,9 @@ POSES = ["rest", "sing", "change"]
 # The poses the music app's sprites declare (05 ▸ What it looks like in a program), which `assemble` keeps.
 SPRITE_POSES = POSES[:3]
 FAMILIES = {
-    "pulse": ["froggy", "big-miss-amelia", "sophia", "breadcat", "huggy", "zoey"],
+    "pulse": ["froggy", "big-miss-amelia", "sophia", "huggy", "zoey"],
     "wave": ["floppy", "cinnamon", "snowy", "sunny", "beijo"],
-    "noise": ["stripey", "chocolate", "jizo", "squirrel"],
+    "noise": ["stripey", "chocolate", "jizo", "squirrel", "breadcat"],
 }
 ROSTER = [n for names in FAMILIES.values() for n in names]
 FAMILY_OF = {n: f for f, names in FAMILIES.items() for n in names}

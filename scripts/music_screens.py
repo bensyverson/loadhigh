@@ -306,7 +306,7 @@ def chooser():
         xs.append(6 + len(ts))
     s.table("NAME_X", xs, "where each row's creature name starts: after its voice glyph and role")
     length = s.words_table("NAME", NAMES, "a creature's name in the labels face, in the cast's order", left=2)
-    assert all(x + max(length[a:b]) <= 20 for x, (a, b) in zip(xs, [(0, 6), (0, 6), (6, 11), (11, 15)])), xs
+    assert all(x + max(length[a:b]) <= 20 for x, (a, b) in zip(xs, [(0, 5), (0, 5), (5, 10), (10, 15)])), xs
     assert max(length) <= 7, length
     cands = []
     for name in CAST:

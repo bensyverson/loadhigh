@@ -52,7 +52,7 @@ fn files() -> Vec<ldh_syntax::Parse> {
 /// none.
 fn placement() -> Placement {
     let mut p = Placement::default();
-    let parts = [(40, 24, 40), (40, 24, 40), (24, 4, 24), (24, 4, 24)];
+    let parts = [(40, 24, 40), (40, 24, 40), (24, 4, 24), (24, 8, 24)];
     for (sprite, (who, hat, trick)) in SPRITES.iter().zip(parts) {
         for (part, n) in [("who", who), ("hat", hat), ("trick", trick)] {
             p.part_tiles.insert(((*sprite).into(), part.into()), n);
@@ -385,11 +385,11 @@ fn a_key_script_walks_all_four_screens_with_the_hosts_placement() {
 
 /// Chooser's `when !loading` drops a right pressed while its tiles
 /// stream, and a change of creature keeps `lead.pending` true for the who
-/// part's 32 tiles. With no host table the interpreter reads the shared
-/// tile slots (ldh-ir tile_slots.rs): Chooser's own tileset, 176 tiles,
+/// part's 40 tiles. With no host table the interpreter reads the shared
+/// tile slots (ldh-ir tile_slots.rs): Chooser's own tileset, 175 tiles,
 /// streams at 7 a tick behind the map clear; a host table of none for the
 /// pair ends `loading` with the fade-out and the map clear (eleven ticks
-/// after Select, where 176 tiles still stream at twelve), and a right then
+/// after Select, where 175 tiles still stream at twelve), and a right then
 /// lands with `pending` false.
 #[test]
 fn choosers_right_waits_for_loading_and_its_look_for_the_stream() {
@@ -399,7 +399,7 @@ fn choosers_right_waits_for_loading_and_its_look_for_the_stream() {
     w.settle();
     w.press(Button::Select);
     w.tick(12);
-    assert!(w.stream().loading, "Chooser's own 176 tiles stream");
+    assert!(w.stream().loading, "Chooser's own 175 tiles stream");
     w.press(Button::Right);
     assert_eq!(w.look("lead", "who"), "froggy", "dropped while loading");
     let mut none = Placement::default();
@@ -429,16 +429,16 @@ fn choosers_right_waits_for_loading_and_its_look_for_the_stream() {
     assert_eq!(w.look("lead", "who"), "sophia");
     let looks = &w.stream().sprites;
     assert!(looks["lead"].pending);
-    // The press's two ticks and two more stream 28 of the 32 tiles at 7
+    // The press's two ticks and two more stream 28 of the 40 tiles at 7
     // a tick (frames share a cell's slots, 04 §7 ▸ Sprite parts, Revision
     // 168), the chooser's own redraw (the name, the marks and the other
     // pulse row's candidates, a few cells a tick) takes queue room the
     // stream shares, so the rest lands up to three ticks later.
     w.tick(2);
     let looks = &w.stream().sprites;
-    assert!(looks["lead"].pending, "32 tiles at 7 a tick take 5 ticks");
+    assert!(looks["lead"].pending, "40 tiles at 7 a tick take 6 ticks");
     let n = w.settle();
-    assert!((1..=3).contains(&n), "32 tiles at 7 a tick: 4 + {n}");
+    assert!((1..=3).contains(&n), "40 tiles at 7 a tick: 4 + {n}");
     let looks = &w.stream().sprites;
     assert!(!looks["lead"].pending);
 }
@@ -497,7 +497,7 @@ fn prerelease_a_row_half_closes_its_mouth_between_notes() {
 
 /// Each screen holds its own tileset, so a change streams the new scene's
 /// whole tileset at 7 tiles a tick behind the fade-out and the map draw:
-/// ldh-ir tile_slots.rs counts Stage 229, Chooser 176, Flair 239 and
+/// ldh-ir tile_slots.rs counts Stage 229, Chooser 175, Flair 239 and
 /// Options 117 tiles (`ldh budget --rom`, which scripts/music_screens.py
 /// keeps under the 255 a scene holds), and the interpreter's `loading`
 /// holds for them. The ticks from Select to a settled change are the
@@ -513,7 +513,7 @@ fn each_scene_changes_within_its_tileset_stream_and_the_fades() {
     let b = &profile.write_budget;
     let per = b.tiles_share(profile.vram.tile_bytes, b.group_header) as usize;
     for (to, tiles) in [
-        ("Chooser", 176),
+        ("Chooser", 175),
         ("Flair", 239),
         ("Options", 117),
         ("Stage", 229),

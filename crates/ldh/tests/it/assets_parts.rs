@@ -209,7 +209,7 @@ fn music_src() -> String {
         family(
             "lead",
             "pulse",
-            "froggy, amelia, sophia, breadcat, huggy, zoey",
+            "froggy, amelia, sophia, huggy, zoey",
             "eighth, quarter, half"
         ),
         family(
@@ -221,7 +221,7 @@ fn music_src() -> String {
         family(
             "drums",
             "noise",
-            "stripey, chocolate, jizo, squirrel",
+            "stripey, chocolate, jizo, squirrel, breadcat",
             "hiss, buzz"
         ),
     )
@@ -263,7 +263,7 @@ fn scratch(name: &str) -> PathBuf {
 
 /// The music app's three family sheets, composed: the units, slots and
 /// index entries creature_art.py counts, and each part's stream count,
-/// as of the finished art of 2026-11-25 (09 ▸ Sprite parts).
+/// as of the art of 2026-11-28 (09 ▸ Sprite parts).
 #[test]
 fn the_music_apps_parts_compose_to_the_measured_store() {
     let Some(gbcli) = gbcli() else {
@@ -295,9 +295,9 @@ fn the_music_apps_parts_compose_to_the_measured_store() {
     assert_eq!(
         figures,
         [
-            ("lead", 373, 20, 1584, [40, 24, 40]),
+            ("lead", 314, 20, 1320, [40, 24, 40]),
             ("bass", 270, 12, 540, [24, 4, 24]),
-            ("drums", 161, 12, 384, [24, 8, 24]),
+            ("drums", 215, 12, 480, [24, 8, 24]),
         ]
     );
     // Three poses, each a frame of slot objects.
