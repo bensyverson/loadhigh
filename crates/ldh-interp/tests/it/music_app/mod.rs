@@ -456,7 +456,7 @@ fn choosers_right_waits_for_loading_and_its_look_for_the_stream() {
     let looks = &w.stream().sprites;
     assert!(looks["lead"].pending);
     // The parts stream takes one unit, two tiles, a tick (04 §7 ▸ Sprite
-    // parts, Revision 1965: the room is two units and `parts_limit` is 1),
+    // parts, Revision 1966: the room is two units and `parts_limit` is 1),
     // so the press's 40 tiles take 20 ticks, shared with the chooser's own
     // redraw (the name, the marks and the other pulse row's candidates).
     w.tick(2);
