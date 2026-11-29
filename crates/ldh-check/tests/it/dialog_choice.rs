@@ -52,7 +52,10 @@ fn a_list_of_texts_is_clean() {
 
 #[test]
 fn a_list_of_templates_with_computed_holes_is_clean() {
-    clean("var n: u8 = 1\n", "[\"A{n + 1}\", \"NO\"]");
+    let got = of("var n: u8 = 1\n", "[\"A{n + 1}\", \"NO\"]");
+    // The hole's width is unknown, so W-CHOICE-WIDTH stands; the list is
+    // typed as two texts, no error.
+    assert!(got.iter().all(|d| d.contains("W-CHOICE-WIDTH")), "{got:#?}");
 }
 
 #[test]

@@ -67,9 +67,9 @@ pub use stamps::{StampObject, StampSheet, bake_frame};
 pub use term::{EndAction, Seamless, Term};
 pub use text_store::{DescPiece, ElemAt, ElemBase, ElemIndex, GLYPH_COPY, HOLE_GLYPHS, TextDesc};
 pub use text_waits::{
-    CURSOR_GLYPH, DYN_HEAD, DynSay, MORE_GLYPH, MenuWait, SayWait, StoredSay, TARGET_LIT,
-    TEXT_WAIT_STATE, Targets, TextWait, TextWaitRun, VAR_STEP_LETTERS, VAR_TYPE_BYTES, VarSayWait,
-    var_type_address,
+    BOX_COLS, BOX_MORE_COL, BOX_ROW_GLYPHS, BOX_ROW_PX, BOX_TEXT_COL, CURSOR_GLYPH, DYN_HEAD,
+    DynSay, FIXED_GLYPH_PX, MORE_GLYPH, MenuWait, SayWait, StoredSay, TARGET_LIT, TEXT_WAIT_STATE,
+    Targets, TextWait, TextWaitRun, VAR_STEP_LETTERS, VAR_TYPE_BYTES, VarSayWait, var_type_address,
 };
 pub use tilesets::{SlotSet, StripSize, TileRun, TileScopes, TilesetArt};
 pub use vram::{

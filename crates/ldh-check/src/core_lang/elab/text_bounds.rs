@@ -27,8 +27,9 @@
 use ldh_diag::Code;
 use ldh_ir::ast::{
     Arg as IrArg, Builtin, Call as IrCall, Callee as IrCallee, Expr as Typed, ExprKind as TKind,
-    Glyphs, Origin, TemplatePart, Type,
+    Glyph, Glyphs, Origin, TemplatePart, Type,
 };
+use ldh_ir::lir::{BOX_ROW_GLYPHS, BOX_ROW_PX, FIXED_GLYPH_PX};
 use ldh_tables::Scalar;
 
 use super::{Elab, Reported, Val};
@@ -143,6 +144,7 @@ impl Elab<'_, '_> {
         };
         let limit = u32::from(ldh_tables::MAX_TEXT_GLYPHS);
         if n <= limit {
+            self.say_wrap(&t, form);
             return Ok(t);
         }
         let d = self.catalog(
@@ -155,6 +157,57 @@ impl Elab<'_, '_> {
             ],
         );
         Err(self.report(d))
+    }
+
+    /// W-TEXT-WRAPS at a literal `t` whose first line wraps in a fixed
+    /// font's box: the line's glyphs, and the first line it wraps to.
+    fn say_wrap(&mut self, t: &Typed, form: &str) {
+        let Some(glyphs) = literal_glyphs(t) else {
+            return;
+        };
+        let chars: Vec<char> = glyphs
+            .0
+            .iter()
+            .map(|g| match g {
+                Glyph::Char(c) => *c,
+                Glyph::Named(_) => NAMED_GLYPH,
+            })
+            .collect();
+        let lines = ldh_tables::wrap(&chars, |_| FIXED_GLYPH_PX, BOX_ROW_PX);
+        let Some(first) = lines.first() else {
+            return;
+        };
+        if lines.len() < 2 {
+            return;
+        }
+        let text = Glyphs(glyphs.0[first.start..first.end].to_vec()).to_string();
+        let (glyphs, room) = (glyphs.len().to_string(), BOX_ROW_GLYPHS.to_string());
+        let at = first.end.to_string();
+        let d = self.catalog(
+            Code::TextWraps,
+            text_origin(t),
+            &[
+                ("form", form),
+                ("glyphs", &glyphs),
+                ("room", &room),
+                ("first", &text),
+                ("at", &at),
+            ],
+        );
+        self.report(d);
+    }
+}
+
+/// A named glyph (`\g{heart}`) in a wrap: one glyph of no break class, as
+/// L-WORD-WIDER-THAN-BOX reads it.
+const NAMED_GLYPH: char = '\u{E000}';
+
+/// A literal text's glyphs, through a conversion; a template has none.
+fn literal_glyphs(t: &Typed) -> Option<&Glyphs> {
+    match &t.kind {
+        TKind::Text(glyphs) => Some(glyphs),
+        TKind::Convert { value, .. } => literal_glyphs(value),
+        _ => None,
     }
 }
 

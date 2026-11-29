@@ -129,6 +129,7 @@ ldh help <CODE> shows one code's page:
   D-UNKNOWN-EDITION                error    game {name}: edition {edition} is not an edition this ldh builds
   D-TEXT-OUTSIDE-MAP               error    a text of {glyphs} glyphs from cell ({col}, {row}) runs outside the {target} tile map, whose last cell is ({lastcol}, {lastrow})
   D-TEXT-TOO-LONG                  error    {form} shows a text of {glyphs} glyphs; a say or dialog shows at most {limit}
+  D-CHOICE-TOO-WIDE                error    {form} item {label} is {width} glyphs wide and ends in column {end}; a box row ends at column {last}
   D-BLIT-OUTSIDE-MAP               error    {kind} {name} is {n} tiles {extent}; blitted from {axis} {value} it runs past the {target} tile map's last {axis}, {last}
   D-CANVAS-SIZE                    error    canvas {name} is {size}; each side is a multiple of 8 from 8 to 248
   D-BLIT-CANVAS-HANDLE             error    {handle} holds a canvas in a variable or place; blit shows only a canvas named at the call
@@ -185,6 +186,8 @@ ldh help <CODE> shows one code's page:
   W-INEXACT-LITERAL                warning  {literal} is not exact in {ty}; using {value} ({num}/256); neighbor {neighbor} ({neighbor_num}/256)
   W-SHIFT-SIGNED-DIVIDE            warning  {expr} shifts a signed {ty} and feeds arithmetic; it floors (-1 >> {n} is -1) where {quotient} truncates (0)
   W-TEXT-OVERFLOWS                 warning  this template can show {max} glyphs ({why}); a text shows at most {limit}
+  W-TEXT-WRAPS                     warning  {form}'s line is {glyphs} glyphs; in a fixed font a box row holds {room}, so it wraps after "{first}" (glyph {at})
+  W-CHOICE-WIDTH                   warning  {form} item {label} has a hole, so whether it fits a box row's {room} columns is not known
   W-INDEX-UNCHECKED                warning  {array}[{index}]: {index} is a u16, and the ROM does not check it against the {len} entries of {array}
   W-OAM-OVERSUBSCRIBED             warning  scene {scene} can show {count} objects at once ({sum}); OAM holds 40
   W-CYCLE-KEEP-LINE                warning  scene {scene} keeps {count} objects ({sum}); a line shows 10, so a kept sprite can still drop out

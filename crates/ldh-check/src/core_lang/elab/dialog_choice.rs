@@ -24,6 +24,9 @@ impl<'a> Elab<'a, '_> {
         if matches!(e.ty, Type::Array(_, 0)) {
             return Err(self.empty_choice(c.origin));
         }
+        // A dialog in a scene is judged here; a callable's or an actor's is
+        // judged by each scene that runs it (callee_rows.rs ▸ callee_draws).
+        let _ = self.dialog_choice_widths(&e);
         Ok(e)
     }
 

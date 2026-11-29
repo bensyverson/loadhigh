@@ -3,6 +3,10 @@
 //! draws on the fixed layer of the scene running it, whose rows it is
 //! judged by as fixed_rows.rs judges the scene's own (a constant row, its
 //! run-on rows, and with no fixed layer any row of a text `on fixed`).
+//! D-CHOICE-TOO-WIDE and W-CHOICE-WIDTH too (08 Revisions 1955 and 1957):
+//! a `menu`'s or a `dialog` choice's items are as wide as the box of the
+//! scene running them, so a menu in a proc called from a boxed scene and
+//! one called only from an unboxed scene are judged differently.
 //! Run after every body is typed, over the typed AST: what a scene runs is
 //! its script's and handlers' code through every call and `await`, the
 //! calls in its fields' defaults and those of the actors it can hold (run
@@ -25,16 +29,18 @@ use ldh_target::FixedLayer;
 use super::Elab;
 use super::hud_overlay::SceneLayer;
 
-/// A draw the walk found: a `text` statement, or a `menu` and where its
-/// form is.
+/// A draw the walk found: a `text` statement, a `menu` and where its form
+/// is, or a `dialog`'s choice.
 enum Draw<'p> {
     Text(&'p ast::TextStmt),
     Menu(&'p ast::Menu, Origin),
+    Dialog(&'p ast::Expr),
 }
 impl Elab<'_, '_> {
-    /// D-FIXED-ROW-UNDECLARED at each `text` and `menu` of `prog`'s
-    /// callables and actors that a scene runs and does not show.
-    pub(super) fn callee_fixed_rows(&mut self, prog: &Program) {
+    /// D-FIXED-ROW-UNDECLARED, D-CHOICE-TOO-WIDE and W-CHOICE-WIDTH at each
+    /// draw of `prog`'s callables and actors that a scene runs and does not
+    /// show or cannot fit.
+    pub(super) fn callee_draws(&mut self, prog: &Program) {
         let owners = owners(prog, self.files.len());
         let spawns = Spawns::new(prog);
         let mut judged: HashSet<(u32, Span)> = HashSet::new();
@@ -77,10 +83,15 @@ impl Elab<'_, '_> {
                     }
                     owner.clone_into(&mut self.label);
                     let refused = match d {
-                        Draw::Text(t) => self.text_fixed_row(&t.text, &t.x, &t.y, t.layer),
-                        Draw::Menu(m, o) => self.menu_fixed_rows(m, o),
+                        Draw::Text(t) => self.text_fixed_row(&t.text, &t.x, &t.y, t.layer).is_err(),
+                        Draw::Menu(m, o) => {
+                            // Both judged: a row and a width are two causes.
+                            let row = self.menu_fixed_rows(m, o).is_err();
+                            row | self.menu_widths(m)
+                        }
+                        Draw::Dialog(choice) => self.dialog_choice_widths(choice),
                     };
-                    if refused.is_err() {
+                    if refused {
                         judged.insert((at.file.0, at.span));
                     }
                 }
@@ -154,14 +165,23 @@ fn draws_of(s: &ast::Stmt) -> Vec<(Origin, Draw<'_>)> {
     match &s.kind {
         StmtKind::Text(t) => out.push((s.origin, Draw::Text(t))),
         StmtKind::Await(Wait::Menu(m)) => out.push((s.origin, Draw::Menu(m, s.origin))),
+        StmtKind::Await(Wait::Dialog {
+            choice: Some(choice),
+            ..
+        }) => out.push((s.origin, Draw::Dialog(choice))),
         _ => {}
     }
     let mut exprs = stmt_roots(s);
     while let Some(e) = exprs.pop() {
-        if let ExprKind::Await(w) = &e.kind
-            && let Wait::Menu(m) = w.as_ref()
-        {
-            out.push((e.origin, Draw::Menu(m, e.origin)));
+        if let ExprKind::Await(w) = &e.kind {
+            match w.as_ref() {
+                Wait::Menu(m) => out.push((e.origin, Draw::Menu(m, e.origin))),
+                Wait::Dialog {
+                    choice: Some(choice),
+                    ..
+                } => out.push((e.origin, Draw::Dialog(choice))),
+                _ => {}
+            }
         }
         exprs.extend(expr_children(e));
     }

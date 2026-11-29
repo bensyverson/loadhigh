@@ -726,6 +726,10 @@ catalog! {
         "{form} shows a text of {glyphs} glyphs; a say or dialog shows at most {limit}",
         "shorten the text, or split it across two {form}s",
         [("form", "say"), ("glyphs", "129"), ("limit", "128")];
+    ChoiceTooWide = "D-CHOICE-TOO-WIDE", Never,
+        "{form} item {label} is {width} glyphs wide and ends in column {end}; a box row ends at column {last}",
+        "shorten the labels, or set the item in a menu, one to a row",
+        [("form", "dialog choice"), ("label", "\"TO LOOK\""), ("width", "7"), ("end", "21"), ("last", "18")];
     BlitOutsideMap = "D-BLIT-OUTSIDE-MAP", Sometimes,
         "{kind} {name} is {n} tiles {extent}; blitted from {axis} {value} it runs past the {target} tile map's last {axis}, {last}",
         "blit it from {axis} 0 to {max}, so its {n} tiles fit",
@@ -1008,6 +1012,14 @@ catalog! {
         [("max", "133"), ("why", "name up to 130"), ("limit", "128")],
         also "this template has no bound: {name} can grow without end, a text that feeds on itself; a text shows at most {limit}",
         [("name", "t"), ("limit", "128")];
+    TextWraps = "W-TEXT-WRAPS", Never,
+        "{form}'s line is {glyphs} glyphs; in a fixed font a box row holds {room}, so it wraps after \"{first}\" (glyph {at})",
+        "keep the line {room} glyphs or shorter, or test one row of the wrap",
+        [("form", "say"), ("glyphs", "19"), ("room", "18"), ("first", "The woods are"), ("at", "13")];
+    ChoiceWidth = "W-CHOICE-WIDTH", Never,
+        "{form} item {label} has a hole, so whether it fits a box row's {room} columns is not known",
+        "write the label as a literal, or keep it short enough to fit",
+        [("form", "menu"), ("label", "\"BUY {t}\""), ("room", "18")];
     IndexUnchecked = "W-INDEX-UNCHECKED", Never,
         "{array}[{index}]: {index} is a u16, and the ROM does not check it against the {len} entries of {array}",
         "index with {array}.Index ({index} as {array}.Index, interpreter-checked), or a u8 known to be in range",

@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 use ldh::args_interp::On;
-use ldh_interp::{Control, RomOutcome, STEPS_PER_TICK, TestOptions, run_tests_on};
+use ldh_interp::{Control, RomOutcome, STEPS_PER_TICK, TestOptions, TestOutcome, run_tests_on};
 
 use crate::rv102_probes::gbcli;
 
@@ -535,4 +535,87 @@ test A \"best starts at 0\" {
     let why = "  rom: the backend does not build the program: g.ldh:4: the backend does not \
                lower a `saved` var holding a union whose variant holds text (05 ▸ Save/SRAM) yet\n";
     assert!(text.contains(why), "{text}");
+}
+
+/// The trap the Lantern DX report spent the longest on (its finding 9): a
+/// `say` whose page wraps types its second row after the first lands, and
+/// `shown(t)` of the first row is true then; a press right after is a
+/// rush, not the page's A, and is lost. The test fails on both executors.
+/// A `tick 3` lets a short second row finish and its ▼ land, and the same
+/// press ends the say; polling `shown("▼")` is the settle for a row of any
+/// length. Both pass on both executors (the help page states them).
+const SETTLE: &str = r#"game Settle { target: dmg, edition: 1 }
+var done: u8 = 0
+scene S {
+  messages rows 4 at row 14
+  await say "THE STOVE IS COLD. X"
+  done = 1
+  wait 100
+}
+start S
+test T "a press right after shown is lost" in S {
+  expect within 60: shown("THE STOVE IS COLD.")
+  press a
+  expect done == 1
+}
+test U "tick 3 settles it" in S {
+  expect within 60: shown("THE STOVE IS COLD.")
+  tick 3
+  press a
+  expect done == 1
+}
+test V "the more glyph settles it" in S {
+  expect within 60: shown("THE STOVE IS COLD.")
+  expect within 30: shown("▼")
+  press a
+  expect done == 1
+}
+"#;
+
+#[test]
+fn a_press_right_after_shown_is_lost_and_a_settle_tick_fixes_it() {
+    let Some(bin) = gbcli() else {
+        eprintln!("skipped: no gbcli (set LDH_GBCLI)");
+        return;
+    };
+    let work = Path::new(env!("CARGO_TARGET_TMPDIR")).join("test-on-rom-settle");
+    let _ = std::fs::remove_dir_all(&work);
+    std::fs::create_dir_all(&work).unwrap();
+    let parses = vec![ldh_syntax::check("g.ldh", SETTLE)];
+    let checked = ldh_check::check(&parses);
+    let (lir, asm) =
+        ldh::build::lower_and_emit(&bin, "g.ldh", &checked, &ldh_opt::Passes::default()).unwrap();
+    let rom = work.join("g.gb");
+    if let Err(e) = ldh_gbcli::build_asm(&bin, &work.join("build"), &asm, &rom) {
+        panic!("{e:?}");
+    }
+    let mut companion = ldh::test_rom::RomCompanion::new(
+        "g.ldh",
+        &bin,
+        &work,
+        &rom,
+        &lir,
+        checked.runnable().unwrap(),
+    )
+    .unwrap();
+    let options = TestOptions {
+        only: None,
+        step_budget: STEPS_PER_TICK,
+    };
+    let run = run_tests_on(
+        &checked,
+        &options,
+        &mut || Control::Go,
+        Some(&mut companion),
+    )
+    .unwrap();
+    let [t, u, v] = run.reports.as_slice() else {
+        panic!("three tests: {:#?}", run.reports);
+    };
+    assert!(matches!(t.outcome, TestOutcome::Failed(_)), "{t:#?}");
+    assert_eq!(t.rom, Some(RomOutcome::Agreed), "the ROM agrees: {t:#?}");
+    assert_eq!(u.outcome, TestOutcome::Passed, "{u:#?}");
+    assert_eq!(u.rom, Some(RomOutcome::Agreed), "the ROM agrees: {u:#?}");
+    assert_eq!(v.outcome, TestOutcome::Passed, "{v:#?}");
+    assert_eq!(v.rom, Some(RomOutcome::Agreed), "the ROM agrees: {v:#?}");
 }

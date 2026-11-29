@@ -20,6 +20,28 @@ pub const CURSOR_GLYPH: char = '\u{25B6}';
 /// (ldh-interp say.rs; the lowering numbers it, say_waits.rs).
 pub const MORE_GLYPH: char = '\u{25BC}';
 
+/// A message box row's cells, from column 0 (question 495 (a); 04 §7 ▸
+/// Fonts in text): the fixed layer's window, 20 columns.
+pub const BOX_COLS: usize = 20;
+
+/// The column a box's text starts in: column 1, past the row's first
+/// cell.
+pub const BOX_TEXT_COL: i64 = 1;
+
+/// The column a `say`'s more glyph takes on the box's last row: column 19.
+pub const BOX_MORE_COL: i64 = 19;
+
+/// The glyphs a box row holds from [`BOX_TEXT_COL`]: 18, its 20 cells
+/// less the first and the more glyph's. One source for the interpreter,
+/// the lowering, the checker and the lint.
+pub const BOX_ROW_GLYPHS: u32 = BOX_COLS as u32 - BOX_TEXT_COL as u32 - 1;
+
+/// The fixed font's advance in pixels: 8.
+pub const FIXED_GLYPH_PX: u32 = 8;
+
+/// A box row's room in pixels at the fixed font's advance: 144.
+pub const BOX_ROW_PX: u32 = BOX_ROW_GLYPHS * FIXED_GLYPH_PX;
+
 /// The bytes of the variable-font typer's block in work RAM, `wVarType`:
 /// its line buffer and its scratch (ldh-gb textvar.asm ▸ VB_*).
 pub const VAR_TYPE_BYTES: u16 = 195;

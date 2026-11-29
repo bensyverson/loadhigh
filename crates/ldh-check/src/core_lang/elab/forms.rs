@@ -257,6 +257,9 @@ impl<'a> Elab<'a, '_> {
             source: source.ok_or_else(parser)?,
             options,
         };
+        // A menu in a scene is judged here; a callable's or an actor's is
+        // judged by each scene that runs it (callee_rows.rs ▸ callee_draws).
+        let _ = self.menu_widths(&menu);
         self.menu_fixed_rows(&menu, self.form_origin(node))?;
         Ok(menu)
     }

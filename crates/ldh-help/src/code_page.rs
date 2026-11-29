@@ -74,6 +74,10 @@ const EXAMPLES: &[(&str, &str)] = &[
         include_str!("../text/codes/D-TEXT-OUTSIDE-MAP.md"),
     ),
     (
+        "D-CHOICE-TOO-WIDE",
+        include_str!("../text/codes/D-CHOICE-TOO-WIDE.md"),
+    ),
+    (
         "D-STATEMENT-IN-ARM",
         include_str!("../text/codes/D-STATEMENT-IN-ARM.md"),
     ),
@@ -129,6 +133,14 @@ const EXAMPLES: &[(&str, &str)] = &[
     (
         "W-PARTS-SHARED",
         include_str!("../text/codes/W-PARTS-SHARED.md"),
+    ),
+    (
+        "W-TEXT-WRAPS",
+        include_str!("../text/codes/W-TEXT-WRAPS.md"),
+    ),
+    (
+        "W-CHOICE-WIDTH",
+        include_str!("../text/codes/W-CHOICE-WIDTH.md"),
     ),
     (
         "W-TASK-COPIES-ARG",

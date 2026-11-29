@@ -140,6 +140,8 @@ fn a_top_level_array_of_templates_takes_the_fixed_remedy() {
 
 #[test]
 fn pin_say_text_at_menu_items_and_dialog_show_at_once() {
+    // The scene has no message box: its menu draws at 32 columns and its
+    // dialog stops the run before drawing, so neither's width is judged.
     clean(&with(
         "scene Main {\n  await say if flag { \"{atk + 1}\" } else { \"no\" }\n  text \"{atk + 3}\" at (1, 1)\n  let c = await menu [\"A {atk + 4}\", \"B\"]\n  let d = await dialog \"Go {atk + 5}?\" choice [\"YES {atk + 6}\", \"NO\"]\n}\n",
     ));

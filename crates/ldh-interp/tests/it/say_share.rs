@@ -7,13 +7,25 @@
 use ldh_interp::{DebugCheck, RunError};
 use ldh_ir::{Button, TraceRecord};
 
-use crate::support::{input, parse_clean, run};
+use crate::support::{check, input, not_run, parse_clean, run};
 
 const HEAD: &str = "game T { target: dmg, edition: 1 }\n";
 
 fn outcome(src: &str, ticks: u32, keys: &[(u32, &[Button])]) -> Result<Vec<TraceRecord>, RunError> {
     let files = parse_clean("t.ldh", &format!("{HEAD}{src}"));
     run(&files, &input(ticks, keys))
+}
+
+/// [`outcome`] on a program the checker refuses (D-CHOICE-TOO-WIDE, a
+/// choice row past the box's 18 columns): its verdict is forced to
+/// Accepted, so the interpreter's share, tearing and run-on guards stay
+/// tested (project/gotchas.md ▸ an executor guard the checker pre-empts).
+fn forced(src: &str, ticks: u32, keys: &[(u32, &[Button])]) -> Result<Vec<TraceRecord>, RunError> {
+    let files = parse_clean("t.ldh", &format!("{HEAD}{src}"));
+    not_run(&files, "D-CHOICE-TOO-WIDE");
+    let mut checked = check(&files);
+    checked.typed.verdict = ldh_ir::ast::Verdict::Accepted;
+    ldh_interp::trace(&checked, &input(ticks, keys))
 }
 
 fn var(r: &[TraceRecord], name: &str) -> i64 {
@@ -44,7 +56,7 @@ fn a_dialog_choice_row_crossing_a_page_does_not_tear() {
     let src = format!(
         "var picked: u8 = 0\nscene S {{\n  hud bottom 4\n  messages rows 4 at row 10\n  let c = await dialog \"HI\" choice [\"{a}\", \"{b}\"]\n  match c {{\n    .Pick(i) => {{ picked = i + 1 }}\n    .Back => {{ picked = 50 }}\n  }}\n  loop {{ yield }}\n}}\nstart S\n"
     );
-    let r = outcome(&src, 35, PRESSES).unwrap_or_else(|e| panic!("{e:?}"));
+    let r = forced(&src, 35, PRESSES).unwrap_or_else(|e| panic!("{e:?}"));
     assert_eq!(var(&r, "picked"), 1);
 }
 
@@ -74,7 +86,7 @@ fn a_dialog_choice_row_running_on_past_the_box_stops() {
     let src = format!(
         "scene S {{\n  messages rows 4 at row 14\n  let c = await dialog \"HI\" choice [\"{a}\", \"{a}\"]\n  loop {{ yield }}\n}}\nstart S\n"
     );
-    match outcome(&src, 10, &[]) {
+    match forced(&src, 10, &[]) {
         Err(RunError::Debug {
             check: DebugCheck::FixedRowUndeclared { row: 18 },
             ..
@@ -93,6 +105,6 @@ fn a_dialog_choice_row_within_a_page_is_written_at_once() {
     let src = format!(
         "var picked: u8 = 0\nscene S {{\n  hud top 1 overlay 12..16\n  messages rows 4 at row 8\n  let c = await dialog \"HI\" choice [\"{a}\", \"{b}\"]\n  match c {{\n    .Pick(i) => {{ picked = i + 1 }}\n    .Back => {{ picked = 50 }}\n  }}\n  loop {{ yield }}\n}}\nstart S\n"
     );
-    let r = outcome(&src, 35, PRESSES).unwrap_or_else(|e| panic!("{e:?}"));
+    let r = forced(&src, 35, PRESSES).unwrap_or_else(|e| panic!("{e:?}"));
     assert_eq!(var(&r, "picked"), 1);
 }

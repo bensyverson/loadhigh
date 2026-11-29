@@ -5,13 +5,25 @@
 use ldh_interp::{DebugCheck, RunError};
 use ldh_ir::{Button, TraceRecord};
 
-use crate::support::{input, parse_clean, run};
+use crate::support::{check, input, not_run, parse_clean, run};
 
 const HEAD: &str = "game T { target: dmg, edition: 1 }\n";
 
 fn outcome(src: &str, ticks: u32, keys: &[(u32, &[Button])]) -> Result<Vec<TraceRecord>, RunError> {
     let files = parse_clean("t.ldh", &format!("{HEAD}{src}"));
     run(&files, &input(ticks, keys))
+}
+
+/// [`outcome`] on a program the checker refuses (D-CHOICE-TOO-WIDE, a
+/// choice row past the box's 18 columns): its verdict is forced to
+/// Accepted, so the interpreter's run-on and share guards stay tested
+/// (project/gotchas.md ▸ an executor guard the checker pre-empts).
+fn forced(src: &str, ticks: u32, keys: &[(u32, &[Button])]) -> Result<Vec<TraceRecord>, RunError> {
+    let files = parse_clean("t.ldh", &format!("{HEAD}{src}"));
+    not_run(&files, "D-CHOICE-TOO-WIDE");
+    let mut checked = check(&files);
+    checked.typed.verdict = ldh_ir::ast::Verdict::Accepted;
+    ldh_interp::trace(&checked, &input(ticks, keys))
 }
 
 fn var(r: &[TraceRecord], name: &str) -> i64 {
@@ -46,7 +58,7 @@ fn rv109_a_dialog_whose_choice_row_outgrows_the_share_ends() {
     let src = format!(
         "var picked: u8 = 0\nscene S {{\n  messages rows 4 at row 14\n  let c = await dialog \"HI\" choice [\"{a}\", \"{b}\"]\n  match c {{\n    .Pick(i) => {{ picked = i + 1 }}\n    .Back => {{ picked = 50 }}\n  }}\n  loop {{ yield }}\n}}\nstart S\n"
     );
-    match outcome(&src, 45, PRESSES) {
+    match forced(&src, 45, PRESSES) {
         Err(RunError::Debug {
             check: DebugCheck::FixedRowUndeclared { row: 18 },
             ..
@@ -66,7 +78,7 @@ fn rv109_a_dialog_whose_declared_choice_row_outgrows_the_share_tears() {
     let src = format!(
         "var picked: u8 = 0\nscene S {{\n  hud top 1 overlay 12..17\n  messages rows 4 at row 8\n  let c = await dialog \"HI\" choice [\"{a}\", \"{a}\"]\n  match c {{\n    .Pick(i) => {{ picked = i + 1 }}\n    .Back => {{ picked = 50 }}\n  }}\n  loop {{ yield }}\n}}\nstart S\n"
     );
-    match outcome(&src, 45, PRESSES) {
+    match forced(&src, 45, PRESSES) {
         Err(RunError::Debug {
             check: DebugCheck::UnallowedTear,
             ..
@@ -83,7 +95,7 @@ fn rv109_a_dialog_whose_choice_row_outgrows_the_share_tears_when_allowed() {
     let src = format!(
         "var picked: u8 = 0\nscene S {{\n  hud top 1 overlay 12..17\n  messages rows 4 at row 8\n  allow tear {{\n    let c = await dialog \"HI\" choice [\"{a}\", \"{a}\"]\n    match c {{\n      .Pick(i) => {{ picked = i + 1 }}\n      .Back => {{ picked = 50 }}\n    }}\n  }}\n  loop {{ yield }}\n}}\nstart S\n"
     );
-    let r = outcome(&src, 45, PRESSES).unwrap_or_else(|e| panic!("{e:?}"));
+    let r = forced(&src, 45, PRESSES).unwrap_or_else(|e| panic!("{e:?}"));
     assert_eq!(var(&r, "picked"), 1);
 }
 
@@ -105,7 +117,7 @@ fn rv109_a_dialog_whose_choice_row_just_fits_the_share_ends() {
     let src = format!(
         "var picked: u8 = 0\nscene S {{\n  hud bottom 6\n  messages rows 4 at row 8\n  let c = await dialog \"HI\" choice [\"{a}\", \"{a}\"]\n  match c {{\n    .Pick(i) => {{ picked = i + 1 }}\n    .Back => {{ picked = 50 }}\n  }}\n  loop {{ yield }}\n}}\nstart S\n"
     );
-    let r = outcome(&src, 45, PRESSES).unwrap_or_else(|e| panic!("{e:?}"));
+    let r = forced(&src, 45, PRESSES).unwrap_or_else(|e| panic!("{e:?}"));
     assert_eq!(var(&r, "picked"), 1);
 }
 

@@ -199,6 +199,7 @@ fn h_record_built_in_hole_has_no_address() {
 
 #[test]
 fn s_paren_say_and_text_at() {
+    // The scene has no message box: the menu draws at 32 columns.
     clean(&with(
         "scene S {\n  await say (\"{atk + 1}\")\n  text (\"{atk + 2}\") at (1, 1)\n  let c = await menu [(\"A {atk + 3}\"), \"B\"]\n}\n",
     ));

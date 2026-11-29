@@ -257,7 +257,7 @@ actor Talker 8x8 {
   await dialog "STAY A WHILE?" choice ["YES", "NO", "MAYBE"]
   step = 1
   busy = 1
-  await dialog "FIRST LINE HERE IS SECOND LINE HERE" choice ["FIRST CHOICE", "SECOND"]
+  await dialog "FIRST LINE HERE IS SECOND LINE HERE" choice ["FIRST", "SECOND"]
   step = 2
   loop { yield }
 }

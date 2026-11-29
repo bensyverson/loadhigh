@@ -110,7 +110,7 @@ var ie: u8       // $FFFF the interrupts enabled
   | CJK | kana and kanji (U+3040–U+30FF, U+4E00–U+9FFF) | a break between any two, unless the closing or opening rule forbids it |
   | other | everything else | breaks only at spaces |
 
-  A line ends at the last opportunity whose text fits the box's width (160 px; a variable font's glyphs by their widths, a fixed font's 8 px each). A word wider than the box breaks after the last glyph that fits (**Revision 13:** was "at the box's edge", which did not say glyph or tile), with the lint **L-WORD-WIDER-THAN-BOX** rather than an error. There are no automatic smart quotes: a string holds exactly what was typed.
+  A line ends at the last opportunity whose text fits the box's width (144 px, the box row's 18 glyphs from column 1 at 8 px each — the box's outer 20 cells are 160 px; a variable font's glyphs by their widths, a fixed font's 8 px each). **Revision 1958 (2026-11-29, leaf `OZ8qDi`):** this said 160, the box's outer width, where a text's room is 144, as 08 Revision 194 and question 495 (a) ruled. A word wider than the box breaks after the last glyph that fits (**Revision 13:** was "at the box's edge", which did not say glyph or tile), with the lint **L-WORD-WIDER-THAN-BOX** rather than an error. There are no automatic smart quotes: a string holds exactly what was typed.
 
   **How classes combine (Revision 13, 2026-11-09;** rulings ▸ Twenty-eighth round 7, open question 33). The table above gives each class's rule; this one gives every pair, so the three implementations agree to the character. For two characters with nothing between them, the row is the character before the candidate break and the column the one after; **B** is a break opportunity and **–** is none:
 

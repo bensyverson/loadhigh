@@ -637,6 +637,7 @@ fn a_menus_result_in_if_let_and_is() {
 
 #[test]
 fn say_takes_a_template_a_text_var_and_a_table_cell() {
+    // No scene runs the task, so its menu's width is not judged.
     clean(&with(
         "table items: Foe (name, hp) {\n  POT: \"Pot\" 3\n}\nvar msg: text = \"hi\"\ntask t() {\n  await say msg\n  await say \"{n} hp\"\n  await say items[0].name\n  await say foes[0].name\n  let c = await menu [msg, items[0].name, \"x {n}\"]\n}\n",
     ));

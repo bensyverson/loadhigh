@@ -34,6 +34,7 @@
 
 use ldh_ir::Button;
 use ldh_ir::ast::{AssetId, Expr, ExprKind, Layer, SceneSetting, Speed};
+use ldh_ir::lir::{BOX_MORE_COL, BOX_ROW_GLYPHS, BOX_TEXT_COL, FIXED_GLYPH_PX};
 
 use crate::draw::FontKind;
 use crate::error::{DebugCheck, R, Unsupported};
@@ -44,13 +45,13 @@ use crate::trail::Env;
 use crate::vartype::{Typer, VarLine};
 use crate::waits::{Run, Step};
 
-/// The glyphs a box row holds, from column [`TEXT_COL`].
-const ROW_GLYPHS: u32 = 18;
-const TEXT_COL: i64 = 1;
-/// The column of ▼, on the box's last row.
-const MORE_COL: i64 = 19;
 /// A box row blanked, from column 0.
-pub(crate) const BOX_COLS: usize = 20;
+pub(crate) const BOX_COLS: usize = ldh_ir::lir::BOX_COLS;
+/// The glyphs a box row holds, from column [`TEXT_COL`].
+const ROW_GLYPHS: u32 = BOX_ROW_GLYPHS;
+const TEXT_COL: i64 = BOX_TEXT_COL;
+/// The column of ▼, on the box's last row.
+const MORE_COL: i64 = BOX_MORE_COL;
 const MORE: char = '\u{25BC}';
 /// The ticks a letter takes when the statement names no speed (05 ▸ Text
 /// and font: "a game-level constant … not yet fixed"; question 495).
@@ -69,9 +70,9 @@ const CHOICE_LIST: &str =
 /// box in a variable font does not have.
 const VARIABLE_CHOICE: &str = "a dialog's choice in a message box in a variable font";
 /// The pixel a box row's text starts at: column 1's left edge.
-const TEXT_PX: u32 = 8;
+const TEXT_PX: u32 = BOX_TEXT_COL as u32 * FIXED_GLYPH_PX;
 /// ▼'s pixel on the box's last row: column 19's left edge.
-const MORE_PX: u32 = 152;
+const MORE_PX: u32 = BOX_MORE_COL as u32 * FIXED_GLYPH_PX;
 
 /// A `say` or `dialog` in progress.
 pub(crate) struct SayRun {

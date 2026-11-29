@@ -47,6 +47,7 @@ mod cast_refusals;
 mod casts;
 mod chain_links;
 mod chains;
+mod choice_width;
 mod collection_compare;
 mod compare_barrier;
 mod compound_report;

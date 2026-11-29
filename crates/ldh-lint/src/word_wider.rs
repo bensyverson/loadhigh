@@ -12,14 +12,16 @@
 
 use ldh_diag::{Code, Diagnostic};
 use ldh_ir::ast::{Expr, ExprKind, Glyph, Wait};
+use ldh_ir::lir::{BOX_ROW_PX, FIXED_GLYPH_PX};
 
 use crate::Ctx;
 use crate::walk::{self, Visit};
 
-/// A `say` box's room: 18 glyphs from column 1 (05 ▸ Line breaking).
-const BOX_PX: u32 = 144;
+/// A `say` box's room: 18 glyphs from column 1, at the fixed font's
+/// 8 px advance (ldh-ir's one source; 05 ▸ Line breaking).
+const BOX_PX: u32 = BOX_ROW_PX;
 /// The fixed font's advance.
-const GLYPH_PX: u32 = 8;
+const GLYPH_PX: u32 = FIXED_GLYPH_PX;
 /// A glyph named in the text (`\g{heart}`) is one glyph of no break class.
 const NAMED: char = '\u{E000}';
 

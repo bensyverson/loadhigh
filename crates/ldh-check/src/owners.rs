@@ -51,7 +51,7 @@ pub(crate) fn judge_owned(code: Code) -> bool {
 /// where the played name resolves; 08 Revision 851: D-HOLE-ROW-UNNAMED,
 /// new; 08 Revision 1140: D-VARIABLE-FONT-FIXED-ONLY and
 /// D-SPEED-FIXED-FONT, new; 08 Revision 1331: D-PALETTE-WRITE-ONLY,
-/// new). The rest are the
+/// new; 08 Revision 1955: D-CHOICE-TOO-WIDE, new). The rest are the
 /// walk's last codes, whose typing was deleted (part 12 Revision 90): its
 /// reports of them are the elaborator's, the desugarer's and the
 /// resolver's now, each kept whatever else is reported. A CST post-pass
@@ -95,6 +95,7 @@ pub(crate) fn elaborator_only(code: Code) -> bool {
             | Code::UnknownEdition
             | Code::TextOutsideMap
             | Code::TextTooLong
+            | Code::ChoiceTooWide
             | Code::BlitOutsideMap
             | Code::BlitCanvasHandle
             | Code::StampSpriteHandle

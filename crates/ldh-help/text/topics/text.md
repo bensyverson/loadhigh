@@ -29,16 +29,18 @@ stored, so fn greet(n: text) -> text { return "HI {n}" } works.
 Text goes to the fixed layer when the scene has one (hud, messages), else
 the background; say and dialog need a box: messages rows 4 at row 14. A
 box row holds 18 characters (column 19 is the ▼): a 19-character say line
-wraps unannounced, and shown of it is false. The fixed layer shows only
-its declared rows, for text and menu alike (D-FIXED-ROW-UNDECLARED): a
-top hud 1 overlay 9 for a PAUSE on row 9. With neither there are none, and
-center draws on the background: on a hud overlay row use text ... at (c, r).
+wraps, so shown of it is false, and W-TEXT-WRAPS names the wrap point. The
+fixed layer shows only its declared rows, for text and menu alike
+(D-FIXED-ROW-UNDECLARED), and center draws on the background: on a hud
+overlay row use text ... at (c, r). A top hud 1 overlay 9 puts PAUSE on 9.
 
 menu gives a Choice: .Pick(index) or .Back (B). Options: at (c, r), wrap,
-axis horizontal (default vertical), disabled [1], start i; one item a row,
+axis horizontal (default vertical), disabled [1], start i; wrap is the
+cursor's, past an end, and never wraps a label; one item a row,
 so a 4-row box shows 4. dialog gives the same Choice across the box's last
-row, sharing its 18 columns. menu targets foes lists an array of records'
-names above hp 0; .Pick, start and disabled name its indexes.
+row, sharing its 18 columns. An item takes its cursor's cell and up to 17
+glyphs: a wider one, or a dialog row past 18 columns, is D-CHOICE-TOO-WIDE;
+a hole's width is unknown (W-CHOICE-WIDTH). menu targets foes lists records' names above hp 0; .Pick, start and disabled name its indexes.
 
 Fonts: with none in the header, text uses the built-in 8 by 8 font (ASCII
 and its marks); declare a fixed font for your own, or name one for a box:
@@ -50,11 +52,9 @@ ticks, speed max as fast as the write budget allows; with none, say and
 dialog type 2 ticks a letter. A fixed-font text, the built-in included,
 refuses speed (D-SPEED-FIXED-FONT); dialog takes no speed clause.
 
-Traps: text in a fixed font draws at once and costs write budget: a long
-redraw every tick can go over it. The built-in font has no outline: each
-glyph sits on a white 8 by 8 cell, so center over dark art shows white blocks.
-A Choice is a union: test it with is .Back or match, never ==; a text is
-shown, not compared (D-TEXT-EQUALITY).
+Traps: a fixed font draws at once and costs write budget, so a long redraw
+each tick can go over it; the built-in font has no outline, so center over
+dark art shows white blocks. A Choice tests with is .Back or match, never ==, and a text is shown, not compared (D-TEXT-EQUALITY).
 
 ```ldh
 game Words { target: dmg, edition: 1 }
@@ -78,5 +78,5 @@ scene Shop {
 start Shop
 ```
 
-Codes: D-TEMPLATE-HOLE-NOT-ADDRESSABLE, D-PROC-IN-EXPRESSION, D-VARIABLE-FONT-NO-WAIT, D-VARIABLE-FONT-FIXED-ONLY, D-SPEED-FIXED-FONT, D-TARGETS-SHAPE, D-FONT-MISSING-GLYPH, D-TEXT-TOO-LONG, W-TEXT-OVERFLOWS, L-WORD-WIDER-THAN-BOX
+Codes: D-TEMPLATE-HOLE-NOT-ADDRESSABLE, D-PROC-IN-EXPRESSION, D-VARIABLE-FONT-NO-WAIT, D-VARIABLE-FONT-FIXED-ONLY, D-SPEED-FIXED-FONT, D-TARGETS-SHAPE, D-FONT-MISSING-GLYPH, D-TEXT-TOO-LONG, D-CHOICE-TOO-WIDE, W-TEXT-WRAPS, W-CHOICE-WIDTH, W-TEXT-OVERFLOWS, L-WORD-WIDER-THAN-BOX
 See also: drawing, scenes, saving

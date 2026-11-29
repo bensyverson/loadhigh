@@ -25,13 +25,13 @@ use crate::fold::fold;
 use crate::text::MAX_TEXT;
 use crate::wait_slots::WaitKey;
 
-/// The glyphs a box row holds, from [`TEXT_COL`] (ldh-interp say.rs).
-pub(crate) const ROW_GLYPHS: u32 = 18;
-pub(crate) const TEXT_COL: i64 = 1;
+/// The glyphs a box row holds, from [`TEXT_COL`] (ldh-ir's one source).
+pub(crate) const ROW_GLYPHS: u32 = ldh_ir::lir::BOX_ROW_GLYPHS;
+pub(crate) const TEXT_COL: i64 = ldh_ir::lir::BOX_TEXT_COL;
 /// ▼'s column, on the box's last row.
-pub(crate) const MORE_COL: i64 = 19;
+pub(crate) const MORE_COL: i64 = ldh_ir::lir::BOX_MORE_COL;
 /// A box row blanked, from column 0.
-pub(crate) const BOX_COLS: usize = 20;
+pub(crate) const BOX_COLS: usize = ldh_ir::lir::BOX_COLS;
 pub(crate) const MORE: char = ldh_ir::lir::MORE_GLYPH;
 pub(crate) const CURSOR: char = ldh_ir::lir::CURSOR_GLYPH;
 /// Ticks a letter when a `say` names no speed (ldh-interp say.rs).

@@ -33,17 +33,18 @@ within n: cond returns in the first tick where cond holds. The screen
 trails it: shown(t) is true while text t stands on one screen row, as the
 drain has landed it, and the drain moves a bounded amount a tick, so an
 allow tear scene shows its last lines a tick or more later, on both
-executors. After expect within 10: done, poll the screen too:
-expect within 10: shown("X"). A cut fade N blanks the screen too, so
-text drawn behind it shows only as the fade in lightens: poll it.
+executors, and a cut fade N blanks the screen: poll the screen too.
+shown(t) can be true while a say still types a row below t, or before its
+▼ lands, so a press then is a rush or is lost: poll shown("▼") before
+pressing; a short page also settles with tick 3. After expect within 10:
+done, poll the screen too: expect within 10: shown("X").
 
 A test that calls game code (save(0), a proc), writes what the trace does
 not carry (a whole array, a reference) runs on the interpreter only; --on
 rom reports it skipped, never passed. The rest runs on both, shown, played,
-tile_at and the line reads included. expect lag == 0, expect tear
-== 0 and screen "file.png" masking sprites (compares map cells with the
-interpreter's, not pixels) are measured on the ROM only; the interpreter
-reports them rom-only.
+tile_at and the line reads included. expect lag == 0, expect tear == 0 and
+screen "file.png" masking sprites (compares map cells with the interpreter's,
+not pixels) are measured on the ROM only; the interpreter reports them rom-only.
 
 In a test, read a single kind's fields directly (Ball.pos.x): its key
 script made the spawn, so no Ball.alive guard is needed.
@@ -53,9 +54,8 @@ lasts one tick, so two presses need a tick between them to be two edges.
 A scene's script starts in its first tick, and a wait press begun in a
 tick sees only a later tick's press: start with tick 1 before the first.
 A test does not wait: wait, yield, await, cut, race and par belong in
-the game's scripts, and tick N lets ticks pass.
-On the ROM a tick may run 120 frames before it counts as hung, and then
-the test errors with "tick N took more than 120 frames on the ROM".
+the game's scripts, and tick N lets ticks pass. On the ROM a tick may run
+120 frames before it counts as hung, and then the test errors with "tick N took more than 120 frames on the ROM".
 
 ```ldh
 game Tests { target: dmg, edition: 1 }

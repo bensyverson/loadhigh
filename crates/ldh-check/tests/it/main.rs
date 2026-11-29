@@ -432,6 +432,7 @@ mod test_task_calls;
 mod test_waits;
 mod text_equality;
 mod text_overflows;
+mod text_widths;
 mod thirty_ninth_round;
 mod thirty_seventh_round;
 mod tile_handles;

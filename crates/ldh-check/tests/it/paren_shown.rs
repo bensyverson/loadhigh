@@ -43,6 +43,7 @@ fn a_parenthesized_text_operand_checks_clean() {
 
 #[test]
 fn a_parenthesized_menu_item_checks_clean() {
+    // The scene has no message box, so the menu draws at 32 columns.
     clean("  let c = await menu [(\"A {atk}\"), \"B\"]\n");
 }
 

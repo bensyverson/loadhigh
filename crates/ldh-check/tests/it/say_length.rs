@@ -90,7 +90,7 @@ fn a_say_of_a_known_width_template_past_the_limit_is_refused() {
 #[test]
 fn a_say_of_exactly_the_limit_checks_clean() {
     let src = scene("", &format!("  await say \"{}\"\n", xs(128)));
-    assert_eq!(all(&src), Vec::<String>::new());
+    assert_eq!(unwrapped(&src), Vec::<String>::new());
 }
 
 /// A glyph is counted as shown: `\"` is one glyph, so 128 glyphs
@@ -98,7 +98,16 @@ fn a_say_of_exactly_the_limit_checks_clean() {
 #[test]
 fn a_say_counts_glyphs_not_characters() {
     let src = scene("", &format!("  await say \"{}\\\"\"\n", xs(127)));
-    assert_eq!(all(&src), Vec::<String>::new());
+    assert_eq!(unwrapped(&src), Vec::<String>::new());
+}
+
+/// The diagnostics of `src` less W-TEXT-WRAPS: a text at this limit wraps
+/// in the box, which W-TEXT-WRAPS warns of, and the limit is this file's.
+fn unwrapped(src: &str) -> Vec<String> {
+    all(src)
+        .into_iter()
+        .filter(|d| !d.contains("W-TEXT-WRAPS"))
+        .collect()
 }
 
 /// A hole of unknown width (a text, an unformatted number) leaves the
