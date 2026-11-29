@@ -168,7 +168,7 @@ fn prerelease_an_eight_note_song_changes_scene_without_a_lag_frame() {
 /// step clock must not lose a tick: each window from one press to the next
 /// must have no lagging frame, and the ticks word must advance once a frame.
 #[test]
-#[ignore = "pre-release timing: builds the music app and runs 990 frames of gbcli"]
+#[ignore = "pre-release timing: builds the music app and runs 1930 frames of gbcli"]
 fn prerelease_timing_every_screen_transition_keeps_a_heavy_song_in_time() {
     let dir = work("transitions");
     let game = composed_app(&dir, [2, 2, 2, 2]);
@@ -182,16 +182,19 @@ fn prerelease_timing_every_screen_transition_keeps_a_heavy_song_in_time() {
 /// the A and B here.)
 const TRANSITIONS: &[(&str, &str, u32)] = &[
     ("Stage>Chooser", "SELECT", 10),
-    ("Chooser>Flair", "SELECT", 150),
-    ("Flair>Options", "SELECT", 290),
-    ("Options>Stage", "B", 430),
-    ("Stage>Chooser", "SELECT", 570),
-    ("Chooser>Stage", "A", 710),
+    ("Chooser>Flair", "SELECT", 310),
+    ("Flair>Options", "SELECT", 610),
+    ("Options>Stage", "B", 910),
+    ("Stage>Chooser", "SELECT", 1210),
+    ("Chooser>Stage", "A", 1510),
 ];
 
-/// Frames from one press to the next: a scene's tileset streams about 46
-/// ticks, and the change's own draw follows, so leave room to settle.
-const TRANSITION_WINDOW: u32 = 140;
+/// Frames from one press to the next. A scene entry streams its tileset (about
+/// 46 ticks) and, when it holds sprites the old scene did not, every slot of
+/// them: Options holds none, so Stage's return streams 128 tiles, and the
+/// queue's backlog can starve that stream for 300 ticks. The window is the
+/// entry's whole settle, so its tail cannot be blamed on the next press.
+const TRANSITION_WINDOW: u32 = 300;
 
 /// Builds `game`, drives `TRANSITIONS` in one run, and holds each window to
 /// no lagging frame and the whole run to a tick a frame.
@@ -286,7 +289,7 @@ fn a_transition_sweep(game: &Path) {
 /// and both directions, must not cost a frame: the sprite's part change and
 /// the row's repaint spend the playing budget, and the song keeps its time.
 #[test]
-#[ignore = "pre-release timing: builds the music app and runs 480 frames of gbcli"]
+#[ignore = "pre-release timing: builds the music app and runs 1000 frames of gbcli"]
 fn prerelease_timing_a_band_member_change_in_a_row_keeps_time() {
     let dir = work("row-change");
     let game = composed_app(&dir, [2, 2, 2, 2]);
@@ -337,7 +340,7 @@ fn a_row_change_keeps_time(game: &Path) {
         "m",
         &[
             "--frames",
-            "450",
+            "800",
             "--frame-budget",
             "--read",
             &ticks,
@@ -357,7 +360,7 @@ fn a_row_change_keeps_time(game: &Path) {
         "a band-member change lost frames: {:?}",
         lagging
     );
-    assert_eq!(after - before, 450, "ticks run in 450 frames");
+    assert_eq!(after - before, 800, "ticks run in 800 frames");
 }
 
 /// Builds `game` and holds the ROM to a tick a frame from frame `SETTLE`.
