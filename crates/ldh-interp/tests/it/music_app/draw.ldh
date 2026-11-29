@@ -49,12 +49,13 @@ var pw: bool = false                         // the playhead moved: the bar is t
 var bc: u8[256]                              // the band view's roll cell of creature i, tile row ty, step k, at i * 64 + ty * 16 + k: its place in BAND but for the playhead's tint
 var nt: u8[64]                               // creature i's step k, at i * 16 + k: the place plus 1 of the note that covers it, 0 if none
 var fl: u8[64]                               // and what the step is of it: bit 0 its first, bit 1 its last
-var ton: bool[14]                            // each note row of the creature view is the key's tonic
+var ton: bool[32]                            // each place of the voice's range: is it the key's tonic
 var rs: bool[4]                              // each creature sits this pattern out, as drawn
 var bsig: u32 = 0                            // what the banner shows, apart from the play mark
 var hsig: u16 = 0                            // and the header
 var at_seen: u8 = 255                        // the playhead as drawn; 255: none
 var shown_seen: u8 = 12                      // the pattern drawn; 12: none
+var base_seen: u8 = 0                        // the bottom place the creature view was drawn for
 var play_seen: bool = false
 var pick_seen: u8 = 0
 var place_seen: u8 = 255
@@ -113,6 +114,11 @@ fn draw_budget() -> u8 {                     // the cells this tick may write: t
 
 fn rows_of(i: u8) -> u32 { return (15 as u32) << (2 + (i << 2)) }   // creature i's four rows of the band view
 
+fn base_octave() -> u8 {                     // the octave of the view's bottom place: 1 to 7, as the labels show it
+  let n = sequencer.tone(piece.key, piece.insts[pick].low, base)
+  return min(sequencer.octave_of(n), 7)
+}
+
 // ---- what the song says -------------------------------------------------------------------------
 
 proc cells(i: u8, k: u8, n: u8, f: u8) {     // creature i's step k holds note n, as f says: what its four tile rows of the band view show
@@ -121,13 +127,14 @@ proc cells(i: u8, k: u8, n: u8, f: u8) {     // creature i's step k holds note n
   bc[b] = if k == 0 { 28 + i } else { 0 }    // a row's first cell is its voice's glyph where no note is
   bc[b + 16] = 0
   bc[b + 32] = 0
-  bc[b + 48] = 128
+  bc[b + 48] = 0
   if n == 0 { return }
   if i == 3 {                                // a drum hit is a square on its step, in the lane of its sound
-    if (f & 1) != 0 && n < 4 { bc[b + ((4 - n) << 4)] = (if n == 1 { 128 } else { 0 }) + 17 + dim }
+    if (f & 1) != 0 && n < 4 { bc[b + ((4 - n) << 4)] = 17 + dim }
   } else {
-    let top = 2 + ((14 -| n) << 1)           // the bar's top pixel in the row's 32
-    bc[b + ((top >> 3) << 4)] = (if top >= 24 { 128 } else { 0 }) + 1 + ((top & 6) << 1) + dim + (f & 2)
+    let kind = (if (f & 1) != 0 { 1 } else { 0 }) + (if (f & 2) != 0 { 2 } else { 0 })   // body, start, end, single
+    let top = ((32 -| n) >> 2) << 2           // eight levels four pixels apart: a pill always fits its tile row
+    bc[b + ((top >> 3) << 4)] = 1 + (kind << 2) + (dim << 1) + ((top >> 2) & 1)
   }
 }
 
@@ -268,9 +275,17 @@ proc watch() {                               // every tick: what the song or the
     pick_seen = pick
     restyled = true                        // the header's name and role follow the picked row
   }
+  if base != base_seen {
+    base_seen = base
+    if close { need = ALL_ROWS }             // the labels, the tonic and the notes all move
+  }
   if place != place_seen {
-    if place_seen < 14 { side = side | ((1 as u32) << (17 - place_seen)) }
-    side = side | ((1 as u32) << (17 - place))
+    if place_seen >= base_seen && place_seen < base_seen + 14 {
+      side = side | ((1 as u32) << (17 - (place_seen - base_seen)))
+    }
+    if place >= base_seen && place < base_seen + 14 {
+      side = side | ((1 as u32) << (17 - (place - base_seen)))
+    }
     place_seen = place
   }
   if moved || restyled {
@@ -303,11 +318,11 @@ proc put(x: u8, y: u8, id: u8) {
 
 fn creature_id(p: u8, k: u8) -> u8 {         // the creature view's roll cell of the picked creature, note row p, step k
   var bg: u8 = 0
-  if ton[p] { bg = 16 }
+  if ton[base + p] { bg = 16 }
   if k > 0 && (k & 3) == 0 { bg += 8 }
   var part: u8 = 0
   let b = (pick << 4) + k
-  if nt[b] == p + 1 {                        // 1 a note's first step, 2 a middle one, 3 its last, 4 a one-step note
+  if nt[b] == base + p + 1 {                 // 1 a note's first step, 2 a middle one, 3 its last, 4 a one-step note
     let f = fl[b]
     part = if f == 3 { 4 } else if f == 1 { 1 } else if f == 2 { 3 } else { 2 }
   }
@@ -385,9 +400,9 @@ proc paint_columns() {                       // the columns to draw, while the t
     }
     if close {
       let p = 13 - wt
-      var bg: u8 = if ton[p] { 16 } else { 0 }
+      var bg: u8 = if ton[base + p] { 16 } else { 0 }
       bg += c8
-      if cn == p + 1 { bg += cpart }
+      if cn == base + p + 1 { bg += cpart }
       let id: u8 = if chd && p == 13 { PCREATURE[bg] } else { CREATURE[bg] }
       put_at(wx, cy, cat, id)
       cy += 1
@@ -473,7 +488,7 @@ proc header_cell(x: u8, y: u8) {             // the creature view's rows 0 to 3
     if source < 8 { hc = piece.patterns[source].parts[pick].trick as u8 } else {
       hc = later[source - 8].parts[pick].trick as u8
     }
-    hcost = 5 + ROLE_LEN[pick]
+    hcost = 6 + ROLE_LEN[pick]               // after the margin, the voice glyph and the role
   }
   var id = BAR
   if x < 4 {
@@ -481,17 +496,19 @@ proc header_cell(x: u8, y: u8) {             // the creature view's rows 0 to 3
   } else if y < 2 {
     if x >= 18 {
       id = number_at(x, y)
-    } else if x - 4 < WORD_LEN[hw] {
-      id = if y == 1 { BOTTOM[WORD_AT[hw] + x - 4] } else { TOP[WORD_AT[hw] + x - 4] }
+    } else if x >= 5 && x - 5 < WORD_LEN[hw] {
+      id = if y == 1 { BOTTOM[WORD_AT[hw] + x - 5] } else { TOP[WORD_AT[hw] + x - 5] }
     }
   } else if y == 2 {                         // the voice, the role and the costume
-    if x == 4 {
+    if x == 5 {
       id = HEAD_VOICE[pick]
-    } else if x < hcost {
-      id = ROLE[hr + x - 5]
-    } else if x - hcost < COSTUME_LEN[hc] {
+    } else if x > 5 && x < hcost {
+      id = ROLE[hr + x - 6]
+    } else if x >= hcost && x - hcost < COSTUME_LEN[hc] {
       id = COSTUME[COSTUME_AT[hc] + x - hcost]
     }
+  } else if y == 3 && x >= 5 && x < 8 {      // the base octave: OCT and its digit
+    id = if x < 7 { OCT[x - 5] } else { OCTAVE[base_octave() -| 1] }
   }
   put(x, y, id)
 }
@@ -503,7 +520,7 @@ let SHARPED: bool[12] = [false, true, false, true, false, false, true, false, tr
 proc label_cell(x: u8, y: u8) {              // a note row's name in the dark column: "C4" or "F#5", the picked one pointed at
   if lb_y != y {                             // its four cells are made once a tick
     lb_y = y
-    let p = 17 - y
+    let p = base + (17 - y)
     let n = sequencer.tone(piece.key, piece.insts[pick].low, p)
     let k = sequencer.key_of(n)
     let style: u8 = if p == place { 2 } else if ton[p] { 1 } else { 0 }
@@ -605,14 +622,15 @@ proc redraw() {                              // a change of view: the band view'
     side = BAND_ROWS
     ca = 0
   }
+  base_seen = base
 }
 
 proc start_drawing(part: u8) {               // the scene's first four ticks, a quarter each: the map ui.ldh starts with, and nothing drawn of creature `part`
   let from = (part as u16) * 90
   for i in 0..90 { seen[from + (i as u16)] = START[from + (i as u16)] }
-  for t in 0..4 {                            // no notes: a row's first cell is its voice, its last tile row its rule
+  for t in 0..4 {                            // no notes: a row's first cell is its voice
     for k in 0..16 {
-      let v: u8 = if t == 3 { 128 } else if t == 0 && k == 0 { 28 + part } else { 0 }
+      let v: u8 = if t == 0 && k == 0 { 28 + part } else { 0 }
       bc[(part << 6) + (t << 4) + k] = v
     }
   }
@@ -621,11 +639,11 @@ proc start_drawing(part: u8) {               // the scene's first four ticks, a 
     fl[(part << 4) + k] = 0
   }
   rs[part] = false
-  if part == 0 {                             // the key's tonic rows, which the view's cells read: it changes only in the options
+  if part == 0 {                             // the key's tonic places, which the view's cells read: they change only in the options
     let size = sequencer.size_of(piece.key.scale)
-    for p in 0..14 { ton[p] = false }
+    for p in 0..32 { ton[p] = false }
     var p: u8 = 0
-    while p < 14 max 14 {
+    while p < 32 max 32 {
       ton[p] = true
       p += size
     }
@@ -633,6 +651,7 @@ proc start_drawing(part: u8) {               // the scene's first four ticks, a 
   if part == 3 {
     at_seen = 255
     shown_seen = 12
+    base_seen = base
     pick_seen = pick
     place_seen = 255
     play_seen = clock.playing

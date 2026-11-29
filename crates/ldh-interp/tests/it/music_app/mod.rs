@@ -118,7 +118,7 @@ fn its_test_blocks_pass() {
         .map(|r| (r.name.clone(), r.outcome.clone()))
         .collect();
     assert!(failed.is_empty(), "{failed:#?}");
-    assert_eq!(run.reports.len(), 66);
+    assert_eq!(run.reports.len(), 73);
 }
 
 /// A player at the buttons: each press is one tick held and one let go.
@@ -500,8 +500,8 @@ fn prerelease_a_row_half_closes_its_mouth_between_notes() {
 
 /// Each screen holds its own tileset, so a change streams the new scene's
 /// whole tileset at 7 tiles a tick behind the fade-out and the map draw:
-/// ldh-ir tile_slots.rs counts Stage 229, Chooser 175, Flair 239 and
-/// Options 117 tiles (`ldh budget --rom`, which scripts/music_screens.py
+/// ldh-ir tile_slots.rs counts Stage 223, Chooser 175, Flair 223 and
+/// Options 115 tiles (`ldh budget --rom`, which scripts/music_screens.py
 /// keeps under the 255 a scene holds), and the interpreter's `loading`
 /// holds for them. The ticks from Select to a settled change are the
 /// tiles over 7, plus the fade-out and the map's draw, plus the fade-in.
@@ -517,9 +517,9 @@ fn each_scene_changes_within_its_tileset_stream_and_the_fades() {
     let per = b.tiles_share(profile.vram.tile_bytes, b.group_header) as usize;
     for (to, tiles) in [
         ("Chooser", 175),
-        ("Flair", 230),
-        ("Options", 117),
-        ("Stage", 220),
+        ("Flair", 223),
+        ("Options", 115),
+        ("Stage", 223),
     ] {
         w.press(Button::Select);
         let n = w.settle();

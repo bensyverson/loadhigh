@@ -30,7 +30,7 @@ class Budget(unittest.TestCase):
             self.assertEqual(set(make().t.pixels[0]), {ui.LIGHT})
 
     def test_the_four_tilesets_total_more_than_a_scene_so_they_are_scoped(self):
-        total = sum(len(make().t.pixels) for make in sc.SCREENS) + 229    # Stage's, from music_ui
+        total = sum(len(make().t.pixels) for make in sc.SCREENS) + 223    # Stage's, from music_ui
         self.assertGreater(total, 255)
 
 

@@ -18,6 +18,11 @@ def rows(tile):
     return ["".join(str(v) for v in row) for row in tile]
 
 
+def tile_of(t, i):
+    """The pixels of tile i as eight rows of shades."""
+    return [list(t.pixels[i][y * 8:(y + 1) * 8]) for y in range(8)]
+
+
 class Budget(unittest.TestCase):
     def test_the_tiles_fit_the_scene_with_the_programs_glyphs(self):
         tiles, _ = ui.build()
@@ -33,51 +38,87 @@ class Budget(unittest.TestCase):
 
 
 class Cells(unittest.TestCase):
-    def test_a_bar_is_two_dark_pixel_rows_at_its_height(self):
-        tile = ui.band_cell(ui.BG_PLAIN, 0, 1 + 2 * 4)    # q 2: rows 4 and 5, no ending, not dim
-        self.assertEqual(rows(tile)[4:6], ["33333333", "33333333"])
-        self.assertEqual(rows(tile)[0], "00000000")
+    def test_a_band_note_is_a_four_pixel_pill_across_the_step(self):
+        tile = ui.band_cell(ui.BG_PLAIN, 1)                # q 0, body, black
+        self.assertEqual(rows(tile)[0:4], ["33333333"] * 4)
+        self.assertEqual(rows(tile)[4:], ["00000000"] * 4)
 
-    def test_a_notes_last_step_leaves_a_pixel_before_the_next_note(self):
-        tile = ui.band_cell(ui.BG_PLAIN, 0, 1 + 2)         # ending
-        self.assertEqual(rows(tile)[0], "33333330")
+    def test_a_pills_left_end_is_rounded_with_one_highlight(self):
+        tile = rows(ui.band_cell(ui.BG_PLAIN, 1 + 4))      # start
+        self.assertEqual(tile[0], "03333333")
+        self.assertEqual(tile[1], "31133333")
+        self.assertEqual(tile[3], "03333333")
 
-    def test_a_resting_creatures_bar_is_the_middle_shade(self):
-        tile = ui.band_cell(ui.BG_PLAIN, 0, 1 + 1)         # dim
-        self.assertEqual(rows(tile)[0], "11111111")
+    def test_a_pills_right_end_is_rounded(self):
+        tile = rows(ui.band_cell(ui.BG_PLAIN, 1 + 8))      # end
+        self.assertEqual(tile[0], "33333330")
+        self.assertEqual(tile[1], "33333333")
+        self.assertEqual(tile[3], "33333330")
 
-    def test_the_playhead_column_is_tinted_and_the_beat_rule_is_a_line(self):
-        self.assertEqual(set(ui.band_cell(ui.BG_LIT, 0, 0)[3]), {ui.MID})
-        self.assertEqual(rows(ui.band_cell(ui.BG_BEAT, 0, 0))[3], "10000000")
+    def test_a_one_step_note_is_rounded_at_both_ends(self):
+        tile = rows(ui.band_cell(ui.BG_PLAIN, 1 + 12))     # single
+        self.assertEqual(tile[0], "03333330")
+        self.assertEqual(tile[1], "31133333")
 
-    def test_the_last_tile_row_of_a_creature_has_the_row_rule(self):
-        self.assertEqual(rows(ui.band_cell(ui.BG_PLAIN, 1, 0))[7], "11111111")
+    def test_a_resting_creatures_note_is_dim(self):
+        self.assertEqual(rows(ui.band_cell(ui.BG_PLAIN, 1 + 2))[0], "11111111")
+        self.assertEqual(rows(ui.band_cell(ui.BG_PLAIN, 1 + 4 + 2))[1], "10011111")
 
-    def test_a_creature_views_note_has_its_highlight_where_it_starts(self):
+    def test_the_beat_is_a_line_and_no_row_rule_remains(self):
+        self.assertEqual(rows(ui.band_cell(ui.BG_BEAT, 0))[3], "10000000")
+        self.assertEqual(rows(ui.band_cell(ui.BG_PLAIN, 0)), ["00000000"] * 8)
+        self.assertEqual(rows(ui.band_cell(ui.BG_PLAIN, 2))[7], "33333333")   # a pill on the row's last line
+
+    def test_a_creature_views_note_is_a_four_pixel_pill(self):
+        body = rows(ui.creature_cell(ui.CR_PLAIN, 0, 2))
+        self.assertEqual(body[2:6], ["33333333"] * 4)
+        self.assertEqual(body[6], "00000000")
         start = rows(ui.creature_cell(ui.CR_PLAIN, 0, 1))
-        self.assertEqual(start[0], "33333333")
-        self.assertEqual(start[1], "31133333")
-        self.assertEqual(rows(ui.creature_cell(ui.CR_PLAIN, 0, 2))[1], "33333333")
+        self.assertEqual(start[2], "03333333")
+        self.assertEqual(start[3], "31133333")
+        end = rows(ui.creature_cell(ui.CR_PLAIN, 0, 3))
+        self.assertEqual(end[2], "33333330")
+        single = rows(ui.creature_cell(ui.CR_PLAIN, 0, 4))
+        self.assertEqual(single[2], "03333330")
+        self.assertEqual(single[3], "31133333")
+
+    def test_a_creature_views_note_row_has_no_rule(self):
+        self.assertEqual(rows(ui.creature_cell(ui.CR_PLAIN, 0, 0))[7], "00000000")
+        self.assertEqual(rows(ui.creature_cell(ui.CR_TONIC, 1, 0))[3], "21111111")
+
+    def test_a_note_labels_letter_leaves_a_pixel_before_the_next(self):
+        t, g = ui.build()
+        for i in range(1, 8):                              # style plain, A to G
+            tile = rows(tile_of(t, g["label"][0][i]))
+            self.assertNotIn(str(ui.LIGHT), [r[7] for r in tile], i)
+
+    def test_the_base_octave_is_light_on_the_dark_header(self):
+        t, g = ui.build()
+        self.assertEqual(len(g["oct"]), 2)
+        self.assertEqual(len(g["octave"]), 7)
+        for i in g["oct"] + g["octave"]:
+            shades = set(v for row in tile_of(t, i) for v in row)
+            self.assertEqual(shades, {ui.LIGHT, ui.BLACK})
+
+    def test_the_portrait_is_paper(self):
+        t, g = ui.build()
+        self.assertEqual({v for row in tile_of(t, g["ground"]) for v in row}, {ui.LIGHT})
 
     def test_a_cell_nothing_asks_for_has_no_tile_of_its_own(self):
         _, g = ui.build()
-        self.assertEqual(g["band"][(1 << 7) + (3 << 5) + 0], 0)
-        self.assertEqual(g["band"][(2 << 5) + 0], 0)      # bg 2, the old playhead tint: the bar is a tile of its own now
-        bar = 1 + 2 * 4                          # q 2
-        resting = lambda bg, ending: g["band"][(bg << 5) + bar + 1 + 2 * ending]       # noqa: E731
-        active = lambda bg, ending: g["band"][(bg << 5) + bar + 2 * ending]            # noqa: E731
-        self.assertEqual(resting(ui.BG_PLAIN, 0), resting(ui.BG_PLAIN, 1))
-        self.assertNotEqual(active(ui.BG_PLAIN, 0), active(ui.BG_PLAIN, 1))
+        self.assertEqual(len(g["band"]), 64)               # two backgrounds, no rule
+        self.assertNotEqual(g["band"][1], g["band"][1 + 4])   # body and start differ
+        for i in range(4):
+            self.assertEqual(g["band"][28 + i], g["voice"][i])
 
     def test_the_playheads_bar_is_a_dark_top_two_rows_on_the_steps_background(self):
-        tile = ui.band_cell(ui.BG_PLAIN, 0, 0)
+        tile = ui.band_cell(ui.BG_PLAIN, 0)
         bar = ui.barred(tile)
         self.assertEqual(rows(bar)[:2], ["22222222", "22222222"])
         self.assertEqual(rows(bar)[2:], rows(tile)[2:])
         _, g = ui.build()
         self.assertTrue(g["pband"][0])
-        self.assertEqual(rows(ui.band_cell(ui.BG_BEAT, 0, 0))[0], "10000000")
-        self.assertEqual(g["pband"][64], 0)      # no rule row is barred
+        self.assertEqual(len(g["pband"]), 64)
 
 
 
@@ -93,8 +134,10 @@ class Map(unittest.TestCase):
         legend, rows_ = ui.starting_map(g)
         self.assertEqual(rows_[0], "#" * 20)
         self.assertEqual([r[4] for r in (rows_[2], rows_[6], rows_[10], rows_[14])], list("pqwn"))
-        self.assertEqual(rows_[5][4:8], "____")      # the last tile row of the first creature: its rule
-        self.assertEqual(rows_[5][8], "+")           # and a beat's rule at its fifth step
+        self.assertEqual(rows_[5][4:8], "    ")      # the last tile row of the first creature: no rule
+        self.assertEqual(rows_[5][8], "|")           # a beat's mark
+        self.assertNotIn("_", legend)
+        self.assertNotIn("+", legend)
         self.assertEqual(legend["#"], g["bar"])
 
     def test_the_voices_are_in_the_band_table_for_the_rolls_first_cell(self):
@@ -108,14 +151,14 @@ class Words(unittest.TestCase):
         _, g = ui.build()
         self.assertEqual(len(g["words"]), 1 + len(ui.CREATURE_NAMES))
         for w in g["words"][1:]:
-            self.assertLessEqual(len(w), 14)       # the tiles between the portrait and the number
+            self.assertLessEqual(len(w), 13)       # the tiles between the margin and the number at 18
         self.assertLessEqual(len(g["words"][0]), 8)
 
     def test_a_role_and_its_costume_fit_the_headers_row(self):
         _, g = ui.build()
         for role in g["role"]:
             for costume in g["costume"]:
-                self.assertLessEqual(5 + len(role) + len(costume), 18)
+                self.assertLessEqual(6 + len(role) + len(costume), 18)   # one tile's margin, the voice, the role
 
 
 class Written(unittest.TestCase):

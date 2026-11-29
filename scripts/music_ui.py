@@ -14,7 +14,8 @@ checker types no `ui[k]` yet, so a `let` array of the kinds stands in for it.
 
 The tile art follows the mockup (project/mockups/music-app.umbra) in the shades 0 to 3, lightest
 to darkest: the band view's rows of sixteen 8-pixel steps, each 32 pixels tall (a note is a
-2-pixel bar, a drum hit a 4-pixel square); the creature view's 14 rows of 8; the note names'
+4-pixel pill on one of eight pitch levels, a drum hit a 4-pixel square); the creature view's 14
+rows of 8 (a note is a 4-pixel pill); the note names'
 glyphs and the voice and costume words from examples/music/fonts/labels.yaff; the song name and
 the creature names from names-14.png and the pattern numerals from numerals-20.png, light on the
 dark bar.
@@ -99,54 +100,53 @@ class Tiles:
 # ---- the band view's roll: a cell is a step wide and an eighth of a row's 32 pixels tall -------
 
 BG_PLAIN, BG_BEAT, BG_LIT = 0, 1, 2
-BAND_CONTENTS = 19      # none; 16 bars (q 0 to 3, ending, dim); a drum hit; a dim one
+BAND_CONTENTS = 19      # none; 16 note cells; a drum hit; a dim one
 
-
-def band_canon(rule, bg, content):
-    """The cell a (rule, bg, content) is drawn as. A resting creature's notes lose the beat rule
-    beside them, and neither a resting creature's bars nor the playhead column's have an ending
-    gap: each saves tiles, and the budget is tight."""
-    if 1 <= content <= 16:
-        q, ending, dim = (content - 1) >> 2, ((content - 1) >> 1) & 1, (content - 1) & 1
-        if dim or bg == BG_LIT:
-            ending = 0
-        if dim and bg == BG_BEAT:
-            bg = BG_PLAIN
-        return rule, bg, 1 + q * 4 + ending * 2 + dim
-    if content == 18 and bg == BG_BEAT:
-        bg = BG_PLAIN
-    return rule, bg, content
+# A note cell: content 1 to 16 is 1 + kind * 4 + dim * 2 + q, where kind is body, start, end or
+# single, dim a resting creature's note, and q (0 or 1) the note's 4-pixel level within the tile
+# row. The band view shows eight pitch levels, so a pill four pixels tall always fits one tile.
+PILL_KINDS = 4
 
 
 def band_reaches():
-    """The canonical (rule, bg, content) cells draw.ldh's band_row can ask for, which are the only
-    ones given a tile: a bar's top is one of 14 places two pixels apart in the row's 32, so a tile
-    row holds only some of the four heights, and the row with the rule only three; a drum hit
-    takes a lane in the last three tile rows."""
+    """The (bg, content) cells draw.ldh's band roll can ask for: every note kind at either level,
+    pale or dim, on a plain or a beat cell, and the two drum hits."""
     cells = set()
-    for ty in range(4):
-        rule = int(ty == 3)
-        for bg in range(2):
-            cells.add((rule, bg, 0))
-            for top in range(2, 30, 2):
-                if top >> 3 == ty:
-                    q = (top & 7) >> 1
-                    for ending in (0, 1):
-                        for dim in (0, 1):
-                            cells.add(band_canon(rule, bg, 1 + q * 4 + ending * 2 + dim))
-            if ty >= 1:
-                cells.update({band_canon(rule, bg, 17), band_canon(rule, bg, 18)})
+    for bg in range(2):
+        cells.add((bg, 0))
+        for q in range(2):
+            for kind in range(PILL_KINDS):
+                for dim in range(2):
+                    cells.add((bg, 1 + kind * 4 + dim * 2 + q))
+        cells.update({(bg, 17), (bg, 18)})
     return cells
 
-def band_cell(bg, rule, content):
+
+def pill(tile, y0, h, ink, kind, ground, highlight):
+    """A capsule of height h from row y0 across the tile, its ends rounded where `kind` starts or
+    ends it, and a two-pixel highlight inside its left end."""
+    start, end = kind in (1, 3), kind in (2, 3)
+    paint(tile, 0, y0, 8, h, ink)
+    if start:
+        tile[y0][0] = ground
+        tile[y0 + h - 1][0] = ground
+        paint(tile, 1, y0 + 1, 2, 1, highlight)
+    if end:
+        tile[y0][7] = ground
+        tile[y0 + h - 1][7] = ground
+    return tile
+
+
+def band_cell(bg, content):
+    if 1 <= content <= 16 and (content - 1) & 2 and bg == BG_BEAT:
+        bg = BG_PLAIN               # a resting creature's note loses the beat beside it, as the rule did
     tile = blank(MID if bg == BG_LIT else LIGHT)
     if bg == BG_BEAT:
         paint(tile, 0, 0, 1, 8, MID)
-    if rule:
-        paint(tile, 0, 7, 8, 1, MID)
     if 1 <= content <= 16:
-        q, ending, dim = ((content - 1) >> 2), ((content - 1) >> 1) & 1, (content - 1) & 1
-        paint(tile, 0, 2 * q, 7 if ending else 8, 2, MID if dim else BLACK)
+        c = content - 1
+        kind, dim, q = c >> 2, (c >> 1) & 1, c & 1
+        pill(tile, q * 4, 4, MID if dim else BLACK, kind, LIGHT, LIGHT if dim else MID)
     elif content >= 17:
         paint(tile, 2, 2, 4, 4, MID if content == 18 else BLACK)
     return tile
@@ -169,15 +169,13 @@ CR_PARTS = 5            # none; a note's start, body and end; a one-step note
 
 
 def creature_cell(bg, beat, part):
-    tile = blank(LIGHT if bg == CR_PLAIN else MID)
+    ground = LIGHT if bg == CR_PLAIN else MID
+    tile = blank(ground)
     if beat:
         paint(tile, 0, 0, 1, 8, DARK)
-    paint(tile, 0, 7, 8, 1, MID)
     if part:
-        start, end, single = part == 1, part == 3, part == 4
-        paint(tile, 0, 0, 7 if (end or single) else 8, 7, BLACK)
-        if start or single:
-            paint(tile, 1, 1, 2, 1, MID)
+        kind = 1 if part == 1 else 0 if part == 2 else 2 if part == 3 else 3
+        pill(tile, 2, 4, BLACK, kind, ground, MID)
     return tile
 
 
@@ -289,12 +287,10 @@ def build():
 
     reached = band_reaches()
     g["band"] = []
-    for rule in (0, 1):
-        for bg in range(4):
-            for c in range(32):
-                cell = band_canon(rule, bg, c)
-                made = bg < 2 and c < BAND_CONTENTS and cell in reached   # bg 2 was the playhead's tint; the bar is a tile of its own now
-                g["band"].append(t.add(band_cell(cell[1], cell[0], cell[2]), f"band bg{cell[1]} rule{cell[0]} content{cell[2]}") if made else 0)
+    for bg in range(2):
+        for c in range(32):
+            made = c < BAND_CONTENTS and (bg, c) in reached
+            g["band"].append(t.add(band_cell(bg, c), f"band bg{bg} content{c}") if made else 0)
     g["creature"] = [t.add(creature_cell(bg, beat, p), f"creature bg{bg} beat{beat} part{p}") if p < CR_PARTS else 0
                      for bg in range(2) for beat in (0, 1) for p in range(8)]
     g["voice"] = [t.add(over(blank(), pic, DARK), "voice glyph") for pic in VOICES]
@@ -304,10 +300,10 @@ def build():
     # It is drawn over that cell's own content for the one tick the playhead is there (Ben accepted
     # the overlap), which is why one tile a background serves every step: the alternative, a barred
     # variant of every cell, was 30 tiles the scene does not have.
-    g["bar_band"] = [t.add(barred(band_cell(bg, 0, 0)), f"playhead bar band bg{bg}") for bg in (BG_PLAIN, BG_BEAT)]
+    g["bar_band"] = [t.add(barred(band_cell(bg, 0)), f"playhead bar band bg{bg}") for bg in (BG_PLAIN, BG_BEAT)]
     g["bar_creature"] = [t.add(barred(creature_cell(bg, beat, 0)), f"playhead bar creature bg{bg} beat{beat}")
                          for bg in (CR_PLAIN, CR_TONIC) for beat in (0, 1)]
-    g["pband"] = [g["bar_band"][(i >> 5) & 1] if i < 64 else 0 for i in range(256)]
+    g["pband"] = [g["bar_band"][(i >> 5) & 1] if i < 64 else 0 for i in range(64)]
     g["pcreature"] = [g["bar_creature"][(bg << 1) | beat] if bg < 2 else 0
                       for bg in range(2) for beat in (0, 1) for p in range(8)]
     g["head_voice"] = [t.add(over(blank(BLACK), pic, LIGHT), "header voice glyph") for pic in VOICES]
@@ -315,7 +311,7 @@ def build():
     g["sleep"] = [t.add(over(blank(), G_Z, DARK), "z"), t.add(over(blank(), G_ZZ, DARK), "zz"),
                   t.add(paint(over(blank(), G_Z, DARK), 6, 0, 2, 8, BLACK), "z+cursor"),
                   t.add(paint(over(blank(), G_ZZ, DARK), 6, 0, 2, 8, BLACK), "zz+cursor")]
-    g["label"] = [[t.add(label_tile(labels, ch, 4 if ch in "ABCDEFG" else 0, ground, ink), f"label style{s} {ch}")
+    g["label"] = [[t.add(label_tile(labels, ch, 3 if ch in "ABCDEFG" else 0, ground, ink), f"label style{s} {ch}")
                    for ch in " " + LABEL_GLYPHS] for s, (ground, ink) in enumerate(STYLES)]
     g["arrow"] = t.add(over(blank(), G_ARROW, BLACK), "arrow")
     g["dots"] = [t.add(full_dot(size, shade), f"dot{size}")
@@ -326,7 +322,10 @@ def build():
     g["play_dim"] = (t.add(dim[:8], "play mark dim top"), t.add(dim[8:], "play mark dim bottom"))
     g["markcur"] = t.add(paint(blank(BLACK), 3, 0, 2, 8, LIGHT), "play mark cursor")
     g["bar"] = t.add(blank(BLACK), "bar")
-    g["ground"] = t.add(blank(MID), "portrait ground")
+    g["ground"] = t.add(blank(LIGHT), "portrait paper")   # the blank tile: the portrait is on paper
+    # The creature view's base octave, light on the dark header: OCT and one digit (1 to 7).
+    g["oct"] = [t.add(tile, f"octave word {i}") for i, tile in enumerate(label_run(labels, "OCT", 0, 2))]
+    g["octave"] = [t.add(label_run(labels, str(d), 0, 1)[0], f"base octave {d}") for d in range(1, 8)]
 
     # Two-row words in the names face: a glyph is a column (two, past 8 pixels) of a top and a bottom tile.
     names = sheet_glyphs("names-14", 16)
@@ -363,11 +362,11 @@ def build():
 # ---- the starting map: the band view with no notes ----------------------------------------------
 
 def starting_map(g):
-    """(legend, rows): 20 x 18 cells of the band view's fixed parts, a character each."""
-    legend = {".": 0, "#": g["bar"]}
-    for rule in (0, 1):
-        for beat in (0, 1):
-            legend[" |_+"[rule * 2 + beat]] = g["band"][((rule << 2) | beat) << 5]
+    """(legend, rows): 20 x 18 cells of the band view's fixed parts, a character each. The rows
+    have no rules: a creature's last tile row is empty but for its beats, as the others."""
+    legend = {".": 0, " ": 0, "#": g["bar"]}
+    for beat in (0, 1):
+        legend[" |"[beat]] = g["band"][beat << 5]
     for i, c in enumerate("pqwn"):
         legend[c] = g["voice"][i]
     rows = ["#" * 20] * 2
@@ -376,11 +375,10 @@ def starting_map(g):
             row = "...."
             for k in range(16):
                 beat = 1 if k > 0 and k % 4 == 0 else 0
-                rule = 1 if ty == 3 else 0
                 if ty == 0 and k == 0:
                     row += "pqwn"[i]
                 else:
-                    row += " |_+"[rule * 2 + beat]
+                    row += " |"[beat]
             rows.append(row)
     return legend, rows
 
@@ -468,15 +466,17 @@ def ldh_text(t, g):
            f"let PLAY_DIM: u8[2] = [{g['play_dim'][0]}, {g['play_dim'][1]}]                  // and pattern loop's, dim",
            f"let MARKCUR: u8 = {g['markcur']}                            // the play mark's cursor when it has the focus",
            f"let BAR: u8 = {g['bar']}                               // the banner's solid dark",
-           f"let GROUND: u8 = {g['ground']}                            // the portrait's ground in the creature view",
+           f"let GROUND: u8 = {g['ground']}                            // the portrait's paper in the creature view",
            "",
-           table("u8", "BAND", g["band"], "band view roll cell: (rule << 7) + (bg << 5) + content; bg plain, beat; contents 0 to 18, and 28 to 31 a row's voice glyph"),
+           table("u8", "BAND", g["band"], "band view roll cell: (bg << 5) + content; bg plain, beat; contents 0 to 18, and 28 to 31 a row's voice glyph"),
            table("u8", "PBAND", g["pband"], "the first tile row's playhead: the bar over the step's background (plain, beat), 0 elsewhere"),
            table("u8", "CREATURE", g["creature"], "creature view roll cell: (bg << 4) + (beat << 3) + part; bg plain, tonic; parts 0 to 4"),
            table("u8", "PCREATURE", g["pcreature"], "the first note row's playhead: the bar over the step's background (plain, tonic, beat)"),
            table("u8", "HEAD_VOICE", g["head_voice"], "and light on the creature view's header"),
            table("u8", "SLEEP", g["sleep"], "Z, z, and each beside the cursor bar"),
            table("u8", "LABEL", flat(g["label"]), "note-name glyph: style * 16 + glyph (gap, A to G, #, 1 to 7); styles plain, tonic, picked"),
+           table("u8", "OCT", g["oct"], "the word OCT, light on the dark header"),
+           table("u8", "OCTAVE", g["octave"], "the base octave's digit, 1 to 7"),
            table("u8", "DOTS", g["dots"], "pattern dot: shown large, own medium, untouched small"),
            *words_tables(g),
            *run_tables("role", g["role"], "a row's role, a word of the labels face: LEAD, HARMONY, BASS, DRUMS"),

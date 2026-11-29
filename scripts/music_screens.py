@@ -345,15 +345,12 @@ def flair():
     # The bar: the band view's roll cells with no tint, drawn as the band's `bc` indexes them.
     reached = ui.band_reaches()
     band = []
-    for rule in (0, 1):
-        for bg in range(4):
-            for c in range(32):
-                cell = ui.band_canon(rule, bg, c)
-                made = bg == 0 and c < ui.BAND_CONTENTS and cell in reached
-                band.append(s.add(ui.band_cell(cell[1], cell[0], cell[2]), f"band rule{cell[0]} content{cell[2]}") if made else 0)
+    for c in range(32):
+        made = c < ui.BAND_CONTENTS and (0, c) in reached
+        band.append(s.add(ui.band_cell(0, c), f"band content{c}") if made else 0)
     for i in range(4):
         band[28 + i] = voices[i]
-    s.table("BAND", band, "the bar's roll cell: (rule << 7) + (bg << 5) + content, as the band view's, with no tint")
+    s.table("BAND", band, "the bar's roll cell: (bg << 5) + content, as the band view's, with no tint")
     return s
 
 

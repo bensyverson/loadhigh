@@ -165,7 +165,8 @@ var mode: u8 = 0                             // 0 pattern loop, 1 song loop: a b
 var play_mark: bool = false                   // the band view's focus is the Play mark, reached by Up past the top row
 var pick: u8 = 0                             // the row picked, 0 to 3
 var close: bool = false                      // the Stage's mode: false the band view, true the creature view
-var place: u8 = 7                            // the row of notes picked in the creature view, 0 to 13
+var place: u8 = 7                            // the place picked in the creature view, 0 to the voice's top
+var base: u8 = 0                             // the place its bottom row shows: the view holds fourteen places
 var grab: u8 = 0                             // the note A took hold of, by its first step plus 1; 0: none. The arrows edit it while A is held
 var worn: u8 = 12                            // the pattern the band is dressed for; 12: none yet
 var wearing: u8 = 0                          // and the next of its four rows to dress, 0 when dressed: one row a tick
@@ -285,10 +286,10 @@ proc tap_in(i: u8, row: u8) {                // the note at `row` now, kept on t
   let who = piece.insts[r]
   if shown < 8 {                             // the two halves the save holds: the edit goes back to the one it came from
     sequencer.tap(&piece.patterns[shown].parts[r], &tracks[r], clock, key, who,
-      r as sound.Voice, min(row, 13))
+      r as sound.Voice, row)
   } else {
     sequencer.tap(&later[shown - 8].parts[r], &tracks[r], clock, key, who,
-      r as sound.Voice, min(row, 13))
+      r as sound.Voice, row)
   }
   edited = edited | CBIT[r]
 }
@@ -312,10 +313,10 @@ proc play_in(i: u8, row: u8) {               // paused: the note at `row` on the
   let who = piece.insts[r]
   let v = r as sound.Voice
   if shown < 8 {
-    sequencer.repitch(&piece.patterns[shown].parts[r], 16, v, k, min(row, 13))
+    sequencer.repitch(&piece.patterns[shown].parts[r], 16, v, k, row)
     sequencer.touch(&piece.patterns[shown].parts[r], &tracks[r], key, who, v, k)
   } else {
-    sequencer.repitch(&later[shown - 8].parts[r], 16, v, k, min(row, 13))
+    sequencer.repitch(&later[shown - 8].parts[r], 16, v, k, row)
     sequencer.touch(&later[shown - 8].parts[r], &tracks[r], key, who, v, k)
   }
   edited = edited | CBIT[r]
@@ -724,6 +725,19 @@ proc stretch(forward: bool) {                // the note A took hold of: its end
   edited = edited | CBIT[pick & 3]
 }
 
+fn top_place() -> u8 { return sequencer.top(pick as sound.Voice) }   // the highest place the picked row takes: three for the drums
+
+fn octave_places() -> u8 { return sequencer.size_of(piece.key.scale) }   // the places of one octave of the key's scale
+
+proc fit() {                                 // keep the picked place inside the fourteen rows the view shows
+  let top = top_place()
+  let hi = top -| 13
+  if base > hi { base = hi }
+  if place > top { place = top }
+  if place < base { base = place }
+  if place > base + 13 { base = place - 13 }
+}
+
 proc slide(up: bool) {                       // the note A took hold of: to the next or previous degree, within the voice's rows; the cursor goes with it
   claim()
   let r = pick & 3
@@ -733,14 +747,16 @@ proc slide(up: bool) {                       // the note A took hold of: to the 
   let who = piece.insts[r]
   if shown < 8 {
     let now = piece.patterns[shown].parts[r].steps[k].note -| 1
-    let to = if up { min(now + 1, min(sequencer.top(v), 13)) } else { now -| 1 }
+    let to = if up { min(now + 1, sequencer.top(v)) } else { now -| 1 }
     place = to
+    fit()
     sequencer.repitch(&piece.patterns[shown].parts[r], 16, v, k, to)
     sequencer.touch(&piece.patterns[shown].parts[r], &tracks[r], key, who, v, k)   // heard at the new pitch
   } else {
     let now = later[shown - 8].parts[r].steps[k].note -| 1
-    let to = if up { min(now + 1, min(sequencer.top(v), 13)) } else { now -| 1 }
+    let to = if up { min(now + 1, sequencer.top(v)) } else { now -| 1 }
     place = to
+    fit()
     sequencer.repitch(&later[shown - 8].parts[r], 16, v, k, to)
     sequencer.touch(&later[shown - 8].parts[r], &tracks[r], key, who, v, k)
   }
@@ -789,7 +805,12 @@ scene Stage {
     if editing() {
       slide(true)
     } else if close {
-      place = min(place + 1, 13)
+      if place < top_place() {
+        if place == base + 13 {               // the top row: page to the next octave, the cursor at the bottom
+          base = min(base + octave_places(), top_place() -| 13)
+          place = base
+        } else { place += 1 }
+      }
     } else if play_mark {
       play_mark = false                      // past the top row from below, the mark is the focus; up from it, the last row
       pick = 3
@@ -803,7 +824,12 @@ scene Stage {
     if editing() {
       slide(false)
     } else if close {
-      place = place -| 1
+      if place > 0 {
+        if place == base && base > 0 {        // the bottom row: page to the previous octave, the cursor at the top
+          base = base -| octave_places()
+          place = min(base + 13, top_place())
+        } else { place -= 1 }
+      }
     } else if play_mark {
       play_mark = false
       pick = 0
@@ -823,6 +849,7 @@ scene Stage {
       sit_out(pick, false)
     } else {
       close = true
+      fit()                                  // a pulse row's place may be past the drums' top
       redraw()                               // the creature view draws from its top
     }
   }
@@ -1971,6 +1998,8 @@ The bodies were taken from this part's code blocks by a scratch script and run t
 > **Note (2026-11-26, leaf `0pGDRz`; [the music app's interface](../2026-11-10-music-app-interface.md) ▸ Starting up, The buttons and The screens).** The app has four song slots and the focused-row buttons of Options, Chooser and Flair. **Slots.** `save(n)` writes every `saved` var as one record in slot `n`, so there is no per-var slot; the app adds a `saved` `slot` (0 to 3, the slot in use) beside `piece`, declares `save_slots: 5` (stride 1,634 bytes; the derived count is 6 and would move every slot but the first if the saved set changed) and uses slots 0 to 3 for songs and slot 4, `MEMORY`, for the memory of the last slot used: only its `slot` is read, at power-on (`Begin`: `restore(MEMORY)`, then `open_slot` of that slot, or of slot 0 where there is no memory). A song's record is 1,222 bytes (`piece` 1,211 with its tag and length, `slot` 5, the end tag 2), well under the stride. `open_slot(n)` restores slot `n` or, where it holds no save, builds the default song (`defaults`: empty, C major, 120, Froggy leading and Big Miss Amelia in harmony; it sets every row's creature, not just the harmony's, which `Begin`'s first-start code had left to the zeros) and then rewinds to pattern 1, step 1, keeping the clock stopped. Slot row, right or left: `change_slot` saves the song in hand into its slot, moves `slot` round the four, saves `MEMORY` (which also writes `piece` into slot 4, unread), opens the new slot and resumes the clock if it was playing; Start's pause saves into `slot` where it saved slot 0. An edit not yet saved by a pause or a slot change is lost at power-off, as before. **Buttons.** A top-level `focus` is the row the arrows are on, reset where each scene starts (0 in Options and Flair, the picked row in Chooser). Options: up and down pick among slot, key, scale, tempo (round the four); left and right change that row (the slot, the key round the twelve, the scale round its four, the tempo within the thirteen). Chooser: up and down pick a row (round the four), left and right step its creature back and forward in its family (`prev_of`, `next_of`; the two pulse rows still never share one); `pick` stays, and the scene still shows only the picked row's creature. Flair: up and down pick the who, hat or trick row (round the three), A steps its choice forward and B back, and left and right turn the pattern as in the band view (`shift`). Flair's hat and trick are read from the pattern heard (`source`) and no longer held in scene fields, so a pattern nobody changed steps from what it plays. **A bug fixed on the way:** `wear` read the pattern shown, and an untouched pattern's own part holds defaults, so the band showed a plain hat and trick on a pattern that plays another's flair; it reads `source` now (M53). **Changed tests:** M11 and M14 (Flair's up, right and B-to-leave became down, A and Select), M12 (Options' arrows now need the row picked first). New: M41 to M53, on both executors by `prerelease_the_music_app_passes_on_both` (three read `has_save`, which runs on the interpreter alone, so they were rewritten to check what a slot restores). The save's reach is unmeasured: `change_slot` runs `save`, `save` and `restore` in one tick, each over 1.2 KB. Not built: the slot and scale rows' drawing, the focus cursor and the chooser's four rows (the screens leaf); Options still draws only the key and the tempo.
 
 > **Revision 1950 (2026-11-29, leaf `SvdQuG`; [the second playtest](../2026-11-28-music-app-playtest-2.md) ▸ Decisions 2).** The app plays a song as well as a pattern, and its song is twelve patterns rather than eight. **The mode.** A top-level `mode` is 0 pattern loop or 1 song loop, and a top-level `play_mark` is the band view's focus on the Play mark: Up from the first row and Down from the last pick it, and A on it toggles `mode` (M62). In song mode `run` compares the tick before's step with the bar's last (`last + 1 == sequencer.bar(clock.size)`, since `Clock.size` 0 is sixteen) and turns to the next pattern at the bar's first tick, round the twelve; a pattern left or right asked for still plays that bar, and the next bar goes on from it (M63, M64). An untouched pattern still plays `source`, the pattern it was arrived at from. **The song and the save.** `Song` stays the eight-pattern record a save from before the change holds, so `piece` kept its type and its save tag, and `later: Pattern[4] saved` holds patterns 9 to 12; an old slot restores its key, tempo, lineup, instruments and first eight patterns, and the patterns past the eighth open untouched (M66; `a_save_from_before_twelve_patterns_restores_its_scale_and_notes` runs an eight-pattern program's save through the app). Every edit branches on `shown < 8` so a part is read and written in the half that holds it. `save_slots: 4` is three songs (slots 0 to 2) and the memory (3); a slot's records are 1,790 bytes, 2,044 apart in the first bank. **Sixteen patterns do not fit.** A 16-pattern song is 2,339 bytes, its record with `slot` 2,354, and four slots in the first 8 KiB bank are 2,044 apart; `sram: 32768` does not help, since question 771's ruling (a) lays every slot in the first bank. The playtest's fallback, twelve patterns with three songs in 8 KB, is what is built; sixteen wants question 771 (b), the save code switching RAM banks across a slot, which is `ldh-gb saves.asm` and `ldh-ir sav.rs` and a leaf of its own. **The banner.** Twelve dots in two rows of six (x 7 to 12; patterns 1 to 6 above and 7 to 12 below; the shown dot large, an own one medium, an untouched one small), the Play mark at x 16 (dim in pattern loop, plain in song mode) with the focus cursor at x 15, and the pattern number at x 18 and 19: each digit one 8-pixel column in the 20 px Jersey face (`numerals-20`, cut to one column and shifted by its bearing), tens at 18 and units at 19, blank under ten, in both views. The scene's tiles are 220 of its 230: the numerals cost 18 (was 27), three single-row dots replace the six half-dots, and the dim mark and its cursor are 3; Flair's banner numeral is the same face, 230 of its 255. `music_ui.py`, `music_screens.py`, `ui.ldh` and `flair.ldh` carry it. **Tests.** M3, M9, M14, M22, M36, M40, M50, M55 and M61 changed where the mark or the twelve patterns moved their expectations; new M62 to M66. The app is 66 tests on both executors.
+>
+> **Revision 1964 (2026-11-29, leaf `L8OQkl`; [the second playtest](../2026-11-28-music-app-playtest-2.md) ▸ Decisions 6).** The pattern editor's polish. The note names' A-G glyphs are cut at x = 3, so a letter leaves a pixel before the next glyph. The creature view's fourteen rows are a window on the voice's whole range: `base` is the place its bottom row shows, Up at the top row and Down at the bottom page the window one octave (`sequencer.size_of`) with the cursor at the other edge, `sequencer.top(voice)` is the top place (31 on the pulse and wave rows, 2 on the drums), and the header's fourth row shows `OCT` and the base octave's digit. Notes are 4-pixel pills — a start, body, end or one-step cell, its ends rounded and one highlight inside a start's left end — in the creature view and the band view; the band view's pitch has eight 4-pixel levels, so a pill always fits one tile row, and its cells come from `bc` as before. The portrait sits on paper, the name and the role start one tile right of it, and the band and creature rolls have no horizontal row rules. The scene's tiles are 223 of its 230 (was 220), Flair's 223 of its 255 (was 230) and Options' 115 (was 117): dropping the rules paid most of what the pills and the octave's word and digits cost. `music_ui.py`, `music_screens.py`, `ui.ldh`, `flair.ldh` and `draw.ldh` carry it. **Tests.** M21 now stops at the voice's top place and at 0; new M67 (the page), M68 (a note past the thirteenth), M69 (the base octave's digit), M70 (the margin and the paper portrait), M71 (the labels follow the page), M72 (the drums' three places after a pulse page) and M73 (a note above the window scrolls it a row). The app is 73 tests on both executors. The drawing's cost per cell is no more than a bar's was and no tick looks at more cells than it did; `ldh measure` puts the Stage's worst tick at 38,025 M-cycles at start-up, over the frame as it was (39,970 before).
 
 What that does not show: a clean check proves parsing and names, not types (gotchas 2026-11-10), so the typing notes above are by hand; and no body has been run, by the interpreter or as a ROM. (Before Revision 7 the `voices` declaration was a comment, so it was unparsed.)
 

@@ -49,7 +49,8 @@ var mode: u8 = 0                             // 0 pattern loop, 1 song loop: a b
 var play_mark: bool = false                   // the band view's focus is the Play mark, reached by Up past the top row
 var pick: u8 = 0                             // the row picked, 0 to 3
 var close: bool = false                      // the Stage's mode: false the band view, true the creature view
-var place: u8 = 7                            // the row of notes picked in the creature view, 0 to 13
+var place: u8 = 7                            // the place picked in the creature view, 0 to the voice's top
+var base: u8 = 0                             // the place its bottom row shows: the view holds fourteen places
 var grab: u8 = 0                             // the note A took hold of, by its first step plus 1; 0: none. The arrows edit it while A is held
 var worn: u8 = 12                            // the pattern the band is dressed for; 12: none yet
 var wearing: u8 = 0                          // and the next of its four rows to dress, 0 when dressed: one row a tick
@@ -169,10 +170,10 @@ proc tap_in(i: u8, row: u8) {                // the note at `row` now, kept on t
   let who = piece.insts[r]
   if shown < 8 {                             // the two halves the save holds: the edit goes back to the one it came from
     sequencer.tap(&piece.patterns[shown].parts[r], &tracks[r], clock, key, who,
-      r as sound.Voice, min(row, 13))
+      r as sound.Voice, row)
   } else {
     sequencer.tap(&later[shown - 8].parts[r], &tracks[r], clock, key, who,
-      r as sound.Voice, min(row, 13))
+      r as sound.Voice, row)
   }
   edited = edited | CBIT[r]
 }
@@ -196,10 +197,10 @@ proc play_in(i: u8, row: u8) {               // paused: the note at `row` on the
   let who = piece.insts[r]
   let v = r as sound.Voice
   if shown < 8 {
-    sequencer.repitch(&piece.patterns[shown].parts[r], 16, v, k, min(row, 13))
+    sequencer.repitch(&piece.patterns[shown].parts[r], 16, v, k, row)
     sequencer.touch(&piece.patterns[shown].parts[r], &tracks[r], key, who, v, k)
   } else {
-    sequencer.repitch(&later[shown - 8].parts[r], 16, v, k, min(row, 13))
+    sequencer.repitch(&later[shown - 8].parts[r], 16, v, k, row)
     sequencer.touch(&later[shown - 8].parts[r], &tracks[r], key, who, v, k)
   }
   edited = edited | CBIT[r]
@@ -608,6 +609,19 @@ proc stretch(forward: bool) {                // the note A took hold of: its end
   edited = edited | CBIT[pick & 3]
 }
 
+fn top_place() -> u8 { return sequencer.top(pick as sound.Voice) }   // the highest place the picked row takes: three for the drums
+
+fn octave_places() -> u8 { return sequencer.size_of(piece.key.scale) }   // the places of one octave of the key's scale
+
+proc fit() {                                 // keep the picked place inside the fourteen rows the view shows
+  let top = top_place()
+  let hi = top -| 13
+  if base > hi { base = hi }
+  if place > top { place = top }
+  if place < base { base = place }
+  if place > base + 13 { base = place - 13 }
+}
+
 proc slide(up: bool) {                       // the note A took hold of: to the next or previous degree, within the voice's rows; the cursor goes with it
   claim()
   let r = pick & 3
@@ -617,14 +631,16 @@ proc slide(up: bool) {                       // the note A took hold of: to the 
   let who = piece.insts[r]
   if shown < 8 {
     let now = piece.patterns[shown].parts[r].steps[k].note -| 1
-    let to = if up { min(now + 1, min(sequencer.top(v), 13)) } else { now -| 1 }
+    let to = if up { min(now + 1, sequencer.top(v)) } else { now -| 1 }
     place = to
+    fit()
     sequencer.repitch(&piece.patterns[shown].parts[r], 16, v, k, to)
     sequencer.touch(&piece.patterns[shown].parts[r], &tracks[r], key, who, v, k)   // heard at the new pitch
   } else {
     let now = later[shown - 8].parts[r].steps[k].note -| 1
-    let to = if up { min(now + 1, min(sequencer.top(v), 13)) } else { now -| 1 }
+    let to = if up { min(now + 1, sequencer.top(v)) } else { now -| 1 }
     place = to
+    fit()
     sequencer.repitch(&later[shown - 8].parts[r], 16, v, k, to)
     sequencer.touch(&later[shown - 8].parts[r], &tracks[r], key, who, v, k)
   }
@@ -673,7 +689,12 @@ scene Stage {
     if editing() {
       slide(true)
     } else if close {
-      place = min(place + 1, 13)
+      if place < top_place() {
+        if place == base + 13 {               // the top row: page to the next octave, the cursor at the bottom
+          base = min(base + octave_places(), top_place() -| 13)
+          place = base
+        } else { place += 1 }
+      }
     } else if play_mark {
       play_mark = false                      // past the top row from below, the mark is the focus; up from it, the last row
       pick = 3
@@ -687,7 +708,12 @@ scene Stage {
     if editing() {
       slide(false)
     } else if close {
-      place = place -| 1
+      if place > 0 {
+        if place == base && base > 0 {        // the bottom row: page to the previous octave, the cursor at the top
+          base = base -| octave_places()
+          place = min(base + 13, top_place())
+        } else { place -= 1 }
+      }
     } else if play_mark {
       play_mark = false
       pick = 0
@@ -707,6 +733,7 @@ scene Stage {
       sit_out(pick, false)
     } else {
       close = true
+      fit()                                  // a pulse row's place may be past the drums' top
       redraw()                               // the creature view draws from its top
     }
   }

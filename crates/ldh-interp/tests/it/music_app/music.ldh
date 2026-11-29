@@ -53,7 +53,8 @@ var mode: u8 = 0                             // 0 pattern loop, 1 song loop: a b
 var play_mark: bool = false                   // the band view's focus is the Play mark, reached by Up past the top row
 var pick: u8 = 0                             // the row picked, 0 to 3
 var close: bool = false                      // the Stage's mode: false the band view, true the creature view
-var place: u8 = 7                            // the row of notes picked in the creature view, 0 to 13
+var place: u8 = 7                            // the place picked in the creature view, 0 to the voice's top
+var base: u8 = 0                             // the place its bottom row shows: the view holds fourteen places
 var grab: u8 = 0                             // the note A took hold of, by its first step plus 1; 0: none. The arrows edit it while A is held
 var worn: u8 = 12                            // the pattern the band is dressed for; 12: none yet
 var wearing: u8 = 0                          // and the next of its four rows to dress, 0 when dressed: one row a tick
@@ -173,10 +174,10 @@ proc tap_in(i: u8, row: u8) {                // the note at `row` now, kept on t
   let who = piece.insts[r]
   if shown < 8 {                             // the two halves the save holds: the edit goes back to the one it came from
     sequencer.tap(&piece.patterns[shown].parts[r], &tracks[r], clock, key, who,
-      r as sound.Voice, min(row, 13))
+      r as sound.Voice, row)
   } else {
     sequencer.tap(&later[shown - 8].parts[r], &tracks[r], clock, key, who,
-      r as sound.Voice, min(row, 13))
+      r as sound.Voice, row)
   }
   edited = edited | CBIT[r]
 }
@@ -200,10 +201,10 @@ proc play_in(i: u8, row: u8) {               // paused: the note at `row` on the
   let who = piece.insts[r]
   let v = r as sound.Voice
   if shown < 8 {
-    sequencer.repitch(&piece.patterns[shown].parts[r], 16, v, k, min(row, 13))
+    sequencer.repitch(&piece.patterns[shown].parts[r], 16, v, k, row)
     sequencer.touch(&piece.patterns[shown].parts[r], &tracks[r], key, who, v, k)
   } else {
-    sequencer.repitch(&later[shown - 8].parts[r], 16, v, k, min(row, 13))
+    sequencer.repitch(&later[shown - 8].parts[r], 16, v, k, row)
     sequencer.touch(&later[shown - 8].parts[r], &tracks[r], key, who, v, k)
   }
   edited = edited | CBIT[r]
@@ -612,6 +613,19 @@ proc stretch(forward: bool) {                // the note A took hold of: its end
   edited = edited | CBIT[pick & 3]
 }
 
+fn top_place() -> u8 { return sequencer.top(pick as sound.Voice) }   // the highest place the picked row takes: three for the drums
+
+fn octave_places() -> u8 { return sequencer.size_of(piece.key.scale) }   // the places of one octave of the key's scale
+
+proc fit() {                                 // keep the picked place inside the fourteen rows the view shows
+  let top = top_place()
+  let hi = top -| 13
+  if base > hi { base = hi }
+  if place > top { place = top }
+  if place < base { base = place }
+  if place > base + 13 { base = place - 13 }
+}
+
 proc slide(up: bool) {                       // the note A took hold of: to the next or previous degree, within the voice's rows; the cursor goes with it
   claim()
   let r = pick & 3
@@ -621,14 +635,16 @@ proc slide(up: bool) {                       // the note A took hold of: to the 
   let who = piece.insts[r]
   if shown < 8 {
     let now = piece.patterns[shown].parts[r].steps[k].note -| 1
-    let to = if up { min(now + 1, min(sequencer.top(v), 13)) } else { now -| 1 }
+    let to = if up { min(now + 1, sequencer.top(v)) } else { now -| 1 }
     place = to
+    fit()
     sequencer.repitch(&piece.patterns[shown].parts[r], 16, v, k, to)
     sequencer.touch(&piece.patterns[shown].parts[r], &tracks[r], key, who, v, k)   // heard at the new pitch
   } else {
     let now = later[shown - 8].parts[r].steps[k].note -| 1
-    let to = if up { min(now + 1, min(sequencer.top(v), 13)) } else { now -| 1 }
+    let to = if up { min(now + 1, sequencer.top(v)) } else { now -| 1 }
     place = to
+    fit()
     sequencer.repitch(&later[shown - 8].parts[r], 16, v, k, to)
     sequencer.touch(&later[shown - 8].parts[r], &tracks[r], key, who, v, k)
   }
@@ -677,7 +693,12 @@ scene Stage {
     if editing() {
       slide(true)
     } else if close {
-      place = min(place + 1, 13)
+      if place < top_place() {
+        if place == base + 13 {               // the top row: page to the next octave, the cursor at the bottom
+          base = min(base + octave_places(), top_place() -| 13)
+          place = base
+        } else { place += 1 }
+      }
     } else if play_mark {
       play_mark = false                      // past the top row from below, the mark is the focus; up from it, the last row
       pick = 3
@@ -691,7 +712,12 @@ scene Stage {
     if editing() {
       slide(false)
     } else if close {
-      place = place -| 1
+      if place > 0 {
+        if place == base && base > 0 {        // the bottom row: page to the previous octave, the cursor at the top
+          base = base -| octave_places()
+          place = min(base + 13, top_place())
+        } else { place -= 1 }
+      }
     } else if play_mark {
       play_mark = false
       pick = 0
@@ -711,6 +737,7 @@ scene Stage {
       sit_out(pick, false)
     } else {
       close = true
+      fit()                                  // a pulse row's place may be past the drums' top
       redraw()                               // the creature view draws from its top
     }
   }
@@ -1368,20 +1395,22 @@ test M20 "paused, up and down with A held move the note a scale degree, keeping 
   expect piece.patterns[0].parts[0].steps[0].note == 7
 }
 
-test M21 "paused, a note moved by up and down stops at the top and the bottom of the view's range" {
+test M21 "paused, a note moved by up and down stops at the voice's top place and the bottom" {
   tick 2
   press start
   tick 1
   press a
   tick 1
-  set place = 13
-  hold a until piece.patterns[0].parts[0].steps[0].note == 14 within 3
+  set base = 18
+  set place = 31
+  hold a until piece.patterns[0].parts[0].steps[0].note == 32 within 3
   press up
   tick 1
-  expect piece.patterns[0].parts[0].steps[0].note == 14
-  expect place == 13
+  expect piece.patterns[0].parts[0].steps[0].note == 32
+  expect place == 31
   release a
   tick 1
+  set base = 0
   set place = 0
   press right
   tick 1
@@ -1904,9 +1933,9 @@ test M37 "the band view draws a note as a bar on its step, at its pitch, and dra
   press right
   tick 60
   expect piece.patterns[0].parts[0].steps[0].note == 8 && clock.step == 1
-  expect tile_at(stage, 4, 3) == K[BAND[15]]
+  expect tile_at(stage, 4, 5) == K[BAND[13]]       // a one-step pill, at its pitch in the row's lower tiles
   expect tile_at(stage, 4, 2) == K[BAND[28]] && tile_at(stage, 4, 4) == K[BAND[0]]
-  expect tile_at(stage, 5, 3) == K[BAND[64]] && tile_at(stage, 4, 8) == K[BAND[0]]
+  expect tile_at(stage, 5, 5) == K[BAND[0]] && tile_at(stage, 4, 8) == K[BAND[0]]
   press a
   tick 1
   press left
@@ -1916,7 +1945,7 @@ test M37 "the band view draws a note as a bar on its step, at its pitch, and dra
   press select
   tick 60
   expect piece.patterns[0].parts[0].steps[0].note == 0 && !close
-  expect tile_at(stage, 4, 3) == K[BAND[64]]
+  expect tile_at(stage, 4, 5) == K[BAND[0]]
 }
 
 test M38 "a resting creature's notes are dim, and it shows its Z" {
@@ -1934,7 +1963,7 @@ test M38 "a resting creature's notes are dim, and it shows its Z" {
   press b
   tick 60
   expect piece.patterns[0].parts[0].resting
-  expect tile_at(stage, 4, 3) == K[BAND[16]]
+  expect tile_at(stage, 4, 5) == K[BAND[15]]       // the same pill, dim
   expect tile_at(stage, 3, 2) == K[SLEEP[2]] && tile_at(stage, 3, 3) == K[SLEEP[3]]
 }
 
@@ -1951,7 +1980,8 @@ test M39 "the creature view: the name in the dark column and not over the creatu
   expect tile_at(stage, 3, 10) == K[ARROW]
   expect tile_at(stage, 0, 11) == K[LABEL[2]] && tile_at(stage, 1, 11) == K[LABEL[12]]
   expect tile_at(stage, 4, 4) == K[PCREATURE[0]]      // the playhead's bar, in the sequence's first row
-  expect tile_at(stage, 4, 0) == K[TOP[WORD_AT[1]]] && tile_at(stage, 4, 1) == K[BOTTOM[WORD_AT[1]]]
+  expect tile_at(stage, 4, 0) == K[BAR] && tile_at(stage, 5, 0) == K[TOP[WORD_AT[1]]] &&
+    tile_at(stage, 5, 1) == K[BOTTOM[WORD_AT[1]]]
   expect tile_at(stage, 0, 0) == K[GROUND] && tile_at(stage, 3, 3) == K[GROUND]
   expect high(0) == 0 && high(1) == 144 && high(2) == 144 && high(3) == 144
 }
@@ -2449,7 +2479,7 @@ test M55 "Flair: the who, hat and trick rows draw their creature's name, hat and
   expect tile_at(flmap, 7, 9) == KF[F_RULE] && tile_at(flmap, 1, 7) == KF[F_HAT[0]]
   expect tile_at(flmap, F_TRICK_X, 10) == KF[F_TRICKNAME[F_TRICKNAME_AT[0]]]
   expect tile_at(flmap, 5, 11) == KF[F_TRICK[0]] && tile_at(flmap, 5, 13) == KF[F_MARK]
-  expect tile_at(flmap, 4, 14) == KF[F_VOICE[0]] && tile_at(flmap, 4, 17) == KF[F_BAND[128]]
+  expect tile_at(flmap, 4, 14) == KF[F_VOICE[0]] && tile_at(flmap, 4, 17) == KF[F_BAND[0]]
   press down
   tick 1
   press a
@@ -2536,7 +2566,7 @@ test M57 "the creature view's costume is the trick of the pattern heard: a patte
   press a
   tick 80
   expect close
-  expect tile_at(stage, 8, 2) == K[COSTUME[COSTUME_AT[1]]]
+  expect tile_at(stage, 9, 2) == K[COSTUME[COSTUME_AT[1]]]
 }
 
 test M58 "a playhead the drawing cannot keep up with leaves one bar, at the step it stands on" {
@@ -2556,20 +2586,15 @@ test M58 "a playhead the drawing cannot keep up with leaves one bar, at the step
   tick 80
   expect !clock.playing
   expect clock.step == 13
-  expect tile_at(stage, 4, 3) != K[BAND[0]] && tile_at(stage, 4, 8) != K[BAND[0]] &&
-    tile_at(stage, 4, 12) != K[BAND[0]] && tile_at(stage, 4, 17) != K[BAND[0]]
-  expect tile_at(stage, 4, 5) == K[BAND[128]] && tile_at(stage, 5, 5) == K[BAND[128]] &&
-    tile_at(stage, 6, 5) == K[BAND[128]] && tile_at(stage, 7, 5) == K[BAND[128]] &&
-    tile_at(stage, 8, 5) == K[BAND[160]] && tile_at(stage, 9, 5) == K[BAND[128]] &&
-    tile_at(stage, 10, 5) == K[BAND[128]] && tile_at(stage, 11, 5) == K[BAND[128]] &&
-    tile_at(stage, 12, 5) == K[BAND[160]] && tile_at(stage, 13, 5) == K[BAND[128]] &&
-    tile_at(stage, 14, 5) == K[BAND[128]] && tile_at(stage, 15, 5) == K[BAND[128]] &&
-    tile_at(stage, 16, 5) == K[BAND[160]] && tile_at(stage, 17, 5) == K[BAND[128]] &&
-    tile_at(stage, 18, 5) == K[BAND[128]] && tile_at(stage, 19, 5) == K[BAND[128]]
-  // The bar is at step 13 (x = 17) alone: the first row's other cells show what they did.
-  expect tile_at(stage, 17, 2) == K[PBAND[0]]
-  expect tile_at(stage, 4, 2) == K[BAND[28]] && tile_at(stage, 8, 2) == K[BAND[32]] &&
-    tile_at(stage, 13, 2) == K[BAND[0]]
+  // One bar, over the step the playhead stands on, and no other step barred.
+  expect tile_at(stage, 17, 2) == K[PBAND[0]]      // the playhead, over the fourteenth step
+  expect tile_at(stage, 4, 2) == K[BAND[28]]       // the first step's voice glyph
+  expect tile_at(stage, 5, 2) == K[BAND[0]]
+  expect tile_at(stage, 8, 2) == K[BAND[32]]       // and the beat's mark
+  expect tile_at(stage, 4, 5) == K[BAND[5]]        // the note's start pill, at its pitch
+  expect tile_at(stage, 5, 5) == K[BAND[1]]        // its body
+  expect tile_at(stage, 8, 5) == K[BAND[33]]       // its body on the beat
+  expect tile_at(stage, 19, 5) == K[BAND[9]]       // and its end
 }
 
 test M59 "a change of view over a band that plays draws the bar where the playhead is, in either view, and no other step is barred" {
@@ -2740,4 +2765,149 @@ test M66 "a song's ninth to twelfth patterns save and come back at power-on" {
   expect later[0].parts[0].steps[0].note == 5
   expect later[0].parts[0].steps[0].len == 1
   expect !later[1].own && later[1].parts[0].steps[0].note == 0
+}
+
+test M67 "Up at the top row pages the view an octave up, the cursor at the bottom; Down mirrors it" {
+  tick 2
+  press start
+  tick 1
+  press a
+  tick 1
+  expect close && base == 0 && place == 7
+  set place = 13
+  press up
+  tick 1
+  expect base == 7 && place == 7
+  press down
+  tick 1
+  expect base == 0 && place == 13
+  set place = 0
+  press down
+  tick 1
+  expect base == 0 && place == 0
+  set base = 18
+  set place = 31
+  press up
+  tick 1
+  expect base == 18 && place == 31
+}
+
+test M68 "paged past the thirteenth place, A drops a note there, in the row the view shows" {
+  tick 2
+  press start
+  tick 1
+  press a
+  tick 1
+  set place = 13
+  press up
+  tick 1
+  expect base == 7 && place == 7
+  press up
+  tick 1
+  press up
+  tick 1
+  press up
+  tick 1
+  press up
+  tick 1
+  press up
+  tick 1
+  press up
+  tick 1
+  press up
+  tick 1
+  expect base == 7 && place == 14
+  press a
+  tick 1
+  expect piece.patterns[0].parts[0].steps[0].note == 15
+  tick 30
+  expect tile_at(stage, 4, 10) == K[CREATURE[20]]   // the row place 14, the picked one: a one-step note
+}
+
+test M69 "the header shows the base octave: C4 at the bottom, C5 after a page" {
+  tick 2
+  press start
+  tick 1
+  press a
+  tick 1
+  expect base_octave() == 4
+  tick 20
+  expect seen[3 * 20 + 7] == OCTAVE[3]             // the header's digit: 4
+  set place = 13
+  press up
+  tick 1
+  expect base == 7 && base_octave() == 5
+  tick 30
+  expect seen[3 * 20 + 7] == OCTAVE[4]             // and 5, after the page
+  press down
+  tick 1
+  expect base == 0 && base_octave() == 4
+}
+
+test M70 "the portrait is paper and the name and role start a tile right of it" {
+  tick 2
+  press start
+  tick 1
+  press a
+  tick 1
+  tick 20
+  expect seen[0] == GROUND && GROUND == 0
+  expect seen[4] == BAR                            // the margin, on the name's row
+  expect seen[5] != BAR && seen[5] != 0            // and the name's first tile
+  expect seen[2 * 20 + 4] == BAR                   // the margin, on the role's row
+  expect seen[2 * 20 + 5] == HEAD_VOICE[pick]
+}
+
+test M71 "the label column follows the page: its bottom row names the base octave" {
+  tick 2
+  press start
+  tick 1
+  press a
+  tick 1
+  tick 40
+  expect seen[17 * 20 + 1] == LABEL[28]            // the tonic C4's digit, style 1
+  set place = 13
+  press up
+  tick 1
+  tick 30
+  expect seen[17 * 20 + 1] == LABEL[45]            // the picked C5's digit, style 2
+}
+
+test M72 "opening the drums after a pulse row's page fits their three places" {
+  tick 2
+  press start
+  tick 1
+  press a
+  tick 1
+  set base = 14
+  set place = 27
+  press select
+  tick 1
+  expect !close
+  press down
+  tick 1
+  press down
+  tick 1
+  press down
+  tick 1
+  expect pick == 3
+  press a
+  tick 1
+  expect close && place == 2 && base == 0
+}
+
+test M73 "a note moved above the window's top row scrolls the view by a row" {
+  tick 2
+  press start
+  tick 1
+  press a
+  tick 1
+  set place = 13
+  press a
+  tick 1
+  hold a until piece.patterns[0].parts[0].steps[0].note == 14 within 3
+  press up
+  tick 1
+  expect piece.patterns[0].parts[0].steps[0].note == 15
+  expect place == 14 && base == 1
 }
