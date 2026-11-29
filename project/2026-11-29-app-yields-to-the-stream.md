@@ -16,8 +16,13 @@ gbcli `--frame-budget`, the test's own key scripts.
 | the stack (`e6d4bc82`), no app change | 1 (frame 482) | 35 | 11 / 0 / 8 / 15 |
 | the stack + the yield (`8732ad21`) | 1 (frame 482) | 25 | 2 / 1 / 8 / 14 |
 
-`prerelease_an_eight_note_song_changes_scene_without_a_lag_frame` (SELECT into the Chooser, one
-lagging frame since handoff 93) is green on the third row.
+> **Corrected (same session, after the pre-release suite):** the eight-note scene change is **not**
+> green. It reads one lagging frame, at frame 128 — eight ticks after the press, the tick the fade
+> lands — where `clock.fresh` is 0 and the sound image's marks are clear at the tick's start, so the
+> part stream is not gated off it and nothing is `pending` to yield to. The entry's own work is that
+> frame (the map clear, the first streamed tiles and the new scene's start), the same class as
+> `3H14Tr`; an earlier reading of the same test as green was wrong, and the commit message of
+> `8732ad21` repeats it.
 
 ## What the yield is
 

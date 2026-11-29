@@ -498,3 +498,7 @@ A subagent's shell calls reset their cwd, so every path there is absolute or `gi
 ## 2026-11-28 — The music app's CAST order is pinned by cast_s15, not only by the app
 
 Moving a creature between families in `music.ldh`'s `CAST` fails `crates/ldh-std/tests/it/cast_s15.rs`, which zipped the fifteen `Inst`s against `fixtures/roms/s15/cast.asm` by position; the brief for the move (leaf FBe6ZI) named the roster tests in `assets_parts.rs` and `parts_banks.rs` but not this one. Match the two by creature name (the asm's trailing comment) and exempt a creature whose sound postdates S15, as Breadcat's drums kit does (05 Revision 1945); the fixture's comment still said Ketchup until the name match needed it.
+
+## 2026-11-29 — a gbcli session name is global, so a test's fixed name collides across checkouts
+
+`banks::a_banked_games_tileset_is_in_a_bank_and_loaded_at_power_on` names the session `banked-tiles`; after a hook run in a worktree, the same test in the main checkout fails with `bad_request: session "banked-tiles" runs <worktree>/target/tmp/...g.gb, not <main>/target/tmp/...g.gb`. The named session outlives the folder that made it. Fix: `gbcli sessions rm <name> --dir <the checkout's folder>` and rerun; a test that names a session from two checkouts needs its own per-checkout name to be safe (file it as a leaf if it recurs).
