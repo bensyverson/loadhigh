@@ -118,7 +118,7 @@ fn its_test_blocks_pass() {
         .map(|r| (r.name.clone(), r.outcome.clone()))
         .collect();
     assert!(failed.is_empty(), "{failed:#?}");
-    assert_eq!(run.reports.len(), 78);
+    assert_eq!(run.reports.len(), 79);
 }
 
 /// A player at the buttons: each press is one tick held and one let go.
@@ -552,7 +552,7 @@ fn prerelease_a_row_half_closes_its_mouth_between_notes() {
 /// Each screen holds its own tileset, so a change streams the new scene's
 /// whole tileset at the stream limit, 4 tiles a tick, behind the fade-out and
 /// the map draw: ldh-ir tile_slots.rs counts Stage 244, Chooser 185, Flair 173
-/// and Options 135 tiles (`ldh budget --rom`, which scripts/music_screens.py
+/// and Options 163 tiles (`ldh budget --rom`, which scripts/music_screens.py
 /// keeps under the 255 a scene holds), and the interpreter's `loading` holds
 /// for them. The ticks from a press to a settled change are the tiles over 4,
 /// plus the fade-out and the map's draw, plus the fade-in.
@@ -568,7 +568,7 @@ fn each_scene_changes_within_its_tileset_stream_and_the_fades() {
     let per = b.tiles_share(profile.vram.tile_bytes, b.group_header) as usize;
     for (to, tiles, key) in [
         ("Chooser", 185, Button::Select),
-        ("Options", 135, Button::Right),
+        ("Options", 163, Button::Right),
         ("Chooser", 185, Button::Left),
         ("Stage", 244, Button::Select),
     ] {
@@ -621,6 +621,106 @@ scene S {
 }
 start S
 ";
+
+/// A song saved by the app before dorian and the six others joined the scale: its `Song` record
+/// is the current one (so the save is a current-format song, `ver` 1), and its scale is the tag
+/// 3 the enum gave blues. The enum grows after blues, so that tag still means blues and the row
+/// still names it.
+const OLD_SCALE_APP: &str = "use std.sequencer
+game Old3 { target: dmg, edition: 1, sram: 8192, save_slots: 4 }
+record Pattern { parts: sequencer.Part[4], own: bool = false }
+record Song {
+  key: sequencer.Key = sequencer.Key(),
+  tempo: u8 = 6,
+  lineup: u8[4],
+  insts: sequencer.Inst[4],
+  patterns: Pattern[8],
+  ver: u8 = 0,
+}
+var piece: Song saved
+scene S {
+  piece.key.root = 7
+  piece.key.scale = 3 as sequencer.Scale
+  piece.tempo = 8
+  piece.ver = 1
+  save(0)
+  loop { yield }
+}
+start S
+";
+
+#[test]
+fn a_song_saved_before_the_new_scales_keeps_blues() {
+    let old = parse_clean("old3.ldh", OLD_SCALE_APP);
+    let checked = check(&old);
+    let mut old_app = Interp::start(&checked, &RunOptions::default()).expect("the old app runs");
+    old_app
+        .tick(&[])
+        .expect("the old app's first tick saves slot 0");
+    let battery = old_app.battery().expect("the old app saved").to_vec();
+    let fresh = options_record(None);
+    let saved = options_record(Some(battery));
+    assert_eq!(
+        saved.vars["piece.key.scale"], 3,
+        "the tag blues had keeps meaning blues"
+    );
+    assert_eq!(
+        saved.vars["piece.key.root"], 7,
+        "and the rest of the song came too"
+    );
+    assert_eq!(saved.vars["piece.tempo"], 8);
+    // The row names the song's own scale and draws its notes: blues has no eleventh
+    // semitone where major does, so the two agree on step 0 and differ on step 11.
+    let major = fresh.maps.as_ref().expect("the fresh song's cells").clone();
+    let blues = saved.maps.as_ref().expect("the saved song's cells").clone();
+    assert_ne!(
+        major["opmap"]["r10c9"], blues["opmap"]["r10c9"],
+        "the saved song's name is not the default's"
+    );
+    assert_eq!(
+        major["opmap"]["r11c5"], major["opmap"]["r11c16"],
+        "C major has B"
+    );
+    assert_ne!(
+        blues["opmap"]["r11c5"], blues["opmap"]["r11c16"],
+        "blues has no eleventh"
+    );
+}
+
+/// The app's Song tab after power-on, opened from a battery, its scale row's name and
+/// steps' cells traced: x 9, y 10 (the name's first tile) and steps 0 and 11.
+fn options_record(battery: Option<Vec<u8>>) -> ldh_ir::TraceRecord {
+    let files = files();
+    let checked = check(&files);
+    let options = RunOptions {
+        battery,
+        ..RunOptions::default()
+    };
+    let mut app = Interp::start(&checked, &options).expect("the app runs");
+    app.set_shape(TraceShape {
+        cells: vec![
+            ("opmap".into(), 10, 9),
+            ("opmap".into(), 11, 5),
+            ("opmap".into(), 11, 16),
+        ],
+        arrays: true,
+        ..TraceShape::default()
+    });
+    for _ in 0..20 {
+        app.tick(&[]).expect("the app's power-on");
+    }
+    app.tick(&[Button::Select])
+        .expect("Select opens the Band tab");
+    for _ in 0..90 {
+        app.tick(&[]).expect("the Band tab settles");
+    }
+    app.tick(&[Button::Right])
+        .expect("Right opens the Song tab");
+    for _ in 0..160 {
+        app.tick(&[]).expect("the Song tab settles");
+    }
+    app.record()
+}
 
 #[test]
 fn a_save_from_before_the_version_record_opens_as_the_default_song() {

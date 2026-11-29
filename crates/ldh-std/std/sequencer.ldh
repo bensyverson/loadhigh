@@ -2,7 +2,7 @@
 // The program shapes the music: it holds the parts, in whatever patterns, songs and order it likes.
 use std.sound
 
-enum Scale { major, minor, penta, blues }
+enum Scale { major, minor, penta, blues, dorian, phrygian, lydian, mixolydian, aeolian, locrian, harmonic_minor }
 enum Trick { plain, arp, echo, swing, bend, sync }
 
 record Step { note: u8 = 0, len: u8 = 0 }    // note: a place plus 1 (a drum, 1 to 6), 0 empty. len: steps it lasts
@@ -49,9 +49,15 @@ record Track {                               // one voice's engine: the program 
 }
 
 let MAJOR: u8[7] = [0, 2, 4, 5, 7, 9, 11]
-let MINOR: u8[7] = [0, 2, 3, 5, 7, 8, 10]
+let MINOR: u8[7] = [0, 2, 3, 5, 7, 8, 10]         // natural minor, the mode called aeolian too
 let PENTA: u8[5] = [0, 2, 4, 7, 9]
 let BLUES: u8[6] = [0, 3, 5, 6, 7, 10]
+let DORIAN: u8[7] = [0, 2, 3, 5, 7, 9, 10]
+let PHRYGIAN: u8[7] = [0, 1, 3, 5, 7, 8, 10]
+let LYDIAN: u8[7] = [0, 2, 4, 6, 7, 9, 11]
+let MIXOLYDIAN: u8[7] = [0, 2, 4, 5, 7, 9, 10]
+let LOCRIAN: u8[7] = [0, 1, 3, 5, 6, 8, 10]
+let HARMONIC: u8[7] = [0, 2, 3, 5, 7, 8, 11]     // the harmonic minor: a natural minor with a raised seventh
 let TOP: u8 = 31                             // the highest place: six octaves of the five-note scale
 
 // Ticks a step, in 256ths: round(59.7275 * 60 / 4 * 256 / bpm) for bpm = 60, 70, ... 180.
@@ -354,9 +360,15 @@ fn size_of(sc: Scale) -> u8 {                // the notes in an octave of the sc
 }
 
 fn semis(sc: Scale, n: u8) -> u8 {           // semitones above the root, for n below size_of(sc)
-  if sc == .minor { return MINOR[n] }
+  if sc == .minor || sc == .aeolian { return MINOR[n] }
   if sc == .penta { return PENTA[n] }
   if sc == .blues { return BLUES[n] }
+  if sc == .dorian { return DORIAN[n] }
+  if sc == .phrygian { return PHRYGIAN[n] }
+  if sc == .lydian { return LYDIAN[n] }
+  if sc == .mixolydian { return MIXOLYDIAN[n] }
+  if sc == .locrian { return LOCRIAN[n] }
+  if sc == .harmonic_minor { return HARMONIC[n] }
   return MAJOR[n]
 }
 

@@ -263,9 +263,15 @@ fn size_of(sc: Scale) -> u8 {                // the notes in an octave of the sc
 }
 
 fn semis(sc: Scale, n: u8) -> u8 {           // semitones above the root, for n below size_of(sc)
-  if sc == .minor { return MINOR[n] }
+  if sc == .minor || sc == .aeolian { return MINOR[n] }
   if sc == .penta { return PENTA[n] }
   if sc == .blues { return BLUES[n] }
+  if sc == .dorian { return DORIAN[n] }
+  if sc == .phrygian { return PHRYGIAN[n] }
+  if sc == .lydian { return LYDIAN[n] }
+  if sc == .mixolydian { return MIXOLYDIAN[n] }
+  if sc == .locrian { return LOCRIAN[n] }
+  if sc == .harmonic_minor { return HARMONIC[n] }
   return MAJOR[n]
 }
 

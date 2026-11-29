@@ -50,7 +50,8 @@ has already checked. `ldh measure` shows your own edit tick's cost.
   start Play
 
 Types:
-  enum Scale { major, minor, penta, blues }
+  enum Scale { major, minor, penta, blues, dorian, phrygian, lydian, mixolydian,
+      aeolian, locrian, harmonic_minor }
   enum Trick { plain, arp, echo, swing, bend, sync }
   record Step { note: u8 = 0, len: u8 = 0 }
     note: a place plus 1 (a drum, 1 to 6), 0 empty. len: steps it lasts
@@ -80,8 +81,16 @@ Types:
 Constants:
   let MAJOR: u8[7]
   let MINOR: u8[7]
+    natural minor, the mode called aeolian too
   let PENTA: u8[5] = [0, 2, 4, 7, 9]
   let BLUES: u8[6] = [0, 3, 5, 6, 7, 10]
+  let DORIAN: u8[7]
+  let PHRYGIAN: u8[7]
+  let LYDIAN: u8[7]
+  let MIXOLYDIAN: u8[7]
+  let LOCRIAN: u8[7]
+  let HARMONIC: u8[7]
+    the harmonic minor: a natural minor with a raised seventh
   let TOP: u8 = 31
     the highest place: six octaves of the five-note scale
   let TICKS: u16[13]

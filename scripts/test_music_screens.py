@@ -109,6 +109,37 @@ class Options(unittest.TestCase):
         self.assertEqual(cells[1], cells[3])      # C# and D# are the same sign
         self.assertNotEqual(cells[0], cells[12])  # the selected one is inverted
 
+    def test_the_eleven_scales_are_named_in_full_and_in_the_enums_order(self):
+        s = sc.options()
+        # The row has ten tiles between SCALE and its right edge: the longest, HARMONIC MINOR,
+        # is eight at the left edge, so no name is abbreviated.
+        lengths = next(v for n, v, _ in s.tables if n == "O_SCALENAME_LEN")
+        self.assertEqual(len(lengths), 11)
+        self.assertEqual(max(lengths), 8)
+        names = next(v for n, v, _ in s.tables if n == "O_SCALENAME")
+        at = next(v for n, v, _ in s.tables if n == "O_SCALENAME_AT")
+        self.assertEqual(len(names), sum(lengths))
+        self.assertEqual(at, [sum(lengths[:i]) for i in range(11)])
+
+    def test_a_hero_is_two_tiles_of_the_20_px_face_a_glyph(self):
+        s = sc.options()
+        hero = next(v for n, v, _ in s.tables if n == "O_HERO")
+        self.assertEqual(len(hero), 34)           # ten digits and seven letters, two tiles each
+        glyphs = [hero[2 * g:2 * g + 2] for g in range(17)]
+        self.assertEqual(len(set(map(tuple, glyphs))), 17)
+        self.assertTrue(all(0 not in g for g in glyphs), "no glyph is a blank")
+        key = next(v for n, v, _ in s.tables if n == "O_KEYHERO")
+        self.assertEqual(key, [10 + "ABCDEFG".index(k[0]) for k in sc.KEYS])
+
+    def test_a_sharp_keys_name_is_its_letter_and_the_sharps_picker_cell(self):
+        s = sc.options()
+        nat = next(v for n, v, _ in s.tables if n == "O_KEYNAT")
+        sharp = next(v for n, v, _ in s.tables if n == "O_KEYSHARP")
+        cells = next(v for n, v, _ in s.tables if n == "O_KEYCELL")
+        self.assertEqual(nat, [0, 0, 2, 2, 4, 5, 5, 7, 7, 9, 9, 11])
+        self.assertEqual(sharp, [0, 1, 0, 1, 0, 0, 1, 0, 1, 0, 1, 0])
+        self.assertEqual(cells[1], cells[8])      # one sharp sign serves them all
+
 
 class Files(unittest.TestCase):
     def test_what_is_checked_in_is_what_the_script_writes(self):

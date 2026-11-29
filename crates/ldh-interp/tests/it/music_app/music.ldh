@@ -1014,7 +1014,7 @@ proc choose(forward: bool) {                 // the focused row's next or previo
   match focus {
     0 => { change_slot(forward) }
     1 => { piece.key.root = if forward { (piece.key.root + 1) % 12 } else { (piece.key.root + 11) % 12 } }
-    2 => { piece.key.scale = around(piece.key.scale as u8, 4, forward) as sequencer.Scale }
+    2 => { piece.key.scale = around(piece.key.scale as u8, 11, forward) as sequencer.Scale }
     _ => { piece.tempo = if forward { min(piece.tempo + 1, 12) } else { piece.tempo -| 1 } }
   }
   dirty = dirty | (if focus == 0 { 15 } else { bit(focus) })   // a new slot is a new song: every row
@@ -2288,7 +2288,7 @@ test M41 "Options: the tab bar is focused first; down enters the slot row, the r
   expect piece.key.root == 0 && piece.key.scale == .major && piece.tempo == 6 && slot == 0
 }
 
-test M42 "Options: left and right change the scale round the four and the tempo within the thirteen, each only on its own row" {
+test M42 "Options: left and right change the scale round the eleven, the modes after blues in the enum's order, and the tempo within the thirteen, each only on its own row" {
   tick 10
   press select
   tick 90
@@ -2304,17 +2304,54 @@ test M42 "Options: left and right change the scale round the four and the tempo 
   press right
   tick 1
   expect piece.key.scale == .minor
+  expect tile_at(opmap, 0, 11) == KO[O_HERO[7 * 2]]          // a seven-note scale
   press right
-  tick 1
+  tick 40
+  expect piece.key.scale == .penta
+  expect tile_at(opmap, 0, 11) == KO[O_HERO[5 * 2]]          // five notes
   press right
-  tick 1
+  tick 40
   expect piece.key.scale == .blues
+  expect tile_at(opmap, 0, 11) == KO[O_HERO[6 * 2]]          // six
   press right
-  tick 1
+  tick 40
+  expect piece.key.scale == .dorian
+  expect tile_at(opmap, O_SCALE_X, 10) == KO[O_SCALENAME[O_SCALENAME_AT[4]]]
+  press right
+  tick 40
+  expect piece.key.scale == .phrygian
+  expect tile_at(opmap, O_SCALE_X, 10) == KO[O_SCALENAME[O_SCALENAME_AT[5]]]
+  press right
+  tick 40
+  expect piece.key.scale == .lydian
+  press right
+  tick 40
+  expect piece.key.scale == .mixolydian
+  press right
+  tick 40
+  expect piece.key.scale == .aeolian
+  press right
+  tick 40
+  expect piece.key.scale == .locrian
+  press right
+  tick 40
+  expect piece.key.scale == .harmonic_minor
+  expect tile_at(opmap, O_SCALE_X, 10) == KO[O_SCALENAME[O_SCALENAME_AT[10]]]
+  expect tile_at(opmap, O_SCALE_X + O_SCALENAME_LEN[10] - 1, 10) ==
+    KO[O_SCALENAME[O_SCALENAME_AT[10] + O_SCALENAME_LEN[10] - 1]]
+  press right
+  tick 40
+  expect piece.key.scale == .major
+  expect tile_at(opmap, O_SCALE_X, 10) == KO[O_SCALENAME[O_SCALENAME_AT[0]]]
+  press left
+  tick 40
+  expect piece.key.scale == .harmonic_minor
+  press right
+  tick 40
   expect piece.key.scale == .major
   press left
-  tick 1
-  expect piece.key.scale == .blues
+  tick 40
+  expect piece.key.scale == .harmonic_minor
   expect piece.key.root == 0 && piece.tempo == 6
   press down
   tick 1
@@ -2329,7 +2366,7 @@ test M42 "Options: left and right change the scale round the four and the tempo 
   press right
   tick 1
   expect piece.tempo == 1
-  expect piece.key.scale == .blues && piece.key.root == 0
+  expect piece.key.scale == .harmonic_minor && piece.key.root == 0
 }
 
 test M43 "Options: right on the slot row saves the song and opens the next slot, an empty one, as the default song" {
@@ -2785,7 +2822,7 @@ test M55 "Flair: the Back bar and the hat and trick rows draw their words, icons
   expect tile_at(flmap, 1, 0) == KF[F_BACK[0]]
 }
 
-test M56 "Options: the tab bar is drawn with SONG inverse, and the slot, key, scale and tempo rows draw their value and their picker, the chosen one marked, and the focused row's cursor" {
+test M56 "Options: the tab bar is drawn with SONG inverse, and the slot, key, scale and tempo rows draw their hero, value and picker, the chosen one marked, and the focused row's cursor at the divider" {
   tick 10
   press select
   tick 90
@@ -2797,38 +2834,90 @@ test M56 "Options: the tab bar is drawn with SONG inverse, and the slot, key, sc
   expect tile_at(opmap, 2, 0) == KO[O_TAB_SONG_SEL[0]] &&
     tile_at(opmap, 2, 1) == KO[O_TAB_SONG_SEL[1]]
   expect tile_at(opmap, 12, 0) == KO[O_TAB_BAND[0]] && tile_at(opmap, 12, 1) == KO[O_TAB_BAND[1]]
+  expect tile_at(opmap, 0, 3) == KO[O_HERO[2]] && tile_at(opmap, 0, 4) == KO[O_HERO[3]]
   expect tile_at(opmap, O_SLOT_X, 2) == KO[O_SLOTCELL[0]]
   expect tile_at(opmap, 5, 3) == KO[O_SLOTCELL[3]] && tile_at(opmap, 7, 3) == KO[O_SLOTCELL[1]]
-  expect tile_at(opmap, O_KEY_X, 6) == KO[O_KEYNAME[O_KEYNAME_AT[0]]]
+  expect tile_at(opmap, 0, 7) == KO[O_HERO[O_KEYHERO[0] * 2]] &&
+    tile_at(opmap, 0, 8) == KO[O_HERO[O_KEYHERO[0] * 2 + 1]]
+  expect tile_at(opmap, O_KEY_X, 6) == KO[O_KEYCELL[O_KEYNAT[0]]] &&   // the name is the picker's own cells
+    tile_at(opmap, O_KEY_X + 1, 6) == KO[0]
+  expect tile_at(opmap, 1, 7) == KO[0] && tile_at(opmap, 2, 8) == KO[0]   // C has no sharp
   expect tile_at(opmap, 5, 7) == KO[O_KEYCELL[12]] && tile_at(opmap, 6, 7) == KO[O_KEYCELL[1]]
+  expect tile_at(opmap, 0, 11) == KO[O_HERO[7 * 2]] &&
+    tile_at(opmap, 0, 12) == KO[O_HERO[7 * 2 + 1]]
   expect tile_at(opmap, 5, 11) == KO[O_STEP_IN] && tile_at(opmap, 6, 11) == KO[O_STEP_OUT]
   expect tile_at(opmap, 7, 11) == KO[O_STEP_IN] && tile_at(opmap, 11, 11) == KO[O_STEP_OUT]
   expect tile_at(opmap, 9, 11) == KO[O_STEP_IN] && tile_at(opmap, 16, 11) == KO[O_STEP_IN]
-  expect tile_at(opmap, O_TEMPO_X, 14) == KO[O_TEMPONAME[O_TEMPONAME_AT[6]]]
+  expect tile_at(opmap, O_SCALE_X, 10) == KO[O_SCALENAME[O_SCALENAME_AT[0]]]
+  expect tile_at(opmap, O_SCALE_X + O_SCALENAME_LEN[0] - 1, 10) ==
+    KO[O_SCALENAME[O_SCALENAME_AT[0] + O_SCALENAME_LEN[0] - 1]]
+  expect tile_at(opmap, 0, 15) == KO[O_HERO[2]] && tile_at(opmap, 1, 15) == KO[O_HERO[4]]
+  expect tile_at(opmap, 2, 15) == KO[O_HERO[0]] && tile_at(opmap, 1, 16) == KO[O_HERO[5]]
   expect tile_at(opmap, 5, 15) == KO[O_SLIDE_FULL] && tile_at(opmap, 11, 15) == KO[O_SLIDE_THUMB]
   expect tile_at(opmap, 12, 15) == KO[O_SLIDE_EMPTY]
-  expect tile_at(opmap, 3, 2) == KO[O_CURSOR] && tile_at(opmap, 3, 6) == KO[0]
+  expect tile_at(opmap, 4, 2) == KO[O_CURSOR] && tile_at(opmap, 4, 4) == KO[O_CURSOR]
+  expect tile_at(opmap, 4, 5) == KO[O_CURSOR_RULE] && tile_at(opmap, 4, 6) == KO[O_DIV]
   press down
   tick 1
+  expect focus == 1
   press right
   tick 40
-  expect piece.key.root == 1 && focus == 1
-  expect tile_at(opmap, O_KEY_X, 6) == KO[O_KEYNAME[O_KEYNAME_AT[1]]]
+  expect piece.key.root == 1
   expect tile_at(opmap, 5, 7) == KO[O_KEYCELL[0]] && tile_at(opmap, 6, 7) == KO[O_KEYCELL[13]]
-  expect tile_at(opmap, 3, 2) == KO[0] && tile_at(opmap, 3, 6) == KO[O_CURSOR]
+  expect tile_at(opmap, 0, 7) == KO[O_HERO[O_KEYHERO[1] * 2]]
+  expect tile_at(opmap, O_KEY_X, 6) == KO[O_KEYCELL[O_KEYNAT[1]]] &&
+    tile_at(opmap, O_KEY_X + 1, 6) == KO[O_KEYCELL[1]]   // C sharp, named from the picker's cells
+  expect tile_at(opmap, 1, 7) == KO[0]      // the hero is the letter; the name beside it carries the sharp
+  expect tile_at(opmap, 4, 6) == KO[O_CURSOR] && tile_at(opmap, 4, 2) == KO[O_DIV]
   press down
-  tick 1
+  tick 10
+  expect focus == 2
+  expect tile_at(opmap, 4, 2) == KO[O_DIV] && tile_at(opmap, 4, 6) == KO[O_DIV]
+  expect tile_at(opmap, 4, 10) == KO[O_CURSOR] && tile_at(opmap, 4, 13) == KO[O_CURSOR_RULE]
   press right
   tick 40
   expect piece.key.scale == .minor
+  expect tile_at(opmap, 0, 11) == KO[O_HERO[7 * 2]]
   expect tile_at(opmap, 5, 11) == KO[O_STEP_IN] && tile_at(opmap, 9, 11) == KO[O_STEP_OUT]
-  expect tile_at(opmap, 8, 11) == KO[O_STEP_IN]
   press down
   tick 1
   press right
   tick 40
   expect piece.tempo == 7
+  expect tile_at(opmap, 0, 15) == KO[O_HERO[2]] && tile_at(opmap, 1, 15) == KO[O_HERO[6]]
+  expect tile_at(opmap, 2, 15) == KO[O_HERO[0]]
   expect tile_at(opmap, 12, 15) == KO[O_SLIDE_THUMB] && tile_at(opmap, 11, 15) == KO[O_SLIDE_FULL]
+}
+
+test M79 "Options: the heroes follow the song: the slot's number, the key's letter, the scale's size, and a two-digit tempo right of its column" {
+  tick 10
+  press select
+  tick 90
+  press right
+  tick 120
+  press down
+  tick 30
+  expect tile_at(opmap, 0, 3) == KO[O_HERO[2]] && tile_at(opmap, 0, 4) == KO[O_HERO[3]]
+  press right
+  tick 120
+  expect slot == 1
+  expect tile_at(opmap, 0, 3) == KO[O_HERO[4]] && tile_at(opmap, 0, 4) == KO[O_HERO[5]]
+  press down
+  tick 1
+  press down
+  tick 1
+  press down
+  tick 10
+  expect focus == 3
+  set piece.tempo = 0
+  press right
+  tick 1
+  press left
+  tick 40
+  expect piece.tempo == 0
+  expect tile_at(opmap, 0, 15) == KO[0] && tile_at(opmap, 0, 16) == KO[0]
+  expect tile_at(opmap, 1, 15) == KO[O_HERO[6 * 2]] && tile_at(opmap, 2, 15) == KO[O_HERO[0]]
+  expect tile_at(opmap, 1, 16) == KO[O_HERO[6 * 2 + 1]] && tile_at(opmap, 2, 16) == KO[O_HERO[1]]
 }
 
 test M57 "the creature view's costume is the trick of the pattern heard: a pattern nobody changed shows what the one it plays wears" {

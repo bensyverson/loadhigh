@@ -28,7 +28,8 @@ ART = os.path.join(ui.ROOT, "examples", "music", "art")
 BUDGET = 255            # a scene's 256 background tiles less the program's blank tile, which each tileset carries itself
 LIGHT, MID, DARK, BLACK = ui.LIGHT, ui.MID, ui.DARK, ui.BLACK
 KEYS = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]       # sequencer.keys
-SCALES = ["MAJOR", "MINOR", "PENTA", "BLUES"]                                     # sequencer.Scale
+SCALES = ["MAJOR", "MINOR", "PENTA", "BLUES", "DORIAN", "PHRYGIAN", "LYDIAN",
+          "MIXOLYDIAN", "AEOLIAN", "LOCRIAN", "HARMONIC MINOR"]      # sequencer.Scale's order
 HATS = ["EIGHTH", "QUARTER", "HALF", "TRIANGLE", "SAW", "ROUND", "SQUARE", "HISS", "BUZZ"]
 TRICKS = ["PLAIN", "ARP", "ECHO", "SWING", "BEND", "SYNC"]                        # sequencer.Trick
 POOL = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!$%&()*,-/:;<=>?@[]^`~"
@@ -54,7 +55,7 @@ def ink_run(glyphs, text, left, ground, ink, tiles=None):
 class Screen:
     """One screen's tileset and starting map, built by calls like the generators of music_ui."""
 
-    def __init__(self, tag, tileset, mapname, name):
+    def __init__(self, tag, tileset, mapname, name, cursor_x=6):
         self.tag, self.tileset, self.mapname, self.name = tag, tileset, mapname, name
         self.t = ui.Tiles()
         self.grid = [[0] * 20 for _ in range(18)]
@@ -66,10 +67,16 @@ class Screen:
         self.rule = self.add(ui.paint(ui.blank(), 0, 7, 8, 1, MID), "rule")
         self.div = self.add(ui.paint(ui.blank(), 0, 0, 1, 8, DARK), "divider")
         self.divrule = self.add(ui.paint(ui.paint(ui.blank(), 0, 0, 1, 8, DARK), 0, 7, 8, 1, MID), "divider rule")
-        cursor = ui.paint(ui.blank(), 6, 0, 2, 8, BLACK)
+        cursor = ui.paint(ui.blank(), cursor_x, 0, 2, 8, BLACK)
+        # A cursor at a row's divider carries its rule across the whole cell; one in the margin
+        # stops short of the divider beside it.
+        rule_w = 6 if cursor_x == 6 else 8
         self.cursor = self.add(cursor, "cursor bar")
-        self.cursor_rule = self.add(ui.paint(ui.paint(ui.blank(), 6, 0, 2, 8, BLACK), 0, 7, 6, 1, MID), "cursor bar rule")
-        self.mark = self.add(ui.paint(ui.paint(ui.blank(), 0, 1, 8, 2, BLACK), 0, 7, 8, 1, MID), "mark")
+        self.cursor_rule = self.add(ui.paint(ui.paint(ui.blank(), cursor_x, 0, 2, 8, BLACK), 0, 7, rule_w, 1, MID), "cursor bar rule")
+        if tag != "O":                       # the options mark their choice by inverting it, so the mark is unused there
+            self.mark = self.add(ui.paint(ui.paint(ui.blank(), 0, 1, 8, 2, BLACK), 0, 7, 8, 1, MID), "mark")
+        else:
+            self.mark = 0
         for name, v in [("CURSOR", self.cursor), ("CURSOR_RULE", self.cursor_rule), ("RULE", self.rule),
                         ("MARK", self.mark)]:
             if name != "MARK" or tag != "O":     # the options mark their choice by inverting it
@@ -249,6 +256,38 @@ def canvas():
     return [[LIGHT] * 16 for _ in range(16)]
 
 
+def sheet_ink(stem, cell):
+    """{char: its cell's ink pixels in a tile-art sheet}, read from examples/music/fonts/."""
+    width, height, px = creature_art.read_png(os.path.join(ui.FONTS, stem + ".png"))
+    chars = open(os.path.join(ui.FONTS, stem + ".chars.txt")).read().splitlines()[-1]
+    out = {}
+    for i, ch in enumerate(chars):
+        out[ch] = {(x, y) for y in range(height) for x in range(cell)
+                   if px[y * width + i * cell + x][:3] == ui.INK}
+    return out
+
+
+def hero_block(s, ink, ch, cols, rows, pad_top, note):
+    """A sheet glyph cut to a block of tiles, its ink centered across the block and `pad_top`
+    pixels down, on paper; the ids, one column of rows at a time."""
+    points = ink[ch]
+    x0 = min(x for x, _ in points)
+    y0 = min(y for _, y in points)
+    left = (cols * 8 - (max(x for x, _ in points) + 1 - x0)) // 2
+    assert left >= 0, (ch, cols)
+    assert y0 - pad_top + rows * 8 >= max(y for _, y in points) + 1, (ch, rows)
+    ids = []
+    for c in range(cols):
+        for r in range(rows):
+            tile = ui.blank(LIGHT)
+            for yy in range(8):
+                for xx in range(8):
+                    if (x0 + c * 8 + xx - left, y0 - pad_top + r * 8 + yy) in points:
+                        tile[yy][xx] = BLACK
+            ids.append(s.add(tile, f"{note} {ch} {c} {r}"))
+    return ids
+
+
 def rect(g, x, y, w, h, shade=BLACK):
     for yy in range(y, y + h):
         for xx in range(x, x + w):
@@ -389,10 +428,19 @@ def flair():
 
 # ---- song options ------------------------------------------------------------------------------
 
+# The heroes, at 16 px: a 32 px set is 210 tiles and put ROM0's plan 48 bytes over (16,432 of
+# 16,384), so the playtest's fallback is built: the pattern number's 20 px Jersey face, the slot's
+# number, the key's letter, the scale's size and the tempo's three digits, all from the same ten.
+HERO_DIGITS = "0123456789"      # the slot's 1 to 3, a scale's 5 to 7, and a tempo's digits
+HERO_LETTERS = "ABCDEFG"
+
+
 def options():
-    s = Screen("O", "otiles", "opmap", "opts")
+    s = Screen("O", "otiles", "opmap", "opts", cursor_x=0)
     s.frame()
     s.tabs(0)
+    s.scalar("DIV", s.div, "a row's divider, where the focused row's cursor sits")
+    s.scalar("DIVRULE", s.divrule, "the divider where a row's bottom rule meets it")
     song = s.word("SONG", ink=BLACK)
     s.run(song, 5, 2)
     s.scalar("SLOT_X", 5 + len(song), "where the slot's number is, in the first row's title")
@@ -400,13 +448,13 @@ def options():
     s.run(of, 6 + len(song), 2)
     key = s.word("KEY", ink=BLACK)
     s.run(key, 5, 6)
-    s.scalar("KEY_X", 5 + len(key), "where the key's name starts")
+    s.scalar("KEY_X", 6 + len(key), "where the key's name starts, a tile past its label")
     scale = s.word("SCALE", ink=BLACK)
     s.run(scale, 5, 10)
-    s.scalar("SCALE_X", 5 + len(scale), "where the scale's name starts")
+    scale_x = 5 + len(scale)
+    s.scalar("SCALE_X", scale_x, "where the scale's name starts")
     tempo = s.word("TEMPO", ink=BLACK)
     s.run(tempo, 5, 14)
-    s.scalar("TEMPO_X", 5 + len(tempo), "where the tempo's number starts")
     snail = s.word("SNAIL", ink=DARK)
     hare = s.word("HARE", ink=DARK)
     s.run(snail, 5, 17)
@@ -420,11 +468,23 @@ def options():
             "a key's picker cell: selected * 12 + key")
     s.table("SLOTCELL", [cell(str(n), sel) for sel in (False, True) for n in range(1, 4)],
             "a slot's picker cell: selected * 3 + slot")
-    kl = s.words_table("KEYNAME", KEYS, "a key's name, two tiles", left=3)
-    sl = s.words_table("SCALENAME", SCALES, "a scale's name", left=3)
-    tl = s.words_table("TEMPONAME", [str(60 + 10 * n) for n in range(13)], "a tempo's beats a minute", left=3)
-    assert max(kl) <= 2 and set(sl) == {max(sl)} or max(sl) <= 4, (kl, sl)
-    assert max(tl) <= 2, tl
+    sl = s.words_table("SCALENAME", SCALES, "a scale's full name, in sequencer.Scale's order")
+    assert max(sl) <= 9 and scale_x + max(sl) <= 20, (sl, scale_x)   # the longest is HARMONIC MINOR
+    # The key's name is seen in its hero letter and the picker: drawn from the picker's own plain
+    # cells (the letter, and the sharp's sign row beside it), so it costs no tile of its own.
+    s.table("KEYNAT", [KEYS.index(k[0]) for k in KEYS],
+            "a key's natural letter: the index of its plain picker cell, which the row's name is")
+    s.table("KEYSHARP", [1 if "#" in k else 0 for k in KEYS], "1 for a key with a sharp sign")
+    # The heroes: 16 px glyphs, each a block of one tile column of two rows.
+    ink = sheet_ink("numerals-20", 16)
+    hero = []
+    for ch in HERO_DIGITS:
+        hero += hero_block(s, ink, ch, 1, 2, 2, "hero digit")
+    for ch in HERO_LETTERS:
+        hero += hero_block(s, ink, ch, 1, 2, 2, "hero letter")
+    s.table("HERO", hero, "a hero's 16 px glyph: glyph * 2 + (top, bottom)")
+    s.table("KEYHERO", [len(HERO_DIGITS) + HERO_LETTERS.index(k[0]) for k in KEYS],
+            "a key's hero letter: its glyph number in HERO")
     inn = s.add(ui.paint(ui.blank(), 1, 1, 6, 7, BLACK), "scale step in")
     out = s.add(ui.paint(ui.blank(), 1, 5, 6, 3, MID), "scale step out")
     s.scalar("STEP_IN", inn)

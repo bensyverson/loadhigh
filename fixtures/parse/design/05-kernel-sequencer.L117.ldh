@@ -1010,7 +1010,7 @@ proc choose(forward: bool) {                 // the focused row's next or previo
   match focus {
     0 => { change_slot(forward) }
     1 => { piece.key.root = if forward { (piece.key.root + 1) % 12 } else { (piece.key.root + 11) % 12 } }
-    2 => { piece.key.scale = around(piece.key.scale as u8, 4, forward) as sequencer.Scale }
+    2 => { piece.key.scale = around(piece.key.scale as u8, 11, forward) as sequencer.Scale }
     _ => { piece.tempo = if forward { min(piece.tempo + 1, 12) } else { piece.tempo -| 1 } }
   }
   dirty = dirty | (if focus == 0 { 15 } else { bit(focus) })   // a new slot is a new song: every row

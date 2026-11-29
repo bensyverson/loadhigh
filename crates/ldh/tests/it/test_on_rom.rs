@@ -289,7 +289,7 @@ fn prerelease_the_scroller_passes_on_both() {
     );
 }
 
-/// The music app (leaf EugCo6) builds, and 76 of its 78 tests run on the
+/// The music app (leaf EugCo6) builds, and 77 of its 79 tests run on the
 /// ROM through all four screens (M15 to M27, leaf BodBhJ: holding A on a
 /// note in the paused creature view extends, shortens and moves it; M28 to
 /// M35: the same on a later step of a longer note, which A alone leaves be;
@@ -300,7 +300,8 @@ fn prerelease_the_scroller_passes_on_both() {
 /// reads `has_save` on the interpreter alone, so these use what a slot
 /// restores instead; M54 to M56, leaf j36SUh: the chooser's, flair's and
 /// options' map cells, each screen's own tileset, and since leaf zf5I2a the
-/// tab bars; M57, a regression: the creature
+/// tab bars; M79, leaf Ds2ieE: the Song tab's heroes, the scale's size and a
+/// two-digit tempo; M57, a regression: the creature
 /// view's costume is the trick of the pattern heard; M58 and M59, leaf aa7qmm: the
 /// playhead's 2 px bar under load (M58 calls `refresh`, so it runs on the
 /// interpreter only) and a change of view over a playing band; M60 and M61: a
@@ -384,6 +385,7 @@ fn prerelease_the_music_app_passes_on_both() {
             ("M54", "pass", ""),
             ("M55", "pass", ""),
             ("M56", "pass", ""),
+            ("M79", "pass", ""),
             ("M57", "pass", ""),
             ("M58", "skipped", "it calls `refresh`, game code"),
             ("M59", "pass", ""),

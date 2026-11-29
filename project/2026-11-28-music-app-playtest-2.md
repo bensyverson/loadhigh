@@ -103,7 +103,8 @@ Select opens the Band tab with the bar focused, left/right on the bar change tab
 Stage and B keeps its Stage shortcut. A on a Band row opens Flair for that row. Flair's rows are
 the hat and the trick under a 16 px Back bar (Up focuses it, Down returns, A/Select leaves, B or
 Up+A returns to Band); it cannot change the creature. The song plays through every change. The
-counts are Stage 244, Chooser 185, Flair 173 and Options 135 tiles.
+counts are Stage 244, Chooser 185, Flair 173 and Options 135 tiles. (**2026-11-29, leaf `Ds2ieE`:**
+Options is 163 after its hero column; the four total 765.)
 
 ### 4. Song tab visuals and scales
 
@@ -115,6 +116,21 @@ the fallback is 16 px heroes or dropping the redundant large creature names from
 Scales keep blues and add dorian, phrygian, lydian, mixolydian, aeolian, locrian and harmonic
 minor, appended after the current four so saved songs keep their scale. The full name shows in
 the row when selected; three-letter abbreviations are only for tight spaces.
+
+**Built 2026-11-29 (leaf `Ds2ieE`).** The scales are `sequencer.Scale`'s six modes and harmonic
+minor after `blues` (`aeolian` shares the natural minor's table), and the app cycles all eleven.
+The Song tab's left column shows the slot's number, the key's letter, the scale's size and the
+tempo; the mockup's 32 px set would be 210 tiles and put ROM0's plan 48 bytes over (16,432 of
+16,384), so the fallback is built: 16 px glyphs in the pattern number's Jersey face, 163 tiles of
+255, the plan 16,123 with 261 bytes free. The key's sharp is named from the picker's own cells;
+the scale's name is full, `HARMONIC MINOR` eight tiles, none abbreviated. A tileset of 164 tiles
+crosses a bank and adds 264 plan bytes, so 163 is the ceiling today.
+
+[The Song tab beside the mockup](2026-11-29-song-tab-beside-the-mockup.png): the mockup's
+`Song Options` at the left and the app's Song tab on the ROM at the right, each at 3x. The
+reproduction is `woodcase shot project/mockups/music-app.umbra "Song Options" --out mockup.png`
+and `ldh build crates/ldh-interp/tests/it/music_app` then
+`ldh run crates/ldh-interp/tests/it/music_app --on rom --logic-ticks 400 --keys 'SELECT@30 -SELECT@31 RIGHT@120 -RIGHT@121' --shot rom.png`, each joined side by side.
 
 ### 5. Drums
 

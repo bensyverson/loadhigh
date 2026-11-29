@@ -615,3 +615,79 @@ test C21 "a held key whose note is gone writes nothing" {
   expect patterns[0].parts[0].steps[0].note == 0
   expect patterns[0].parts[0].steps[0].len == 0
 }
+
+// ---- the scales ------------------------------------------------------------------------
+
+// The eight modes and the harmonic minor, appended after the four the app first had, so a
+// song saved with blues keeps it (05-kernel-sequencer.md ▸ Revision 1970).
+
+test K1 "the eleven scales, in the kernel's order, and the notes in an octave of each" {
+  tick 1
+  expect sequencer.size_of(.major) == 7 && sequencer.size_of(.minor) == 7 &&
+    sequencer.size_of(.penta) == 5 && sequencer.size_of(.blues) == 6
+  expect sequencer.size_of(.dorian) == 7 && sequencer.size_of(.phrygian) == 7 &&
+    sequencer.size_of(.lydian) == 7 && sequencer.size_of(.mixolydian) == 7
+  expect sequencer.size_of(.aeolian) == 7 && sequencer.size_of(.locrian) == 7 &&
+    sequencer.size_of(.harmonic_minor) == 7
+}
+
+test K2 "each scale's seven semitones, and penta's five and blues' six" {
+  tick 1
+  expect sequencer.semis(.major, 0) == 0 && sequencer.semis(.major, 1) == 2 &&
+    sequencer.semis(.major, 2) == 4 && sequencer.semis(.major, 3) == 5 &&
+    sequencer.semis(.major, 4) == 7 && sequencer.semis(.major, 5) == 9 &&
+    sequencer.semis(.major, 6) == 11
+  expect sequencer.semis(.minor, 0) == 0 && sequencer.semis(.minor, 1) == 2 &&
+    sequencer.semis(.minor, 2) == 3 && sequencer.semis(.minor, 3) == 5 &&
+    sequencer.semis(.minor, 4) == 7 && sequencer.semis(.minor, 5) == 8 &&
+    sequencer.semis(.minor, 6) == 10
+  expect sequencer.semis(.penta, 0) == 0 && sequencer.semis(.penta, 1) == 2 &&
+    sequencer.semis(.penta, 2) == 4 && sequencer.semis(.penta, 3) == 7 &&
+    sequencer.semis(.penta, 4) == 9
+  expect sequencer.semis(.blues, 0) == 0 && sequencer.semis(.blues, 1) == 3 &&
+    sequencer.semis(.blues, 2) == 5 && sequencer.semis(.blues, 3) == 6 &&
+    sequencer.semis(.blues, 4) == 7 && sequencer.semis(.blues, 5) == 10
+  expect sequencer.semis(.dorian, 0) == 0 && sequencer.semis(.dorian, 1) == 2 &&
+    sequencer.semis(.dorian, 2) == 3 && sequencer.semis(.dorian, 3) == 5 &&
+    sequencer.semis(.dorian, 4) == 7 && sequencer.semis(.dorian, 5) == 9 &&
+    sequencer.semis(.dorian, 6) == 10
+  expect sequencer.semis(.phrygian, 0) == 0 && sequencer.semis(.phrygian, 1) == 1 &&
+    sequencer.semis(.phrygian, 2) == 3 && sequencer.semis(.phrygian, 3) == 5 &&
+    sequencer.semis(.phrygian, 4) == 7 && sequencer.semis(.phrygian, 5) == 8 &&
+    sequencer.semis(.phrygian, 6) == 10
+  expect sequencer.semis(.lydian, 0) == 0 && sequencer.semis(.lydian, 1) == 2 &&
+    sequencer.semis(.lydian, 2) == 4 && sequencer.semis(.lydian, 3) == 6 &&
+    sequencer.semis(.lydian, 4) == 7 && sequencer.semis(.lydian, 5) == 9 &&
+    sequencer.semis(.lydian, 6) == 11
+  expect sequencer.semis(.mixolydian, 0) == 0 && sequencer.semis(.mixolydian, 1) == 2 &&
+    sequencer.semis(.mixolydian, 2) == 4 && sequencer.semis(.mixolydian, 3) == 5 &&
+    sequencer.semis(.mixolydian, 4) == 7 && sequencer.semis(.mixolydian, 5) == 9 &&
+    sequencer.semis(.mixolydian, 6) == 10
+  expect sequencer.semis(.aeolian, 0) == 0 && sequencer.semis(.aeolian, 1) == 2 &&
+    sequencer.semis(.aeolian, 2) == 3 && sequencer.semis(.aeolian, 3) == 5 &&
+    sequencer.semis(.aeolian, 4) == 7 && sequencer.semis(.aeolian, 5) == 8 &&
+    sequencer.semis(.aeolian, 6) == 10
+  expect sequencer.semis(.locrian, 0) == 0 && sequencer.semis(.locrian, 1) == 1 &&
+    sequencer.semis(.locrian, 2) == 3 && sequencer.semis(.locrian, 3) == 5 &&
+    sequencer.semis(.locrian, 4) == 6 && sequencer.semis(.locrian, 5) == 8 &&
+    sequencer.semis(.locrian, 6) == 10
+  expect sequencer.semis(.harmonic_minor, 0) == 0 && sequencer.semis(.harmonic_minor, 1) == 2 &&
+    sequencer.semis(.harmonic_minor, 2) == 3 && sequencer.semis(.harmonic_minor, 3) == 5 &&
+    sequencer.semis(.harmonic_minor, 4) == 7 && sequencer.semis(.harmonic_minor, 5) == 8 &&
+    sequencer.semis(.harmonic_minor, 6) == 11
+}
+
+test K3 "every scale sounds an octave over its own places: a seventh place is twelve semitones up, a fifth for penta and a sixth for blues" {
+  tick 1
+  expect sequencer.tone(sequencer.Key(scale: .major), 36, 7) == 48
+  expect sequencer.tone(sequencer.Key(scale: .minor), 36, 7) == 48
+  expect sequencer.tone(sequencer.Key(scale: .penta), 36, 5) == 48
+  expect sequencer.tone(sequencer.Key(scale: .blues), 36, 6) == 48
+  expect sequencer.tone(sequencer.Key(scale: .dorian), 36, 7) == 48
+  expect sequencer.tone(sequencer.Key(scale: .phrygian), 36, 7) == 48
+  expect sequencer.tone(sequencer.Key(scale: .lydian), 36, 7) == 48
+  expect sequencer.tone(sequencer.Key(scale: .mixolydian), 36, 7) == 48
+  expect sequencer.tone(sequencer.Key(scale: .aeolian), 36, 7) == 48
+  expect sequencer.tone(sequencer.Key(scale: .locrian), 36, 7) == 48
+  expect sequencer.tone(sequencer.Key(scale: .harmonic_minor), 36, 7) == 48
+}
