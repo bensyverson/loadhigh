@@ -300,8 +300,11 @@ fn prerelease_the_scroller_passes_on_both() {
 /// reads `has_save` on the interpreter alone, so these use what a slot
 /// restores instead; M54 to M56, leaf j36SUh: the chooser's, flair's and
 /// options' map cells, each screen's own tileset; M57, a regression: the creature
-/// view's costume is the trick of the pattern heard; M58 and M59, leaf phzzlw: a playhead
-/// the drawing cannot keep up with, and a change of view over a playing band, leave one step tinted). A sprite's part (M1, M10, M11, M14) and
+/// view's costume is the trick of the pattern heard; M58 and M59, leaf aa7qmm: the
+/// playhead's 2 px bar under load (M58 calls `refresh`, so it runs on the
+/// interpreter only) and a change of view over a playing band; M60 and M61: a
+/// turn to an untouched source and a plain press or B over an empty step mark
+/// nothing. A sprite's part (M1, M10, M11, M14) and
 /// `power_cycle` (M13) run on both since leaf h22o4w; an array's elements
 /// since question 925 (a), compared every tick: M6 reads `tracks[0]`
 /// (it was skipped by name), and M1, M4, M7, M10, M11, M13 and M14 read
@@ -370,8 +373,10 @@ fn prerelease_the_music_app_passes_on_both() {
             ("M55", "pass", ""),
             ("M56", "pass", ""),
             ("M57", "pass", ""),
-            ("M58", "pass", ""),
+            ("M58", "skipped", "it calls `refresh`, game code"),
             ("M59", "pass", ""),
+            ("M60", "pass", ""),
+            ("M61", "pass", ""),
         ],
         Some(PRERELEASE_WALL_GUARD),
     );
