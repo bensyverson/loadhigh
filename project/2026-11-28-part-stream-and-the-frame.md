@@ -95,6 +95,12 @@ the app's `pending` reservation as one ruling, since either alone leaves a side 
 other's room. The cap is the part Ben should rule; the gate and the cheap tile are what a
 probe should be built from.
 
+> **Ruled 2026-11-29 (Ben):** the ROM-reference queue entry is the fix. No cap, no gate, no
+> app-side deferral: the part stream's entry names the store's ROM bytes and the VBlank drain
+> copies them, so the tick pays the append and not the lookup or the copy. The cap/gate and
+> the app reservation below stay as the fallbacks if the drain's budget cannot carry a
+> 32-byte unit cheaply. Leaf `rilP2r` carries the work.
+
 ## Reproduce
 
 ```

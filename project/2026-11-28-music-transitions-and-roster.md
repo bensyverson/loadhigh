@@ -55,8 +55,10 @@ every ~16), which is why a short measurement window under-counts it.
    a fifth candidate. Six drums per drummer stays leaf `JRFIV2`; Breadcat takes three for now.
 3. **The fix is the stream, not the app** (leaf `rilP2r`): the sprite part stream, including the
    seamless entry's slot load, must fit the frame's remaining cycles, on note-start ticks above
-   all. Both executors must take the same share in the same tick, since `sprite_parts_stream.rs`
-   compares them screen for screen.
+   all. Ben ruled on 2026-11-29 that a new queue entry kind carrying ROM art, copied by the
+   VBlank drain, is the fix: a cap or an app-side deferral loses the portrait's speed, and the
+   tick should pay the append, not the lookup. Both executors must shape and land the same
+   entries, since `sprite_parts_stream.rs` compares them screen for screen.
 
 ## The regression tests
 
