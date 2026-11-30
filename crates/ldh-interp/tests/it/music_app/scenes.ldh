@@ -10,22 +10,15 @@ fn editing() -> bool {                       // paused, A held on a note, or on 
   let k = (grab -| 1) & 15
   if pick == 3 { return false }              // the drums: the arrows always move the lane and the step, and A toggles a hit
   if !(close && !clock.playing && held.a && grab != 0) { return false }
-  if source < 8 { return piece.patterns[source].parts[pick].steps[k].note != 0 }
-  return later[source - 8].parts[pick].steps[k].note != 0
+  return piece.patterns[source].parts[pick].steps[k].note != 0
 }
 
 proc stretch(forward: bool) {                // the note A took hold of: its end a step later, to the step before the next note, or a step sooner, to one step long
   claim()
   let k = (grab -| 1) & 15
-  if shown < 8 {
-    let len = piece.patterns[shown].parts[pick].steps[k].len
-    sequencer.resize(&piece.patterns[shown].parts[pick], 16, k,
-      if forward { len + 1 } else { len -| 1 })
-  } else {
-    let len = later[shown - 8].parts[pick].steps[k].len
-    sequencer.resize(&later[shown - 8].parts[pick], 16, k,
-      if forward { len + 1 } else { len -| 1 })
-  }
+  let len = piece.patterns[shown].parts[pick].steps[k].len
+  sequencer.resize(&piece.patterns[shown].parts[pick], 16, k,
+    if forward { len + 1 } else { len -| 1 })
   edited = edited | CBIT[pick & 3]
 }
 
@@ -45,21 +38,12 @@ proc slide(up: bool) {                       // the note A took hold of: to the 
   let v = r as sound.Voice
   let key = piece.key
   let who = piece.insts[r]
-  if shown < 8 {
-    let now = piece.patterns[shown].parts[r].steps[k].note -| 1
-    let to = if up { min(now + 1, sequencer.top(v)) } else { now -| 1 }
-    place = to
-    fit()
-    sequencer.repitch(&piece.patterns[shown].parts[r], 16, v, k, to)
-    sequencer.touch(&piece.patterns[shown].parts[r], &tracks[r], key, who, v, k)   // heard at the new pitch
-  } else {
-    let now = later[shown - 8].parts[r].steps[k].note -| 1
-    let to = if up { min(now + 1, sequencer.top(v)) } else { now -| 1 }
-    place = to
-    fit()
-    sequencer.repitch(&later[shown - 8].parts[r], 16, v, k, to)
-    sequencer.touch(&later[shown - 8].parts[r], &tracks[r], key, who, v, k)
-  }
+  let now = piece.patterns[shown].parts[r].steps[k].note -| 1
+  let to = if up { min(now + 1, sequencer.top(v)) } else { now -| 1 }
+  place = to
+  fit()
+  sequencer.repitch(&piece.patterns[shown].parts[r], 16, v, k, to)
+  sequencer.touch(&piece.patterns[shown].parts[r], &tracks[r], key, who, v, k)   // heard at the new pitch
   edited = edited | CBIT[r]
 }
 
@@ -72,11 +56,7 @@ scene Stage {
     if drawn && !loading && !leaving { paint_some() }    // a change of scene is loading: its stream has the frame
     if close && held.a && pick != 3 {        // a drum hit is one step: the drums have nothing to grow
       if clock.playing {                     // paused, the note keeps the length the arrows give it
-        if shown < 8 {
-          sequencer.hold(&piece.patterns[shown].parts[pick], tracks[pick], clock)   // the pattern its tap claimed
-        } else {
-          sequencer.hold(&later[shown - 8].parts[pick], tracks[pick], clock)
-        }
+        sequencer.hold(&piece.patterns[shown].parts[pick], tracks[pick], clock)   // the pattern its tap claimed
       }
     } else {
       sequencer.lift(&tracks[pick], clock, pick as sound.Voice)
@@ -273,10 +253,8 @@ scene Chooser {
 let HATS: u8[4] = [3, 3, 4, 2]               // each row's hats: its part's variants
 
 proc flair(forward: bool) {                  // the focused row's next or previous choice: its hat or trick
-  var pt = piece.patterns[0].parts[0]        // what is heard, which a pattern nobody changed shares
-  if source < 8 { pt = piece.patterns[source].parts[pick & 3] } else {
-    pt = later[source - 8].parts[pick & 3]
-  }
+  var pt = piece.patterns[0].parts[0]        // two steps, as in `refresh_start`
+  pt = piece.patterns[source].parts[pick & 3]   // what is heard, which a pattern nobody changed shares
   if focus == 0 {
     var next: u8 = 0
     if forward { next = (pt.timbre + 1) % HATS[pick & 3] } else { next = (pt.timbre + HATS[pick & 3] - 1) % HATS[pick & 3] }

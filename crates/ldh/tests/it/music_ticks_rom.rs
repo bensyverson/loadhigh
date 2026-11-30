@@ -165,7 +165,7 @@ fn prerelease_an_eight_note_song_changes_scene_without_a_lag_frame() {
 /// step clock must not lose a tick: each window from one press to the next
 /// must have no lagging frame, and the ticks word must advance once a frame.
 #[test]
-#[ignore = "pre-release: builds the music app and runs 3010 frames of gbcli; red, issue 3H14Tr (29 lag frames)"]
+#[ignore = "pre-release: builds the music app and runs 3010 frames of gbcli; red, issue 3H14Tr (30 lag frames)"]
 fn prerelease_every_screen_transition_keeps_a_heavy_song_in_time() {
     let dir = work("transitions");
     let game = composed_app(&dir, [2, 2, 2, 2]);
@@ -292,7 +292,7 @@ fn a_transition_sweep(game: &Path) {
 /// and both directions, must not cost a frame: the sprite's part change and
 /// the row's repaint spend the playing budget, and the song keeps its time.
 #[test]
-#[ignore = "pre-release: builds the music app and runs 1000 frames of gbcli; red, issue 3H14Tr (frames 242 and 482)"]
+#[ignore = "pre-release: builds the music app and runs 1000 frames of gbcli; passes since the song became one record, partly by phase (issue 3H14Tr)"]
 fn prerelease_a_band_member_change_in_a_row_keeps_time() {
     let dir = work("row-change");
     let game = composed_app(&dir, [2, 2, 2, 2]);

@@ -35,37 +35,14 @@ record Song {
   tempo: u8 = 6,                             // which of the kernel's TICKS: 60 to 180 beats a minute by tens; 6 is 120
   lineup: u8[4],                             // who plays each row, counted within its family
   insts: sequencer.Inst[4],
-  patterns: Pattern[8],
-  ver: u8 = 0,                               // the song format the record was written in, inside it so it shares the record's save tag; 0 is a song from before six stored drums
+  patterns: Pattern[16],
+  ver: u8 = 0,                               // the song format the record was written in, inside it so it shares the record's save tag
 }
 
-// A slot's saved song is `piece`, whose eight-pattern record is the one the app saved before the
-// twelve-pattern song, and its other eight are `later` (9 to 16), in a record of their own so an
-// older slot still restores what it had. A song from before `ver` is opened
-// as the default song: six stored drums changed `Inst`'s form, so its `piece` record no longer
-// matches, `restore` skips it, and `ver` keeps the 0 `open_slot` cleared it to.
-// `piece` starts empty, with no drums: `open_slot` fills it from a slot or the cast before anything
-// plays, and the start-up would otherwise spend 360 bytes of stores on four copies of the default
-// kit (Revision 1969's six drums). Its tempo, envelopes and `low` still take their defaults.
-let NO_DRUMS: sequencer.Drum[6] = [
-  sequencer.Drum(rate: 0, pace: 0, length: 0), sequencer.Drum(rate: 0, pace: 0, length: 0),
-  sequencer.Drum(rate: 0, pace: 0, length: 0), sequencer.Drum(rate: 0, pace: 0, length: 0),
-  sequencer.Drum(rate: 0, pace: 0, length: 0), sequencer.Drum(rate: 0, pace: 0, length: 0),
-]
-let ZERO_STEP: sequencer.Step = sequencer.Step()
-let EMPTY_PART: sequencer.Part = sequencer.Part(steps: [
-  ZERO_STEP, ZERO_STEP, ZERO_STEP, ZERO_STEP, ZERO_STEP, ZERO_STEP, ZERO_STEP, ZERO_STEP,
-  ZERO_STEP, ZERO_STEP, ZERO_STEP, ZERO_STEP, ZERO_STEP, ZERO_STEP, ZERO_STEP, ZERO_STEP,
-])
-let EMPTY_PATTERN: Pattern = Pattern(parts: [EMPTY_PART, EMPTY_PART, EMPTY_PART, EMPTY_PART])
-var piece: Song = Song(                      // the song: patterns 1 to 8, its key, tempo, lineup and instruments
-  lineup: [0, 0, 0, 0],
-  insts: [sequencer.Inst(kit: NO_DRUMS), sequencer.Inst(kit: NO_DRUMS),
-    sequencer.Inst(kit: NO_DRUMS), sequencer.Inst(kit: NO_DRUMS)],
-  patterns: [EMPTY_PATTERN, EMPTY_PATTERN, EMPTY_PATTERN, EMPTY_PATTERN,
-    EMPTY_PATTERN, EMPTY_PATTERN, EMPTY_PATTERN, EMPTY_PATTERN],
-) saved
-var later: Pattern[8] saved                  // and patterns 9 to 16
+// A slot's saved song is `piece`, one record, so a slot opens whole or not at all: where an older
+// build's form differs, `restore` skips it and `ver` keeps the 0 `open_slot` cleared it to, and an
+// older format byte is refused the same way. Either opens as the default song.
+var piece: Song saved                        // the song: its patterns, key, tempo, lineup and instruments
 var slot: u8 saved                           // the song slot in use, 0 to 2; slot 3 is the memory of the last one used
 var focus: u8 = 0                            // the row the arrows are on in Chooser, Flair and Options
 var bar: bool = false                        // a screen's top bar has the focus: the tabs, or Flair's Back
@@ -89,16 +66,11 @@ var restyled: bool = false                   // the banner or the header changed
 var leaving: bool = false                    // a goto is fading out: the picture stops, the music plays on
 
 fn own_of(n: u8) -> bool {                   // pattern n is one the song made its own, not one that plays its source
-  if n < 8 { return piece.patterns[n].own }
-  return later[n - 8].own
+  return piece.patterns[n].own
 }
 
 proc copy_pattern(to: u8, from: u8) {        // pattern `from`'s whole content into pattern `to`
-  if to < 8 {
-    if from < 8 { piece.patterns[to] = piece.patterns[from] } else { piece.patterns[to] = later[from - 8] }
-  } else {
-    if from < 8 { later[to - 8] = piece.patterns[from] } else { later[to - 8] = later[from - 8] }
-  }
+  piece.patterns[to] = piece.patterns[from]
 }
 
 proc reset() {                               // an empty song in C major at 120: every pattern blank, pattern 1 its own
@@ -106,13 +78,9 @@ proc reset() {                               // an empty song in C major at 120:
   piece.tempo = 6
   for i in 0..4 { piece.insts[i] = sequencer.Inst() }
   piece.insts[2].low = 12                    // the bass sits two octaves down, at C2
-  for n in 0..8 {
+  for n in 0..16 {
     piece.patterns[n].own = false
     for i in 0..4 { sequencer.blank(&piece.patterns[n].parts[i]) }
-  }
-  for n in 0..8 {
-    later[n].own = false
-    for i in 0..4 { sequencer.blank(&later[n].parts[i]) }
   }
   piece.patterns[0].own = true
 }
@@ -165,7 +133,7 @@ proc turn_to(n: u8) {
 proc claim() {                               // before any change: make the pattern shown its own
   if own_of(shown) { return }
   copy_pattern(shown, source)
-  if shown < 8 { piece.patterns[shown].own = true } else { later[shown - 8].own = true }
+  piece.patterns[shown].own = true
   source = shown
   restyled = true                            // the banner's dots gain its mark
 }
@@ -202,13 +170,7 @@ proc tap_in(i: u8, row: u8) {                // the note at `row` now, kept on t
   claim()
   let key = piece.key
   let who = piece.insts[r]
-  if shown < 8 {                             // the two halves the save holds: the edit goes back to the one it came from
-    sequencer.tap(&piece.patterns[shown].parts[r], &tracks[r], clock, key, who,
-      r as sound.Voice, row)
-  } else {
-    sequencer.tap(&later[shown - 8].parts[r], &tracks[r], clock, key, who,
-      r as sound.Voice, row)
-  }
+  sequencer.tap(&piece.patterns[shown].parts[r], &tracks[r], clock, key, who, r as sound.Voice, row)
   edited = edited | CBIT[r]
 }
 
@@ -216,16 +178,9 @@ proc play_in(i: u8, row: u8) {               // paused: the note at `row` on the
   let r = i & 3
   let k = sequencer.within(clock.step, clock.size)
   if r == 3 {                                // the drums: A toggles the picked lane's hit on this step, a hit of another drum giving way
-    var c: u8 = 0
-    if source < 8 { c = sequencer.cover(piece.patterns[source].parts[3], k, 16) } else {
-      c = sequencer.cover(later[source - 8].parts[3], k, 16)
-    }
+    let c = sequencer.cover(piece.patterns[source].parts[3], k, 16)
     var n: u8 = 0
-    if c != 0 {
-      if source < 8 { n = piece.patterns[source].parts[3].steps[c - 1].note } else {
-        n = later[source - 8].parts[3].steps[c - 1].note
-      }
-    }
+    if c != 0 { n = piece.patterns[source].parts[3].steps[c - 1].note }
     if n == place + 1 {                      // the hit is under A: take it out
       take_out(3, k)
       grab = 0
@@ -235,10 +190,7 @@ proc play_in(i: u8, row: u8) {               // paused: the note at `row` on the
     grab = k + 1
     return
   }
-  var c: u8 = 0
-  if source < 8 { c = sequencer.cover(piece.patterns[source].parts[r], k, 16) } else {
-    c = sequencer.cover(later[source - 8].parts[r], k, 16)
-  }
+  let c = sequencer.cover(piece.patterns[source].parts[r], k, 16)
   if c == 0 {
     tap_in(i, row)
     grab = k + 1
@@ -250,13 +202,8 @@ proc play_in(i: u8, row: u8) {               // paused: the note at `row` on the
   let key = piece.key
   let who = piece.insts[r]
   let v = r as sound.Voice
-  if shown < 8 {
-    sequencer.repitch(&piece.patterns[shown].parts[r], 16, v, k, row)
-    sequencer.touch(&piece.patterns[shown].parts[r], &tracks[r], key, who, v, k)
-  } else {
-    sequencer.repitch(&later[shown - 8].parts[r], 16, v, k, row)
-    sequencer.touch(&later[shown - 8].parts[r], &tracks[r], key, who, v, k)
-  }
+  sequencer.repitch(&piece.patterns[shown].parts[r], 16, v, k, row)
+  sequencer.touch(&piece.patterns[shown].parts[r], &tracks[r], key, who, v, k)
   edited = edited | CBIT[r]
 }
 
@@ -264,27 +211,14 @@ proc take_out(i: u8, k: u8) {                // empty a step, or end the note th
   let r = i & 3
   let b = r << 4
   if nt[b + (k & 15)] == 0 { return }        // no note under the playhead as drawn: B does nothing, and scans nothing
-  var c: u8 = 0
-  if source < 8 { c = sequencer.cover(piece.patterns[source].parts[r], k, 16) } else {
-    c = sequencer.cover(later[source - 8].parts[r], k, 16)
-  }
+  let c = sequencer.cover(piece.patterns[source].parts[r], k, 16)
   if c == 0 { return }
   claim()
-  var old: u8 = 0
-  if shown < 8 {
-    old = piece.patterns[shown].parts[r].steps[c - 1].len
-    if c - 1 == k {                          // the note starts here: it goes
-      piece.patterns[shown].parts[r].steps[k] = sequencer.Step()
-    } else {                                 // a longer one reaches here: it ends the step before
-      piece.patterns[shown].parts[r].steps[c - 1].len = k - (c - 1)
-    }
-  } else {
-    old = later[shown - 8].parts[r].steps[c - 1].len
-    if c - 1 == k {
-      later[shown - 8].parts[r].steps[k] = sequencer.Step()
-    } else {
-      later[shown - 8].parts[r].steps[c - 1].len = k - (c - 1)
-    }
+  let old = piece.patterns[shown].parts[r].steps[c - 1].len
+  if c - 1 == k {                            // the note starts here: it goes
+    piece.patterns[shown].parts[r].steps[k] = sequencer.Step()
+  } else {                                   // a longer one reaches here: it ends the step before
+    piece.patterns[shown].parts[r].steps[c - 1].len = k - (c - 1)
   }
   for j in k..(c - 1 + old) {                // what it covered is empty now: its cells and columns are drawn from that, not rescanned
     nt[b + j] = 0
@@ -297,35 +231,21 @@ proc take_out(i: u8, k: u8) {                // empty a step, or end the note th
 
 proc sit_out(i: u8, resting: bool) {         // a creature sits this pattern out, or comes back
   let r = i & 3
-  if source < 8 {
-    if piece.patterns[source].parts[r].resting == resting { return }
-  } else {
-    if later[source - 8].parts[r].resting == resting { return }
-  }
+  if piece.patterns[source].parts[r].resting == resting { return }
   claim()
-  if shown < 8 {
-    sequencer.sit(&piece.patterns[shown].parts[r], &tracks[r], r as sound.Voice, resting)
-  } else {
-    sequencer.sit(&later[shown - 8].parts[r], &tracks[r], r as sound.Voice, resting)
-  }
+  sequencer.sit(&piece.patterns[shown].parts[r], &tracks[r], r as sound.Voice, resting)
   edited = edited | CBIT[r]
 }
 
 proc dress(i: u8, hat: u8, trick: sequencer.Trick) {   // a row's flair for this pattern: its hat is the part's timbre
   claim()
-  if shown < 8 {
-    piece.patterns[shown].parts[i & 3].timbre = hat
-    piece.patterns[shown].parts[i & 3].trick = trick
-  } else {
-    later[shown - 8].parts[i & 3].timbre = hat
-    later[shown - 8].parts[i & 3].trick = trick
-  }
+  piece.patterns[shown].parts[i & 3].timbre = hat
+  piece.patterns[shown].parts[i & 3].trick = trick
   restyled = true
 }
 
 fn awake(i: u8) -> bool {                    // row i is not sitting this pattern out
-  if source < 8 { return !piece.patterns[source].parts[i & 3].resting }
-  return !later[source - 8].parts[i & 3].resting
+  return !piece.patterns[source].parts[i & 3].resting
 }
 
 // ---- the cast: each creature's sound (spike S15, as Ben ruled it by ear) --------------------------
@@ -396,7 +316,7 @@ proc step_who(i: u8, forward: bool) {        // row i's next or previous creatur
 // ---- the song slots: three songs, and the memory of which one was open last --------------------
 
 let MEMORY: u8 = 3                           // the save's fourth slot: only its `slot` is read, at power-on
-let VERSION: u8 = 1                          // this build's song format: six stored drums; bump it whenever Song's or Inst's form changes
+let VERSION: u8 = 2                          // this build's song format: one record of sixteen patterns; bump it whenever Song's or Inst's form changes
 
 proc keep(n: u8) {                           // save the song, its format beside it in its own record
   piece.ver = VERSION
@@ -410,7 +330,7 @@ proc defaults() {                            // the song a cartridge starts with
   for i in 0..4 { cast_in(i) }
 }
 
-proc open_slot(n: u8) {                      // song slot n comes back, or the default song when it holds none or one from before six drums; the band stands at pattern 1, step 1
+proc open_slot(n: u8) {                      // song slot n comes back, or the default song when it holds none or an older format's; the band stands at pattern 1, step 1
   piece.ver = 0                              // a restore that finds no matching song record leaves it, so an older build's song is known
   let loaded = restore(n)
   if !loaded || piece.ver != VERSION { defaults() }
@@ -515,8 +435,8 @@ actor Drums 32x32 sprite drums {
 // A number becomes a part's variant with `as`, kept below the part's count with `min` as the
 // `match`es' last arms did; the kernel's Trick and a row's accessories are different enums.
 proc wear(i: u8) {                           // row i shows who plays it and the flair of the pattern heard: an untouched pattern wears what it plays
-  var pt = piece.patterns[0].parts[0]
-  if source < 8 { pt = piece.patterns[source].parts[i & 3] } else { pt = later[source - 8].parts[i & 3] }
+  var pt = piece.patterns[0].parts[0]        // two steps, as in `refresh_start`
+  pt = piece.patterns[source].parts[i & 3]
   let who = piece.lineup[i & 3]
   landing = true                             // its parts may stream: the picture yields until they have
   match i & 3 {
@@ -584,28 +504,16 @@ proc run() {                                 // every scene, every tick: the son
       turn_to((shown + 1) % 16)
     }
   }
-  let src = source
   // One call a row, not a loop: each row's three computed indexes (tracks, insts, parts) are
-  // constants, about 1,000 M-cycles a tick on the ROM. The two halves the save holds are the branch.
-  if src < 8 {
-    sequencer.perform(&tracks[0], clock, piece.key, piece.insts[0], piece.patterns[src].parts[0],
-      .pulse1)
-    sequencer.perform(&tracks[1], clock, piece.key, piece.insts[1], piece.patterns[src].parts[1],
-      .pulse2)
-    sequencer.perform(&tracks[2], clock, piece.key, piece.insts[2], piece.patterns[src].parts[2],
-      .wave)
-    sequencer.perform(&tracks[3], clock, piece.key, piece.insts[3], piece.patterns[src].parts[3],
-      .noise)
-  } else {
-    sequencer.perform(&tracks[0], clock, piece.key, piece.insts[0], later[src - 8].parts[0],
-      .pulse1)
-    sequencer.perform(&tracks[1], clock, piece.key, piece.insts[1], later[src - 8].parts[1],
-      .pulse2)
-    sequencer.perform(&tracks[2], clock, piece.key, piece.insts[2], later[src - 8].parts[2],
-      .wave)
-    sequencer.perform(&tracks[3], clock, piece.key, piece.insts[3], later[src - 8].parts[3],
-      .noise)
-  }
+  // constants, about 1,000 M-cycles a tick on the ROM.
+  sequencer.perform(&tracks[0], clock, piece.key, piece.insts[0], piece.patterns[source].parts[0],
+    .pulse1)
+  sequencer.perform(&tracks[1], clock, piece.key, piece.insts[1], piece.patterns[source].parts[1],
+    .pulse2)
+  sequencer.perform(&tracks[2], clock, piece.key, piece.insts[2], piece.patterns[source].parts[2],
+    .wave)
+  sequencer.perform(&tracks[3], clock, piece.key, piece.insts[3], piece.patterns[source].parts[3],
+    .noise)
   if shown != worn {                         // a turn dresses a row a tick, so its part's tiles stream beside the music; a new song is dressed at once
     let first = worn == 16
     worn = shown

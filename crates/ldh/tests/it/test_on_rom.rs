@@ -289,7 +289,7 @@ fn prerelease_the_scroller_passes_on_both() {
     );
 }
 
-/// The music app (leaf EugCo6) builds, and 77 of its 79 tests run on the
+/// The music app (leaf EugCo6) builds, and its 79 tests run on the
 /// ROM through all four screens (M15 to M27, leaf BodBhJ: holding A on a
 /// note in the paused creature view extends, shortens and moves it; M28 to
 /// M35: the same on a later step of a longer note, which A alone leaves be;
@@ -303,8 +303,7 @@ fn prerelease_the_scroller_passes_on_both() {
 /// tab bars; M79, leaf Ds2ieE: the Song tab's heroes, the scale's size and a
 /// two-digit tempo; M57, a regression: the creature
 /// view's costume is the trick of the pattern heard; M58 and M59, leaf aa7qmm: the
-/// playhead's 2 px bar under load (M58 calls `refresh`, so it runs on the
-/// interpreter only) and a change of view over a playing band; M60 and M61: a
+/// playhead's 2 px bar under load and a change of view over a playing band; M60 and M61: a
 /// turn to an untouched source and a plain press or B over an empty step mark
 /// nothing; M62 to M66, leaf SvdQuG: the Play mark's focus, song mode's order
 /// and loop, left and right in song mode, the twelfth dot and the number 12,
@@ -313,7 +312,7 @@ fn prerelease_the_scroller_passes_on_both() {
 /// to 16 saved, in leaf EMRlIt); M67 to M73, leaf L8OQkl: octave paging and
 /// its `OCT` header, a note above the window, and the portrait's paper with the name's
 /// margin; M74 to M76, leaf JRFIV2: the drum editor's icons, beat bars and pills,
-/// the band roll's six lanes (M75 calls `refresh`) and the drum notes 4 to 6 saved;
+/// the band roll's six lanes and the drum notes 4 to 6 saved;
 /// M77, leaf OuWp9D: a song's notes in the band view at a scene's start, with no
 /// edit first. A
 /// sprite's part (M1, M10, M11, M14) and
@@ -341,7 +340,7 @@ fn prerelease_the_music_app_passes_on_both() {
             ("M37", "pass", ""),
             ("M38", "pass", ""),
             ("M40", "pass", ""),
-            ("M58", "skipped", "it calls `refresh`, game code"),
+            ("M58", "pass", ""),
             ("M59", "pass", ""),
             ("M60", "pass", ""),
             ("M61", "pass", ""),
@@ -357,7 +356,7 @@ fn prerelease_the_music_app_passes_on_both() {
             ("M54", "pass", ""),
             ("M22", "pass", ""),
             ("M74", "pass", ""),
-            ("M75", "skipped", "it calls `refresh`, game code"),
+            ("M75", "pass", ""),
             ("M76", "pass", ""),
             ("M67", "pass", ""),
             ("M68", "pass", ""),

@@ -106,10 +106,7 @@ proc flair_cell(r: u8, n: u8) {              // flair's hat row, trick row, bar,
   if r == 0 {                                // the hat: its name, the row's hats, a mark under the chosen one, its icon at the left
     let y0: u8 = 2
     if n == 0 {
-      var hat: u8 = 0
-      if source < 8 { hat = piece.patterns[source].parts[pick].timbre } else {
-        hat = later[source - 8].parts[pick].timbre
-      }
+      let hat = piece.patterns[source].parts[pick].timbre
       cur_hat = min(hat, HATS[pick & 3] -| 1)
     }
     let base = HBASE[pick & 3]
@@ -133,9 +130,7 @@ proc flair_cell(r: u8, n: u8) {              // flair's hat row, trick row, bar,
   } else if r == 1 {                         // the trick: likewise, six of them
     let y0: u8 = 6
     if n == 0 {
-      if source < 8 { cur_trick = piece.patterns[source].parts[pick].trick as u8 } else {
-        cur_trick = later[source - 8].parts[pick].trick as u8
-      }
+      cur_trick = piece.patterns[source].parts[pick].trick as u8
     }
     if n < 6 {
       let t = cur_trick

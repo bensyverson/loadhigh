@@ -157,8 +157,11 @@ test M58 "a playhead the drawing cannot keep up with leaves one bar, at the step
   set piece.patterns[0].parts[2].steps[0].len = 16
   set piece.patterns[0].parts[3].steps[0].note = 1
   set piece.patterns[0].parts[3].steps[0].len = 16
-  for i in 0..4 { refresh(i) }               // what the drawn notes are now, as an edit's refresh would make them
-  tick 400
+  press select                               // a scene round trip draws the notes as they are now
+  tick 90
+  press select
+  tick 220
+  tick 88                                    // 400 ticks from the notes in all, so the playhead ends on step 13
   expect tracks[0].note != 0 && tracks[1].note != 0 && tracks[2].note != 0 && tracks[3].note != 0
   press start
   tick 80
@@ -337,24 +340,24 @@ test M65 "the banner's sixteenth dot and the number 16 are drawn" {
 
 test M66 "a song's ninth to sixteenth patterns save and come back at power-on" {
   tick 2
-  set later[0].own = true
-  set later[0].parts[0].steps[0].note = 5
-  set later[0].parts[0].steps[0].len = 1
-  set later[4].own = true
-  set later[4].parts[0].steps[0].note = 9
-  set later[4].parts[0].steps[0].len = 2
+  set piece.patterns[8].own = true
+  set piece.patterns[8].parts[0].steps[0].note = 5
+  set piece.patterns[8].parts[0].steps[0].len = 1
+  set piece.patterns[12].own = true
+  set piece.patterns[12].parts[0].steps[0].note = 9
+  set piece.patterns[12].parts[0].steps[0].len = 2
   press start
   tick 1
   power_cycle
   tick 2
-  expect later[0].own
-  expect later[0].parts[0].steps[0].note == 5
-  expect later[0].parts[0].steps[0].len == 1
-  expect !later[1].own && later[1].parts[0].steps[0].note == 0
-  expect later[4].own
-  expect later[4].parts[0].steps[0].note == 9
-  expect later[4].parts[0].steps[0].len == 2
-  expect !later[5].own && later[5].parts[0].steps[0].note == 0
+  expect piece.patterns[8].own
+  expect piece.patterns[8].parts[0].steps[0].note == 5
+  expect piece.patterns[8].parts[0].steps[0].len == 1
+  expect !piece.patterns[9].own && piece.patterns[9].parts[0].steps[0].note == 0
+  expect piece.patterns[12].own
+  expect piece.patterns[12].parts[0].steps[0].note == 9
+  expect piece.patterns[12].parts[0].steps[0].len == 2
+  expect !piece.patterns[13].own && piece.patterns[13].parts[0].steps[0].note == 0
 }
 
 test M77 "the band view draws the song's notes at a scene's start with no edit" {

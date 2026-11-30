@@ -154,8 +154,8 @@ proc mark_all(i: u8) {
 }
 
 proc refresh_start(i: u8) {                  // creature i's notes and rest as drawn, from the pattern heard: begun here, a few steps a tick by `refresh_run`
-  var pt = piece.patterns[0].parts[0]
-  if source < 8 { pt = piece.patterns[source].parts[i] } else { pt = later[source - 8].parts[i] }
+  var pt = piece.patterns[0].parts[0]        // two steps: a declaration from a computed index copies through spilled temporaries, 27 bytes of WRAM
+  pt = piece.patterns[source].parts[i]
   let redo = rs[i] != pt.resting
   rs[i] = pt.resting
   r_any = redo
@@ -182,8 +182,8 @@ proc refresh_start(i: u8) {                  // creature i's notes and rest as d
 
 proc refresh_run(n: u8) {                    // up to n steps of the creature in progress
   let i = rf
-  var pt = piece.patterns[0].parts[0]
-  if source < 8 { pt = piece.patterns[source].parts[i] } else { pt = later[source - 8].parts[i] }
+  var pt = piece.patterns[0].parts[0]        // two steps, as in `refresh_start`
+  pt = piece.patterns[source].parts[i]
   let b = i << 4
   var k = rk
   let to = min(k + n, 16)
@@ -227,10 +227,7 @@ proc sign() {                                // what the banner and the header s
   for d in 0..16 {
     if own_of(d) { own += (1 as u16) << d }
   }
-  var trick: u16 = 0
-  if source < 8 { trick = piece.patterns[source].parts[pick].trick as u16 } else {
-    trick = later[source - 8].parts[pick].trick as u16
-  }
+  let trick = piece.patterns[source].parts[pick].trick as u16
   var b: u32 = shown as u32
   b += (own as u32) << 4
   b += (mode as u32) << 20
@@ -500,9 +497,7 @@ proc header_cell(x: u8, y: u8) {             // the creature view's rows 0 to 3
   if x == 0 {
     hw = 1 + FIRST[pick] + min(piece.lineup[pick], SIZE[pick] -| 1)     // the creature's name, after the song's
     hr = ROLE_AT[pick]
-    if source < 8 { hc = piece.patterns[source].parts[pick].trick as u8 } else {
-      hc = later[source - 8].parts[pick].trick as u8
-    }
+    hc = piece.patterns[source].parts[pick].trick as u8
     hcost = 6 + ROLE_LEN[pick]               // after the margin, the voice glyph and the role
   }
   var id = BAR

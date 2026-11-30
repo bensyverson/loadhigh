@@ -617,9 +617,8 @@ fn each_scene_changes_within_its_tileset_stream_and_the_fades() {
 /// A build from before the song format byte: `piece` is this app's own `Song` without `ver` (so
 /// its save tag differs), and no format byte sits in it. A slot saved then must open as the
 /// default song, not as a half-restored one (05 Revision 1967; `RestoreSlot` answers true for a
-/// slot that holds records, matched or not). Its notes sit in patterns 0 and 1 and in `later`,
-/// which the default song does not blank beyond pattern 0, so a record that partly landed would
-/// show.
+/// slot that holds records, matched or not). Its notes sit in pattern 1 and in `later`, its
+/// ninth pattern, so a record that partly landed would show.
 const OLD_APP: &str = "use std.sequencer
 game Old { target: dmg, edition: 1, sram: 8192, save_slots: 4 }
 record Pattern { parts: sequencer.Part[4], own: bool = false }
@@ -651,18 +650,18 @@ start S
 ";
 
 /// A song saved by the app before dorian and the six others joined the scale: its `Song` record
-/// is the current one (so the save is a current-format song, `ver` 1), and its scale is the tag
+/// is the current one (so the save is a current-format song, `ver` 2), and its scale is the tag
 /// 3 the enum gave blues. The enum grows after blues, so that tag still means blues and the row
 /// still names it.
 const OLD_SCALE_APP: &str = "use std.sequencer
-game Old3 { target: dmg, edition: 1, sram: 8192, save_slots: 4 }
+game Old3 { target: dmg, edition: 1, sram: 32768, save_slots: 4 }
 record Pattern { parts: sequencer.Part[4], own: bool = false }
 record Song {
   key: sequencer.Key = sequencer.Key(),
   tempo: u8 = 6,
   lineup: u8[4],
   insts: sequencer.Inst[4],
-  patterns: Pattern[8],
+  patterns: Pattern[16],
   ver: u8 = 0,
 }
 var piece: Song saved
@@ -670,7 +669,7 @@ scene S {
   piece.key.root = 7
   piece.key.scale = 3 as sequencer.Scale
   piece.tempo = 8
-  piece.ver = 1
+  piece.ver = 2
   save(0)
   loop { yield }
 }
@@ -715,6 +714,18 @@ fn a_song_saved_before_the_new_scales_keeps_blues() {
     );
 }
 
+/// `ver` is what refuses a song whose record still matches: one written by the
+/// format before this one opens as the default.
+#[test]
+fn a_song_of_an_older_format_byte_opens_as_the_default_song() {
+    let older = OLD_SCALE_APP.replace("piece.ver = 2", "piece.ver = 1");
+    let battery = battery_of("older.ldh", &older);
+    let r = options_record(Some(battery));
+    assert_eq!(r.vars["piece.key.root"], 0, "the default key");
+    assert_eq!(r.vars["piece.key.scale"], 0);
+    assert_eq!(r.vars["piece.tempo"], 6);
+}
+
 /// The app's Song tab after power-on, opened from a battery, its scale row's name and
 /// steps' cells traced: x 9, y 10 (the name's first tile) and steps 0 and 11.
 fn options_record(battery: Option<Vec<u8>>) -> ldh_ir::TraceRecord {
@@ -750,11 +761,13 @@ fn options_record(battery: Option<Vec<u8>>) -> ldh_ir::TraceRecord {
     app.record()
 }
 
-/// A build before the twelve-pattern song: its `Song` is the app's eight-pattern
-/// record with the format byte, so its `piece` save tag is still the app's, and
-/// it has no `later` or `more` record.
-const OLD_EIGHT: &str = "use std.sequencer
-game Old8 { target: dmg, edition: 1, sram: 8192, save_slots: 4 }
+/// The twelve-pattern build: `piece` held eight patterns and the format byte, so
+/// its record's form was the one this app had, and the rest were in `later:
+/// Pattern[4]`. A restore that took `piece` and skipped `later` left a half
+/// that was the previous slot's, so the whole record must now fail to match.
+/// It saves into slot 0 and slot 1.
+const OLD_SPLIT: &str = "use std.sequencer
+game Old8 { target: dmg, edition: 1, sram: 32768, save_slots: 4 }
 record Pattern { parts: sequencer.Part[4], own: bool = false }
 record Song {
   key: sequencer.Key = sequencer.Key(),
@@ -765,6 +778,7 @@ record Song {
   ver: u8 = 0,
 }
 var piece: Song saved
+var later: Pattern[4] saved
 var slot: u8 saved
 scene S {
   piece.key.root = 5
@@ -776,24 +790,24 @@ scene S {
   piece.patterns[5].parts[0].steps[3].len = 2
   piece.ver = 1
   save(0)
+  save(1)
   loop { yield }
 }
 start S
 ";
 
-/// An eight-pattern save from before this build's `later` and `more` opens
-/// with its scale, lineup and notes, and the patterns the old build had no
-/// record for open untouched.
-#[test]
-fn a_save_from_before_sixteen_patterns_restores_its_scale_and_notes() {
-    let old = parse_clean("old8.ldh", OLD_EIGHT);
+/// The battery a build of `source` leaves after its first tick.
+fn battery_of(name: &str, source: &str) -> Vec<u8> {
+    let old = parse_clean(name, source);
     let checked = check(&old);
-    let mut old_app = Interp::start(&checked, &RunOptions::default()).expect("the old app runs");
-    old_app
-        .tick(&[])
-        .expect("the old app's first tick saves slot 0");
-    let battery = old_app.battery().expect("the old app saved").to_vec();
-    assert_eq!(battery.len(), 8192, "the old build's cartridge");
+    let mut app = Interp::start(&checked, &RunOptions::default()).expect("the old app runs");
+    app.tick(&[]).expect("the old app's first tick saves");
+    app.battery().expect("the old app saved").to_vec()
+}
+
+#[test]
+fn a_save_from_before_the_one_sixteen_pattern_record_opens_as_the_default_song() {
+    let battery = battery_of("old8.ldh", OLD_SPLIT);
     let files = files();
     let checked = check(&files);
     let options = RunOptions {
@@ -809,26 +823,62 @@ fn a_save_from_before_sixteen_patterns_restores_its_scale_and_notes() {
         app.tick(&[]).expect("the app's power-on");
     }
     let r = app.record();
-    assert_eq!(r.vars["piece.ver"], 1, "the saved song's own format");
-    assert_eq!(r.vars["piece.key.root"], 5, "the saved scale's root");
-    assert_eq!(r.vars["piece.key.scale"], 1, "minor");
-    assert_eq!(r.vars["piece.tempo"], 9);
-    assert_eq!(r.vars["piece.lineup[0]"], 4, "the saved lineup");
+    assert_eq!(r.vars["piece.key.root"], 0, "the default key");
+    assert_eq!(r.vars["piece.tempo"], 6);
+    assert_eq!(r.vars["piece.lineup[0]"], 0, "the default lineup");
+    assert_eq!(r.vars["piece.patterns[5].own"], 0, "not the saved sixth");
+    assert_eq!(r.vars["piece.patterns[5].parts[0].steps[3].note"], 0);
+}
+
+/// A note in pattern 16 of the song in hand must not show up in the old song
+/// opened over it.
+#[test]
+fn an_old_slot_opened_over_a_new_song_keeps_none_of_its_patterns() {
+    let battery = battery_of("old8.ldh", OLD_SPLIT);
+    let files = files();
+    let checked = check(&files);
+    let options = RunOptions {
+        battery: Some(battery),
+        ..RunOptions::default()
+    };
+    let mut interp = Interp::start(&checked, &options).expect("the app runs on the old battery");
+    interp.set_shape(TraceShape {
+        stream: true,
+        arrays: true,
+        ..TraceShape::default()
+    });
+    let mut w = Walk {
+        interp,
+        last: None,
+        scenes: Vec::new(),
+    };
+    w.settle();
+    // Paused on step 1, left goes to pattern 16, where a note is played in.
+    w.press(Button::Start);
+    w.press(Button::Left);
+    assert_eq!(w.var("shown"), 15);
+    w.press(Button::A);
+    w.press(Button::A);
     assert_eq!(
-        r.vars["piece.patterns[5].own"], 1,
-        "the saved sixth pattern"
+        w.var("piece.patterns[15].own"),
+        1,
+        "pattern 16 has the note"
     );
+    w.press(Button::Select);
+    w.press(Button::Select);
+    w.settle();
+    w.press(Button::Right);
+    w.settle();
+    assert_eq!(w.scene(), "Options");
+    w.press(Button::Down);
+    w.press(Button::Right);
+    assert_eq!(w.var("slot"), 1, "the old build's slot");
     assert_eq!(
-        r.vars["piece.patterns[5].parts[0].steps[3].note"], 7,
-        "its note"
+        w.var("piece.patterns[15].own"),
+        0,
+        "and none of the song before"
     );
-    assert_eq!(r.vars["piece.patterns[5].parts[0].steps[3].len"], 2);
-    assert_eq!(
-        r.vars["later[0].own"], 0,
-        "a pattern the old build had no record for"
-    );
-    assert_eq!(r.vars["later[4].own"], 0);
-    assert_eq!(r.vars["later[4].parts[0].steps[0].note"], 0);
+    assert_eq!(w.var("piece.key.root"), 0, "opened as the default song");
 }
 
 #[test]
@@ -880,16 +930,16 @@ fn a_save_from_before_the_version_record_opens_as_the_default_song() {
         "the slot's note is gone"
     );
     assert_eq!(
-        r.vars["later[0].own"], 0,
+        r.vars["piece.patterns[8].own"], 0,
         "the slot's twelfth pattern is gone"
     );
     assert_eq!(
-        r.vars["later[0].parts[0].steps[1].note"], 0,
+        r.vars["piece.patterns[8].parts[0].steps[1].note"], 0,
         "the slot's note in it is gone"
     );
     assert_eq!(
         r.vars["piece.insts[0].kit[0].rate"], 32,
         "the default kit, from the cast"
     );
-    assert_eq!(r.vars["later[0].own"], 0);
+    assert_eq!(r.vars["piece.patterns[8].own"], 0);
 }

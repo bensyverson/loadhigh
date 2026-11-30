@@ -100,8 +100,10 @@ test M75 "the band view's drum roll draws the same six lanes: the kick's hit at 
   set piece.patterns[0].parts[3].steps[0].len = 1
   set piece.patterns[0].parts[3].steps[1].note = 6
   set piece.patterns[0].parts[3].steps[1].len = 1
-  for i in 0..4 { refresh(i) }
-  tick 20
+  press select                                 // a scene round trip draws the notes as they are now
+  tick 90
+  press select
+  tick 220
   expect tile_at(stage, 4, 17) == K[BAND[13]]     // the kick, on the bottom lane
   expect tile_at(stage, 5, 14) == K[BAND[14]]     // the crash, on the top
   expect tile_at(stage, 4, 14) == K[BAND[31]]     // the voice's glyph, where the first step's top lane is empty
