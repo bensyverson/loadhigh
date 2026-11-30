@@ -98,6 +98,7 @@ mod maps;
 mod min_max_ticks;
 mod music_rom;
 mod never_live_kills;
+mod oam_table;
 mod opt_peep;
 mod parts_banks;
 mod parts_pace_rom;

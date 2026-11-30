@@ -3,9 +3,11 @@
 ; appends it in a program that draws sprites, after the write queue's
 ; layer, having defined SPRITES, OBJ_POSX, OBJ_POSY, OBJ_FRAME, OBJ_FLIP and
 ; OBJ_VISIBLE (the root fields' offsets, the same in every kind that draws),
-; SCREEN_W, SCREEN_H, OAM_BYTES and SPRITE_VRAM. The program's P6_<scene>
-; calls ObjActor once a slot, kinds in declaration order and slots in index
-; order, and ends at OamRest; its SpriteTiles hold every sheet's tiles.
+; SCREEN_W, SCREEN_H, OAM_BYTES, SPRITE_VRAM, and OBJ_REACH_X and
+; OBJ_REACH_Y (the largest dx + 8 and dy + 16 any sheet's objects hold).
+; The program's P6_<scene> calls ObjActor once a slot, kinds in declaration
+; order and slots in index order, and ends at OamRest; its SpriteTiles hold
+; every sheet's tiles.
 ;
 ; A sheet: db width, height, frames; dw each frame's objects, then each
 ; frame's objects flipped. A frame's objects: db 4 × count, then per object
@@ -65,22 +67,21 @@ DMARoutineEnd:
 SECTION "sprites.asm:@LINE@:phase 6", ROM0
 ; The frame an actor shows (In: HL = its slot's base, DE = its kind's
 ; sheet; Out: HL = the frame's objects, B = 4 × their count, hT0 to hT3
-; its screen position, hT4 its flip), jumping to the enclosing routine's
-; `.none` for a slot that adds nothing; and the write of its B / 4
-; objects at wOAM + E. Macros, so ObjActor's code is what it was before
-; the cycle shared it (R7's figures).
+; its screen position, hT4 its flip), or returning from the enclosing
+; routine with carry clear for a slot that adds nothing. A macro, so
+; neither ObjActor nor the cycle pays a call for it.
 MACRO OBJ_SHOWN
 	ld a, [hl]
 	dec a
 	cp $3F                  ; F1's slot test: live and not killed
-	jp nc, .none
+	ret nc
 	ld c, l                 ; no slot crosses a page: fields by their low byte
 	ld a, c
 	add OBJ_VISIBLE
 	ld l, a
 	ld a, [hl]
 	and a
-	jp z, .none
+	ret z
 	ld a, c
 	add OBJ_POSX + 1        ; floor(pos.x): the integer part's two bytes
 	ld l, a
@@ -139,7 +140,7 @@ ENDC
 	ld c, SCREEN_W
 	ld a, [hl+]             ; the frame's width
 	call ObjAxis
-	jp c, .none
+	ret nc
 	ldh a, [hT0 + 2]
 	ld e, a
 	ldh a, [hT0 + 3]
@@ -147,12 +148,12 @@ ENDC
 	ld c, SCREEN_H
 	ld a, [hl+]             ; its height
 	call ObjAxis
-	jp c, .none
+	ret nc
 	ld a, [hl+]             ; the sheet's frames
 	ld c, a
 	ldh a, [hT0 + 5]
 	cp c
-	jp nc, .none
+	ret nc                  ; a frame past the sheet's
 	ld e, a
 	ld d, 0
 	ldh a, [hT0 + 4]
@@ -164,8 +165,7 @@ ENDC
 	jr nc, .unflipped
 	inc d
 .unflipped
-	sla e
-	rl d
+	add hl, de              ; two bytes a frame
 	add hl, de
 	ld a, [hl+]
 	ld h, [hl]
@@ -174,10 +174,83 @@ ENDC
 	ld b, a
 ENDM
 
-MACRO OBJ_PUT
-	srl b
-	srl b
+; In: HL = a slot's base, DE = its kind's sheet. Out: carry when the
+; frame's objects do not all fit, which ends the table (the interpreter's
+; stops at the first actor whose objects do not all fit, ldh-interp
+; oam.rs ▸ table). A slot that is free, reserved or killed, an actor not
+; `visible`, one off the screen and a frame past the sheet's add nothing.
+ObjActor:
+	OBJ_SHOWN
+	ldh a, [hOamPtr]
+	ld e, a
+	add b
+	ret c                   ; past a byte: they do not fit
+	cp OAM_BYTES + 1
+	ccf
+	ret c                   ; past the table
+	ldh [hOamPtr], a
+	ld a, b
+	and a
+	jr nz, ObjPut           ; which returns for it
+	ret                     ; carry clear
+
+; In: HL = a frame's objects, B = 4 × their count (not 0), E = the first
+; entry's offset in wOAM, hT0 to hT3 its screen position. Writes them, a Y
+; or X that leaves a byte as 0. Out: carry clear. Clobbers A, BC, DE, HL
+; and hT4.
+;
+; A frame starting on or past the screen's first pixel on both axes, whose
+; objects' coordinates then all fit a byte, adds the position's low bytes
+; and nothing more (29 M an object); any other takes the high bytes along
+; (54 M).
+ObjPut:
 	ld d, HIGH(wOAM)        ; DE = the entry (wOAM is on a page)
+	ldh a, [hT0 + 1]
+	ld c, a
+	ldh a, [hT0 + 3]
+	or c
+	jr nz, .clipped         ; above or left of the screen
+; On the screen from there: x < SCREEN_W and y < SCREEN_H (ObjAxis). Only a
+; sheet reaching far enough needs a further test.
+IF OBJ_REACH_X > 256 - SCREEN_W
+	ldh a, [hT0]
+	cp 256 - OBJ_REACH_X
+	jr nc, .clipped
+ENDC
+IF OBJ_REACH_Y > 256 - SCREEN_H
+	ldh a, [hT0 + 2]
+	cp 256 - OBJ_REACH_Y
+	jr nc, .clipped
+ENDC
+	ld a, e
+	add b
+	ldh [hT0 + 4], a        ; the offset past its last entry
+	ldh a, [hT0 + 2]
+	ld b, a
+	ldh a, [hT0]
+	ld c, a                 ; B = y, C = x
+.whole
+	ld a, [hl+]             ; dy + 16
+	add b
+	ld [de], a
+	inc e
+	ld a, [hl+]             ; dx + 8
+	add c
+	ld [de], a
+	inc e
+	ld a, [hl+]
+	ld [de], a
+	inc e
+	ld a, [hl+]
+	ld [de], a
+	inc e
+	ldh a, [hT0 + 4]
+	cp e
+	jr nz, .whole
+	ret                     ; carry clear, as the equal compare left it
+.clipped
+	srl b
+	srl b
 .object
 	ld a, [hl+]             ; dy + 16
 	ld c, a
@@ -213,32 +286,6 @@ MACRO OBJ_PUT
 	inc e
 	dec b
 	jr nz, .object
-ENDM
-
-; In: HL = a slot's base, DE = its kind's sheet. Out: carry when the
-; frame's objects do not all fit, which ends the table (the interpreter's
-; stops at the first actor whose objects do not all fit, ldh-interp
-; oam.rs ▸ table). A slot that is free, reserved or killed, an actor not
-; `visible`, one off the screen and a frame past the sheet's add nothing.
-ObjActor:
-	OBJ_SHOWN
-	ldh a, [hOamPtr]
-	ld e, a
-	add b
-	jp c, .full
-	cp OAM_BYTES + 1
-	jp nc, .full
-	ldh [hOamPtr], a
-	ld a, b
-	and a
-	ret z
-	OBJ_PUT
-	and a
-	ret
-.full
-	scf
-	ret
-.none
 	and a
 	ret
 
@@ -323,7 +370,7 @@ CycleOrder:
 	ld l, e
 	pop de
 	call ObjCycShown
-	jp c, .next
+	jp nc, .next
 	ld a, [CYC_ROOM]
 	cp b
 	jp c, .next             ; more objects than any tick has room for
@@ -351,7 +398,7 @@ CycleOrder:
 	ld [CYC_TOP], a
 	ld e, a
 .write
-	OBJ_PUT
+	call ObjPut
 .next
 	ld a, [CYC_Q]
 	ld b, a
@@ -442,41 +489,30 @@ CycAddMod:
 	sub c
 	jr .reduce
 
-; ObjActor's frame, for the cycle: carry when the slot adds nothing.
+; ObjActor's frame, for the cycle: carry when the slot shows one.
 ObjCycShown:
 	OBJ_SHOWN
-	and a
-	ret
-.none
 	scf
 	ret
 ENDC
 
-; In: DE = a frame's coordinate on one axis, A = its extent there, C = the
-; screen's. Out: carry clear when some of it shows (DE + A > 0 and DE < C),
-; set when none does.
+; In: DE = a frame's coordinate on one axis, A = its extent there (1 or
+; more), C = the screen's. Out: carry set when some of it shows (DE + A >
+; 0 and DE < C). Clobbers A and D.
 ObjAxis:
-	add e
-	ld b, a
-	ld a, d
-	adc 0
-	bit 7, a
-	jr nz, .off
-	or b
-	jr z, .off
-	ld a, d
-	bit 7, a
-	jr nz, .on
-	and a
-	jr nz, .off
+	inc d
+	jr z, .before           ; DE in -256..-1
+	dec d
+	jr nz, .off             ; 256 or past, or too far before for any extent
 	ld a, e
 	cp c
-	jr nc, .off
-.on
-	and a
+	ret
+.before
+	dec a                   ; DE + A = A + E - 256, above 0 when (A - 1) + E carries
+	add e
 	ret
 .off
-	scf
+	and a
 	ret
 
 ; The table's end: every entry past it hidden. An object at Y = 0 sits

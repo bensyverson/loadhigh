@@ -103,6 +103,9 @@ pub fn constants(a: &mut Asm, p: &Program) -> Result<(), EmitError> {
     a.op(format!("DEF OAM_BYTES EQU {}", u16::from(s.objects) * 4));
     let vram = TILE_BLOCK + u32::from(s.first_tile) * TILE_BYTES;
     a.op(format!("DEF SPRITE_VRAM EQU {}", hex(vram as u16)));
+    let (x, y) = reach(&s.sheets);
+    a.op(format!("DEF OBJ_REACH_X EQU {x}"));
+    a.op(format!("DEF OBJ_REACH_Y EQU {y}"));
     if cycles(p) {
         if p.memory.symbol("wCycle").is_none() {
             return Err(EmitError::Lir("a sprites cycle with no wCycle".into()));
@@ -110,6 +113,21 @@ pub fn constants(a: &mut Asm, p: &Program) -> Result<(), EmitError> {
         a.op("DEF CYCLE EQU 1");
     }
     Ok(())
+}
+
+/// The largest X and Y byte any object holds before a position is added,
+/// flipped frames included: how far past the screen an entry's sum can go.
+fn reach(sheets: &[Sheet]) -> (u16, u16) {
+    let objects = || {
+        sheets
+            .iter()
+            .flat_map(|sheet| sheet.frames.iter().flatten().map(move |o| (sheet.width, o)))
+    };
+    let x = objects()
+        .map(|(width, o)| o.dx.max(width.saturating_sub(OBJECT_WIDTH + o.dx)) + OAM_X)
+        .max();
+    let y = objects().map(|(_, o)| o.dy + OAM_Y).max();
+    (x.unwrap_or(0), y.unwrap_or(0))
 }
 
 /// One frame's objects as OAM bytes, flipped for a flipped actor (the

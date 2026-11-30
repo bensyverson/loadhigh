@@ -115,6 +115,7 @@ pub use error::{
 };
 pub use exec::STEPS_PER_TICK;
 pub use frame::Framebuffer;
+pub use oam::Object;
 pub use raster::Bands;
 pub use rom_reads::rom_refusal;
 pub use screen::Cell;
@@ -381,6 +382,12 @@ impl<'a> Interp<'a> {
             .iter()
             .map(|o| (o.x, o.y))
             .collect()
+    }
+
+    /// [`Interp::object_positions`]'s table with each entry's tile data and
+    /// flips, all a ROM's shadow OAM and tile memory show of an object.
+    pub fn objects<'s>(&'s self, art: &'s Art) -> Vec<Object<'s>> {
+        oam::table(&self.model, &self.world, art)
     }
 
     /// The run's warnings so far, 08's W- diagnostics, each site's once,

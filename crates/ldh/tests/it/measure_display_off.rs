@@ -488,8 +488,9 @@ fn measure_of_the_platformer_reports_its_gameplay_worst() {
     // dead register, and its dead store goes. Then leaf waj8Ce's first
     // pointer argument in HL (-19, ldh-gb hlargs.rs): the caller's stores
     // into the callee's first pointer slot go, the callee spills HL there at
-    // entry and serves its first prologue from HL.
-    assert_eq!(level["display_off"][0]["m"], 16_648, "{out}");
+    // entry and serves its first prologue from HL. Then leaf RI4cLy's cheaper
+    // object table (-219, ldh-gb sprites.asm).
+    assert_eq!(level["display_off"][0]["m"], 16_429, "{out}");
     assert_eq!(level["ticks"], 19, "{out}");
     assert_ne!(level["worst"]["tick"], 0, "{out}");
     assert!(
@@ -531,6 +532,9 @@ fn measure_of_the_platformer_reports_its_gameplay_worst() {
 /// moved them to 12,254 and 16,667. Leaf waj8Ce's first pointer argument in
 /// HL (hlargs.rs: the caller's stores into the callee's first pointer slot
 /// go, the callee spills HL there at entry) moved them to 12,227 and 16,648.
+/// Leaf RI4cLy's cheaper object table (ldh-gb sprites.asm: the hero and the
+/// walkers placed with the position held in registers) moved them to 12,008
+/// and 16,429, 219 M each.
 #[test]
 fn measure_prints_a_display_off_tick_under_its_scene() {
     let Some(bin) = gbcli() else {
@@ -558,8 +562,8 @@ fn measure_prints_a_display_off_tick_under_its_scene() {
     assert_eq!(
         out,
         "measured fixtures/programs/plat.ldh on dmg: 4 logic ticks, frame 17,556 M-cycles
-scene Level: worst tick 1, 12,227 M-cycles (69.6%), of 3 ticks
-  display-off tick 0: 16,648 M-cycles (94.8%), exempt
+scene Level: worst tick 1, 12,008 M-cycles (68.4%), of 3 ticks
+  display-off tick 0: 16,429 M-cycles (93.6%), exempt
 scene GameOver: not reached
 "
     );
