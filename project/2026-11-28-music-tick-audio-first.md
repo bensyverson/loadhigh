@@ -1,5 +1,7 @@
 # The music app's tick, audio first (leaf aa7qmm)
 
+> **Correction (2026-11-30, leaf `RI4cLy`):** a 32 × 32 sprite is 8 objects (4 columns of 8 × 16), not 16 as this note says.
+
 Base `87b3b163`, 2026-11-28. The playtest note is
 [2026-11-28-music-app-playtest-2.md](2026-11-28-music-app-playtest-2.md) ▸ 1; this is what the
 first leaf built, what it measured, and the one cost it did not reach.

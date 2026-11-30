@@ -430,8 +430,7 @@ actor Drums 32x32 sprite drums {
 // A number becomes a part's variant with `as`, kept below the part's count with `min` as the
 // `match`es' last arms did; the kernel's Trick and a row's accessories are different enums.
 proc wear(i: u8) {                           // row i shows who plays it and the flair of the pattern heard: an untouched pattern wears what it plays
-  var pt = piece.patterns[0].parts[0]        // two steps, as in `refresh_start`
-  pt = piece.patterns[source].parts[i & 3]
+  var pt = piece.patterns[source].parts[i & 3]
   let who = piece.lineup[i & 3]
   landing = true                             // its parts may stream: the picture yields until they have
   match i & 3 {

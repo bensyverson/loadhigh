@@ -69,6 +69,11 @@ impl Lower<'_> {
         inclusive: bool,
         body: &ast::Block,
     ) -> Result<(), LowerError> {
+        // A loop that only copies a constant's elements is no loop
+        // (block_copies.rs).
+        if self.block_copy(o, binder, (from, to), inclusive, body)? {
+            return Ok(());
+        }
         let ty = crate::expr::scalar(&from.ty)
             .filter(|t| !t.fixed() && *t != ldh_tables::Scalar::Bool)
             .ok_or_else(|| self.range_refusal(from, o))?;

@@ -1,5 +1,7 @@
 # The music app's tick cost, and what a step is on the ROM (leaf dxb8Ne)
 
+> **Correction (2026-11-30, leaf `RI4cLy`):** a 32 × 32 sprite is 8 objects (4 columns of 8 × 16), not 16 as this note says.
+
 Base commit b4785699. Found by bandview2: `ldh measure` reports every tick of the music app over the
 17,556 M-cycle frame (W-TICK-OVERRAN), so the ROM's tick is two frames and the band plays at half
 the interpreter's tempo.

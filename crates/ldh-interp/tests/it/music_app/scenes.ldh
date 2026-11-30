@@ -253,8 +253,7 @@ scene Chooser {
 let HATS: u8[4] = [3, 3, 4, 2]               // each row's hats: its part's variants
 
 proc flair(forward: bool) {                  // the focused row's next or previous choice: its hat or trick
-  var pt = piece.patterns[0].parts[0]        // two steps, as in `refresh_start`
-  pt = piece.patterns[source].parts[pick & 3]   // what is heard, which a pattern nobody changed shares
+  var pt = piece.patterns[source].parts[pick & 3]   // what is heard, which a pattern nobody changed shares
   if focus == 0 {
     var next: u8 = 0
     if forward { next = (pt.timbre + 1) % HATS[pick & 3] } else { next = (pt.timbre + HATS[pick & 3] - 1) % HATS[pick & 3] }

@@ -97,6 +97,10 @@ macro_rules! visit {
                             f(index);
                             f(src);
                         }
+                        Op::CopyTable { from, to, .. } => {
+                            f(from);
+                            f(to);
+                        }
                         Op::BandStore { line, src, .. } => {
                             f(line);
                             f(src);

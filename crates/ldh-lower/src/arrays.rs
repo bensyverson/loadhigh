@@ -303,6 +303,8 @@ pub(crate) fn number_tables(
                         ..
                     } => (Held::Global(*g), g),
                     Op::TableAddr { table, .. } => (Held::of_key(p, *table), table),
+                    // A block copy's source is a top-level `let`.
+                    Op::CopyTable { table, .. } => (Held::Global(*table), table),
                     _ => continue,
                 };
                 number(key, n)?;
@@ -358,7 +360,8 @@ pub(crate) fn move_tables(code: &mut crate::code::ScriptCode, first: usize) {
                 array: ArrayAt::Rom(k),
                 ..
             }
-            | Op::TableAddr { table: k, .. } = op
+            | Op::TableAddr { table: k, .. }
+            | Op::CopyTable { table: k, .. } = op
             {
                 *k += first;
             }

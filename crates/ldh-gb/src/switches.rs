@@ -1,11 +1,12 @@
 //! The bank switches a banked game's ROM makes, as `ldh budget` reports
 //! them (06 ▸ Banking: bank switching cost per call site): each scene
 //! start's switch, each call of a routine through its trampoline, each
-//! constant table read through `FarRead`, and each map read that switches
-//! the map's bank (patterns.md Errata 170), found in the assembly the
-//! ROM was built from, with the cycles the switching code costs. The
-//! cycles are counted from its instructions' timings, not measured: `ldh
-//! measure` is the measured figure.
+//! constant table read through `FarRead`, each block of one copied through
+//! `FarCopy` (patterns.md Errata 466), and each map read that switches the
+//! map's bank (patterns.md Errata 170), found in the assembly the ROM was
+//! built from, with the cycles the switching code costs. The cycles are
+//! counted from its instructions' timings, not measured: `ldh measure` is
+//! the measured figure.
 
 use ldh_ir::lir::Program;
 
@@ -30,6 +31,15 @@ pub const FAR_READ_BYTE_M: u32 = 12;
 
 /// M-cycles an unbanked table read spends a byte: `ld a, [hl+]`.
 pub const NEAR_READ_BYTE_M: u32 = 2;
+
+/// M-cycles a block copy through `FarCopy` costs past the same copy
+/// unbanked: the caller's `ld a, BANK(..)` and `call`, and `FarCopy`'s
+/// switch and restore (patterns.md Errata 466).
+pub const FAR_COPY_M: u32 = 49;
+
+/// M-cycles a block copy spends a byte, banked or not: `ld a, [hl+]`,
+/// `ld [de], a`, `inc de`, `dec c`, `jr nz`.
+pub const FAR_COPY_BYTE_M: u32 = 10;
 
 /// M-cycles a map routine's switch adds to its read (maps.asm ▸
 /// MAP_IN_BANK, patterns.md Errata 168): the handle kept, the caller's
@@ -74,6 +84,8 @@ pub enum Switch {
     Trampoline { routine: String },
     /// A constant table read of `bytes` through `FarRead`.
     FarRead { bytes: u8 },
+    /// A block of `bytes` of a constant table copied through `FarCopy`.
+    FarCopy { bytes: u16 },
     /// A call of map routine `routine`, which switches the map's bank in
     /// around its read of the map's rows and cells (maps.asm ▸
     /// MAP_IN_BANK; the streamer's StreamGather).
@@ -91,6 +103,7 @@ impl Switch {
             Switch::SceneStart { .. } => SCENE_BANK_M,
             Switch::Trampoline { .. } => TRAMPOLINE_M,
             Switch::FarRead { bytes } => FAR_READ_M + u32::from(*bytes) * FAR_READ_BYTE_M,
+            Switch::FarCopy { bytes } => FAR_COPY_M + u32::from(*bytes) * FAR_COPY_BYTE_M,
             Switch::MapRead { routine } if routine == "StreamGather" => MAP_STREAM_M,
             Switch::MapRead { .. } => MAP_READ_M,
             Switch::MapInline => MAP_INLINE_M,
@@ -98,11 +111,12 @@ impl Switch {
     }
 
     /// M-cycles one pass costs beyond the same code unbanked: all of a
-    /// scene start's switch and a trampoline, and a far read less the
-    /// direct read's bytes.
+    /// scene start's switch and a trampoline, a far read less the direct
+    /// read's bytes, and a far copy less the copy itself.
     pub fn over_m(&self) -> u32 {
         match self {
             Switch::FarRead { bytes } => self.cost_m() - u32::from(*bytes) * NEAR_READ_BYTE_M,
+            Switch::FarCopy { .. } => FAR_COPY_M,
             _ => self.cost_m(),
         }
     }
@@ -122,9 +136,11 @@ pub struct SwitchSite {
 pub fn switch_sites(p: &Program, asm: &str) -> Vec<SwitchSite> {
     let mut out: Vec<SwitchSite> = Vec::new();
     let mut section = String::new();
-    // The `SceneStart_<s>` label the lines follow, and the last `ld b, n`.
+    // The `SceneStart_<s>` label the lines follow, the last `ld b, n`, and
+    // the last `ld bc, $n`.
     let mut scene: Option<usize> = None;
     let mut width: Option<u8> = None;
+    let mut count: Option<u16> = None;
     // Map reads switch only in a banked game, which embeds banks.asm.
     let banked = asm.contains("\nhCurBank::");
     for line in asm.lines() {
@@ -142,6 +158,10 @@ pub fn switch_sites(p: &Program, asm: &str) -> Vec<SwitchSite> {
         let op = line.split(';').next().unwrap_or_default().trim();
         if let Some(n) = op.strip_prefix("ld b, ") {
             width = n.parse().ok();
+            continue;
+        }
+        if let Some(n) = op.strip_prefix("ld bc, $") {
+            count = u16::from_str_radix(n, 16).ok();
             continue;
         }
         let switch = if banked && op.starts_with("ld a, BANK(MapRows") {
@@ -162,6 +182,10 @@ pub fn switch_sites(p: &Program, asm: &str) -> Vec<SwitchSite> {
         } else if let Some(target) = called(op) {
             if target == "FarRead" {
                 width.map(|bytes| Switch::FarRead { bytes })
+            } else if target == "FarCopy" {
+                count.map(|counter| Switch::FarCopy {
+                    bytes: crate::block_copy::bytes_of(counter),
+                })
             } else {
                 target
                     .strip_prefix("Far")

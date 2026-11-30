@@ -534,7 +534,8 @@ impl Lower<'_> {
     }
 
     /// `dst = value`, a leaf at a time; a scalar computed straight into
-    /// its slot.
+    /// its slot, and a value below a computed index copied from where it
+    /// lies (computed_copies.rs). `dst` is a place `value` cannot name.
     pub(crate) fn copy_into(
         &mut self,
         o: &Origin,
@@ -548,7 +549,10 @@ impl Lower<'_> {
         }
         let src = match user_call(value) {
             Some(c) => self.call_ret(o, c)?,
-            None => self.parts(value)?,
+            None => match self.computed_in_place(value)? {
+                Some(src) => src,
+                None => self.parts(value)?,
+            },
         };
         // A value whose leaves hold a wide text's run cannot fit a
         // narrower place, a routine's local or its `ret`: refuse it rather

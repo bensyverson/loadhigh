@@ -352,6 +352,11 @@ fn switches_text(out: &mut String, f: &Found) {
                 s.section,
                 s.switch.over_m()
             ),
+            ldh_gb::Switch::FarCopy { bytes } => format!(
+                "{}: far copy of {bytes} bytes: {sites}, {cost} M each ({} M over an unbanked copy)",
+                s.section,
+                s.switch.over_m()
+            ),
             ldh_gb::Switch::MapRead { routine } => format!(
                 "{}: call of {routine}, switching the map's bank around its read: {sites}, {cost} M each over an unbanked read",
                 s.section
@@ -447,7 +452,7 @@ struct SwitchRow<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     target: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    bytes: Option<u8>,
+    bytes: Option<u16>,
     sites: u32,
     cost_m: u32,
     over_m: u32,
@@ -514,7 +519,8 @@ fn switch_json(s: &SwitchSite) -> SwitchRow<'_> {
     let (kind, target, bytes) = match &s.switch {
         ldh_gb::Switch::SceneStart { scene } => ("scene-start", Some(scene.as_str()), None),
         ldh_gb::Switch::Trampoline { routine } => ("trampoline", Some(routine.as_str()), None),
-        ldh_gb::Switch::FarRead { bytes } => ("far-read", None, Some(*bytes)),
+        ldh_gb::Switch::FarRead { bytes } => ("far-read", None, Some(u16::from(*bytes))),
+        ldh_gb::Switch::FarCopy { bytes } => ("far-copy", None, Some(*bytes)),
         ldh_gb::Switch::MapRead { routine } => ("map-read", Some(routine.as_str()), None),
         ldh_gb::Switch::MapInline => ("map-inline", None, None),
     };

@@ -381,6 +381,16 @@ pub enum Op {
         index: Operand,
         src: Operand,
     },
+    /// A block copy (patterns.md Errata 466): `bytes` bytes of constant
+    /// table `table`, from its byte `from`, to the work RAM from address
+    /// `to`; `from` and `to` are `u16`s, each a `Tmp`, an `Abs` or a
+    /// constant. A banked game switches the table's bank in once.
+    CopyTable {
+        table: usize,
+        from: Operand,
+        to: Operand,
+        bytes: u16,
+    },
     /// A raster band's value `src` (a `u8`) for screen line `line` (a
     /// `u8`), into the page of `axis` that is not shown (04 §7 ▸ Raster
     /// bands; ldh-gb raster.asm).

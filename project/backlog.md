@@ -136,7 +136,6 @@ What: the proposal in `project/2026-11-09-palette-animation-proposal.md` (leaf `
 
 What: a canvas of 20 × 18 tiles, the whole screen. Why parked: that is 360 tiles and the background reaches 256 tile slots at a time, so it needs the tile-data area switched partway down the frame, a raster effect the canvas design does not include (`project/design/05-kernel-draw.md` ▸ The limits, DG-4). What would un-park it: a program that needs more than 256 canvas and background tiles on screen at once, such as a full-screen wireframe view.
 
-
 ## 2026-11-10 — Hexadecimal in a text template (`{n:x}`, `{n:02x}`)
 
 Open question 76 asked for hex formats in templates because the first music example was a hex tracker. Ben ruled the tracker out (rulings ▸ Thirty-fourth round 10) and no other designed program shows a byte in hex, so the question was withdrawn. A 16-row table of digit texts works today. **Un-park when** a program in the design has to show hex: a level editor, a memory viewer, a debug overlay.
@@ -387,7 +386,6 @@ At least 64x52 cells (3,328 bytes of shadow) builds; the bound depends on the pr
 
 rv267 F2: `var cur: ts.Map = r` with `settile(cur, ...)` is refused when another `ram` map of the same tileset exists that no scene shows or names, because the lowering's `no_shadow_reach` (run_scenes.rs) reasons by tileset type, not by what can flow into the handle. A clean refusal, and fewer refusals than before b969864f. Parked: no real program has an unused same-tileset `ram` map. What would un-park it: one does; then track what can flow into the handle. Red probe, ignored: rv267_unmentioned_unshown_ram_map_does_not_refuse_a_handle (ldh-oracle rv267_probes.rs).
 
-
 ## 2026-11-24 — D-FONT-MISSING-GLYPH does not judge the built-in font
 
 What: a literal in the built-in game font (ldh-std's `font`, 09 Revision 1750) that uses a character it lacks (anything past ASCII 32 to 126, ▼ and ▶: `é`, `♥`, kana) draws blank on both executors, and `ldh check` says nothing; only `ldh run --shot` warns. D-FONT-MISSING-GLYPH (crates/ldh-check/src/font_glyphs.rs) judges declared fonts against their converted art, and its message and remedy name a `.yaff` file and `gbcli font import`. Judging the built-in font needs `Drawn` to carry a font that is none, a wording for it in 08's row and the catalog (both are byte-tied), and `ldh_std::font::has` as the lookup. Why it is parked: it is a checker rule with a new message, wider than the leaf that shipped the font, and nothing real meets it yet (the shipped games that draw non-ASCII declare a font). Un-park when a game with no `font:` draws an accented letter and the author sees blank cells.
@@ -423,3 +421,7 @@ What: a way to copy tiles from a `tiles` resource into a background tile slot th
 ## 2026-11-30 — Reusing the object table for an unchanged sprite
 
 What: ldh-gb sprites.asm skips writing an actor's entries when its position (less the camera), frame, flip and place in the table are all last tick's, since wOAM keeps its bytes between ticks. Why parked: after leaf `RI4cLy` it would save about 350 M-cycles of a still 32x32 portrait's 447 and cost 40 to 70 M on every moving actor of every game (a moving one-object sprite 16% to 29% slower), with about 7 bytes of work RAM a drawable slot and invalidation on absence, scene start and camera, and nothing for cycled scenes (estimates by instruction count, [2026-11-30-object-table-cost.md](2026-11-30-object-table-cost.md)). What would un-park it: a game whose frame is lost to large sprites that mostly stand still, the music app's Stage being the candidate; then opt a kind in rather than test every actor.
+
+## 2026-11-30 — Copies left staged or unrolled after leaves `eG1xAn` and `2xlkxd`
+
+What: three copy shapes keep their old cost. (1) A computed-index record passed to a task, or built into a record construction or a spawn's field arguments, is still staged through temporaries (WRAM spill past eight bytes). (2) A loop whose bounds are read at run time, or that copies a constant 2D array's row or a record array element by element, is not a `CopyTable` (patterns.md Errata 466). (3) A whole-value copy of a constant (`buf = TABLE`) is immediate stores, 5 bytes of code and 6 M-cycles a byte; a block copy would be smaller and slower. Why parked: no game has asked. Un-parks it: a game that spills or overflows on (1), pays measurable M-cycles on (2), or overflows a bank on (3).

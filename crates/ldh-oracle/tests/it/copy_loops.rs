@@ -91,6 +91,7 @@ fn records(fields: usize) -> String {
         format!("R({})", args.join(", "))
     };
     let last = &names[fields - 1];
+    let seventh = &names[6.min(fields - 1)];
     format!(
         "game CopyLoopRecords {{ target: dmg, edition: 1 }}
 record R {{ {} }}
@@ -102,7 +103,7 @@ scene S {{
       party[i].f0 +%= 1
       party[i].{last} +%= 2
       wait 1
-      seen = m.f0 as u16 + m.f1 as u16 * 2 + m.{last} as u16 * 3 + m.f6 as u16 * 5
+      seen = m.f0 as u16 + m.f1 as u16 * 2 + m.{last} as u16 * 3 + m.{seventh} as u16 * 5
     }}
   }}
 }}
@@ -118,28 +119,26 @@ start S
 #[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
 fn prerelease_a_record_read_through_a_pointer_loops_from_three_bytes() {
     // Each walk first copies the array into its snapshot: 2 × 24 bytes, a
-    // loop. Then 24 fields: 18 bytes past the temporaries, read through
-    // the pointer into the spill area, and 18 absolute bytes from there
-    // into storage, a loop each.
+    // loop. Then each item, read through the pointer straight into storage
+    // (patterns.md Errata 465), a loop.
     let code = section(
         &lowered("copyloop-r24", &records(24)).expect("emits").1,
         "S.main",
     );
-    assert_eq!(loops(&code), 3, "{code}");
-    // 9 fields: the 18-byte snapshot and 3 bytes through the pointer loop;
-    // their 3 absolute bytes into storage stay inline.
-    let code = section(
-        &lowered("copyloop-r9", &records(9)).expect("emits").1,
-        "S.main",
-    );
     assert_eq!(loops(&code), 2, "{code}");
-    // 8 fields: the 16-byte snapshot loops; 2 bytes through the pointer
-    // stay inline.
+    // 3 fields: the 6-byte snapshot stays inline, and 3 bytes through the
+    // pointer loop.
     let code = section(
-        &lowered("copyloop-r8", &records(8)).expect("emits").1,
+        &lowered("copyloop-r3", &records(3)).expect("emits").1,
         "S.main",
     );
     assert_eq!(loops(&code), 1, "{code}");
+    // 2 fields: 2 bytes through the pointer stay inline.
+    let code = section(
+        &lowered("copyloop-r2", &records(2)).expect("emits").1,
+        "S.main",
+    );
+    assert_eq!(loops(&code), 0, "{code}");
 }
 
 #[test]

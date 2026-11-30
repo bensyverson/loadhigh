@@ -154,8 +154,7 @@ proc mark_all(i: u8) {
 }
 
 proc refresh_start(i: u8) {                  // creature i's notes and rest as drawn, from the pattern heard: begun here, a few steps a tick by `refresh_run`
-  var pt = piece.patterns[0].parts[0]        // two steps: a declaration from a computed index copies through spilled temporaries, 27 bytes of WRAM
-  pt = piece.patterns[source].parts[i]
+  var pt = piece.patterns[source].parts[i]
   let redo = rs[i] != pt.resting
   rs[i] = pt.resting
   r_any = redo
@@ -182,8 +181,7 @@ proc refresh_start(i: u8) {                  // creature i's notes and rest as d
 
 proc refresh_run(n: u8) {                    // up to n steps of the creature in progress
   let i = rf
-  var pt = piece.patterns[0].parts[0]        // two steps, as in `refresh_start`
-  pt = piece.patterns[source].parts[i]
+  var pt = piece.patterns[source].parts[i]
   let b = i << 4
   var k = rk
   let to = min(k + n, 16)

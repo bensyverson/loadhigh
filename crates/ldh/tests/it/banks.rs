@@ -14,7 +14,9 @@ fn scratch(name: &str) -> PathBuf {
         .join("banks")
         .join(name);
     let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).unwrap();
+    // A session store of its own: without one gbcli walks up and finds an
+    // enclosing checkout's.
+    fs::create_dir_all(dir.join(".gbcli")).unwrap();
     dir
 }
 

@@ -454,6 +454,12 @@ fn op(a: &mut Asm, cx: &ScriptCx<'_>, op: &Op) -> Result<(), EmitError> {
         Op::Addr { dst, of } => crate::calls::addr(a, *dst, of)?,
         Op::LoadAt { dst, array, index } => crate::arrays::load(a, dst, *array, index)?,
         Op::StoreAt { array, index, src } => crate::arrays::store(a, *array, index, src)?,
+        Op::CopyTable {
+            table,
+            from,
+            to,
+            bytes,
+        } => crate::block_copy::copy(a, *table, from, to, *bytes)?,
         Op::BandStore { axis, line, src } => crate::raster::store(a, cx.p, *axis, line, src)?,
         Op::Shift { dst, left, n } => crate::arith::shift(a, dst, *left, *n)?,
         Op::ShiftBy { dst, left, count } => crate::arith::shift_by(a, dst, *left, count)?,

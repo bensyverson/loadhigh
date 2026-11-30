@@ -60,6 +60,8 @@ impl Private {
                         ..
                     }
                     | Op::StoreAt { array: a, .. } => exposed.push(*a),
+                    // A block copy writes through the address `to` holds.
+                    Op::CopyTable { to, .. } => exposed.extend(address_constant(to)),
                     Op::RingPush { ring } | Op::RingPop { ring, .. } => {
                         exposed.push(ring.head);
                         exposed.push(ring.items);
@@ -297,6 +299,7 @@ pub fn reads(op: &Op) -> Vec<&Operand> {
         Op::PartSet { value, .. } => v.push(value),
         Op::LoadAt { index, .. } | Op::SlotOf { index, .. } => v.push(index),
         Op::StoreAt { index, src, .. } => v.extend([index, src]),
+        Op::CopyTable { from, to, .. } => v.extend([from, to]),
         Op::BandStore { line, src, .. } => v.extend([line, src]),
         Op::RandSpan { lo, hi, .. } => v.extend([lo, hi]),
         Op::TextWaitFormat { pieces, .. } => {
@@ -405,6 +408,11 @@ pub fn reads_mut(op: &mut Op, f: &mut dyn FnMut(&mut Operand, Slot)) {
         Op::StoreAt { index, src, .. } => {
             f(index, Slot::Other);
             f(src, Slot::Other);
+        }
+        // block_copy.rs loads each a byte at a time, constants included.
+        Op::CopyTable { from, to, .. } => {
+            f(from, Slot::Source);
+            f(to, Slot::Source);
         }
         // raster.rs loads each through `A` alone, as StoreAt does.
         Op::BandStore { line, src, .. } => {

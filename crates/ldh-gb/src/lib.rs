@@ -27,6 +27,7 @@ mod asm;
 mod bank_plan;
 mod banks;
 mod bg_pal;
+mod block_copy;
 mod budget;
 mod calls;
 mod camera;
@@ -118,8 +119,8 @@ pub use rom0::{
     rom_bytes_used, rom0_overflow, rom0_size,
 };
 pub use switches::{
-    FAR_READ_BYTE_M, FAR_READ_M, MAP_INLINE_M, MAP_READ_M, MAP_STREAM_M, NEAR_READ_BYTE_M,
-    SCENE_BANK_M, Switch, SwitchSite, TRAMPOLINE_M, switch_sites,
+    FAR_COPY_BYTE_M, FAR_COPY_M, FAR_READ_BYTE_M, FAR_READ_M, MAP_INLINE_M, MAP_READ_M,
+    MAP_STREAM_M, NEAR_READ_BYTE_M, SCENE_BANK_M, Switch, SwitchSite, TRAMPOLINE_M, switch_sites,
 };
 pub use wram::{WramSymbol, WramSymbols, wram_symbols};
 
@@ -485,6 +486,9 @@ fn emit_from(
     }
     if a.bank.banked() {
         embed(&mut a, banks::BANKS);
+        if block_copy::any(p) {
+            embed(&mut a, block_copy::FARCOPY);
+        }
         banks::trampolines(&mut a, p, &file);
     }
     let start = a.text.len();

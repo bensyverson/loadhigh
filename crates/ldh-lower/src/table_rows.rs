@@ -170,15 +170,46 @@ impl Lower<'_> {
     ) -> Result<Vec<Operand>, LowerError> {
         let ty = table_type(self.m.p, t);
         let record = ast::Type::Record(self.m.p.tables[t.index()].record);
-        let root = ast::Expr {
-            ty: ty.clone(),
-            origin: row.origin,
-            kind: ExprKind::Name(Name::Table(t)),
-        };
-        let mut segs = vec![Seg::Index(&ty, row)];
-        if let Some(f) = field {
-            segs.push(Seg::Field(&record, f));
-        }
+        let (root, segs) = row_chain(t, &ty, &record, row, field);
         self.chain_value(&root, &segs, None, o)
     }
+
+    /// [`Self::row_parts`]'s leaves where they lie, where the row is
+    /// computed (computed_copies.rs); None for a constant one.
+    pub(crate) fn row_in_place(
+        &mut self,
+        t: TableId,
+        row: &ast::Expr,
+        field: Option<FieldIx>,
+        o: &Origin,
+    ) -> Result<Option<Vec<Operand>>, LowerError> {
+        let ty = table_type(self.m.p, t);
+        let record = ast::Type::Record(self.m.p.tables[t.index()].record);
+        let (root, segs) = row_chain(t, &ty, &record, row, field);
+        if !self.computed(&segs) {
+            return Ok(None);
+        }
+        self.chain_in_place(&root, &segs, o).map(Some)
+    }
+}
+
+/// Row `row` of table `t` (of type `ty`, its rows `record`), or its field
+/// `field`, as a chain below the table.
+fn row_chain<'e>(
+    t: TableId,
+    ty: &'e ast::Type,
+    record: &'e ast::Type,
+    row: &'e ast::Expr,
+    field: Option<FieldIx>,
+) -> (ast::Expr, Vec<Seg<'e>>) {
+    let root = ast::Expr {
+        ty: ty.clone(),
+        origin: row.origin,
+        kind: ExprKind::Name(Name::Table(t)),
+    };
+    let mut segs = vec![Seg::Index(ty, row)];
+    if let Some(f) = field {
+        segs.push(Seg::Field(record, f));
+    }
+    (root, segs)
 }

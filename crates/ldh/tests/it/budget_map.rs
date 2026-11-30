@@ -7,8 +7,9 @@
 use std::collections::BTreeMap;
 
 use ldh_gb::{
-    BudgetClass, ClassBytes, FAR_READ_BYTE_M, FAR_READ_M, NEAR_READ_BYTE_M, Place, SCENE_BANK_M,
-    Switch, TRAMPOLINE_M, Unit, budget_class, map_use, switch_sites,
+    BudgetClass, ClassBytes, FAR_COPY_BYTE_M, FAR_COPY_M, FAR_READ_BYTE_M, FAR_READ_M,
+    NEAR_READ_BYTE_M, Place, SCENE_BANK_M, Switch, TRAMPOLINE_M, Unit, budget_class, map_use,
+    switch_sites,
 };
 
 /// A map of two ROM banks, both RAM kinds, a union and a zero-size
@@ -285,8 +286,10 @@ fn timing(op: &str) -> u32 {
         "push af" => 4,
         "pop af" => 3,
         "ret" => 4,
-        "inc c" | "dec b" | "ld c, a" | "ld a, c" => 1,
-        "ld a, [hl+]" | "ldh [c], a" => 2,
+        "inc c" | "dec b" | "dec c" | "ld c, a" | "ld a, c" | "ld b, a" | "ld a, b" => 1,
+        "ld a, [hl+]" | "ldh [c], a" | "ld [de], a" | "inc de" => 2,
+        "push bc" => 4,
+        "pop bc" => 3,
         _ if op.starts_with("ldh a, [") || op.starts_with("ldh [") => 3,
         _ if op.starts_with("ld [") => 4,
         _ if first == "call" => 6,
@@ -356,6 +359,70 @@ fn the_cycle_figures_are_counted_from_the_switching_code() {
     assert_eq!(per_byte_loop + 3, FAR_READ_BYTE_M);
     // Unbanked, a byte is one `ld a, [hl+]` (or `ld a, [hl]`).
     assert_eq!(timing("ld a, [hl+]"), NEAR_READ_BYTE_M);
+}
+
+const COPYING: &str = r"game Copying { target: dmg, edition: 1 }
+let LONG: u8[600] = [for i in 0..600: (i % 251) as u8]
+var long: u8[600]
+var some: u8[600]
+scene One {
+  loop {
+    for i in 0..600 { long[i] = LONG[i] }
+    for i in 0..256 { some[i] = LONG[i] }
+    yield
+  }
+}
+start One
+";
+
+/// A banked block copy is a switch site of its own, with its bytes, and
+/// its figures are the instructions' own: `FarCopy` and its caller's
+/// `ld a, BANK(..)` and `call`, then 10 M a byte, which the unbanked loop
+/// costs too.
+#[test]
+fn a_banked_block_copy_is_listed_and_costed_from_its_code() {
+    let parses = vec![ldh_syntax::check("copying.ldh", COPYING)];
+    let checked = ldh_check::check(&parses);
+    let lir = ldh_lower::lower(&checked).expect("COPYING lowers");
+    let plan = ldh_gb::BankPlan {
+        scene_banks: vec![2],
+        places: BTreeMap::from([
+            (Unit::Script(0), Place::Bank(2)),
+            (Unit::Table(0), Place::Bank(3)),
+        ]),
+        used: Vec::new(),
+    };
+    let asm = ldh_gb::emit_banked(&lir, &plan).expect("banked assembly");
+    let sites = switch_sites(&lir, &asm);
+    let copies: Vec<u16> = sites
+        .iter()
+        .filter_map(|s| match s.switch {
+            Switch::FarCopy { bytes } => Some(bytes),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(copies, [600, 256], "{sites:#?}");
+    let copy = Switch::FarCopy { bytes: 600 };
+    assert_eq!(copy.cost_m(), FAR_COPY_M + 600 * FAR_COPY_BYTE_M);
+    assert_eq!(copy.over_m(), FAR_COPY_M);
+
+    let far: Vec<&str> = body(include_str!("../../../ldh-gb/src/farcopy.asm"), "FarCopy::");
+    let at = far.iter().position(|op| *op == "ld a, [hl+]").unwrap();
+    let end = far.iter().position(|op| op.starts_with("jr nz")).unwrap();
+    let a_byte: u32 = far[at..=end].iter().map(|op| timing(op)).sum();
+    assert_eq!(a_byte, FAR_COPY_BYTE_M);
+    // The rest once, `dec b` / `jr nz` ending it with a fall through.
+    let rest: u32 = far[..at]
+        .iter()
+        .chain(&far[end + 1..])
+        .map(|op| match *op {
+            "jr nz, .byte" => 2,
+            op => timing(op),
+        })
+        .sum();
+    // The caller: `ld a, BANK(..)` and `call FarCopy`; the last pass of
+    // the inner loop falls through.
+    assert_eq!(2 + 6 + rest - 1, FAR_COPY_M);
 }
 
 #[test]

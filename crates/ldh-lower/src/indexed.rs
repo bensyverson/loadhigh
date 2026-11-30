@@ -315,7 +315,12 @@ impl Lower<'_> {
 
     /// `index` (one byte, unsigned, or a `u16`) × `stride` as a `u16`
     /// temporary, by shifts and sums.
-    fn scaled(&mut self, index: Operand, stride: u16, o: &Origin) -> Result<Operand, LowerError> {
+    pub(crate) fn scaled(
+        &mut self,
+        index: Operand,
+        stride: u16,
+        o: &Origin,
+    ) -> Result<Operand, LowerError> {
         let t = self.temp_of(Scalar::U16, o)?;
         let (dst, src) = (t.clone(), index);
         self.op(

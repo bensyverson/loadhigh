@@ -52,7 +52,8 @@ fn tables_read(blocks: &[Block], out: &mut BTreeSet<usize>) {
         if let Op::LoadAt {
             array: ArrayAt::Rom(n),
             ..
-        } = op
+        }
+        | Op::CopyTable { table: n, .. } = op
         {
             out.insert(*n);
         }

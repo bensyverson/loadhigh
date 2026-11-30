@@ -93,3 +93,47 @@ fn a_banked_games_driver_shares_its_songs_bank_and_agrees() {
     assert_eq!(code, Some(0), "{out}");
     assert!(out.contains("1 pass"), "{out}");
 }
+
+/// A game past ROM0 and bank 1 whose ticks are mostly long block copies of
+/// a constant (patterns.md Errata 466) while a song plays, so its driver,
+/// which maps the song's bank, interrupts them.
+fn banked_copy_game() -> String {
+    let mut s = String::from("game G { target: dmg, edition: 1 }\nsong tune\n");
+    for t in 0..34 {
+        let values: Vec<String> = (0..256u32)
+            .map(|k| ((t * 7_919 + k * 104_729 + 13) % 1_000_000_007).to_string())
+            .collect();
+        s.push_str(&format!("let T{t}: u32[256] = [{}]\n", values.join(", ")));
+    }
+    s.push_str("let LONG: u8[900] = [for i in 0..900: (i % 251) as u8]\n");
+    s.push_str("var long: u8[600]\nvar i: u16 = 0\nvar g: u32 = 0\nvar sum: u16 = 0\n");
+    s.push_str("scene One {\n  music tune\n  loop {\n");
+    for t in 0..34 {
+        s.push_str(&format!("    g = T{t}[(i % 256) as u8]\n"));
+    }
+    s.push_str("    for n in 0..8 {\n");
+    s.push_str("      for k in 0..600 { long[k] = LONG[k + i + (n as u16)] }\n");
+    s.push_str("      sum +%= long[0] as u16 +% long[599] as u16 +% long[i] as u16\n");
+    s.push_str("    }\n    i = (i + 37) % 290\n    yield\n  }\n}\n");
+    s.push_str("start One\n\ntest M1 \"copies under the song\" {\n  tick 30\n}\n");
+    s
+}
+
+#[test]
+#[ignore = "pre-release: builds a banked game and runs it with a song on gbcli"]
+fn prerelease_block_copies_the_songs_interrupt_lands_in_agree() {
+    let Some(bin) = gbcli() else {
+        eprintln!("skipped: no gbcli (set LDH_GBCLI)");
+        return;
+    };
+    let dir = scratch("copies");
+    fs::write(dir.join("g.ldh"), banked_copy_game()).unwrap();
+    fs::write(dir.join("assets/song/tune.song"), TUNE).unwrap();
+    let (code, out) = ldh(&dir, &bin, &["build", "g.ldh", "--out", "g.gb"]);
+    assert_eq!(code, Some(0), "{out}");
+    let sym = fs::read_to_string(dir.join("g.sym")).unwrap();
+    assert_eq!(bank(&sym, "FarCopy"), Some(0), "a banked copy, from ROM0");
+    let (code, out) = ldh(&dir, &bin, &["test", "g.ldh", "--on", "both"]);
+    assert_eq!(code, Some(0), "{out}");
+    assert!(out.contains("1 pass"), "{out}");
+}
