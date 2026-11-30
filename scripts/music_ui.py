@@ -19,11 +19,12 @@ to darkest: the band view's rows of sixteen 8-pixel steps, each 32 pixels tall (
 rows of 8 (a note is a 6-pixel pill); the note names'
 glyphs and the voice and costume words from examples/music/fonts/labels.yaff; the song's title
 and the creature names from names-14.png's shared glyph cells, and the pattern numerals from
-numerals-20.png, light on the dark bar. The names are not composed as runs: Stage has 45 app
-tiles for the whole name table, where the fifteen names at pen positions are 134 tiles at 14 px
-or 178 at 16 px, and even the 16 px face's shared cells are 55. The tab and Back words,
-made in scripts/music_screens.py, are composed at names-14.png's pen positions and cut into
-8-pixel columns, so their bearings and advances are the font's, not whole cells a glyph.
+numerals-20.png, light on the dark bar. Neither the title nor a name is composed as a run: the
+title's five extra tiles cross Stage's bank at 246 (245 links, 244 is the table's), and fifteen
+names at pen positions are 134 tiles at 14 px or 178 at 16 px where the name table has 42, even
+the 16 px face's shared cells being 55. The tab and Back words, made in
+scripts/music_screens.py, are runs, so their bearings and advances are the font's, not whole
+cells a glyph.
 """
 
 import math
@@ -388,11 +389,10 @@ def build():
     g["oct"] = [t.add(tile, f"octave word {i}") for i, tile in enumerate(label_run(labels, "OCT", 0, 2))]
     g["octave"] = [t.add(label_run(labels, str(d), 0, 1)[0], f"base octave {d}") for d in range(1, 8)]
 
-    # Two-row words in the 14 px face's shared glyph cells. A word at its face's pen positions
-    # is cut into its own columns, and fifteen names that way are 178 tiles where the scene has
-    # 45 for the whole name table (Stage is 244 of 247, 202 without names; 188 names and title
-    # together refuse at 390), so a name keeps the shared cell. The 16 px face is out too: its
-    # cells alone are 55.
+    # Two-row words in the 14 px face's shared glyph cells. The title's run and a name's run are
+    # both cut into their own columns: the title's five extra tiles cross Stage's bank at 246
+    # (245 links, 244 is the table's), and fifteen names are 178 tiles where the table has 42 (45
+    # free with the title's cells; 188 with a title run refuses at 390). So both keep the cells.
     names = Face("names-14", 16)
 
     def word(s):

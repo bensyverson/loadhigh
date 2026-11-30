@@ -506,3 +506,7 @@ Moving a creature between families in `music.ldh`'s `CAST` fails `crates/ldh-std
 ## 2026-11-29 — The music app's scene order is its ROM, so its scenes are one file
 
 Splitting `music.ldh`'s scenes into files named for their scenes renumbers them, because a folder's sources are read sorted (`ldh-check/src/sources.rs`) and a scene's declaration order is its index in the ROM: the build still ran, but the ROM's hash moved. Keep Stage, Chooser, Flair, Options and Begin in `scenes.ldh` in that order, with each file's own `use` lines (imports are per file) (confirmed 2026-11-29, leaf `q0fn4I`).
+
+## 2026-11-29 — The music app's Stage tileset crosses its bank at 246 tiles, not the 247 budget
+
+The Stage scene's 256 background ids less the 9 the tileset starts at allow 247 app tiles, but a tileset of 246 crosses into a ROMX bank and puts ROM0's plan 4 bytes over 16,384: 245 links at 16,124 and 244 at 16,123, while 246 refuses with D-ROM-OVERFLOW. Read `ldh budget --rom` before spending Stage's last tiles. (confirmed 2026-11-29, leaf `0XQYsM`)

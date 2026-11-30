@@ -240,10 +240,10 @@ class Runs(unittest.TestCase):
         cells = ui.Face("names-14", 16)
         f = sum(len(cells.compose(ch)) for ch in "FROGGY")
         self.assertEqual(len(g["words"][1]), f)
-        self.assertEqual(len(g["words"][0]), 6)
+        self.assertEqual(len(g["words"][0]), 6)         # the title's six cells, WORD_LEN[0]
         # A word at pen positions would cost this scene more than it can hold, which is why
-        # the name and title tables keep the shared cells: the names' run is 178 tiles (188
-        # with the title) against 45 free.
+        # the title and the names keep the shared cells: the names' run is 178 tiles against
+        # the table's 42, and the title's five extra cross Stage's bank.
         face = ui.Face("names-16", 16)
         run = {tuple(v for row in tile for v in row)
                for s in ui.CREATURE_NAMES for col in face.compose(s) for tile in col}
