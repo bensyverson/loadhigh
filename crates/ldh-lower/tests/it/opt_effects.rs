@@ -687,3 +687,58 @@ fn a_dropped_store_in_the_last_of_many_diamonds_is_still_refused() {
     after.scripts[0].blocks[3 * 59 + 1].ops.clear();
     refused(&before, &after);
 }
+
+/// A test fold decides in a loop whose other way round runs through a
+/// `for` over a pool: folding it leaves the walk no cycle there, so the arm
+/// it removed must not be what marks the jump back before the pass. An
+/// effect dropped from the same loop is still refused.
+#[test]
+fn a_fold_that_removes_the_only_walked_way_round_a_loop_is_accepted() {
+    let source = r"game G { target: dmg, edition: 1 }
+var n: u8 = 0
+actor T 8x8 {}
+pool ts: T[2]
+scene S {
+  spawn T() in ts
+  for i1 in 0..2 {
+    for e4 in [i1, 5, n] {
+      guard let g5 = ts.first else { continue }
+    }
+  }
+  loop { yield }
+}
+start S
+";
+    let parses = vec![ldh_syntax::check("g.ldh", source)];
+    let checked = ldh_check::check(&parses);
+    assert!(
+        checked
+            .diagnostics
+            .iter()
+            .all(|d| d.severity != ldh_diag::Severity::Error),
+        "{:?}",
+        checked.diagnostics
+    );
+    let before = ldh_lower::lower(&checked).expect("lowers");
+    let mut after = before.clone();
+    optimize_checked(&mut after, &Passes::all()).unwrap_or_else(|v| panic!("{v}"));
+
+    let mut dropped = before.clone();
+    ldh_opt::optimize(&mut dropped, &Passes::only(&[Pass::Fold]));
+    let main = (dropped.scripts.iter_mut())
+        .find(|s| s.name == "S.main")
+        .expect("the scene's script");
+    let stored = (main.blocks.iter_mut())
+        .find(|b| {
+            matches!(
+                b.ops.first(),
+                Some(Op::Copy {
+                    dst: Operand::Abs { .. },
+                    ..
+                })
+            )
+        })
+        .expect("the array's stores");
+    stored.ops.remove(0);
+    assert!(check_step(&before, &dropped).is_err());
+}

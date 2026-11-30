@@ -419,8 +419,7 @@ impl Lower<'_> {
         let mark = self.next_temp;
         let computed = self.computed(segs);
         let indexes = self.chain_indexes(segs, o)?;
-        let parts = self.chain_root(root, segs, Cursor::Value, o)?;
-        let found = self.resolve(parts, segs, &indexes, Cursor::Value, o)?;
+        let found = self.chain_leaves(root, segs, &indexes, o)?;
         // Through a script-held reference's word, which the next access
         // moves.
         let moves = found
@@ -460,10 +459,34 @@ impl Lower<'_> {
     ) -> Result<Vec<Operand>, LowerError> {
         let mark = self.next_temp;
         let indexes = self.chain_indexes(segs, o)?;
-        let parts = self.chain_root(root, segs, Cursor::Value, o)?;
-        let found = self.resolve(parts, segs, &indexes, Cursor::Value, o)?;
+        let found = self.chain_leaves(root, segs, &indexes, o)?;
         self.next_temp = mark;
         Ok(found)
+    }
+
+    /// The leaves a value's chain reaches from `root`, through the value
+    /// cursor. A top-level `let` of references holds only `none` (no
+    /// constant names an actor), and where actors end it has no table with
+    /// generations to read, so an element of it is `none`, its indexes
+    /// evaluated.
+    fn chain_leaves(
+        &mut self,
+        root: &ast::Expr,
+        segs: &[Seg<'_>],
+        indexes: &[Option<Operand>],
+        o: &Origin,
+    ) -> Result<Vec<Operand>, LowerError> {
+        if let ExprKind::Name(ast::Name::Global(g)) = root.kind
+            && self.is_rom_table(g)
+            && segs.iter().all(|s| matches!(s, Seg::Index(..)))
+            && let Some(Seg::Index(ast::Type::Array(elem, _), _)) = segs.last()
+            && self.checked_ref(elem)
+        {
+            let zero = |ty| Operand::Imm { value: 0, ty };
+            return Ok(vec![zero(Scalar::U16), zero(Scalar::U8)]);
+        }
+        let parts = self.chain_root(root, segs, Cursor::Value, o)?;
+        self.resolve(parts, segs, indexes, Cursor::Value, o)
     }
 
     /// `found`'s leaves copied at once into fresh temporaries, a constant
@@ -543,8 +566,7 @@ impl Lower<'_> {
         let src = match chain(value) {
             Some((root, segs)) => {
                 let indexes = self.chain_indexes(&segs, o)?;
-                let parts = self.chain_root(root, &segs, Cursor::Value, o)?;
-                let src = self.resolve(parts, &segs, &indexes, Cursor::Value, o)?;
+                let src = self.chain_leaves(root, &segs, &indexes, o)?;
                 let root_p = self.indexed_root(place, &segs_p)?;
                 let dst = self.resolve(root_p, &segs_p, &indexes_p, Cursor::Place, o)?;
                 self.copy_leaves(o, place, dst, src)?;

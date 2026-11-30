@@ -120,7 +120,7 @@ impl Lower<'_> {
         }
         // Not the one scalar `array_of` counts: read as the reference the
         // element holds.
-        if self.holds_ref_elements(base, index) {
+        if self.holds_ref_elements(base) {
             let parts = self.ref_element(base, index, o)?;
             let src = self.held_value(HeldRef::of_leaves(&parts)?, o)?;
             self.op(o, Op::Copy { dst, src });
@@ -191,15 +191,9 @@ impl Lower<'_> {
     }
 
     /// Whether `base[index]` is an element of an array of checked references,
-    /// which is two leaves (its address and generation; refs.rs). A
-    /// top-level `let` at a computed index is not read so: it has no layout
-    /// with generations, so it takes the one-leaf path, which refuses it as
-    /// a constant it cannot fold.
-    pub(crate) fn holds_ref_elements(&self, base: &ast::Expr, index: &ast::Expr) -> bool {
-        let constant_table = matches!(base.kind, ExprKind::Name(Name::Global(g))
-            if !self.statics.vars.contains_key(&g.0))
-            && crate::fold::fold(self.m.p, index).is_none();
-        matches!(&base.ty, ast::Type::Array(elem, _) if self.checked_ref(elem)) && !constant_table
+    /// which is two leaves (its address and generation; refs.rs).
+    pub(crate) fn holds_ref_elements(&self, base: &ast::Expr) -> bool {
+        matches!(&base.ty, ast::Type::Array(elem, _) if self.checked_ref(elem))
     }
 
     /// The leaves of `base[index]`, one of [`Self::holds_ref_elements`],

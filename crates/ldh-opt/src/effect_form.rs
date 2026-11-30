@@ -43,6 +43,9 @@ pub(crate) struct Ctx<'a> {
     /// Whether this is the program before the pass, whose tests fold may
     /// have decided.
     pub justify: bool,
+    /// What fold decides of the tests before the pass, for both programs
+    /// to find their loops by (effect_walk.rs ▸ `retreating`).
+    pub arms: &'a crate::effect_walk::Arms<'a>,
 }
 
 /// Bytes of state by their first and their count: an absolute address, or

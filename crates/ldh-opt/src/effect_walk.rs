@@ -48,20 +48,44 @@ enum Dep {
     Need(Key),
 }
 
+/// The arm fold takes at each block's test in the program before the pass,
+/// by unit: whether it is a script, and its name.
+pub(crate) type Arms<'a> = HashMap<(bool, &'a str), Vec<Option<bool>>>;
+
+/// Where the walk goes on from block `b`: a test's arm first, then the
+/// other, which fold never takes (`arm`).
+fn edges(b: &Block, arm: Option<bool>) -> (Vec<BlockId>, Option<BlockId>) {
+    match &b.term {
+        Term::Goto(t) => (vec![*t], None),
+        Term::If {
+            then, otherwise, ..
+        } => match arm {
+            Some(true) if then != otherwise => (vec![*then], Some(*otherwise)),
+            Some(false) if then != otherwise => (vec![*otherwise], Some(*then)),
+            _ => (vec![*then, *otherwise], None),
+        },
+        _ => (Vec::new(), None),
+    }
+}
+
 /// The retreating edges of `blocks`' graph, by a walk from the entry and
 /// then from each block not yet reached: the jumps that close a loop. The
 /// rest of the edges form no cycle, so a node is its block's events and
-/// what its other edges lead to, however it is reached.
-fn retreating(blocks: &[Block], entry: BlockId) -> HashSet<(BlockId, BlockId)> {
-    fn edges(b: &Block) -> Vec<BlockId> {
-        match &b.term {
-            Term::Goto(t) => vec![*t],
-            Term::If {
-                then, otherwise, ..
-            } => vec![*then, *otherwise],
-            _ => Vec::new(),
-        }
-    }
+/// what its other edges lead to, however it is reached. The arms fold never
+/// takes (`arms`, from the program before the pass) are left out of the
+/// walk, and one retreats only if it closes a cycle with the rest: folding
+/// a test removes such an arm, and must not move which jump closes a loop
+/// that is left (a `for` over a pool, which the walk stops at, can leave a
+/// dead arm the only way round).
+fn retreating(
+    blocks: &[Block],
+    entry: BlockId,
+    arms: &[Option<bool>],
+) -> HashSet<(BlockId, BlockId)> {
+    let arm = |b: BlockId| arms.get(b).copied().flatten();
+    let mut live: Vec<Vec<BlockId>> = (0..blocks.len())
+        .map(|b| edges(&blocks[b], arm(b)).0)
+        .collect();
     #[derive(Clone, Copy, PartialEq)]
     enum Colour {
         White,
@@ -75,10 +99,10 @@ fn retreating(blocks: &[Block], entry: BlockId) -> HashSet<(BlockId, BlockId)> {
             continue;
         }
         colour[start] = Colour::Grey;
-        let mut stack = vec![(start, edges(&blocks[start]), 0)];
-        while let Some((b, out, i)) = stack.last_mut() {
+        let mut stack = vec![(start, 0)];
+        while let Some((b, i)) = stack.last_mut() {
             let b = *b;
-            let Some(&next) = out.get(*i) else {
+            let Some(&next) = live[b].get(*i) else {
                 colour[b] = Colour::Black;
                 stack.pop();
                 continue;
@@ -87,7 +111,7 @@ fn retreating(blocks: &[Block], entry: BlockId) -> HashSet<(BlockId, BlockId)> {
             match colour.get(next) {
                 Some(Colour::White) => {
                     colour[next] = Colour::Grey;
-                    stack.push((next, edges(&blocks[next]), 0));
+                    stack.push((next, 0));
                 }
                 Some(Colour::Grey) => {
                     back.insert((b, next));
@@ -96,7 +120,35 @@ fn retreating(blocks: &[Block], entry: BlockId) -> HashSet<(BlockId, BlockId)> {
             }
         }
     }
+    for (b, out) in live.iter_mut().enumerate() {
+        out.retain(|&t| !back.contains(&(b, t)));
+    }
+    for b in 0..blocks.len() {
+        let Some(dead) = edges(&blocks[b], arm(b)).1 else {
+            continue;
+        };
+        if reaches(&live, dead, b) {
+            back.insert((b, dead));
+        } else {
+            live[b].push(dead);
+        }
+    }
     back
+}
+
+/// Whether `to` is reached from `from` along `edges`.
+fn reaches(edges: &[Vec<BlockId>], from: BlockId, to: BlockId) -> bool {
+    let mut seen = vec![false; edges.len()];
+    let mut work = vec![from];
+    while let Some(b) = work.pop() {
+        if b == to {
+            return true;
+        }
+        if b < edges.len() && !std::mem::replace(&mut seen[b], true) {
+            work.extend(&edges[b]);
+        }
+    }
+    false
 }
 
 /// Walks one program's code into a [`Graph`], the unit's base and the
@@ -175,8 +227,13 @@ impl<'a> Builder<'a> {
                 Unit::Script(s) => self.p.scripts[s].entry,
                 Unit::Routine(r) => self.p.routines[r].entry,
             };
+            let name = match unit {
+                Unit::Script(s) => (true, self.p.scripts[s].name.as_str()),
+                Unit::Routine(r) => (false, self.p.routines[r].name.as_str()),
+            };
+            let arms = self.ctx.arms.get(&name).map_or(&[][..], Vec::as_slice);
             self.loops
-                .insert(unit, retreating(self.blocks(unit), entry));
+                .insert(unit, retreating(self.blocks(unit), entry, arms));
         }
         if self.loops[&unit].contains(&(from, to)) {
             let head = self.head(unit, to)?;

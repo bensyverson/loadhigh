@@ -95,7 +95,7 @@ use ldh_ir::lir::{BlockId, Program};
 use crate::absolute::fixed_base;
 use crate::effect_form::Ctx;
 use crate::effect_graph::{Fail, Graph, NodeId, Unit};
-use crate::effect_walk::Builder;
+use crate::effect_walk::{Arms, Builder};
 use crate::inline::hardware_routines;
 use crate::known::Known;
 use crate::ops::Private;
@@ -243,6 +243,18 @@ fn check_known(
     let known = [known_before, Known::of(after, &private)];
     let splice = [splice_of(before, after), splice_of(after, before)];
     let mut g = Graph::default();
+    let scripts = before.scripts.iter().map(|s| (true, &s.name, &s.blocks));
+    let routines = before.routines.iter().map(|r| (false, &r.name, &r.blocks));
+    let arms: Arms<'_> = scripts
+        .chain(routines)
+        .map(|(script, name, blocks)| {
+            let takes = blocks
+                .iter()
+                .map(|b| crate::fold::takes(b, &known[0], &private))
+                .collect();
+            ((script, name.as_str()), takes)
+        })
+        .collect();
     let mut units: Vec<(Unit, Unit)> = (0..before.scripts.len())
         .map(|s| (Unit::Script(s), Unit::Script(s)))
         .collect();
@@ -293,6 +305,7 @@ fn check_known(
                 base,
                 splice: &splice[side],
                 justify: side == 0,
+                arms: &arms,
             };
             let mut builder = Builder::new(g, p, ctx);
             (0..bb.len())

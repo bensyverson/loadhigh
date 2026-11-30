@@ -1,5 +1,5 @@
 //! Branches and values the composite and reference forms bring (patterns.md
-//! Errata 39, 40): `==` and `!=` of records and vectors a leaf at a time
+//! Errata 39, 40): `==` and `!=` of records, vectors and arrays a leaf at a time
 //! (C14 per leaf), a condition stored as 1 or 0 by its branch, and a `for`
 //! item (or `it`) read as a reference.
 
@@ -12,8 +12,8 @@ use crate::code::Lower;
 use crate::expr::scalar;
 
 impl Lower<'_> {
-    /// Ends the block in a branch on `e`, `==` or `!=` of records or
-    /// vectors ([`composite_equality`]), to `t` or `f`.
+    /// Ends the block in a branch on `e`, `==` or `!=` of records, vectors
+    /// or arrays ([`composite_equality`]), to `t` or `f`.
     pub(crate) fn composite_branch(
         &mut self,
         e: &ast::Expr,
@@ -165,8 +165,8 @@ impl Lower<'_> {
     }
 }
 
-/// `a == b` or `a != b` of records or vectors: whether it is `==`, and
-/// its sides.
+/// `a == b` or `a != b` of records, vectors or arrays, a leaf at a time:
+/// whether it is `==`, and its sides.
 pub(crate) fn composite_equality(e: &ast::Expr) -> Option<(bool, &ast::Expr, &ast::Expr)> {
     match &e.kind {
         ExprKind::Binary {
@@ -174,7 +174,9 @@ pub(crate) fn composite_equality(e: &ast::Expr) -> Option<(bool, &ast::Expr, &as
             lhs,
             rhs,
             ..
-        } if crate::composite::is_composite(&lhs.ty) => Some((*op == BinOp::Eq, lhs, rhs)),
+        } if crate::composite::is_composite(&lhs.ty) || crate::composite::is_array(&lhs.ty) => {
+            Some((*op == BinOp::Eq, lhs, rhs))
+        }
         _ => None,
     }
 }

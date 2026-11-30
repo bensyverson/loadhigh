@@ -38,6 +38,7 @@ impl Lower<'_> {
             ExprKind::Field { .. } | ExprKind::Index { .. } => self.parts(e),
             ExprKind::Array(items) => items.iter().map(|i| self.expr(i)).collect(),
             ExprKind::ArrayRule { .. } => self.rule_parts(e),
+            ExprKind::If { .. } => self.parts(e),
             ExprKind::Default(d) => {
                 let d = crate::composite::default_of(self.m.p, d)
                     .ok_or_else(|| self.unsupported("this left-out argument", o))?;

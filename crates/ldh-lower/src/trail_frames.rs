@@ -56,7 +56,10 @@ pub(crate) fn place(
             {
                 continue;
             }
-            let Some(lv) = leaves(p, &ty, RefForm::Checked) else {
+            // An array of references has leaves only in the address form
+            // (repeats.rs ▸ hold).
+            let lay = |refs| leaves(p, &ty, refs);
+            let Some(lv) = lay(RefForm::Checked).or_else(|| lay(RefForm::Address)) else {
                 continue;
             };
             let bytes = size(&lv);

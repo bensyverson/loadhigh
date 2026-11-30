@@ -719,7 +719,15 @@ pub(crate) fn fold_leaves_at(
             Some(out)
         }
         ExprKind::Vector { x, y } => Some(vec![fold(x)?, fold(y)?]),
-        ExprKind::Array(items) if array_of(&e.ty).is_some() => items.iter().map(fold).collect(),
+        // In the checked form a reference is two leaves, which the scalar
+        // fold below would give one of.
+        ExprKind::Array(items)
+            if array_of(&e.ty).is_some()
+                && !(refs == RefForm::Checked
+                    && matches!(&e.ty, Type::Array(t, _) if crate::refs::is_ref(t))) =>
+        {
+            items.iter().map(fold).collect()
+        }
         ExprKind::Array(items) if is_array(&e.ty) => {
             let mut out = Vec::new();
             for i in items {
@@ -728,6 +736,19 @@ pub(crate) fn fold_leaves_at(
             Some(out)
         }
         ExprKind::Default(d) => fold_leaves_at(p, default_of(p, d)?, refs, depth, &[]),
+        // A constant condition's side, as fold.rs folds a scalar's.
+        ExprKind::If {
+            cond,
+            then,
+            otherwise,
+        } if is_composite(&e.ty) || is_array(&e.ty) => {
+            let side = if fold(cond)?.raw() != 0 {
+                then
+            } else {
+                otherwise
+            };
+            fold_leaves_at(p, side, refs, depth, env)
+        }
         ExprKind::ArrayRule { .. } => crate::array_rules::fold_rule(p, e, refs, depth, env),
         ExprKind::Text(_) | ExprKind::Template(_) if e.ty == ast::Type::Text => {
             crate::text_statics::fold_text(p, e)

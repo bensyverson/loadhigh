@@ -4,7 +4,7 @@
 //! that assigns one (patterns.md M1, a leaf at a time).
 
 use ldh_ir::ast::{self, ExprKind, Name, Origin, PlaceSeg};
-use ldh_ir::lir::{Op, Operand, ScriptOwner};
+use ldh_ir::lir::{Op, Operand, ScriptOwner, Term};
 
 use crate::LowerError;
 use crate::code::Lower;
@@ -133,6 +133,19 @@ impl Lower<'_> {
         if let ExprKind::ArrayRule { .. } = e.kind {
             return self.rule_parts(e);
         }
+        // An `if` of a value with leaves: its sides' into one set of
+        // temporaries. A text's copies differ by the place that takes them
+        // (text_store.rs), so a value holding one is refused below.
+        if let ExprKind::If {
+            cond,
+            then,
+            otherwise,
+        } = &e.kind
+            && (is_composite(&e.ty) || is_array(&e.ty))
+            && !crate::composite::holds_text(self.m.p, &e.ty)
+        {
+            return self.if_parts(e, cond, [then, otherwise]);
+        }
         // A record, union or array below an index (indexed.rs).
         if (is_composite(&e.ty) || is_array(&e.ty))
             && let Some((root, segs)) = crate::indexed::chain(e)
@@ -210,6 +223,49 @@ impl Lower<'_> {
                 Err(self.unsupported(&what, o))
             }
         }
+    }
+
+    /// `if cond { then } else { otherwise }`'s leaves, each side copied
+    /// into temporaries taken before either, so a side's own work (a call
+    /// among it) lies above them.
+    fn if_parts(
+        &mut self,
+        e: &ast::Expr,
+        cond: &ast::Expr,
+        sides: [&ast::Expr; 2],
+    ) -> Result<Vec<Operand>, LowerError> {
+        let o = &e.origin;
+        let lays = crate::composite::leaves(self.m.p, &e.ty, self.m.refs).ok_or_else(|| {
+            let why = crate::naming::unlaid(self.m.p, &e.ty, self.m.refs);
+            self.unsupported(&format!("an `if` expression of {why}"), o)
+        })?;
+        let (t, f, join) = (self.new_block(o), self.new_block(o), self.new_block(o));
+        self.branch(cond, t, f)?;
+        let mut out = Vec::new();
+        for l in &lays {
+            out.push(self.temp_of(l.ty, o)?);
+        }
+        let keep = self.next_temp;
+        for (block, side) in [t, f].into_iter().zip(sides) {
+            self.enter(block);
+            let src = self.parts(side)?;
+            if src.len() != out.len() {
+                return Err(self.unsupported("an `if` expression of two shapes", o));
+            }
+            for (d, s) in out.iter().zip(src) {
+                self.op(
+                    o,
+                    Op::Copy {
+                        dst: d.clone(),
+                        src: s,
+                    },
+                );
+            }
+            self.next_temp = keep;
+            self.finish(o, Term::Goto(join));
+        }
+        self.enter(join);
+        Ok(out)
     }
 
     /// `base.field`'s leaves: a slice of a record's or vector's, or an

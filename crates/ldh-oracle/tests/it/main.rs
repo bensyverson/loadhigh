@@ -14,6 +14,7 @@ mod blit_rom;
 mod block_copies;
 mod branch_waits;
 mod build_deadline;
+mod build_gaps;
 mod built_roms;
 mod calls;
 mod camera;

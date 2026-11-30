@@ -192,7 +192,7 @@ impl Lower<'_> {
             ExprKind::Field { base, field } => self.field_parts(base, *field, o)?,
             // An array's element is a stored one, as a field is: tested
             // once, against the generation it holds.
-            ExprKind::Index { base, index } if self.holds_ref_elements(base, index) => {
+            ExprKind::Index { base, index } if self.holds_ref_elements(base) => {
                 self.ref_element(base, index, o)?
             }
             _ if crate::calls::user_call(e).is_some() => {
