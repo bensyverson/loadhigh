@@ -58,7 +58,15 @@ pub fn read(workspace: &Path) -> Stamp {
     stamp.date = git(workspace, &["log", "-1", "--format=%cI"]);
     // --no-optional-locks: a status that rewrites the index would take its
     // lock from under the person building.
-    let mut status = vec!["--no-optional-locks", "status", "--porcelain", "--"];
+    // --untracked-files: a user's status.showUntrackedFiles=no would call a
+    // tree with a new source file clean.
+    let mut status = vec![
+        "--no-optional-locks",
+        "status",
+        "--porcelain",
+        "--untracked-files=normal",
+        "--",
+    ];
     status.extend(MANIFESTS);
     status.push(CRATES);
     let excluded = NOT_BUILT.map(|d| format!(":(exclude,glob){CRATES}/*/{d}/**"));

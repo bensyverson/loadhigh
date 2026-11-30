@@ -1,6 +1,6 @@
 # The ROM tests' gbcli processes share one boot cache: an ldh ROM's boot
-# depends only on its header, which nearly every test ROM shares, so one
-# boot ROM run serves the suite instead of one per test (about 40 ms each).
+# depends only on its header, which every test ROM of one game name shares,
+# so one boot ROM run serves them (about 40 ms each otherwise).
 # A gbcli without GBCLI_BOOT_CACHE ignores it.
 [env]
 GBCLI_BOOT_CACHE = { value = "target/gbcli-boot-cache", relative = true }

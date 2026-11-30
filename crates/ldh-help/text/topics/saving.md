@@ -22,9 +22,10 @@ build's save,
   var added                     keeps its value
   var removed                   its record is ignored
 and restore is true even when every var is skipped. A type changes too when
-its record, enum or union, a field or a member is renamed or added, an array
-is resized, or (a map var) a map is added or renamed. A canvas goes by name
-and size. The next save writes only this build's vars. Nothing in a .sav
+its record, enum or union is renamed, a field or a member is renamed, added,
+removed or reordered, an array is resized, or (a map var) a map is added,
+removed, renamed or reordered. A canvas goes by name and size. The next save
+writes only this build's vars. Nothing in a .sav
 says which game wrote it; an emulator usually finds it by the ROM's file
 name (ldh help build).
 

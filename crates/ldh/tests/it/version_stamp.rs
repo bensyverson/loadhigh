@@ -85,6 +85,16 @@ fn a_changed_or_new_source_file_is_dirty() {
     }
 }
 
+/// A user who hides untracked files from `git status` still gets them
+/// counted.
+#[test]
+fn a_new_source_file_is_dirty_whatever_git_status_is_set_to_show() {
+    let dir = repo("dirty-hidden-untracked");
+    git(&dir, &["config", "status.showUntrackedFiles", "no"]);
+    write(&dir, "crates/a/src/more.rs", "// new\n");
+    assert_eq!(stamp::read(&dir).dirty, Some(true));
+}
+
 /// Only what the binary is built from counts, which is also all that
 /// `build.rs` watches, so the stamp cannot go stale.
 #[test]

@@ -75,6 +75,9 @@ fn saving_says_what_ties_a_save_to_a_build() {
         "var added keeps its value",
         "var removed its record is ignored",
         "restore is true even when every var is skipped",
+        // type_form spells fields, members and maps in order.
+        "a field or a member is renamed, added, removed or reordered",
+        "a map is added, removed, renamed or reordered",
         "The next save writes only this build's vars",
         "empties every other slot",
         "Nothing in a .sav says which game wrote it",
