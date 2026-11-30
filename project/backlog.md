@@ -436,4 +436,25 @@ What: ldh-opt's across.rs reads a private copy in place across blocks only in a 
 
 ## 2026-11-30 — Ship `ldh` through Homebrew
 
-What: add `ldh` to `../homebrew-cask/` and release it by that repo's procedure, using gbcli (also Rust) as the model. It would replace the checkout install in the README (`cargo install --path crates/ldh`). Why parked: Ben wants edition 1 fully dialed in first. Un-parks when Ben says it is. Open point to settle then: the build fetches gbcli's protocol crate from GitHub over SSH, which a release build cannot assume.
+What: add `ldh` to `../homebrew-tap/` (this entry first said `../homebrew-cask/`, which was wrong) and release it by that repo's procedure, using gbcli (also Rust) as the model. It would replace the checkout install in the README (`cargo install --path crates/ldh`). Why parked: Ben wants edition 1 fully dialed in first. Un-parks when Ben says it is. Open point to settle then: the build fetches gbcli's protocol crate from GitHub over SSH, which a release build cannot assume.
+
+The example games' ROMs (added 2026-11-30) ride on this: each release should attach them. The tap's `scripts/release` takes an `assets=` key and `scripts/build_examples.py` is the command, but the setup waits here, because the tap's script stops without `Formula/ldh.rb` (`no formula at …`, even on `--dry-run`). When this un-parks, add `scripts/release` (gbcli's wrapper as it is) and this `scripts/release.conf`:
+
+```
+formula=ldh
+name=ldh
+version_file=Cargo.toml
+version_line=version = "%s"
+version_also=Cargo.lock
+check=scripts/hooks/pre-commit
+bottle=yes
+assets=python3 -I scripts/build_examples.py --out "$RELEASE_ASSETS"
+```
+
+What the ROM step does and needs at release time:
+
+- It runs in a fresh clone of the tag and builds `ldh` there (`cargo build --release --locked`; 35 s from an empty `target/` on the M5 Pro on 2026-11-30, the time cargo printed), so the ROMs come from the tagged source, never from Homebrew's `ldh` or one on `PATH`. The tag must already hold the script.
+- It uses the releasing machine's `cargo` and `gbcli` (with its RGBDS). Nothing checks that gbcli is the version `ldh` was tested with.
+- `gbcli-protocol` can come from cargo's cache: a build from a clean copy of the tree worked with `CARGO_NET_OFFLINE=true`. On a machine without that rev cached, cargo must fetch it over SSH, which needs a loaded key.
+- An example that does not build stops the release before any ROM is uploaded and before the Homebrew check, with the tag and formula already pushed; a fix to the game or compiler then needs a new version. All 14 built on 2026-11-30 (`python3 -I scripts/build_examples.py`).
+- The ROMs upload after the bottle, so a bottle build that fails (say on the SSH fetch inside Homebrew's build) holds them back too.
