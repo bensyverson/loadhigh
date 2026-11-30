@@ -27,6 +27,7 @@ use ldh_ir::lir::{Arith, Op, Operand};
 use ldh_tables::Scalar;
 
 use crate::LowerError;
+use crate::calls::shifted;
 use crate::code::Lower;
 use crate::composite::{Leaf, field_range, has_compound_array, leaves, size};
 
@@ -97,25 +98,18 @@ pub(crate) enum Cursor {
     Value,
 }
 
-/// Whether `parts`, an array's leaves, lie one element after another as the
-/// cursor's arithmetic takes them to: an array literal's lie wherever its
-/// values do. Places reached some other way are left to `point`.
+/// Whether `parts`, an array's leaves, lie one element after another from
+/// the first, in the same address space, as the cursor's arithmetic takes
+/// them to: an array literal's lie wherever its values do. A constant or a
+/// temporary is no place at all.
 fn side_by_side(parts: &[Operand], element: &[Leaf], stride: u16) -> bool {
-    let at = |o: &Operand| match *o {
-        Operand::Abs { address, .. } => Some((None, address)),
-        Operand::Ind { ptr, offset, .. } => Some((Some(ptr), offset)),
-        _ => None,
-    };
-    let Some((base, first)) = parts.first().and_then(at) else {
-        return !matches!(
-            parts.first(),
-            Some(Operand::Tmp { .. } | Operand::Imm { .. })
-        );
+    let Some(first) = parts.first() else {
+        return true;
     };
     parts.chunks(element.len()).zip(0u16..).all(|(one, i)| {
         one.iter().zip(element).all(|(part, leaf)| {
             let from = i.wrapping_mul(stride).wrapping_add(leaf.rel);
-            at(part) == Some((base, first.wrapping_add(from.wrapping_sub(element[0].rel))))
+            shifted(first, from, part.ty()).as_ref() == Some(part)
         })
     })
 }

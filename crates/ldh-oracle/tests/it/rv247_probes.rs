@@ -340,6 +340,51 @@ fn prerelease_rv247_a_small_proc_s_statements_keep_its_text_parameter() {
     assert!(d.is_empty(), "{}", d.join("\n"));
 }
 
+/// A literal led by a field was taken to lie side by side, whatever
+/// followed it: a field is read through a base, not at a fixed address.
+/// One whose elements do lie side by side still builds.
+#[test]
+fn a_literal_led_by_a_field_is_refused_unless_it_lies_side_by_side() {
+    need_gbcli();
+    let game = |top: &str, fields: &str, body: &str| {
+        format!(
+            "game Rv247Field {{ target: dmg, edition: 1 }}\nvar t: u8 = 0\nvar out: u16 = 0\n{top}\n\
+             scene S {{\n  f: u8 = 5\n  g: u8 = 7\n{fields}  loop {{\n    t +%= 1\n{body}\n    yield\n  }}\n}}\nstart S\n"
+        )
+    };
+    let add = |e: &str| format!("    out = out *% 31 +% {e} as u16");
+    for (i, text) in [
+        game("", "", &add("[f, 9, 11][t % 3]")),
+        game("", "", "    if any([f, t], it == 2) { out +%= 1 }"),
+        game(
+            "actor B 8x8 {\n  hp: u8 = 3\n  loop { yield }\n}",
+            "  spawn B()\n",
+            &add("[B.hp, 9][t % 2]"),
+        ),
+        // The owner's field inside a `for`, through the saved base.
+        game(
+            "actor C 8x8 {\n  loop { yield }\n}\npool cs: C[2]",
+            "  spawn C() in cs\n",
+            &format!("    for c in cs {{\n  {}\n    }}", add("[f, 9][t % 2]")),
+        ),
+    ]
+    .iter()
+    .enumerate()
+    {
+        agrees_or_is_refused(
+            &format!("rv247-field{i}"),
+            text,
+            &ticks(12),
+            "does not lower",
+        );
+    }
+    must_agree(
+        "rv247-field-pair",
+        &game("", "", &add("[f, g][t % 2]")),
+        &ticks(12),
+    );
+}
+
 /// An array literal's elements lie wherever their values do, so a computed
 /// index into one read the bytes after the first. A record array gives the
 /// program cursors, which the refusal had leaned on being without.
