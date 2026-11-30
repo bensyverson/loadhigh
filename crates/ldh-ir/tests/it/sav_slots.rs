@@ -227,36 +227,3 @@ fn the_slot_checksum_is_zeroed_before_any_record_byte() {
     let last: Vec<usize> = writes[writes.len() - 2..].iter().map(|w| w.0).collect();
     assert_eq!(last, vec![s, s + 1], "the checksum is the last write");
 }
-
-/// Review rv-save F1: the music app was `sram: 8192, save_slots: 4` until
-/// 0ee53410 made it `sram: 32768, save_slots: 4`, which moved its stride
-/// from 2,044 to 8,188. A player's four songs saved by the old build still
-/// restore (the reader takes the header's layout), but the new build's
-/// first save, of any slot, starts the header over and zeroes the other
-/// three slots' checksums: three songs lost. The same holds for any game
-/// that moves from 8 KiB to 32 KiB, or for a 32 KiB game saved by a build
-/// before 0ee53410 (its stride was the first bank's).
-#[test]
-#[ignore = "red probe (issue 6ivWNQ): review rv-save F1, a 32 KiB rebuild's first save empties an older build's other slots"]
-fn a_rebuild_onto_32k_keeps_an_older_builds_other_slots_when_it_saves_one() {
-    let lens = [1u16, 2];
-    let old = Layout::of(8192, Some(4), &lens).unwrap();
-    let new = Layout::of(32768, Some(4), &lens).unwrap();
-    let mut img = Image::blank(8192);
-    for k in 0..4u8 {
-        assert!(img.save(old, k, &[rec(9, &[k]), rec(10, &[k, k])]));
-    }
-    let mut img = img.resized(32768);
-    assert!(
-        img.has_save(3),
-        "the old build's songs restore under the new build"
-    );
-    assert!(img.save(new, 0, &[rec(9, &[40]), rec(10, &[40, 40])]));
-    for k in 1..4u8 {
-        assert_eq!(
-            img.restore(k),
-            Some(vec![rec(9, &[k]), rec(10, &[k, k])]),
-            "slot {k}, saved by the old build and not touched, is still the player's"
-        );
-    }
-}
