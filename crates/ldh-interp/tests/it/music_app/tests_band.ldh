@@ -328,6 +328,11 @@ test M65 "the banner's sixteenth dot and the number 16 are drawn" {
   expect tile_at(stage, 18, 0) == K[NUMERALS[2]] && tile_at(stage, 18, 1) == K[NUMERALS[3]]
   expect tile_at(stage, 19, 0) == K[NUMERALS[12]] && tile_at(stage, 19, 1) == K[NUMERALS[13]]
   expect tile_at(stage, 7, 0) == K[DOTS[1]]           // the first dot back to its own size
+  set shown = 9                                       // pattern 10: a units 0 is drawn, not blanked
+  set source = 9
+  restyled = true
+  tick 40
+  expect tile_at(stage, 19, 0) == K[NUMERALS[0]] && tile_at(stage, 19, 1) == K[NUMERALS[1]]
 }
 
 test M66 "a song's ninth to sixteenth patterns save and come back at power-on" {

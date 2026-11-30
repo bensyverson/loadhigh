@@ -101,8 +101,8 @@ fn copy_tree(from: &Path, to: &Path) {
 }
 
 #[test]
-#[ignore = "pre-release timing: builds the music app and runs 420 frames of gbcli"]
-fn prerelease_timing_the_music_app_plays_untouched_a_tick_every_frame() {
+#[ignore = "pre-release: builds the music app and runs 420 frames of gbcli"]
+fn prerelease_the_music_app_plays_untouched_a_tick_every_frame() {
     let game = Path::new(env!("CARGO_MANIFEST_DIR")).join(APP);
     a_tick_every_frame("untouched", &game);
 }
@@ -151,13 +151,9 @@ fn prerelease_an_eight_note_song_holds_b_without_a_lag_frame() {
 
 /// Leaf aa7qmm: SELECT into the Chooser, whose own tileset streams behind
 /// the change while its rows are painted: the paint spends the same playing
-/// budget the band does. One frame still lags, the entry tick itself and by
-/// a handful of cycles: the stream, the start's sweep of the roll and the
-/// four rows' drawing land together. This stays red until the app yields
-/// while a seamless entry loads (leaf a5SD72, `draw_budget`); the tabs left
-/// it at one frame from two, at handoff 93.
+/// budget the band does, and the entry tick must still fit the frame.
 #[test]
-#[ignore = "pre-release: builds the music app and runs 420 frames of gbcli (about 3.5 s); red on the seamless map draw and the part stream (1 lagging frame; 2 before the tabs)"]
+#[ignore = "pre-release: builds the music app and runs 420 frames of gbcli (about 3.5 s); green since the app yields to a seamless load (leaf a5SD72) and later changes"]
 fn prerelease_an_eight_note_song_changes_scene_without_a_lag_frame() {
     let dir = work("eight-scene");
     let game = composed_app(&dir, [2, 2, 2, 2]);
@@ -169,8 +165,8 @@ fn prerelease_an_eight_note_song_changes_scene_without_a_lag_frame() {
 /// step clock must not lose a tick: each window from one press to the next
 /// must have no lagging frame, and the ticks word must advance once a frame.
 #[test]
-#[ignore = "pre-release timing: builds the music app and runs 3010 frames of gbcli"]
-fn prerelease_timing_every_screen_transition_keeps_a_heavy_song_in_time() {
+#[ignore = "pre-release: builds the music app and runs 3010 frames of gbcli; red, issue 3H14Tr (29 lag frames)"]
+fn prerelease_every_screen_transition_keeps_a_heavy_song_in_time() {
     let dir = work("transitions");
     let game = composed_app(&dir, [2, 2, 2, 2]);
     a_transition_sweep(&game);
@@ -296,8 +292,8 @@ fn a_transition_sweep(game: &Path) {
 /// and both directions, must not cost a frame: the sprite's part change and
 /// the row's repaint spend the playing budget, and the song keeps its time.
 #[test]
-#[ignore = "pre-release timing: builds the music app and runs 1000 frames of gbcli"]
-fn prerelease_timing_a_band_member_change_in_a_row_keeps_time() {
+#[ignore = "pre-release: builds the music app and runs 1000 frames of gbcli; red, issue 3H14Tr (frames 242 and 482)"]
+fn prerelease_a_band_member_change_in_a_row_keeps_time() {
     let dir = work("row-change");
     let game = composed_app(&dir, [2, 2, 2, 2]);
     a_row_change_keeps_time(&game);
