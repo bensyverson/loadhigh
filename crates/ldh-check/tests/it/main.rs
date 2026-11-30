@@ -386,6 +386,7 @@ mod rv96_probes;
 mod rv98_probes;
 mod rv9_fixes;
 mod rv9_probes;
+mod rv_check_probes;
 mod rv_fixes;
 mod sav_absolute;
 mod save_slots;

@@ -313,7 +313,12 @@ pub(super) fn cells(line: &str, base: usize) -> Result<Vec<Cell>, RunFault> {
             });
             continue;
         }
+        // The run's character is the one after `{`, whatever it is, so
+        // `{**3}` repeats `*`.
         let mut prefix = String::new();
+        if let Some((_, d)) = cs.next() {
+            prefix.push(d);
+        }
         let mut star = false;
         while let Some(&(_, d)) = cs.peek() {
             if d == '*' {
