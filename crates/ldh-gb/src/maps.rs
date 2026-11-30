@@ -261,20 +261,9 @@ fn option_start(
         .get(h)
         .ok_or_else(|| EmitError::Lir(format!("no map {h}")))?;
     if let Some(shadow) = m.shadow {
-        let c = a.fresh();
         a.op("push de");
         crate::map_data::bank_in(a, h);
-        a.op(format!("ld hl, MapCells{h}"));
-        a.op(format!("ld de, {}", hex(shadow)));
-        a.op(format!("ld bc, {}", m.cells.len()));
-        a.label(&c);
-        a.op("ld a, [hl+]");
-        a.op("ld [de], a");
-        a.op("inc de");
-        a.op("dec bc");
-        a.op("ld a, b");
-        a.op("or c");
-        a.op(format!("jr nz, {c}"));
+        crate::scene_start::copy(a, &format!("MapCells{h}"), shadow, m.cells.len());
         crate::map_data::bank_out(a);
         a.op("pop de");
     }

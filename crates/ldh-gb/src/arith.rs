@@ -218,7 +218,60 @@ fn scale(a: &mut Asm, dst: &Operand, value: &Operand, k: u16) -> Result<(), Emit
     store_byte(a, dst, 1)
 }
 
-/// §4: B1–B6 for one byte; W1, W2 and W7 for a wider value in place.
+/// Whether loading a byte, shifting it in `A` and storing it back costs
+/// less than [`shift`]'s walk through `[hl]`: from two bits on for a
+/// place `A` loads and stores in one instruction, from four for one that
+/// takes `HL` to reach both ways (a field of the owner, a slot, a
+/// pointer).
+fn in_a_is_cheaper(dst: &Operand, n: u8) -> bool {
+    n >= if crate::chain::flat(dst) { 2 } else { 4 }
+}
+
+/// `A` shifted `n` bits, 1 to 7. A logical shift by a large count rotates
+/// the nibble or the end bits round and masks off what fell in.
+fn shift_a(a: &mut Asm, left: bool, signed: bool, n: u8) {
+    if !left && signed {
+        for _ in 0..n {
+            a.op("sra a");
+        }
+        return;
+    }
+    match n {
+        1..=3 if left => {
+            for _ in 0..n {
+                a.op("add a");
+            }
+            return;
+        }
+        1 | 2 => {
+            for _ in 0..n {
+                a.op("srl a");
+            }
+            return;
+        }
+        3 => {
+            for _ in 0..3 {
+                a.op("rrca");
+            }
+        }
+        4 => a.op("swap a"),
+        5 => {
+            a.op("swap a");
+            a.op(if left { "add a" } else { "rrca" });
+        }
+        _ => {
+            for _ in n..8 {
+                a.op(if left { "rrca" } else { "rlca" });
+            }
+        }
+    }
+    // The bits the shift keeps.
+    let keep: u8 = if left { 0xFF << n } else { 0xFF >> n };
+    a.op(format!("and {keep}"));
+}
+
+/// §4: B1–B6 for one byte; W1, W2 and W7 for a wider value in place, and a
+/// byte shifted far enough in `A` ([`in_a_is_cheaper`]).
 /// Errata 18 (S7's X13 in memory): `dst` shifted `n` bits in place, each
 /// bit across its bytes through `HL` (`sla`/`rl` up from the low byte,
 /// `sra` or `srl`/`rr` down from the high one).
@@ -226,6 +279,11 @@ pub(crate) fn shift(a: &mut Asm, dst: &Operand, left: bool, n: u8) -> Result<(),
     let w = width(dst);
     if n == 0 {
         return Ok(());
+    }
+    if w == 1 && n < 8 && in_a_is_cheaper(dst, n) {
+        load_byte(a, dst, 0);
+        shift_a(a, left, dst.ty().signed(), n);
+        return store_byte(a, dst, 0);
     }
     let m = |i: u16| match (left, i, dst.ty().signed()) {
         (true, 0, _) => "sla",

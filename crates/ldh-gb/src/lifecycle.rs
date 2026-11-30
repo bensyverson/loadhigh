@@ -354,16 +354,7 @@ pub fn scene_start(a: &mut Asm, p: &Program, si: usize) -> Result<(), EmitError>
         }
     }
     if s.clear_len > 0 {
-        let c = a.fresh();
-        a.op(format!("ld hl, {}", hex(p.memory.union_start)));
-        a.op(format!("ld bc, {}", s.clear_len));
-        a.label(&c);
-        a.op("xor a");
-        a.op("ld [hl+], a");
-        a.op("dec bc");
-        a.op("ld a, b");
-        a.op("or c");
-        a.op(format!("jr nz, {c}"));
+        crate::scene_start::zero(a, p.memory.union_start, s.clear_len.into());
     }
     if let Some(w) = p.memory.symbol("wSuspend") {
         a.op("xor a");

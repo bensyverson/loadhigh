@@ -129,9 +129,9 @@ fn measure_prints_one_line_per_scene() {
         out,
         "measured fixtures/programs/r19-scenes.ldh on dmg: 30 logic ticks, frame 17,556 M-cycles
 scene A: worst tick 0, 747 M-cycles (4.3%), of 19 ticks
-  scene change at tick 10 to B: 1,233 M-cycles (7.0%), exempt
+  scene change at tick 10 to B: 767 M-cycles (4.4%), exempt
 scene B: worst tick 11, 600 M-cycles (3.4%), of 9 ticks
-  scene change at tick 20 to A: 1,164 M-cycles (6.6%), exempt
+  scene change at tick 20 to A: 698 M-cycles (4.0%), exempt
 "
     );
     assert!(err.is_empty(), "{err}");

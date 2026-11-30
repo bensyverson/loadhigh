@@ -73,6 +73,7 @@ mod rand_streams;
 mod recycle;
 mod rings;
 mod rom0;
+mod scene_start;
 mod seamless;
 
 mod saves;
@@ -384,6 +385,9 @@ fn emit_from(
     }
     if tilesets::copy_needed(p) {
         embed(&mut a, tilesets::TILE_COPY);
+    }
+    if scene_start::any(p) {
+        embed(&mut a, scene_start::SCENE_START);
     }
     if fonts::any(p) {
         embed(&mut a, fonts::FONTS);
