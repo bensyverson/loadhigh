@@ -17,6 +17,11 @@
 # or `=timing` runs one pass alone (to time it).
 [ -n "${ZSH_VERSION:-}" ] && exec sh "$0" "$@"   # zsh does not split $crates
 set -u
+# The example games are checked only where LDH_GBCLI names a gbcli; the
+# commit hook leaves it unset to stay under its time limit, so set it here.
+: "${LDH_GBCLI:=$(command -v gbcli)}"
+[ -n "$LDH_GBCLI" ] || { echo "pre-release: no gbcli (set LDH_GBCLI)" >&2; exit 1; }
+export LDH_GBCLI
 pass=${PRERELEASE_PASS:-both}
 cd "$(dirname "$0")/.."
 status=0
@@ -68,6 +73,12 @@ for c in $crates; do
         status=1
     }
 done
+
+# The warm tests that reach further with a gbcli (the example games'
+# frozen assembly and corpus checks), which no commit has run.
+if [ "$pass" != timing ]; then
+    cargo test --quiet -p ldh --no-fail-fast || status=1
+fi
 
 if [ "$pass" != result ]; then
     cargo test --quiet --workspace --no-fail-fast -- --ignored prerelease_timing --test-threads=1 || status=1

@@ -58,7 +58,9 @@
 //! changed again, runtime.asm's call being renamed in its text).
 //! Review rvlow's finding re-froze pong.ldh's three forms and the pong,
 //! rogue and rpg examples: a `guard let` of a reference keeps its binder's
-//! temporary for the rest of its block.
+//! temporary for the rest of its block. The rpg line, and part of rogue's,
+//! had already moved before that change, unnoticed because the commit hook
+//! leaves LDH_GBCLI unset.
 
 use crate::asm_corpus::{example_games, fixture_programs, root};
 
