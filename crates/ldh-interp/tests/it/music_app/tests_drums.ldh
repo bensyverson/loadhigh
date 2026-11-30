@@ -102,10 +102,10 @@ test M75 "the band view's drum roll draws the same six lanes: the kick's hit at 
   set piece.patterns[0].parts[3].steps[1].len = 1
   for i in 0..4 { refresh(i) }
   tick 20
-  expect tile_at(stage, 4, 14) == K[BAND[14]]     // the kick, on the bottom lane
-  expect tile_at(stage, 5, 17) == K[BAND[13]]     // the crash, on the top
-  expect tile_at(stage, 4, 17) == K[BAND[0]]
-  expect tile_at(stage, 5, 14) == K[BAND[0]]
+  expect tile_at(stage, 4, 17) == K[BAND[13]]     // the kick, on the bottom lane
+  expect tile_at(stage, 5, 14) == K[BAND[14]]     // the crash, on the top
+  expect tile_at(stage, 4, 14) == K[BAND[31]]     // the voice's glyph, where the first step's top lane is empty
+  expect tile_at(stage, 5, 17) == K[BAND[0]]
 }
 
 test M76 "the drum notes 4 to 6 are stored and saved like any other, and an old song's 1 to 3 keep their bytes" {

@@ -130,7 +130,8 @@ proc cells(i: u8, k: u8, n: u8, f: u8) {     // creature i's step k holds note n
   bc[b + 48] = 0
   if n == 0 { return }
   if i == 3 {                                // a drum hit is a one-step pill in the lane of its sound: six lanes four pixels apart, the kick lowest
-    if (f & 1) != 0 && n < 7 { bc[b + ((n >> 1) << 4)] = 13 + (dim << 1) + (n & 1) }
+    let m = 7 -| n                           // rows run down the screen, so the kick is the last half row
+    if (f & 1) != 0 && n < 7 { bc[b + ((m >> 1) << 4)] = 13 + (dim << 1) + (m & 1) }
   } else {
     let kind = (if (f & 1) != 0 { 1 } else { 0 }) + (if (f & 2) != 0 { 2 } else { 0 })   // body, start, end, single
     let top = ((32 -| n) >> 2) << 2           // eight levels four pixels apart: a pill always fits its tile row
