@@ -377,6 +377,43 @@ fn prerelease_shared_ram_maps_beside_an_edits_log_and_a_save_agree() {
     streams_as_the_interpreter("shared-beside", BESIDE, 48, &every(3, 48, &[1, 2, 4, 6]));
 }
 
+/// A map whose one scene has a field default that writes it (a record
+/// field's default may call a proc).
+const DEFAULT_WRITE: &str = r#"game DefaultWrite { target: dmg, edition: 1 }
+tiles t (empty, coin)
+map lv cell 8 ram legend { '.': empty, 'o': coin } """
+o...
+....
+"""
+var seen: t.Tile = t.empty
+record Mark { x: u8 = put(2) }
+proc put(x: u8) -> u8 {
+  settile(lv, x as i16, 1, t.coin)
+  return x
+}
+scene S {
+  map lv
+  mark: Mark = Mark()
+  every frame { seen = tile_at(lv, 2, 1) }
+}
+start S
+"#;
+
+/// A scene's start loads its `ram` map again after its field defaults, so a
+/// `settile` one of them runs is the map's data again from the first tick.
+#[test]
+fn a_field_defaults_settile_is_gone_when_the_scenes_map_shows() {
+    must_agree("shared-default-write", DEFAULT_WRITE, &ticks(6));
+}
+
+/// The same program's screen: the default's queued write lands over the
+/// picture on the ROM, where the interpreter shows the map's data.
+#[test]
+#[ignore = "red probe: a field default's queued settile reaches the ROM's screen (leaf 56aLhQ, older than maiLfa)"]
+fn a_field_defaults_settile_is_not_on_the_screen_either() {
+    streams_as_the_interpreter("shared-default-screen", DEFAULT_WRITE, 6, &[1, 3, 6]);
+}
+
 /// A scene's field default reading its own `ram` map reads the map's data:
 /// the ROM's start loads the shadow before the defaults run, not into the
 /// scene memory it just zeroed.

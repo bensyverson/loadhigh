@@ -6,7 +6,7 @@
 //! `.off`, after the old scene's queued writes land, as the interpreter's
 //! `cut_draw` lands it, unqueued).
 
-use ldh_ir::lir::{Operand, Program, SceneMap, ScriptOwner};
+use ldh_ir::lir::{Operand, Program, SceneMap};
 
 use crate::EmitError;
 use crate::asm::{Asm, hex};
@@ -212,9 +212,7 @@ pub(crate) fn scene_start(a: &mut Asm, p: &Program, si: usize) -> Result<(), Emi
             a.op(format!("ld a, {}", one.map));
             a.op("ld [wMapShown], a");
         }
-        // A scene with computed defaults loaded it before them.
-        let load = p.defaults_of(ScriptOwner::Scene(si)).is_none();
-        return option_start(a, p, (si, 0), one, load);
+        return option_start(a, p, (si, 0), one);
     };
     let done = a.fresh();
     let labels: Vec<String> = shown.options.iter().map(|_| a.fresh()).collect();
@@ -233,7 +231,7 @@ pub(crate) fn scene_start(a: &mut Asm, p: &Program, si: usize) -> Result<(), Emi
         a.label(l.clone());
         a.op(format!("ld a, {}", o.map));
         a.op("ld [wMapShown], a");
-        option_start(a, p, (si, oi), o, true)?;
+        option_start(a, p, (si, oi), o)?;
         a.op(format!("jp {done}"));
     }
     a.label(done);
@@ -252,8 +250,9 @@ pub(crate) fn clear_edits(a: &mut Asm, map: &Operand, allow_tear: bool) {
 
 /// Scene `si`'s named `ram` map's shadow loaded before its computed
 /// defaults run, which read the map's data (ldh-interp lifecycle.rs ▸
-/// start_scene drops every shadow before the fields). A chosen map is
-/// loaded once chosen.
+/// start_scene drops every shadow before the fields). [`option_start`]
+/// loads it again, so a `settile` a default runs is gone (ldh-interp
+/// assets.rs ▸ start_settings). A chosen map is loaded once chosen.
 pub(crate) fn shadow_before_defaults(a: &mut Asm, p: &Program, si: usize) -> Result<(), EmitError> {
     match &p.scenes[si].map {
         Some(shown) if shown.pick.is_none() => match shown.options.first() {
@@ -293,18 +292,14 @@ fn load_shadow(a: &mut Asm, p: &Program, h: usize) -> Result<(), EmitError> {
     Ok(())
 }
 
-/// One option's start: its shadow (where `load`, it is not yet loaded),
-/// the picture's flag, its spawns.
+/// One option's start: its shadow, the picture's flag, its spawns.
 fn option_start(
     a: &mut Asm,
     p: &Program,
     (si, oi): (usize, usize),
     sm: &SceneMap,
-    load: bool,
 ) -> Result<(), EmitError> {
-    if load {
-        load_shadow(a, p, usize::from(sm.map))?;
-    }
+    load_shadow(a, p, usize::from(sm.map))?;
     a.op("ld a, 1");
     a.op("ldh [hPicture], a");
     // A map larger than the screen's spawns are points (points.rs).
