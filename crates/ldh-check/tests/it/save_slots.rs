@@ -109,12 +109,41 @@ fn no_count_derives_the_layout_as_before() {
 }
 
 #[test]
-fn the_count_is_judged_against_a_32k_save_rams_first_bank() {
-    let src = "game G { target: dmg, edition: 1, sram: 32768, save_slots: 255 }\n\
-               var big: u8[40] saved\nscene S {\n  save(0)\n  wait 1\n}\nstart S\n";
+fn the_count_is_judged_against_the_whole_save_ram() {
+    // Four slots of (32,768 − 16) / 4 = 8,188 bytes: 4 + 8,000 + 2 fits.
+    let src = "game G { target: dmg, edition: 1, sram: 32768, save_slots: 4 }\n\
+               var big: u8[8000] saved\nscene S {\n  save(0)\n  wait 1\n}\nstart S\n";
+    assert!(shown(src).is_empty(), "{:#?}", shown(src));
+    // The same set in 8 KiB: 2,044 a slot.
+    let src = "game G { target: dmg, edition: 1, sram: 8192, save_slots: 4 }\n\
+               var big: u8[8000] saved\nscene S {\n  save(0)\n  wait 1\n}\nstart S\n";
     let got = shown(src);
     assert_eq!(got.len(), 1, "{got:#?}");
-    assert!(got[0].contains("leaves each slot 30 bytes"), "{got:#?}");
+    assert!(
+        got[0].contains("leaves each slot 2044 bytes, fewer than the 8006 the saved vars take"),
+        "{got:#?}"
+    );
+}
+
+/// A 16-pattern song's four slots fit a 32 KiB save RAM and not an 8 KiB
+/// one: 1,248 + 564 + 564 + 1 of records, 2,391 with the heads and end tag.
+#[test]
+fn a_16_pattern_songs_four_slots_fit_only_a_32k_save_ram() {
+    let vars = "var piece: u8[1248] saved\nvar later: u8[564] saved\n\
+                var more: u8[564] saved\nvar slot: u8 = 0 saved\n";
+    let big = format!(
+        "game G {{ target: dmg, edition: 1, sram: 32768, save_slots: 4 }}\n{vars}\
+         scene S {{\n  save(0)\n  wait 1\n}}\nstart S\n"
+    );
+    assert!(shown(&big).is_empty(), "{:#?}", shown(&big));
+    let small = format!(
+        "game G {{ target: dmg, edition: 1, sram: 8192, save_slots: 4 }}\n{vars}\
+         scene S {{\n  save(0)\n  wait 1\n}}\nstart S\n"
+    );
+    assert_eq!(
+        shown(&small),
+        ["1:59 D-SAVE-SLOTS save_slots: 4 leaves each slot 2044 bytes, fewer than the 2395 the saved vars take | write save_slots as 1 to 3, or save fewer or smaller vars".to_string()]
+    );
 }
 
 // ---- a saved canvas's record is part of the saved set (04 Revision 1710) ----

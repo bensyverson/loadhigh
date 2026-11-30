@@ -29,12 +29,8 @@ proc stretch(forward: bool) {                // the note A took hold of: its end
   edited = edited | CBIT[pick & 3]
 }
 
-fn top_place() -> u8 { return sequencer.top(pick as sound.Voice) }   // the highest place the picked row takes: five is the drums' sixth lane
-
-fn octave_places() -> u8 { return sequencer.size_of(piece.key.scale) }   // the places of one octave of the key's scale
-
 proc fit() {                                 // keep the picked place inside the fourteen rows the view shows
-  let top = top_place()
+  let top = sequencer.top(pick as sound.Voice)   // the highest place the picked row takes
   let hi = top -| 13
   if base > hi { base = hi }
   if place > top { place = top }
@@ -109,9 +105,10 @@ scene Stage {
     if editing() {
       slide(true)
     } else if close {
-      if place < top_place() {
+      if place < sequencer.top(pick as sound.Voice) {
         if place == base + 13 {               // the top row: page to the next octave, the cursor at the bottom
-          base = min(base + octave_places(), top_place() -| 13)
+          base = min(base + sequencer.size_of(piece.key.scale),
+            sequencer.top(pick as sound.Voice) -| 13)
           place = base
         } else { place += 1 }
       }
@@ -130,8 +127,8 @@ scene Stage {
     } else if close {
       if place > 0 {
         if place == base && base > 0 {        // the bottom row: page to the previous octave, the cursor at the top
-          base = base -| octave_places()
-          place = min(base + 13, top_place())
+          base = base -| sequencer.size_of(piece.key.scale)
+          place = min(base + 13, sequencer.top(pick as sound.Voice))
         } else { place -= 1 }
       }
     } else if play_mark {
@@ -281,9 +278,13 @@ proc flair(forward: bool) {                  // the focused row's next or previo
     pt = later[source - 8].parts[pick & 3]
   }
   if focus == 0 {
-    dress(pick, around(pt.timbre, HATS[pick & 3], forward), pt.trick)   // round the row's own hats, so each press is a new one
+    var next: u8 = 0
+    if forward { next = (pt.timbre + 1) % HATS[pick & 3] } else { next = (pt.timbre + HATS[pick & 3] - 1) % HATS[pick & 3] }
+    dress(pick, next, pt.trick)                // round the row's own hats, so each press is a new one
   } else {
-    dress(pick, pt.timbre, around(pt.trick as u8, 6, forward) as sequencer.Trick)
+    var next: u8 = 0
+    if forward { next = ((pt.trick as u8) + 1) % 6 } else { next = ((pt.trick as u8) + 5) % 6 }
+    dress(pick, pt.timbre, next as sequencer.Trick)
   }
   wear(pick)                                 // the row's sprite shows it as soon as the tiles land
   dirty = dirty | bit(focus)
@@ -348,7 +349,12 @@ scene Flair {
   solo = true                                // the picked creature alone, at the top row
   bar = false
   focus = 0                                  // the hat row
-  show(pick)
+  match pick & 3 {
+    0 => { spawn Lead(pos: (64, 48)) }
+    1 => { spawn Harmony(pos: (64, 48)) }
+    2 => { spawn Bass(pos: (64, 48)) }
+    _ => { spawn Drums(pos: (64, 48)) }
+  }
   landing = true                             // a new scene's look may stream: the picture yields until it lands
   wait until !loading
   seen_shown = shown
@@ -365,7 +371,11 @@ proc choose(forward: bool) {                 // the focused row's next or previo
   match focus {
     0 => { change_slot(forward) }
     1 => { piece.key.root = if forward { (piece.key.root + 1) % 12 } else { (piece.key.root + 11) % 12 } }
-    2 => { piece.key.scale = around(piece.key.scale as u8, 11, forward) as sequencer.Scale }
+    2 => {
+      var next: u8 = 0
+      if forward { next = ((piece.key.scale as u8) + 1) % 11 } else { next = ((piece.key.scale as u8) + 10) % 11 }
+      piece.key.scale = next as sequencer.Scale
+    }
     _ => { piece.tempo = if forward { min(piece.tempo + 1, 12) } else { piece.tempo -| 1 } }
   }
   dirty = dirty | (if focus == 0 { 15 } else { bit(focus) })   // a new slot is a new song: every row

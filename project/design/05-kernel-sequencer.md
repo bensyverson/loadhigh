@@ -116,7 +116,7 @@ The music app as four scenes (rulings ▸ Thirty-seventh round 1; 04 §7 ▸ Til
 ```ldh
 use std.sound
 use std.sequencer
-game Music { target: dmg, edition: 1, sram: 8192, save_slots: 4 }
+game Music { target: dmg, edition: 1, sram: 32768, save_slots: 4 }
 
 // A row of the band: who stands there, the hat (the wave's shape) and the trick's accessory,
 // each a part drawn over all three poses. A family's sheets are its creatures down (09 ▸ Sprite parts),
@@ -138,7 +138,7 @@ sprite drums 32x32 from "art/noise.png" (rest, sing, change)
   part hat from "art/noise-hats.png" (hiss, buzz)
   part trick from "art/noise-tricks.png" (plain, shades, phones, bowtie, feather, patch)
 
-// ---- the song: twelve patterns of sixteen steps, one part a voice (std.sequencer's sizes are ours) ----
+// ---- the song: sixteen patterns of sixteen steps, one part a voice (std.sequencer's sizes are ours) ----
 
 record Pattern { parts: sequencer.Part[4], own: bool = false }   // not own: it plays the pattern it was arrived at from
 record Song {
@@ -151,7 +151,8 @@ record Song {
 }
 
 // A slot's saved song is `piece`, whose eight-pattern record is the one the app saved before the
-// twelve-pattern song, and its other four patterns are `later`. A song from before `ver` is opened
+// twelve-pattern song, and its other eight are `later` (9 to 16), in a record of their own so an
+// older slot still restores what it had. A song from before `ver` is opened
 // as the default song: six stored drums changed `Inst`'s form, so its `piece` record no longer
 // matches, `restore` skips it, and `ver` keeps the 0 `open_slot` cleared it to.
 // `piece` starts empty, with no drums: `open_slot` fills it from a slot or the cast before anything
@@ -175,13 +176,13 @@ var piece: Song = Song(                      // the song: patterns 1 to 8, its k
   patterns: [EMPTY_PATTERN, EMPTY_PATTERN, EMPTY_PATTERN, EMPTY_PATTERN,
     EMPTY_PATTERN, EMPTY_PATTERN, EMPTY_PATTERN, EMPTY_PATTERN],
 ) saved
-var later: Pattern[4] saved                  // and patterns 9 to 12
+var later: Pattern[8] saved                  // and patterns 9 to 16
 var slot: u8 saved                           // the song slot in use, 0 to 2; slot 3 is the memory of the last one used
 var focus: u8 = 0                            // the row the arrows are on in Chooser, Flair and Options
 var bar: bool = false                        // a screen's top bar has the focus: the tabs, or Flair's Back
 var clock: sequencer.Clock
 var tracks: sequencer.Track[4]               // row i plays voice i: pulse one, pulse two, the wave, noise
-var shown: u8 = 0                            // the pattern on screen and under the keys, 0 to 11
+var shown: u8 = 0                            // the pattern on screen and under the keys, 0 to 15
 var source: u8 = 0                           // the pattern heard: `shown`, or the one it plays for
 var asked: u8 = 0                            // the pattern to turn to at the next bar, plus 1
 var mode: u8 = 0                             // 0 pattern loop, 1 song loop: a bar's first tick turns the song on to the next pattern
@@ -191,7 +192,7 @@ var close: bool = false                      // the Stage's mode: false the band
 var place: u8 = 7                            // the place picked in the creature view, 0 to the voice's top
 var base: u8 = 0                             // the place its bottom row shows: the view holds fourteen places
 var grab: u8 = 0                             // the note A took hold of, by its first step plus 1; 0: none. The arrows edit it while A is held
-var worn: u8 = 12                            // the pattern the band is dressed for; 12: none yet
+var worn: u8 = 16                            // the pattern the band is dressed for; 16: none yet
 var wearing: u8 = 0                          // and the next of its four rows to dress, 0 when dressed: one row a tick
 var turned: bool = false                     // the pattern heard changed: every row's notes are to draw again
 var edited: u8 = 0                           // the rows whose notes an edit changed, a bit each: the drawing refreshes them, and nothing else
@@ -220,7 +221,7 @@ proc reset() {                               // an empty song in C major at 120:
     piece.patterns[n].own = false
     for i in 0..4 { sequencer.blank(&piece.patterns[n].parts[i]) }
   }
-  for n in 0..4 {
+  for n in 0..8 {
     later[n].own = false
     for i in 0..4 { sequencer.blank(&later[n].parts[i]) }
   }
@@ -244,7 +245,7 @@ proc rewind() {                              // after `reset` or loading a song:
 // ---- an untouched pattern plays the one it was arrived at from ---------------------------------
 
 proc turn_to(n: u8) {
-  shown = min(n, 11)
+  shown = min(n, 15)
   if own_of(shown) {
     if source != shown { turned = true }     // the notes heard change; an untouched pattern plays its source, so they do not
     source = shown
@@ -284,7 +285,7 @@ proc shift(forward: bool) {                  // right or left: a pattern while p
   var at = shown
   if clock.playing {
     if asked != 0 { at = asked -| 1 }
-    at = if forward { (at + 1) % 12 } else { (at + 11) % 12 }
+    at = if forward { (at + 1) % 16 } else { (at + 15) % 16 }
     asked = at + 1                           // it turns at the next bar
     return
   }
@@ -294,14 +295,14 @@ proc shift(forward: bool) {                  // right or left: a pattern while p
       return
     }
     clock.step = 0
-    turn_to((at + 1) % 12)
+    turn_to((at + 1) % 16)
   } else {
     if clock.step > 0 {
       clock.step -= 1
       return
     }
     clock.step = 15
-    turn_to((at + 11) % 12)
+    turn_to((at + 15) % 16)
   }
 }
 
@@ -490,30 +491,17 @@ proc cast_in(i: u8) {                        // row i's creature, copied from th
   piece.insts[r] = CAST[FIRST[r] + min(piece.lineup[r], SIZE[r] -| 1)]
 }
 
-fn next_of(i: u8) -> u8 {                    // the next creature of row i's family; the two pulse rows never share one
+proc step_who(i: u8, forward: bool) {        // row i's next or previous creature, heard from its next note; the two pulse rows never share one
   let r = i & 3
   var w = (piece.lineup[r] + 1) % SIZE[r]
-  if r < 2 && w == piece.lineup[1 -| r] { w = (w + 1) % SIZE[r] }
-  return w
-}
-
-fn prev_of(i: u8) -> u8 {                    // the one before it, skipping the other pulse row's creature the same way
-  let r = i & 3
-  var w = (piece.lineup[r] + SIZE[r] - 1) % SIZE[r]
-  if r < 2 && w == piece.lineup[1 -| r] { w = (w + SIZE[r] - 1) % SIZE[r] }
-  return w
-}
-
-proc step_who(i: u8, forward: bool) {        // row i's next or previous creature, heard from its next note
-  let r = i & 3
-  piece.lineup[r] = if forward { next_of(r) } else { prev_of(r) }
+  if !forward { w = (piece.lineup[r] + SIZE[r] - 1) % SIZE[r] }
+  if r < 2 && w == piece.lineup[1 -| r] {
+    w = if forward { (w + 1) % SIZE[r] } else { (w + SIZE[r] - 1) % SIZE[r] }
+  }
+  piece.lineup[r] = w
   cast_in(r)
   wear(r)
   restyled = true
-}
-
-fn around(n: u8, count: u8, forward: bool) -> u8 {   // a choice's next or previous, round its count
-  return if forward { (n + 1) % count } else { (n + count - 1) % count }
 }
 
 // ---- the song slots: three songs, and the memory of which one was open last --------------------
@@ -538,7 +526,7 @@ proc open_slot(n: u8) {                      // song slot n comes back, or the d
   let loaded = restore(n)
   if !loaded || piece.ver != VERSION { defaults() }
   slot = n
-  worn = 12                                  // every row is dressed again, for the song that came
+  worn = 16                                  // every row is dressed again, for the song that came
   restyled = true
   rewind()
 }
@@ -555,8 +543,6 @@ proc change_slot(forward: bool) {            // the song in hand is kept first, 
 
 // ---- the band ---------------------------------------------------------------------------------
 
-fn bop() -> bool { return clock.playing && (clock.step & 3) < 2 }   // down for the first half of every beat
-
 fn high(i: u8) -> px {                       // a row's height on screen, one pixel down on the beat
   if close { return if i == pick { 0 } else { 144 } }   // the creature view: the picked one in the portrait, the rest off the screen
   var y: px = 16 + 32 * (i as px)
@@ -564,7 +550,7 @@ fn high(i: u8) -> px {                       // a row's height on screen, one pi
     if i != pick { return 144 }
     y = 16
   }
-  if bop() && awake(i) { y += 1 }
+  if clock.playing && (clock.step & 3) < 2 && awake(i) { y += 1 }   // down for the first half of every beat
   return y
 }
 
@@ -635,81 +621,64 @@ actor Drums 32x32 sprite drums {
   }
 }
 
-proc show(i: u8) {                           // one row's creature, for a scene that shows only the picked row
-  match i & 3 {
-    0 => { spawn Lead(pos: (64, 48)) }
-    1 => { spawn Harmony(pos: (64, 48)) }
-    2 => { spawn Bass(pos: (64, 48)) }
-    _ => { spawn Drums(pos: (64, 48)) }
-  }
-}
-
 // ---- dressing the band: a part's variant from what the song stores ---------------------------
 
+// A number becomes a part's variant with `as`, kept below the part's count with `min` as the
+// `match`es' last arms did; the kernel's Trick and a row's accessories are different enums.
 proc wear(i: u8) {                           // row i shows who plays it and the flair of the pattern heard: an untouched pattern wears what it plays
   var pt = piece.patterns[0].parts[0]
   if source < 8 { pt = piece.patterns[source].parts[i & 3] } else { pt = later[source - 8].parts[i & 3] }
   let who = piece.lineup[i & 3]
   landing = true                             // its parts may stream: the picture yields until they have
   match i & 3 {
-    0 => { wear_lead(who, pt) }
-    1 => { wear_harmony(who, pt) }
-    2 => { wear_bass(who, pt) }
-    _ => { wear_drums(who, pt) }
-  }
-}
-
-// A number becomes a part's variant with `as`, kept below the part's count with `min` as the
-// `match`es' last arms did; the kernel's Trick and a row's accessories are different enums.
-proc wear_lead(who: u8, pt: sequencer.Part) {
-  lead.who = min(who, 4) as lead.Who
-  lead.hat = min(pt.timbre, 2) as lead.Hat
-  match pt.trick {
-    .plain => { lead.trick = .plain }
-    .arp => { lead.trick = .shades }
-    .echo => { lead.trick = .phones }
-    .swing => { lead.trick = .bowtie }
-    .bend => { lead.trick = .feather }
-    .sync => { lead.trick = .patch }
-  }
-}
-
-proc wear_harmony(who: u8, pt: sequencer.Part) {
-  harmony.who = min(who, 4) as harmony.Who
-  harmony.hat = min(pt.timbre, 2) as harmony.Hat
-  match pt.trick {
-    .plain => { harmony.trick = .plain }
-    .arp => { harmony.trick = .shades }
-    .echo => { harmony.trick = .phones }
-    .swing => { harmony.trick = .bowtie }
-    .bend => { harmony.trick = .feather }
-    .sync => { harmony.trick = .patch }
-  }
-}
-
-proc wear_bass(who: u8, pt: sequencer.Part) {
-  bass.who = min(who, 4) as bass.Who
-  bass.hat = min(pt.timbre, 3) as bass.Hat
-  match pt.trick {
-    .plain => { bass.trick = .plain }
-    .arp => { bass.trick = .shades }
-    .echo => { bass.trick = .phones }
-    .swing => { bass.trick = .bowtie }
-    .bend => { bass.trick = .feather }
-    .sync => { bass.trick = .patch }
-  }
-}
-
-proc wear_drums(who: u8, pt: sequencer.Part) {
-  drums.who = min(who, 4) as drums.Who
-  drums.hat = min(pt.timbre, 1) as drums.Hat
-  match pt.trick {
-    .plain => { drums.trick = .plain }
-    .arp => { drums.trick = .shades }
-    .echo => { drums.trick = .phones }
-    .swing => { drums.trick = .bowtie }
-    .bend => { drums.trick = .feather }
-    .sync => { drums.trick = .patch }
+    0 => {
+      lead.who = min(who, 4) as lead.Who
+      lead.hat = min(pt.timbre, 2) as lead.Hat
+      match pt.trick {
+        .plain => { lead.trick = .plain }
+        .arp => { lead.trick = .shades }
+        .echo => { lead.trick = .phones }
+        .swing => { lead.trick = .bowtie }
+        .bend => { lead.trick = .feather }
+        .sync => { lead.trick = .patch }
+      }
+    }
+    1 => {
+      harmony.who = min(who, 4) as harmony.Who
+      harmony.hat = min(pt.timbre, 2) as harmony.Hat
+      match pt.trick {
+        .plain => { harmony.trick = .plain }
+        .arp => { harmony.trick = .shades }
+        .echo => { harmony.trick = .phones }
+        .swing => { harmony.trick = .bowtie }
+        .bend => { harmony.trick = .feather }
+        .sync => { harmony.trick = .patch }
+      }
+    }
+    2 => {
+      bass.who = min(who, 4) as bass.Who
+      bass.hat = min(pt.timbre, 3) as bass.Hat
+      match pt.trick {
+        .plain => { bass.trick = .plain }
+        .arp => { bass.trick = .shades }
+        .echo => { bass.trick = .phones }
+        .swing => { bass.trick = .bowtie }
+        .bend => { bass.trick = .feather }
+        .sync => { bass.trick = .patch }
+      }
+    }
+    _ => {
+      drums.who = min(who, 4) as drums.Who
+      drums.hat = min(pt.timbre, 1) as drums.Hat
+      match pt.trick {
+        .plain => { drums.trick = .plain }
+        .arp => { drums.trick = .shades }
+        .echo => { drums.trick = .phones }
+        .swing => { drums.trick = .bowtie }
+        .bend => { drums.trick = .feather }
+        .sync => { drums.trick = .patch }
+      }
+    }
   }
 }
 
@@ -723,7 +692,7 @@ proc run() {                                 // every scene, every tick: the son
       asked = 0
       turn_to(n)
     } else if mode != 0 && last + 1 == sequencer.bar(clock.size) {   // song mode: on from this bar's pattern, round the twelve
-      turn_to((shown + 1) % 12)
+      turn_to((shown + 1) % 16)
     }
   }
   let src = source
@@ -749,7 +718,7 @@ proc run() {                                 // every scene, every tick: the son
       .noise)
   }
   if shown != worn {                         // a turn dresses a row a tick, so its part's tiles stream beside the music; a new song is dressed at once
-    let first = worn == 12
+    let first = worn == 16
     worn = shown
     if first {
       for i in 0..4 { wear(i) }
@@ -797,12 +766,8 @@ proc stretch(forward: bool) {                // the note A took hold of: its end
   edited = edited | CBIT[pick & 3]
 }
 
-fn top_place() -> u8 { return sequencer.top(pick as sound.Voice) }   // the highest place the picked row takes: five is the drums' sixth lane
-
-fn octave_places() -> u8 { return sequencer.size_of(piece.key.scale) }   // the places of one octave of the key's scale
-
 proc fit() {                                 // keep the picked place inside the fourteen rows the view shows
-  let top = top_place()
+  let top = sequencer.top(pick as sound.Voice)   // the highest place the picked row takes
   let hi = top -| 13
   if base > hi { base = hi }
   if place > top { place = top }
@@ -877,9 +842,10 @@ scene Stage {
     if editing() {
       slide(true)
     } else if close {
-      if place < top_place() {
+      if place < sequencer.top(pick as sound.Voice) {
         if place == base + 13 {               // the top row: page to the next octave, the cursor at the bottom
-          base = min(base + octave_places(), top_place() -| 13)
+          base = min(base + sequencer.size_of(piece.key.scale),
+            sequencer.top(pick as sound.Voice) -| 13)
           place = base
         } else { place += 1 }
       }
@@ -898,8 +864,8 @@ scene Stage {
     } else if close {
       if place > 0 {
         if place == base && base > 0 {        // the bottom row: page to the previous octave, the cursor at the top
-          base = base -| octave_places()
-          place = min(base + 13, top_place())
+          base = base -| sequencer.size_of(piece.key.scale)
+          place = min(base + 13, sequencer.top(pick as sound.Voice))
         } else { place -= 1 }
       }
     } else if play_mark {
@@ -1049,9 +1015,13 @@ proc flair(forward: bool) {                  // the focused row's next or previo
     pt = later[source - 8].parts[pick & 3]
   }
   if focus == 0 {
-    dress(pick, around(pt.timbre, HATS[pick & 3], forward), pt.trick)   // round the row's own hats, so each press is a new one
+    var next: u8 = 0
+    if forward { next = (pt.timbre + 1) % HATS[pick & 3] } else { next = (pt.timbre + HATS[pick & 3] - 1) % HATS[pick & 3] }
+    dress(pick, next, pt.trick)                // round the row's own hats, so each press is a new one
   } else {
-    dress(pick, pt.timbre, around(pt.trick as u8, 6, forward) as sequencer.Trick)
+    var next: u8 = 0
+    if forward { next = ((pt.trick as u8) + 1) % 6 } else { next = ((pt.trick as u8) + 5) % 6 }
+    dress(pick, pt.timbre, next as sequencer.Trick)
   }
   wear(pick)                                 // the row's sprite shows it as soon as the tiles land
   dirty = dirty | bit(focus)
@@ -1116,7 +1086,12 @@ scene Flair {
   solo = true                                // the picked creature alone, at the top row
   bar = false
   focus = 0                                  // the hat row
-  show(pick)
+  match pick & 3 {
+    0 => { spawn Lead(pos: (64, 48)) }
+    1 => { spawn Harmony(pos: (64, 48)) }
+    2 => { spawn Bass(pos: (64, 48)) }
+    _ => { spawn Drums(pos: (64, 48)) }
+  }
   landing = true                             // a new scene's look may stream: the picture yields until it lands
   wait until !loading
   seen_shown = shown
@@ -1133,7 +1108,11 @@ proc choose(forward: bool) {                 // the focused row's next or previo
   match focus {
     0 => { change_slot(forward) }
     1 => { piece.key.root = if forward { (piece.key.root + 1) % 12 } else { (piece.key.root + 11) % 12 } }
-    2 => { piece.key.scale = around(piece.key.scale as u8, 11, forward) as sequencer.Scale }
+    2 => {
+      var next: u8 = 0
+      if forward { next = ((piece.key.scale as u8) + 1) % 11 } else { next = ((piece.key.scale as u8) + 10) % 11 }
+      piece.key.scale = next as sequencer.Scale
+    }
     _ => { piece.tempo = if forward { min(piece.tempo + 1, 12) } else { piece.tempo -| 1 } }
   }
   dirty = dirty | (if focus == 0 { 15 } else { bit(focus) })   // a new slot is a new song: every row
@@ -2137,7 +2116,7 @@ fn octave_of(note: u8) -> u8 {               // note 0 is C1
 | `std.sound`: the image 18, the samples 16, the marks 4, three more | 41 | the service's `var`s, plus a 5-byte latch in the hardware layer |
 | the period table; the scales, tempos, shapes, default kit and waver; the note names | 146; 205; about 40 | ROM [I: 73 × 2; 25 + 26 + 128 + 18 + 8; 12 names of one or two letters with a pointer each] |
 
-**Saving.** The author marks the song `saved`, so `save(slot)` copies it to the cartridge with the record's header (05 ▸ Save/SRAM). The app's four song slots are 4,992 bytes and their headers, of an 8 KB cartridge's 8,192 [I: 4 × 1,248]. (**Corrected 2026-11-26, leaf `0pGDRz`:** `save(slot)` writes every `saved` var, so a slot is the whole record, 1,222 bytes with the app's second `saved` var and the end tag, and there are five of them, 1,634 bytes apart under `save_slots: 5`; see the note of that date below.) (**Revision 1950 (2026-11-29, leaf `SvdQuG`):** three song slots and the memory, `save_slots: 4`: a slot's records are `piece` (1,248), `later` (564) and `slot` (1), 1,827 bytes with their heads and the end tag, still 2,044 apart (**Revision 1969:** `piece` grew a format byte and the record set, and the stride had room). Sixteen patterns would be 2,354 a slot and do not fit four slots in the format's first 8 KiB bank; the playtest's twelve-pattern fallback is built, and sixteen waits on question 771 (b), the save code switching RAM banks across a slot.) The program's cast is ROM, 420 bytes [I: 15 × 28].
+**Saving.** The author marks the song `saved`, so `save(slot)` copies it to the cartridge with the record's header (05 ▸ Save/SRAM). The app's four song slots are 4,992 bytes and their headers, of an 8 KB cartridge's 8,192 [I: 4 × 1,248]. (**Corrected 2026-11-26, leaf `0pGDRz`:** `save(slot)` writes every `saved` var, so a slot is the whole record, 1,222 bytes with the app's second `saved` var and the end tag, and there are five of them, 1,634 bytes apart under `save_slots: 5`; see the note of that date below.) (**Revision 1950 (2026-11-29, leaf `SvdQuG`):** three song slots and the memory, `save_slots: 4`: a slot's records are `piece` (1,248), `later` (564) and `slot` (1), 1,827 bytes with their heads and the end tag, still 2,044 apart (**Revision 1969:** `piece` grew a format byte and the record set, and the stride had room). Sixteen patterns would be 2,354 a slot and do not fit four slots in the format's first 8 KiB bank; the playtest's twelve-pattern fallback is built, and sixteen waits on question 771 (b), the save code switching RAM banks across a slot.) (**Revision 1973 (2026-11-29, leaf `EMRlIt`):** sixteen patterns, with question 771 (b) applied: `sram: 32768` and four slots of (32,768 − 16) / 4 = 8,188 bytes, 2,391 used by `piece` (1,248), `later` (1,112: patterns 9 to 16 in one `Pattern[8]`) and `slot` (1) with their heads and the end tag. The `piece` record keeps the eight-pattern type and tag a save from before the twelve-pattern song holds, so that save still opens with its key, scale, notes and lineup; a slot saved by the twelve-pattern build restores `piece` and its `later: Pattern[4]` record no longer matches `later: Pattern[8]`, so its patterns 9 to 12 open untouched — the price of one array in place of two and of the 564-byte WRAM the old `later` plus a third array did not leave room for. `sram: 32768` costs the save code ~120 bytes, and this app's bank 0 had 21 bytes of plan room: the routines now run in a bank of their own with a ROM0 trampoline at each entry point (`saves.asm`'s section is `Unit::Saves`; the three trampolines are 90 bytes), while a game whose ROM0 has room keeps the routines there and its plan unchanged. Bank 0 links at 15,907 of 16,384 (477 free).) The program's cast is ROM, 420 bytes [I: 15 × 28].
 
 **Time** [I: instruction counts for code that is not yet compiled, in the manner of 05 ▸ `props_at`, and carried from this part's first version where the work is the same; not measured; ±50%]. A frame is 17,556 M-cycles.
 
@@ -2193,6 +2172,8 @@ The bodies were taken from this part's code blocks by a scratch script and run t
 > **Note (2026-11-26, leaf `0pGDRz`; [the music app's interface](../2026-11-10-music-app-interface.md) ▸ Starting up, The buttons and The screens).** The app has four song slots and the focused-row buttons of Options, Chooser and Flair. **Slots.** `save(n)` writes every `saved` var as one record in slot `n`, so there is no per-var slot; the app adds a `saved` `slot` (0 to 3, the slot in use) beside `piece`, declares `save_slots: 5` (stride 1,634 bytes; the derived count is 6 and would move every slot but the first if the saved set changed) and uses slots 0 to 3 for songs and slot 4, `MEMORY`, for the memory of the last slot used: only its `slot` is read, at power-on (`Begin`: `restore(MEMORY)`, then `open_slot` of that slot, or of slot 0 where there is no memory). A song's record is 1,222 bytes (`piece` 1,211 with its tag and length, `slot` 5, the end tag 2), well under the stride. `open_slot(n)` restores slot `n` or, where it holds no save, builds the default song (`defaults`: empty, C major, 120, Froggy leading and Big Miss Amelia in harmony; it sets every row's creature, not just the harmony's, which `Begin`'s first-start code had left to the zeros) and then rewinds to pattern 1, step 1, keeping the clock stopped. Slot row, right or left: `change_slot` saves the song in hand into its slot, moves `slot` round the four, saves `MEMORY` (which also writes `piece` into slot 4, unread), opens the new slot and resumes the clock if it was playing; Start's pause saves into `slot` where it saved slot 0. An edit not yet saved by a pause or a slot change is lost at power-off, as before. **Buttons.** A top-level `focus` is the row the arrows are on, reset where each scene starts (0 in Options and Flair, the picked row in Chooser). Options: up and down pick among slot, key, scale, tempo (round the four); left and right change that row (the slot, the key round the twelve, the scale round its four, the tempo within the thirteen). Chooser: up and down pick a row (round the four), left and right step its creature back and forward in its family (`prev_of`, `next_of`; the two pulse rows still never share one); `pick` stays, and the scene still shows only the picked row's creature. Flair: up and down pick the who, hat or trick row (round the three), A steps its choice forward and B back, and left and right turn the pattern as in the band view (`shift`). Flair's hat and trick are read from the pattern heard (`source`) and no longer held in scene fields, so a pattern nobody changed steps from what it plays. **A bug fixed on the way:** `wear` read the pattern shown, and an untouched pattern's own part holds defaults, so the band showed a plain hat and trick on a pattern that plays another's flair; it reads `source` now (M53). **Changed tests:** M11 and M14 (Flair's up, right and B-to-leave became down, A and Select), M12 (Options' arrows now need the row picked first). New: M41 to M53, on both executors by `prerelease_the_music_app_passes_on_both` (three read `has_save`, which runs on the interpreter alone, so they were rewritten to check what a slot restores). The save's reach is unmeasured: `change_slot` runs `save`, `save` and `restore` in one tick, each over 1.2 KB. Not built: the slot and scale rows' drawing, the focus cursor and the chooser's four rows (the screens leaf); Options still draws only the key and the tempo. **Corrected 2026-11-29 (leaf `zf5I2a`):** the button map above was the tabbed screens' former one. Chooser and Options now start with the tab bar focused (their rows start at 0 below it); A on a Band row opens Flair, whose rows are hat and trick with left/right changing them, A stepping forward and B leaving for the Band tab; left and right in Flair no longer turn the pattern.
 
 > **Revision 1950 (2026-11-29, leaf `SvdQuG`; [the second playtest](../2026-11-28-music-app-playtest-2.md) ▸ Decisions 2).** The app plays a song as well as a pattern, and its song is twelve patterns rather than eight. **The mode.** A top-level `mode` is 0 pattern loop or 1 song loop, and a top-level `play_mark` is the band view's focus on the Play mark: Up from the first row and Down from the last pick it, and A on it toggles `mode` (M62). In song mode `run` compares the tick before's step with the bar's last (`last + 1 == sequencer.bar(clock.size)`, since `Clock.size` 0 is sixteen) and turns to the next pattern at the bar's first tick, round the twelve; a pattern left or right asked for still plays that bar, and the next bar goes on from it (M63, M64). An untouched pattern still plays `source`, the pattern it was arrived at from. **The song and the save.** `Song` stays the eight-pattern record a save from before the change holds, so `piece` kept its type and its save tag, and `later: Pattern[4] saved` holds patterns 9 to 12; an old slot restores its key, tempo, lineup, instruments and first eight patterns, and the patterns past the eighth open untouched (M66; `a_save_from_before_twelve_patterns_restores_its_scale_and_notes` runs an eight-pattern program's save through the app). Every edit branches on `shown < 8` so a part is read and written in the half that holds it. `save_slots: 4` is three songs (slots 0 to 2) and the memory (3); a slot's records are 1,790 bytes, 2,044 apart in the first bank. **Sixteen patterns do not fit.** A 16-pattern song is 2,339 bytes, its record with `slot` 2,354, and four slots in the first 8 KiB bank are 2,044 apart; `sram: 32768` does not help, since question 771's ruling (a) lays every slot in the first bank. The playtest's fallback, twelve patterns with three songs in 8 KB, is what is built; sixteen wants question 771 (b), the save code switching RAM banks across a slot, which is `ldh-gb saves.asm` and `ldh-ir sav.rs` and a leaf of its own. **The banner.** Twelve dots in two rows of six (x 7 to 12; patterns 1 to 6 above and 7 to 12 below; the shown dot large, an own one medium, an untouched one small), the Play mark at x 16 (dim in pattern loop, plain in song mode) with the focus cursor at x 15, and the pattern number at x 18 and 19: each digit one 8-pixel column in the 20 px Jersey face (`numerals-20`, cut to one column and shifted by its bearing), tens at 18 and units at 19, blank under ten, in both views. (**Revision 1972:** each digit is set flush right in its column, so the string ends at the screen's right edge.) The scene's tiles are 220 of its 230: the numerals cost 18 (was 27), three single-row dots replace the six half-dots, and the dim mark and its cursor are 3; Flair's banner numeral is the same face, 230 of its 255. `music_ui.py`, `music_screens.py`, `ui.ldh` and `flair.ldh` carry it. **Tests.** M3, M9, M14, M22, M36, M40, M50, M55 and M61 changed where the mark or the twelve patterns moved their expectations; new M62 to M66. The app is 66 tests on both executors.
+
+> **Revision 1973 (2026-11-29, leaf `EMRlIt`).** The song is sixteen patterns. `piece` stays the eight-pattern record (its save tag unchanged); `later` is one `Pattern[8]` holding patterns 9 to 16, so every edit's `shown < 8` branch, `own_of`, `copy_pattern` and `run` stay two-way. `shown` runs 0 to 15, `worn` and `shown_seen` (draw.ldh) and `seen_shown`/`seen_source` (screens.ldh) use 16 for "none", `turn_to` clamps at 15, and `shift`, `run`'s song mode and `reset`'s `later` loop use sixteen. **The banner.** Sixteen dots in two rows of eight (x 7 to 14; patterns 1 to 8 above, 9 to 16 below), the Play mark still at 16 with its focus cursor at 15, and the pattern number at 18 and 19: `number_at` blanks the tens cell under ten and always draws the units, so 10 shows its zero (issue GLgK2X) and 13 to 16 draw with the resident 0-9 numerals; Flair's banner number is fixed the same way. No tile is added. **The save.** `sram: 32768`, `save_slots: 4`, stride 8,188, four slots at 16, 8,204, 16,392 and 24,580; a slot begins in a later bank, and the save code pages across. **Tests.** M9's left turn goes to pattern 16, M36, M63 and M65 move to the sixteenth dot and 13 to 16, and M66 saves patterns 9 to 16 (`later[4]` and `[5]`). A new interpreter test, `a_save_from_before_sixteen_patterns_restores_its_scale_and_notes`, runs an eight-pattern program's save through the app and checks its root, scale, tempo, lineup, a note in pattern 6, and that `later` opens untouched. The app checks clean and its ten warm interpreter tests pass; `ldh test --on both` passes 77 of its 79 blocks (M58 and M75 skipped, which call `refresh`), 0 diverged, and `ldh budget --rom` reads bank 0 at 15,907 of 16,384 (477 free). The save routines are in a bank of their own, with three ROM0 trampolines (90 bytes), because the banked paging costs 948 bytes and bank 0 had 21 of plan room; a game with room keeps them in ROM0 and its plan unchanged — see the Saving paragraph's Revision 1973 note.
 >
 > **Revision 1964 (2026-11-29, leaf `L8OQkl`; [the second playtest](../2026-11-28-music-app-playtest-2.md) ▸ Decisions 6).** The pattern editor's polish. The note names' A-G glyphs are cut at x = 3, so a letter leaves a pixel before the next glyph. The creature view's fourteen rows are a window on the voice's whole range: `base` is the place its bottom row shows, Up at the top row and Down at the bottom page the window one octave (`sequencer.size_of`) with the cursor at the other edge, `sequencer.top(voice)` is the top place (31 on the pulse and wave rows, 2 on the drums), and the header's fourth row shows `OCT` and the base octave's digit. Notes are 4-pixel pills — a start, body, end or one-step cell, its ends rounded and one highlight inside a start's left end — in the creature view and the band view; the band view's pitch has eight 4-pixel levels, so a pill always fits one tile row, and its cells come from `bc` as before. The portrait sits on paper, the name and the role start one tile right of it, and the band and creature rolls have no horizontal row rules. The scene's tiles are 223 of its 230 (was 220), Flair's 223 of its 255 (was 230) and Options' 115 (was 117): dropping the rules paid most of what the pills and the octave's word and digits cost. `music_ui.py`, `music_screens.py`, `ui.ldh`, `flair.ldh` and `draw.ldh` carry it. **Tests.** M21 now stops at the voice's top place and at 0; new M67 (the page), M68 (a note past the thirteenth), M69 (the base octave's digit), M70 (the margin and the paper portrait), M71 (the labels follow the page), M72 (the drums' three places after a pulse page) and M73 (a note above the window scrolls it a row). The app is 73 tests on both executors. The drawing's cost per cell is no more than a bar's was and no tick looks at more cells than it did; `ldh measure` puts the Stage's worst tick at 38,025 M-cycles at start-up, over the frame as it was (39,970 before).
 

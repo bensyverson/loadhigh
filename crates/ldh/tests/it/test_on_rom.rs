@@ -308,7 +308,9 @@ fn prerelease_the_scroller_passes_on_both() {
 /// turn to an untouched source and a plain press or B over an empty step mark
 /// nothing; M62 to M66, leaf SvdQuG: the Play mark's focus, song mode's order
 /// and loop, left and right in song mode, the twelfth dot and the number 12,
-/// and the ninth to twelfth patterns' save; M67 to M73, leaf L8OQkl: octave paging and
+/// and the ninth to twelfth patterns' save (M63, M65 and M66 moved to
+/// sixteen patterns, the sixteenth dot and the number 16, with patterns 9
+/// to 16 saved, in leaf EMRlIt); M67 to M73, leaf L8OQkl: octave paging and
 /// its `OCT` header, a note above the window, and the portrait's paper with the name's
 /// margin; M74 to M76, leaf JRFIV2: the drum editor's icons, beat bars and pills,
 /// the band roll's six lanes (M75 calls `refresh`) and the drum notes 4 to 6 saved;

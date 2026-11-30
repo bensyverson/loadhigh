@@ -46,15 +46,36 @@ fn the_stride_is_the_records_and_the_end_tag_and_slots_fill_the_first_bank() {
 }
 
 #[test]
-fn a_32k_save_ram_lays_slots_in_its_first_bank_alone() {
+fn a_32k_save_ram_lays_slots_over_every_bank() {
+    // `save_slots: 4` divides the whole 32 KiB: (32768 − 16) / 4.
+    let fixed = Layout::of(32768, Some(4), &[2354]).expect("a 16-pattern slot");
+    assert_eq!(fixed.stride, 8188);
+    assert_eq!(fixed.slot_at(0), Some(16));
+    assert_eq!(fixed.slot_at(3), Some(16 + 3 * 8188));
+    assert_eq!(u32::from(fixed.slot_at(3).unwrap()) + 8188, 32768);
+    assert!(
+        u32::from(fixed.slot_at(1).unwrap()) >= sav::BANK,
+        "slot 1 begins in the second bank"
+    );
+    // The derived layout counts over the whole RAM too.
     let a = Layout::new(32768, &[100]).unwrap();
     let b = Layout::new(8192, &[100]).unwrap();
-    assert_eq!(a, b);
+    assert_ne!(a, b, "a 32 KiB battery is not laid out in 8 KiB");
+    assert_eq!(
+        u32::from(a.slots),
+        ((32768 - u32::from(sav::HEADER_FIXED)) / (u32::from(a.stride) + 2)).min(255)
+    );
 }
 
 #[test]
-fn a_record_past_the_bank_has_no_layout() {
-    assert_eq!(Layout::new(SRAM, &[8192]), None);
+fn a_record_past_a_bank_has_a_layout_while_it_fits_the_ram() {
+    assert!(
+        Layout::new(32768, &[8192]).is_some(),
+        "a record may pass a bank"
+    );
+    // 4 + 32,754 + 2 is past the 32,760 bytes the header leaves.
+    assert_eq!(Layout::new(32768, &[32754]), None);
+    assert_eq!(Layout::new(SRAM, &[8192]), None, "and 8 KiB has no bank 1");
 }
 
 #[test]

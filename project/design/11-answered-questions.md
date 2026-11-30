@@ -2111,6 +2111,8 @@ Rulings ▸ Forty-ninth round 6 ([question 272](11-answered-questions.md) (2), o
 ### 771. Does a 32 KiB save RAM use its other banks? (found 2026-11-19, leaf `YIZDr7`) — ruled 2026-11-20
 
 > **Ruled 2026-11-20** ([rulings ▸ Hundred-ninth round](../2026-11-07-rulings-design-review.md)): (a) until a game needs more than 8 KiB of saves; then (b).
+>
+> **Applied 2026-11-29 (leaf `EMRlIt`):** (b). A game's `sram: 32768` lays its slots over all four 8 KiB banks: the stride is the whole save RAM less the header over N slots, and a slot's start and any byte of its records map through MBC5's RAM bank register at `$4000`, which the save code pages at a bank's end (`ldh-gb saves.asm` ▸ `wSavBank`). A slot may begin past the first bank, and a record may straddle two; tests save a slot in the third bank whose record crosses into the fourth, and a 32 KiB `.sav` is the interpreter's byte for byte. An 8 KiB save still loads, its header naming its own stride. The music app is the first game to use it (16 patterns).
 
 `sram: 32768` names MBC5's four 8 KiB RAM banks, but the save code (ldh-gb saves.asm) maps RAM bank 0 alone and the format lays every slot in the first 8 KiB, so the other 24 KiB are unused and a save record past 8 KiB is refused under either size. Options: (a) as built; (b) slots past the first bank, the save code switching RAM banks across a slot (a record may straddle two); (c) refuse `sram: 32768` until (b). **Recommendation:** (a) until a game needs more than 8 KiB of saves; then (b).
 

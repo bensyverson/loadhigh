@@ -254,6 +254,7 @@ pub fn plan(p: &Program, banked: &Banked, map: &str) -> Result<BankPlan, RomOver
             Unit::PictureTiles => "picture tiles".to_owned(),
             Unit::Walk(si) => format!("{} walk", p.scenes[si].name),
             Unit::Music => "music".to_owned(),
+            Unit::Saves => "save routines".to_owned(),
         }
     };
 
@@ -357,9 +358,33 @@ pub fn plan(p: &Program, banked: &Banked, map: &str) -> Result<BankPlan, RomOver
             group: "the hardware layer and the actors' walks".to_owned(),
         });
     }
-    let mut rom0_free = BANK_BYTES - rom0_fixed;
     let mut places = BTreeMap::new();
     let mut banks = Banks::default();
+    // The save routines' section stays in ROM0 where the plan has room for
+    // it — every build that fit before keeps the same plan and the same
+    // bytes — and goes to a bank where it has none (question 771 (b)): the
+    // paging that lets a slot or a record cross a save-RAM bank costs ~955
+    // bytes, and the three entry points then need ROM0 trampolines (~90),
+    // which the measuring build already counts in `fixed`, so keeping the
+    // routines in ROM0 gives those bytes back.
+    let saves = size(Unit::Saves);
+    let save_tramps: u32 = (banked.asm.lines())
+        .filter(|l| l.starts_with("SECTION "))
+        .filter_map(|l| l.split('"').nth(1))
+        .filter(|n| n.ends_with(":save trampolines"))
+        .filter_map(|n| sizes.get(n).copied())
+        .sum();
+    let mut saves_banked = false;
+    if saves > 0 && rom0_fixed + saves - save_tramps <= BANK_BYTES {
+        places.insert(Unit::Saves, Place::Rom0);
+    } else if saves > 0 {
+        saves_banked = true;
+    }
+    let mut rom0_free = if saves > 0 && !saves_banked {
+        BANK_BYTES - rom0_fixed + save_tramps - saves
+    } else {
+        BANK_BYTES - rom0_fixed
+    };
 
     // Routines: ROM0 goes to the routines worth most per byte, by the
     // order above, and a routine outside ROM0 pays a trampoline's
@@ -700,6 +725,14 @@ pub fn plan(p: &Program, banked: &Banked, map: &str) -> Result<BankPlan, RomOver
     for u in stores {
         let bank = banks.fit(None, &name_of(u), size(u))?;
         places.insert(u, Place::Bank(bank));
+    }
+
+    // The save routines go to a bank of their own where ROM0 had no room
+    // for them; placed last, so no family's or routine's bank moves for it.
+    // Their data stays in ROM0 and is visible from the bank.
+    if saves_banked {
+        let bank = banks.fit(None, &name_of(Unit::Saves), saves)?;
+        places.insert(Unit::Saves, Place::Bank(bank));
     }
 
     let mut used = vec![BANK_BYTES - rom0_free];

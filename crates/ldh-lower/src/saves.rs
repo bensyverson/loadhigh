@@ -236,7 +236,7 @@ pub(crate) fn saves(
     let Some(Layout { slots, stride }) = Layout::of(sram, count, &lens) else {
         let at = saved(m.p).next().map(|(_, g)| m.at(&g.origin));
         return Err(LowerError::Unsupported {
-            what: "a save record bigger than the save RAM's first bank (05 ▸ Save/SRAM)".into(),
+            what: "a save record bigger than a slot of the save RAM (05 ▸ Save/SRAM)".into(),
             at: at.unwrap_or_default(),
         });
     };

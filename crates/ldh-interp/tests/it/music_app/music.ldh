@@ -5,7 +5,7 @@
 // `python3 -I scripts/creature_art.py assemble examples/music/art crates/ldh-interp/tests/it/music_app/art`.
 use std.sound
 use std.sequencer
-game Music { target: dmg, edition: 1, sram: 8192, save_slots: 4 }
+game Music { target: dmg, edition: 1, sram: 32768, save_slots: 4 }
 
 // A row of the band: who stands there, the hat (the wave's shape) and the trick's accessory,
 // each a part drawn over all three poses. A family's sheets are its creatures down (09 ▸ Sprite parts),
@@ -27,7 +27,7 @@ sprite drums 32x32 from "art/noise.png" (rest, sing, change)
   part hat from "art/noise-hats.png" (hiss, buzz)
   part trick from "art/noise-tricks.png" (plain, shades, phones, bowtie, feather, patch)
 
-// ---- the song: twelve patterns of sixteen steps, one part a voice (std.sequencer's sizes are ours) ----
+// ---- the song: sixteen patterns of sixteen steps, one part a voice (std.sequencer's sizes are ours) ----
 
 record Pattern { parts: sequencer.Part[4], own: bool = false }   // not own: it plays the pattern it was arrived at from
 record Song {
@@ -40,7 +40,8 @@ record Song {
 }
 
 // A slot's saved song is `piece`, whose eight-pattern record is the one the app saved before the
-// twelve-pattern song, and its other four patterns are `later`. A song from before `ver` is opened
+// twelve-pattern song, and its other eight are `later` (9 to 16), in a record of their own so an
+// older slot still restores what it had. A song from before `ver` is opened
 // as the default song: six stored drums changed `Inst`'s form, so its `piece` record no longer
 // matches, `restore` skips it, and `ver` keeps the 0 `open_slot` cleared it to.
 // `piece` starts empty, with no drums: `open_slot` fills it from a slot or the cast before anything
@@ -64,13 +65,13 @@ var piece: Song = Song(                      // the song: patterns 1 to 8, its k
   patterns: [EMPTY_PATTERN, EMPTY_PATTERN, EMPTY_PATTERN, EMPTY_PATTERN,
     EMPTY_PATTERN, EMPTY_PATTERN, EMPTY_PATTERN, EMPTY_PATTERN],
 ) saved
-var later: Pattern[4] saved                  // and patterns 9 to 12
+var later: Pattern[8] saved                  // and patterns 9 to 16
 var slot: u8 saved                           // the song slot in use, 0 to 2; slot 3 is the memory of the last one used
 var focus: u8 = 0                            // the row the arrows are on in Chooser, Flair and Options
 var bar: bool = false                        // a screen's top bar has the focus: the tabs, or Flair's Back
 var clock: sequencer.Clock
 var tracks: sequencer.Track[4]               // row i plays voice i: pulse one, pulse two, the wave, noise
-var shown: u8 = 0                            // the pattern on screen and under the keys, 0 to 11
+var shown: u8 = 0                            // the pattern on screen and under the keys, 0 to 15
 var source: u8 = 0                           // the pattern heard: `shown`, or the one it plays for
 var asked: u8 = 0                            // the pattern to turn to at the next bar, plus 1
 var mode: u8 = 0                             // 0 pattern loop, 1 song loop: a bar's first tick turns the song on to the next pattern
@@ -80,7 +81,7 @@ var close: bool = false                      // the Stage's mode: false the band
 var place: u8 = 7                            // the place picked in the creature view, 0 to the voice's top
 var base: u8 = 0                             // the place its bottom row shows: the view holds fourteen places
 var grab: u8 = 0                             // the note A took hold of, by its first step plus 1; 0: none. The arrows edit it while A is held
-var worn: u8 = 12                            // the pattern the band is dressed for; 12: none yet
+var worn: u8 = 16                            // the pattern the band is dressed for; 16: none yet
 var wearing: u8 = 0                          // and the next of its four rows to dress, 0 when dressed: one row a tick
 var turned: bool = false                     // the pattern heard changed: every row's notes are to draw again
 var edited: u8 = 0                           // the rows whose notes an edit changed, a bit each: the drawing refreshes them, and nothing else
@@ -109,7 +110,7 @@ proc reset() {                               // an empty song in C major at 120:
     piece.patterns[n].own = false
     for i in 0..4 { sequencer.blank(&piece.patterns[n].parts[i]) }
   }
-  for n in 0..4 {
+  for n in 0..8 {
     later[n].own = false
     for i in 0..4 { sequencer.blank(&later[n].parts[i]) }
   }
@@ -133,7 +134,7 @@ proc rewind() {                              // after `reset` or loading a song:
 // ---- an untouched pattern plays the one it was arrived at from ---------------------------------
 
 proc turn_to(n: u8) {
-  shown = min(n, 11)
+  shown = min(n, 15)
   if own_of(shown) {
     if source != shown { turned = true }     // the notes heard change; an untouched pattern plays its source, so they do not
     source = shown
@@ -173,7 +174,7 @@ proc shift(forward: bool) {                  // right or left: a pattern while p
   var at = shown
   if clock.playing {
     if asked != 0 { at = asked -| 1 }
-    at = if forward { (at + 1) % 12 } else { (at + 11) % 12 }
+    at = if forward { (at + 1) % 16 } else { (at + 15) % 16 }
     asked = at + 1                           // it turns at the next bar
     return
   }
@@ -183,14 +184,14 @@ proc shift(forward: bool) {                  // right or left: a pattern while p
       return
     }
     clock.step = 0
-    turn_to((at + 1) % 12)
+    turn_to((at + 1) % 16)
   } else {
     if clock.step > 0 {
       clock.step -= 1
       return
     }
     clock.step = 15
-    turn_to((at + 11) % 12)
+    turn_to((at + 15) % 16)
   }
 }
 
@@ -379,30 +380,17 @@ proc cast_in(i: u8) {                        // row i's creature, copied from th
   piece.insts[r] = CAST[FIRST[r] + min(piece.lineup[r], SIZE[r] -| 1)]
 }
 
-fn next_of(i: u8) -> u8 {                    // the next creature of row i's family; the two pulse rows never share one
+proc step_who(i: u8, forward: bool) {        // row i's next or previous creature, heard from its next note; the two pulse rows never share one
   let r = i & 3
   var w = (piece.lineup[r] + 1) % SIZE[r]
-  if r < 2 && w == piece.lineup[1 -| r] { w = (w + 1) % SIZE[r] }
-  return w
-}
-
-fn prev_of(i: u8) -> u8 {                    // the one before it, skipping the other pulse row's creature the same way
-  let r = i & 3
-  var w = (piece.lineup[r] + SIZE[r] - 1) % SIZE[r]
-  if r < 2 && w == piece.lineup[1 -| r] { w = (w + SIZE[r] - 1) % SIZE[r] }
-  return w
-}
-
-proc step_who(i: u8, forward: bool) {        // row i's next or previous creature, heard from its next note
-  let r = i & 3
-  piece.lineup[r] = if forward { next_of(r) } else { prev_of(r) }
+  if !forward { w = (piece.lineup[r] + SIZE[r] - 1) % SIZE[r] }
+  if r < 2 && w == piece.lineup[1 -| r] {
+    w = if forward { (w + 1) % SIZE[r] } else { (w + SIZE[r] - 1) % SIZE[r] }
+  }
+  piece.lineup[r] = w
   cast_in(r)
   wear(r)
   restyled = true
-}
-
-fn around(n: u8, count: u8, forward: bool) -> u8 {   // a choice's next or previous, round its count
-  return if forward { (n + 1) % count } else { (n + count - 1) % count }
 }
 
 // ---- the song slots: three songs, and the memory of which one was open last --------------------
@@ -427,7 +415,7 @@ proc open_slot(n: u8) {                      // song slot n comes back, or the d
   let loaded = restore(n)
   if !loaded || piece.ver != VERSION { defaults() }
   slot = n
-  worn = 12                                  // every row is dressed again, for the song that came
+  worn = 16                                  // every row is dressed again, for the song that came
   restyled = true
   rewind()
 }
@@ -444,8 +432,6 @@ proc change_slot(forward: bool) {            // the song in hand is kept first, 
 
 // ---- the band ---------------------------------------------------------------------------------
 
-fn bop() -> bool { return clock.playing && (clock.step & 3) < 2 }   // down for the first half of every beat
-
 fn high(i: u8) -> px {                       // a row's height on screen, one pixel down on the beat
   if close { return if i == pick { 0 } else { 144 } }   // the creature view: the picked one in the portrait, the rest off the screen
   var y: px = 16 + 32 * (i as px)
@@ -453,7 +439,7 @@ fn high(i: u8) -> px {                       // a row's height on screen, one pi
     if i != pick { return 144 }
     y = 16
   }
-  if bop() && awake(i) { y += 1 }
+  if clock.playing && (clock.step & 3) < 2 && awake(i) { y += 1 }   // down for the first half of every beat
   return y
 }
 
@@ -524,81 +510,64 @@ actor Drums 32x32 sprite drums {
   }
 }
 
-proc show(i: u8) {                           // one row's creature, for a scene that shows only the picked row
-  match i & 3 {
-    0 => { spawn Lead(pos: (64, 48)) }
-    1 => { spawn Harmony(pos: (64, 48)) }
-    2 => { spawn Bass(pos: (64, 48)) }
-    _ => { spawn Drums(pos: (64, 48)) }
-  }
-}
-
 // ---- dressing the band: a part's variant from what the song stores ---------------------------
 
+// A number becomes a part's variant with `as`, kept below the part's count with `min` as the
+// `match`es' last arms did; the kernel's Trick and a row's accessories are different enums.
 proc wear(i: u8) {                           // row i shows who plays it and the flair of the pattern heard: an untouched pattern wears what it plays
   var pt = piece.patterns[0].parts[0]
   if source < 8 { pt = piece.patterns[source].parts[i & 3] } else { pt = later[source - 8].parts[i & 3] }
   let who = piece.lineup[i & 3]
   landing = true                             // its parts may stream: the picture yields until they have
   match i & 3 {
-    0 => { wear_lead(who, pt) }
-    1 => { wear_harmony(who, pt) }
-    2 => { wear_bass(who, pt) }
-    _ => { wear_drums(who, pt) }
-  }
-}
-
-// A number becomes a part's variant with `as`, kept below the part's count with `min` as the
-// `match`es' last arms did; the kernel's Trick and a row's accessories are different enums.
-proc wear_lead(who: u8, pt: sequencer.Part) {
-  lead.who = min(who, 4) as lead.Who
-  lead.hat = min(pt.timbre, 2) as lead.Hat
-  match pt.trick {
-    .plain => { lead.trick = .plain }
-    .arp => { lead.trick = .shades }
-    .echo => { lead.trick = .phones }
-    .swing => { lead.trick = .bowtie }
-    .bend => { lead.trick = .feather }
-    .sync => { lead.trick = .patch }
-  }
-}
-
-proc wear_harmony(who: u8, pt: sequencer.Part) {
-  harmony.who = min(who, 4) as harmony.Who
-  harmony.hat = min(pt.timbre, 2) as harmony.Hat
-  match pt.trick {
-    .plain => { harmony.trick = .plain }
-    .arp => { harmony.trick = .shades }
-    .echo => { harmony.trick = .phones }
-    .swing => { harmony.trick = .bowtie }
-    .bend => { harmony.trick = .feather }
-    .sync => { harmony.trick = .patch }
-  }
-}
-
-proc wear_bass(who: u8, pt: sequencer.Part) {
-  bass.who = min(who, 4) as bass.Who
-  bass.hat = min(pt.timbre, 3) as bass.Hat
-  match pt.trick {
-    .plain => { bass.trick = .plain }
-    .arp => { bass.trick = .shades }
-    .echo => { bass.trick = .phones }
-    .swing => { bass.trick = .bowtie }
-    .bend => { bass.trick = .feather }
-    .sync => { bass.trick = .patch }
-  }
-}
-
-proc wear_drums(who: u8, pt: sequencer.Part) {
-  drums.who = min(who, 4) as drums.Who
-  drums.hat = min(pt.timbre, 1) as drums.Hat
-  match pt.trick {
-    .plain => { drums.trick = .plain }
-    .arp => { drums.trick = .shades }
-    .echo => { drums.trick = .phones }
-    .swing => { drums.trick = .bowtie }
-    .bend => { drums.trick = .feather }
-    .sync => { drums.trick = .patch }
+    0 => {
+      lead.who = min(who, 4) as lead.Who
+      lead.hat = min(pt.timbre, 2) as lead.Hat
+      match pt.trick {
+        .plain => { lead.trick = .plain }
+        .arp => { lead.trick = .shades }
+        .echo => { lead.trick = .phones }
+        .swing => { lead.trick = .bowtie }
+        .bend => { lead.trick = .feather }
+        .sync => { lead.trick = .patch }
+      }
+    }
+    1 => {
+      harmony.who = min(who, 4) as harmony.Who
+      harmony.hat = min(pt.timbre, 2) as harmony.Hat
+      match pt.trick {
+        .plain => { harmony.trick = .plain }
+        .arp => { harmony.trick = .shades }
+        .echo => { harmony.trick = .phones }
+        .swing => { harmony.trick = .bowtie }
+        .bend => { harmony.trick = .feather }
+        .sync => { harmony.trick = .patch }
+      }
+    }
+    2 => {
+      bass.who = min(who, 4) as bass.Who
+      bass.hat = min(pt.timbre, 3) as bass.Hat
+      match pt.trick {
+        .plain => { bass.trick = .plain }
+        .arp => { bass.trick = .shades }
+        .echo => { bass.trick = .phones }
+        .swing => { bass.trick = .bowtie }
+        .bend => { bass.trick = .feather }
+        .sync => { bass.trick = .patch }
+      }
+    }
+    _ => {
+      drums.who = min(who, 4) as drums.Who
+      drums.hat = min(pt.timbre, 1) as drums.Hat
+      match pt.trick {
+        .plain => { drums.trick = .plain }
+        .arp => { drums.trick = .shades }
+        .echo => { drums.trick = .phones }
+        .swing => { drums.trick = .bowtie }
+        .bend => { drums.trick = .feather }
+        .sync => { drums.trick = .patch }
+      }
+    }
   }
 }
 
@@ -612,7 +581,7 @@ proc run() {                                 // every scene, every tick: the son
       asked = 0
       turn_to(n)
     } else if mode != 0 && last + 1 == sequencer.bar(clock.size) {   // song mode: on from this bar's pattern, round the twelve
-      turn_to((shown + 1) % 12)
+      turn_to((shown + 1) % 16)
     }
   }
   let src = source
@@ -638,7 +607,7 @@ proc run() {                                 // every scene, every tick: the son
       .noise)
   }
   if shown != worn {                         // a turn dresses a row a tick, so its part's tiles stream beside the music; a new song is dressed at once
-    let first = worn == 12
+    let first = worn == 16
     worn = shown
     if first {
       for i in 0..4 { wear(i) }

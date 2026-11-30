@@ -56,7 +56,7 @@ test M9 "paused, left and right move the step, and past the bar's ends turn the 
   tick 1
   press left
   tick 1
-  expect clock.step == 15 && shown == 11
+  expect clock.step == 15 && shown == 15
   press right
   tick 1
   expect clock.step == 0 && shown == 0

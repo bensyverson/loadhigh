@@ -91,6 +91,66 @@ fn a_rebuild_with_a_grown_saved_set_keeps_slot_1_when_n_is_kept() {
 }
 
 #[test]
+fn a_slot_past_the_first_bank_saves_and_restores() {
+    let l = Layout::of(32768, Some(4), &[1, 2]).unwrap();
+    assert_eq!(l.stride, 8188);
+    assert_eq!(u32::from(l.slot_at(1).unwrap()), 8204);
+    let mut img = Image::blank(32768);
+    assert!(img.save(l, 1, &[rec(9, &[42]), rec(10, &[1, 2])]));
+    let at = usize::from(l.slot_at(1).unwrap());
+    assert_eq!(
+        &img.bytes()[at..at + 13],
+        &[9, 0, 1, 0, 42, 10, 0, 2, 0, 1, 2, 0, 0],
+        "the slot begins in the second bank, $A00C of it"
+    );
+    assert_eq!(img.restore(1), Some(vec![rec(9, &[42]), rec(10, &[1, 2])]));
+    assert!(!img.has_save(2));
+}
+
+/// The record's value begins at 20 and is 8,177 bytes: its 8,172nd byte is
+/// the last of bank 0 and the next bank 1's first.
+#[test]
+fn a_record_that_straddles_a_bank_boundary_restores() {
+    let mut value = vec![0u8; 8177];
+    value[8171] = 0xAB;
+    value[8172] = 0xCD;
+    let l = Layout::of(32768, Some(4), &[8177]).unwrap();
+    let mut img = Image::blank(32768);
+    assert!(
+        img.save(l, 0, &[rec(9, &value)]),
+        "a 16-pattern-sized record crosses a bank"
+    );
+    assert_eq!(
+        &img.bytes()[8191..8193],
+        &[0xAB, 0xCD],
+        "the last byte of bank 0 and the first of bank 1"
+    );
+    assert_eq!(img.restore(0), Some(vec![rec(9, &value)]));
+}
+
+/// An 8 KiB build's save in a 32 KiB battery: the header's own stride places
+/// its slots, so the third still restores where it was written.
+#[test]
+fn a_slot_lies_where_its_header_says_in_a_bigger_image() {
+    let old = Layout::of(8192, Some(4), &[1, 2]).unwrap();
+    let mut img = Image::blank(32768);
+    assert!(img.save(old, 3, &[rec(9, &[7])]));
+    assert_eq!(u32::from(old.slot_at(3).unwrap()), 6148);
+    assert_eq!(img.restore(3), Some(vec![rec(9, &[7])]));
+}
+
+#[test]
+fn an_image_grows_or_shrinks_to_the_save_ram_it_is_given() {
+    let old = Image::blank(8192);
+    assert_eq!(old.bytes().len(), 8192);
+    let grown = old.resized(32768);
+    assert_eq!(grown.bytes().len(), 32768);
+    assert!(grown.bytes()[8192..].iter().all(|&b| b == sav::BLANK));
+    let cut = grown.resized(8192);
+    assert_eq!(cut.bytes().len(), 8192);
+}
+
+#[test]
 fn a_slot_whose_records_reach_no_end_tag_holds_no_save() {
     let l = Layout::of(SRAM, Some(2), &[1]).unwrap();
     let mut img = Image::blank(SRAM);

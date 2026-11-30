@@ -2,7 +2,10 @@
 //! patterns.md Errata 121): saves.asm's routines, embedded when code
 //! calls one, their constants, and the save record's header and table in
 //! ROM. The format is ldh-ir's (sav.rs), which the interpreter's save
-//! memory holds too.
+//! memory holds too. A banked build whose ROM0 has no room for the
+//! paging puts the routines in a bank of their own (`Unit::Saves`), with
+//! a ROM0 trampoline at each entry point; one with room keeps them in
+//! ROM0, its plan unchanged.
 
 use ldh_ir::lir::{
     Operand, Program, SAV_TEXT_BYTES, SAVE_WORDS, SAVE_WORDS_BYTES, SavedVar, Saves, VarSeg,
@@ -11,10 +14,91 @@ use ldh_ir::sav;
 
 use crate::EmitError;
 use crate::asm::{Asm, hex};
+use crate::banks::Unit;
 use crate::code::{load_byte, store_byte};
 
 /// The save routines' assembly.
 pub(crate) const SAVES: &str = include_str!("saves.asm");
+
+/// Where the save routines' section goes: `ROMX, BANK[1]` as written, which
+/// an unbanked build links as its second bank and a banked one has the plan
+/// rewrite to `Unit::Saves`'s bank (`banks::place`). Their data — the
+/// header, the table and the glyph table — stays in ROM0 (`data`), visible
+/// from every bank.
+const SAVE_SECTION: &str = crate::rom0::BANK1;
+
+/// Where a saving program's code calls a save routine: the routine itself
+/// when the build is not banked (its section is the unbanked second bank,
+/// always mapped), else its ROM0 trampoline, which pages the saves' bank in
+/// around the call (`trampolines`).
+fn entry(a: &Asm, routine: &str) -> String {
+    if a.bank.saves_far() {
+        format!("Far{routine}")
+    } else {
+        routine.to_owned()
+    }
+}
+
+/// The save routines' body, in a section of its own, and — in a banked
+/// build — a ROM0 trampoline at each entry point.
+pub(crate) fn embed(a: &mut Asm, p: &Program, file: &str) {
+    if !any(p) {
+        return;
+    }
+    let far = a.bank.saves_far();
+    let kind = if far { SAVE_SECTION } else { "ROM0" };
+    // The section keeps a kernel's name, not the program's: the register
+    // tracker treats a `<program>:<line>:<owner>` section as compiled code
+    // and asks it to leave no temporary live at a return, which the SRAM
+    // copy loops do not (they are a kernel's, like any `.asm` section).
+    let name = a.section("saves.asm", 1, "saves", kind);
+    if a.bank.banked() {
+        a.units.push((name, Unit::Saves));
+    }
+    for (n, line) in SAVES.lines().enumerate() {
+        a.text
+            .push_str(&line.replace("@LINE@", &(n + 1).to_string()));
+        a.text.push('\n');
+    }
+    if far {
+        trampolines(a, file);
+    }
+}
+
+/// The ROM0 trampolines to the banked save routines: each pages the saves'
+/// bank in, calls its entry and pages the caller's back. The routines take
+/// the slot in A and `restore`/`has_save` answer in A too, so the slot
+/// waits in `wSavBank` — one of the save words, dead before the call and
+/// after it — across the switch, and the answer waits there while the
+/// caller's bank is restored.
+fn trampolines(a: &mut Asm, file: &str) {
+    a.section(file, 1, "save trampolines", "ROM0");
+    for (far, routine, answers) in [
+        ("FarSaveSlot", "SaveSlot", false),
+        ("FarRestoreSlot", "RestoreSlot", true),
+        ("FarHasSaveSlot", "HasSaveSlot", true),
+    ] {
+        a.label(far);
+        a.op("ld [wSavBank], a");
+        a.op("ldh a, [hCurBank]");
+        a.op("push af");
+        a.op(format!("ld a, BANK({routine})"));
+        a.op("ldh [hCurBank], a");
+        a.op("ld [rROMB0], a");
+        a.op("ld a, [wSavBank]");
+        a.op(format!("call {routine}"));
+        if answers {
+            a.op("ld [wSavBank], a");
+        }
+        a.op("pop af");
+        a.op("ldh [hCurBank], a");
+        a.op("ld [rROMB0], a");
+        if answers {
+            a.op("ld a, [wSavBank]");
+        }
+        a.op("ret");
+    }
+}
 
 /// Whether the program's code saves, restores or asks for a save, the fact
 /// its save record's constants and table are emitted for and the one
@@ -35,9 +119,10 @@ pub(crate) fn constants(a: &mut Asm, p: &Program) -> Result<(), EmitError> {
         return Ok(());
     }
     let s = saves(p)?;
+    let sram = u16::try_from(p.cartridge.save_ram.unwrap_or(sav::BANK))
+        .map_err(|_| EmitError::Lir("a save RAM past 64 KiB".into()))?;
     let vars = u8::try_from(s.vars.len())
         .map_err(|_| EmitError::Lir(format!("{} `saved` vars", s.vars.len())))?;
-    let base = 0xA000 + s.layout().header_len();
     // The bytes a save writes and its checksum covers: the records and the
     // end tag, at most the stride.
     let lens: Vec<u16> = s.vars.iter().map(|v| v.bytes).collect();
@@ -47,11 +132,14 @@ pub(crate) fn constants(a: &mut Asm, p: &Program) -> Result<(), EmitError> {
     a.op(format!("DEF SAV_SLOTS EQU {}", s.slots));
     a.op(format!("DEF SAV_STRIDE EQU {}", s.stride));
     a.op(format!("DEF SAV_USED EQU {used}"));
-    a.op(format!("DEF SAV_BASE EQU {}", hex(base)));
+    a.op(format!(
+        "DEF SAV_HEADER EQU {}",
+        sav::HEADER_FIXED + 2 * u16::from(s.slots)
+    ));
+    a.op(format!("DEF SAV_RAM EQU {}", hex(sram)));
     a.op(format!("DEF SAV_VARS EQU {vars}"));
     a.op(format!("DEF SAV_FIXED EQU {}", sav::HEADER_FIXED));
     a.op(format!("DEF SAV_ID EQU {}", sav::MAGIC.len() + 1));
-    a.op(format!("DEF SAV_BANK EQU {}", hex(sav::BANK as u16)));
     a.op(format!("DEF SAV_SEED EQU {}", hex(sav::CHECKSUM_SEED)));
     // A `saved` canvas's record: its restore marks its tiles (Revision
     // 1626; saves.asm ▸ SavSegOut).
@@ -88,7 +176,7 @@ pub(crate) fn constants(a: &mut Asm, p: &Program) -> Result<(), EmitError> {
 }
 
 /// saves.asm's words in [`SAVE_WORDS`], in order, and their bytes.
-const WORDS: [(&str, u16); 8] = [
+const WORDS: [(&str, u16); 9] = [
     ("wSavSlot", 1),
     ("wSavTab", 2),
     ("wSavLeft", 1),
@@ -97,6 +185,7 @@ const WORDS: [(&str, u16); 8] = [
     ("wSavLen", 2),
     ("wSavSeg", 2),
     ("wSavWr", 2),
+    ("wSavBank", 1),
 ];
 
 /// This build's header bytes (`SaveHeader`), each var's entry
@@ -186,19 +275,19 @@ pub(crate) fn data(a: &mut Asm, p: &Program, file: &str) -> Result<(), EmitError
 /// `save(slot)`.
 pub(crate) fn save(a: &mut Asm, slot: &Operand) {
     load_byte(a, slot, 0);
-    a.op("call SaveSlot");
+    a.op(format!("call {}", entry(a, "SaveSlot")));
 }
 
 /// `restore(slot)`, its answer into `ok` where it is kept.
 pub(crate) fn restore(a: &mut Asm, slot: &Operand, ok: Option<&Operand>) -> Result<(), EmitError> {
     load_byte(a, slot, 0);
-    a.op("call RestoreSlot");
+    a.op(format!("call {}", entry(a, "RestoreSlot")));
     ok.map_or(Ok(()), |ok| store_byte(a, ok, 0))
 }
 
 /// `dst = has_save(slot)`.
 pub(crate) fn has_save(a: &mut Asm, slot: &Operand, dst: &Operand) -> Result<(), EmitError> {
     load_byte(a, slot, 0);
-    a.op("call HasSaveSlot");
+    a.op(format!("call {}", entry(a, "HasSaveSlot")));
     store_byte(a, dst, 0)
 }

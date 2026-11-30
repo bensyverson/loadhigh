@@ -96,6 +96,12 @@ pub enum Unit {
     /// song's data, sources beside the assembly, which share one bank
     /// when they fit one (patterns.md Errata 431).
     Music,
+    /// The save routines ([`crate::saves::SAVES`]), which page SRAM, not
+    /// ROM, so a bank of their own is right once the paging's ~120 bytes
+    /// no longer fit ROM0 (question 771 (b)); their record, table and
+    /// glyph table stay in ROM0, visible from the bank, and each entry
+    /// point has a ROM0 trampoline (`saves.rs ▸ trampolines`).
+    Saves,
 }
 
 /// Where a movable section goes.
@@ -277,6 +283,18 @@ impl Mode {
             Mode::Off => false,
             Mode::Measure => true,
             Mode::Placed(plan) => plan.far(ri),
+        }
+    }
+
+    /// Whether the save routines are called through a trampoline: never
+    /// unbanked; always in the measuring build (their section is a ROMX
+    /// placeholder there, so the map holds both it and the trampolines);
+    /// in the placed build where the plan put `Unit::Saves` in a bank.
+    pub(crate) fn saves_far(&self) -> bool {
+        match self {
+            Mode::Off => false,
+            Mode::Measure => true,
+            Mode::Placed(plan) => matches!(plan.place(Unit::Saves), Place::Bank(_)),
         }
     }
 

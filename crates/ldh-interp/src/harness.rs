@@ -445,7 +445,7 @@ impl<'g, 'f, 'a> Harness<'g, 'f, 'a> {
             self.rom = None;
             self.rom_end = Some(end);
         }
-        self.interp.world.sram.load(bytes);
+        self.interp.world.sram.load(bytes, sram);
         Ok(())
     }
 

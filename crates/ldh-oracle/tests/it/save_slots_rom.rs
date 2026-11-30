@@ -77,6 +77,74 @@ fn interpret(source: &str, r: &Rom, input: &Input, battery: Vec<u8>) -> Vec<Trac
     out
 }
 
+const WIDE: &str = r"game Wide { target: dmg, edition: 1, sram: 32768, save_slots: 6 }
+var big: u8[2721] saved
+var got: u8 = 0
+scene S {
+  on press a {
+    big[0] = 11
+    big[2719] = 22
+    big[2720] = 33
+    save(4)
+  }
+  on press b {
+    big[0] = 0
+    big[2719] = 0
+    big[2720] = 0
+    if restore(4) { got = 1 } else { got = 2 }
+  }
+  loop { yield }
+}
+start S
+";
+
+const WIDE_BEFORE: &str = r#"{"ticks": 8, "keys": [[2, ["a"]], [3, []]], "pokes": []}"#;
+const WIDE_AFTER: &str = r#"{"ticks": 6, "keys": [[1, ["b"]], [2, []]], "pokes": []}"#;
+
+/// Six slots of (32,768 − 20) / 6 = 5,458 bytes: slot 4 begins at 21,852,
+/// in the third bank, and its 2,721-byte value crosses into the fourth at
+/// its 2,721st byte. The ROM writes and restores it as the interpreter
+/// does, and its whole `.sav` is the interpreter's bytes.
+#[test]
+fn a_slot_past_the_first_bank_and_a_record_straddling_one_agree_on_the_rom() {
+    let Some(b) = crate::saves::built("wide32", WIDE) else {
+        eprintln!("skipped wide save: no gbcli or RGBDS");
+        return;
+    };
+    let before = Input::from_json(WIDE_BEFORE).unwrap();
+    let after = Input::from_json(WIDE_AFTER).unwrap();
+    let (i_before, battery) = crate::saves::interpret(WIDE, &b.layout, &before, None);
+    let battery = battery.expect("the interpreter saved");
+    assert_eq!(battery.len(), 32768);
+    assert_eq!(
+        u16::from_le_bytes([battery[6], battery[7]]),
+        5458,
+        "the stride is the whole RAM over six"
+    );
+    assert_eq!(
+        &battery[24575..24577],
+        &[22, 33],
+        "the value's last byte of the third bank, then the fourth's first"
+    );
+    assert!(Image::from_bytes(battery.clone()).has_save(4));
+    let mut serve = Serve::start(&b.bin, &b.work, Some(("wide32", &b.rom))).expect("serve");
+    let r_before = run_rom(&mut serve, &b.plan, &before).expect("the ROM runs");
+    crate::saves::agree("before the reset", &i_before, &r_before, &b);
+    let sav = crate::saves::rom_sav(&mut serve, &b.work.join("wide.sav"));
+    assert_eq!(sav, battery, "the whole save RAM is the interpreter's");
+
+    serve
+        .call(Op::PowerCycle(PowerCycleArgs::default()))
+        .expect("gbcli's power_cycle");
+    let r_after = run_rom(&mut serve, &b.plan, &after).expect("the ROM runs after the reset");
+    let (i_after, _) = crate::saves::interpret(WIDE, &b.layout, &after, Some(battery));
+    crate::saves::agree("after the reset", &i_after, &r_after, &b);
+    let last = i_after.last().unwrap();
+    assert_eq!(last.vars["got"], 1, "the restore found the save");
+    assert_eq!(last.vars["big[2719]"], 22, "the last byte of bank 2");
+    assert_eq!(last.vars["big[2720]"], 33, "the first byte of bank 3");
+}
+
 const FOUR: &str = r"game Four { target: dmg, edition: 1, sram: 8192, save_slots: 4 }
 var a: u8 = 7 saved
 var b: u16 = 513 saved
@@ -219,4 +287,66 @@ fn prerelease_the_rom_zeroes_the_slot_checksum_before_its_records() {
         "the first save's value, not yet overwritten"
     );
     assert!(!Image::from_bytes(sram).has_save(0));
+}
+
+const WIDE_TEXT: &str = r#"game WideText { target: dmg, edition: 1, sram: 32768, save_slots: 6 }
+var filler: u8[2694] saved
+var s: text = "HELLO" saved
+var got: u8 = 0
+scene S {
+  on press a {
+    filler[0] = 1
+    filler[2693] = 2
+    save(1)
+  }
+  on press b {
+    s = "ZZ"
+    if restore(1) { got = 1 }
+    save(2)
+  }
+  loop { yield }
+}
+start S
+"#;
+
+const WIDE_TEXT_KEYS: &str =
+    r#"{"ticks": 12, "keys": [[2, ["a"]], [3, []], [6, ["b"]], [7, []]], "pokes": []}"#;
+
+/// Six slots of (32,768 − 20) / 6 = 5,458 bytes: slot 1's filler record
+/// puts the saved text's 257-byte record head just before the first bank's
+/// end, so its value crosses into the second bank. The record is saved and
+/// restored by both executors, and the restored text is saved again (slot
+/// 2) with the same bytes.
+#[test]
+fn a_saved_text_whose_record_straddles_a_bank_round_trips_on_both() {
+    let Some((interp, rom)) = batteries("wide-text", WIDE_TEXT, WIDE_TEXT_KEYS) else {
+        eprintln!("skipped wide text: no gbcli or RGBDS");
+        return;
+    };
+    assert_eq!(interp, rom, "the whole save RAM is the interpreter's");
+    assert_eq!(
+        u16::from_le_bytes([rom[6], rom[7]]),
+        5458,
+        "the stride is the whole RAM over six"
+    );
+    // The text's record: its tag and the length of 257 (1, 1), then its
+    // value; slot 1's crosses the first bank's end.
+    let tag = ldh_ir::sav::tag("s", "text128").to_le_bytes();
+    let find = |from: usize, to: usize| {
+        (from..to)
+            .find(|&i| rom[i..i + 2] == tag && rom[i + 2] == 1 && rom[i + 3] == 1)
+            .expect("the text's record")
+    };
+    let head1 = find(20, 10936);
+    let head2 = find(10936, 32768);
+    assert!(
+        head1 + 4 < 8192 && head1 + 4 + 257 > 8192,
+        "slot 1's text value crosses the bank"
+    );
+    assert_eq!(rom[head1 + 4], 5, "the text's count");
+    assert_eq!(
+        &rom[head1..head1 + 261],
+        &rom[head2..head2 + 261],
+        "the restored text saves as it was"
+    );
 }

@@ -10,9 +10,9 @@ use serde::{Deserialize, Serialize};
 /// ldh-gb's saves.asm names a byte at a time (patterns.md Errata 298).
 pub const SAVE_WORDS: &str = "wSavWords";
 /// Its bytes: the slot, the table entry, the vars left, the stride, the
-/// slot's end, the record's length, the segment list and the WRAM
-/// cursor.
-pub const SAVE_WORDS_BYTES: u16 = 14;
+/// slot's end, the record's length, the segment list, the WRAM cursor and
+/// the SRAM bank.
+pub const SAVE_WORDS_BYTES: u16 = 15;
 /// The memory symbol of the save code's glyph scratch (question 996
 /// (a)): a stored value a wide text place holds is shown into it, then
 /// its glyphs mapped to the record's scalars.
@@ -27,7 +27,7 @@ pub struct Saves {
     /// The slots this build lays out ([`crate::sav::Layout`]).
     pub slots: u8,
     /// Each slot's bytes: the records and the end tag, or under `game {
-    /// save_slots: N }` the first bank past the header divided by N.
+    /// save_slots: N }` the save RAM past the header divided by N.
     pub stride: u16,
     /// Each record in the order it takes in a slot: the `saved` vars in
     /// declaration order, then the `saved` canvases in theirs, each a

@@ -27,13 +27,16 @@
 //! scalar the build's glyphs lack restoring as a blank on both executors.
 //!
 //! The layout is the build's: under `game { save_slots: N }` the stride
-//! is what of the first bank the header leaves divided by N, so a rebuild
+//! is what of the save RAM the header leaves divided by N, so a rebuild
 //! that keeps N keeps every slot where it was (rulings ▸ Hundred-ninth
 //! round 1); with no count the stride is the saved set's records and the
-//! slot count what of the bank the header leaves divided by it. A reader
+//! slot count what of the RAM the header leaves divided by it. A reader
 //! takes the layout the header names, so a save made under another build
 //! still restores; a save under a layout other than the header's starts
-//! the header over, every other slot emptied.
+//! the header over, every other slot emptied. A 32 KiB save RAM's four
+//! 8 KiB banks are all the layout's (question 771 (b)): a slot may begin
+//! past the first bank and a record may straddle two, which the ROM's
+//! save code pages across (ldh-gb saves.asm).
 //!
 //! A slot's checksum covers its records through the end tag, which may
 //! fall short of its stride; a reader finds them by walking the records
@@ -62,9 +65,9 @@ pub const EDITION: u8 = 1;
 /// The header's bytes before the checksums: magic, edition, slot count
 /// and stride.
 pub const HEADER_FIXED: u16 = 8;
-/// The bytes the slots are laid in: the save RAM's first bank, the one
-/// MBC5 maps at `$A000` with RAM bank 0 (a 32 KiB save RAM's other banks
-/// are unused; question 771).
+/// One 8 KiB bank of the save RAM, MBC5's at `$A000` with one RAM bank
+/// mapped: the smallest save RAM there is (an 8 KiB game's whole), and
+/// the size a game without `sram:` is given.
 pub const BANK: u32 = 0x2000;
 /// The most slots: a slot count is a byte.
 pub const MAX_SLOTS: u16 = 255;
@@ -490,7 +493,7 @@ impl Layout {
             .map(|&n| u32::from(RECORD_HEAD) + u32::from(n))
             .sum();
         let stride = records + 2;
-        let room = sram.min(BANK).checked_sub(u32::from(HEADER_FIXED))?;
+        let room = sram.checked_sub(u32::from(HEADER_FIXED))?;
         let slots = (room / (stride + 2)).min(u32::from(MAX_SLOTS));
         Some(Layout {
             slots: u8::try_from(slots).ok().filter(|&n| n > 0)?,
@@ -500,7 +503,7 @@ impl Layout {
 
     /// The layout of a saved set whose values take `lens` bytes each in a
     /// save RAM of `sram` bytes, under `game { save_slots: N }`'s `slots`:
-    /// N slots, each the first bank past the header divided by N; with no
+    /// N slots, each the save RAM past the header divided by N; with no
     /// count, [`Layout::new`]'s. None when the records and the end tag
     /// pass the stride, or for 0 slots.
     pub fn of(sram: u32, slots: Option<u8>, lens: &[u16]) -> Option<Layout> {
@@ -511,12 +514,12 @@ impl Layout {
         (Layout::used(lens)? <= stride).then_some(Layout { slots, stride })
     }
 
-    /// Each slot's bytes under `save_slots: slots`: what of the first bank
+    /// Each slot's bytes under `save_slots: slots`: what of the save RAM
     /// the header of `slots` checksums leaves, divided by `slots`; None
     /// for 0 slots.
     pub fn fixed_stride(sram: u32, slots: u8) -> Option<u16> {
         let header = u32::from(HEADER_FIXED) + 2 * u32::from(slots);
-        let room = sram.min(BANK).checked_sub(header)?;
+        let room = sram.checked_sub(header)?;
         u16::try_from(room.checked_div(u32::from(slots))?).ok()
     }
 
@@ -580,13 +583,22 @@ impl Image {
         Image { bytes }
     }
 
+    /// The image as a save RAM of `sram` bytes: blank bytes past its end
+    /// where it is shorter (a 32 KiB cartridge given an 8 KiB build's
+    /// battery), cut where it is longer. Both executors then read the
+    /// cartridge's whole RAM, the one the `.sav` file is checked against.
+    pub fn resized(mut self, sram: u32) -> Image {
+        self.bytes.resize(sram as usize, BLANK);
+        self
+    }
+
     pub fn bytes(&self) -> &[u8] {
         &self.bytes
     }
 
     /// The layout the header names, if it holds this format's magic and
-    /// edition. A slot of it is read only where it lies within the first
-    /// bank ([`Image::has_save`]).
+    /// edition. A slot of it is read only where it lies within the image
+    /// ([`Image::has_save`]).
     pub fn header_layout(&self) -> Option<Layout> {
         let h = self.bytes.get(..usize::from(HEADER_FIXED))?;
         (h[..4] == MAGIC && h[4] == EDITION).then(|| Layout {
@@ -646,7 +658,7 @@ impl Image {
 
     /// Slot `slot`'s records and end tag under the header's layout, when
     /// it holds a good save: the header is this format's, the slot within
-    /// its count and the first bank, its records reach an end tag within
+    /// its count and the image, its records reach an end tag within
     /// its stride, and its checksum is theirs.
     fn good_slot(&self, slot: u8) -> Option<Range<usize>> {
         let l = self.header_layout()?;
@@ -655,7 +667,7 @@ impl Image {
         }
         let at = u32::from(l.header_len()) + u32::from(slot) * u32::from(l.stride);
         let end = at + u32::from(l.stride);
-        if end > (self.bytes.len() as u32).min(BANK) {
+        if end > self.bytes.len() as u32 {
             return None;
         }
         let (at, end) = (at as usize, end as usize);

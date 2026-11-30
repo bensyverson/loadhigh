@@ -62,11 +62,13 @@ pub(crate) struct Battery {
 }
 
 impl Battery {
-    /// The battery a run starts with: `bytes`, a `.sav` image, or none,
-    /// and the glyphs the host hands where it hands them.
-    pub fn given(bytes: Option<Vec<u8>>, glyphs: Option<Vec<Glyph>>) -> Battery {
+    /// The battery a run starts with: `bytes`, a `.sav` image as a save
+    /// RAM of `sram` bytes (blank past an 8 KiB build's battery, cut past
+    /// a bigger one's), or none, and the glyphs the host hands where it
+    /// hands them.
+    pub fn given(bytes: Option<Vec<u8>>, glyphs: Option<Vec<Glyph>>, sram: u32) -> Battery {
         Battery {
-            image: bytes.map(Image::from_bytes),
+            image: bytes.map(|b| Image::from_bytes(b).resized(sram)),
             beside: BTreeMap::new(),
             glyphs,
         }
@@ -74,9 +76,10 @@ impl Battery {
 
     /// A `.sav` file's bytes in place of the save memory, as a battery
     /// swapped for another: the values kept beside the image go with the
-    /// old one, since a file never carries them (question 772).
-    pub fn load(&mut self, bytes: Vec<u8>) {
-        self.image = Some(Image::from_bytes(bytes));
+    /// old one, since a file never carries them (question 772). A host
+    /// checks the file is the game's `sram:` before handing it.
+    pub fn load(&mut self, bytes: Vec<u8>, sram: u32) {
+        self.image = Some(Image::from_bytes(bytes).resized(sram));
         self.beside.clear();
     }
 }
@@ -147,10 +150,7 @@ impl Exec<'_, '_> {
         let sram = self.sram_bytes();
         let count = typed.game.as_ref().and_then(|g| g.save_slots);
         let layout = Layout::of(sram, count, &lens).ok_or_else(|| {
-            Unsupported::new(
-                "a save record bigger than a slot of the save RAM's first bank",
-                at,
-            )
+            Unsupported::new("a save record bigger than a slot of the save RAM", at)
         })?;
         let battery = &mut self.world.sram;
         let img = battery.image.get_or_insert_with(|| Image::blank(sram));

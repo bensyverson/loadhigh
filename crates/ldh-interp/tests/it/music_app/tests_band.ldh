@@ -76,11 +76,11 @@ test M13 "pausing saves the song, and it comes back at power-on" {
   expect clock.playing && clock.at == 0
 }
 
-test M36 "the band view's banner: the song's name, twelve pattern dots in two rows of six, the play mark and the two-digit pattern number" {
+test M36 "the band view's banner: the song's name, sixteen pattern dots in two rows of eight, the play mark and the two-digit pattern number" {
   tick 80
   expect tile_at(stage, 0, 0) == K[TOP[WORD_AT[0]]] && tile_at(stage, 0, 1) == K[BOTTOM[WORD_AT[0]]]
   expect tile_at(stage, 7, 0) == K[DOTS[0]] && tile_at(stage, 7, 1) == K[DOTS[2]]
-  expect tile_at(stage, 12, 0) == K[DOTS[2]] && tile_at(stage, 12, 1) == K[DOTS[2]]
+  expect tile_at(stage, 14, 0) == K[DOTS[2]] && tile_at(stage, 14, 1) == K[DOTS[2]]
   expect tile_at(stage, 16, 0) == K[PLAY_DIM[0]] && tile_at(stage, 16, 1) == K[PLAY_DIM[1]]
   expect tile_at(stage, 18, 0) == K[BAR] && tile_at(stage, 19, 0) == K[NUMERALS[2]]
   expect tile_at(stage, 18, 1) == K[BAR] && tile_at(stage, 19, 1) == K[NUMERALS[3]]
@@ -270,7 +270,7 @@ test M62 "Up past the top row picks the Play mark, Down comes back to the first 
   expect mode == 0
 }
 
-test M63 "song mode turns on from the pattern shown at each bar's first tick, round the twelve, and an untouched pattern plays its source" {
+test M63 "song mode turns on from the pattern shown at each bar's first tick, round the sixteen, and an untouched pattern plays its source" {
   tick 2
   press up
   tick 1
@@ -289,12 +289,12 @@ test M63 "song mode turns on from the pattern shown at each bar's first tick, ro
   set clock.left = 1
   tick 2
   expect shown == 3 && source == 0
-  set shown = 11
-  set source = 11
+  set shown = 15
+  set source = 15
   set clock.step = 15
   set clock.left = 1
   tick 2
-  expect shown == 0 && source == 0                   // the twelfth bar loops to the first
+  expect shown == 0 && source == 0                   // the sixteenth bar loops to the first
   expect clock.step == 0
 }
 
@@ -318,23 +318,26 @@ test M64 "in song mode left and right still ask for a pattern at the bar's end, 
   expect shown == 2                                   // and on from the one asked for
 }
 
-test M65 "the banner's twelfth dot and the number 12 are drawn" {
+test M65 "the banner's sixteenth dot and the number 16 are drawn" {
   tick 40
-  set shown = 11
-  set source = 11
+  set shown = 15
+  set source = 15
   restyled = true
   tick 40
-  expect tile_at(stage, 12, 1) == K[DOTS[0]]          // the pattern shown: its dot large
+  expect tile_at(stage, 14, 1) == K[DOTS[0]]          // the pattern shown: its dot large
   expect tile_at(stage, 18, 0) == K[NUMERALS[2]] && tile_at(stage, 18, 1) == K[NUMERALS[3]]
-  expect tile_at(stage, 19, 0) == K[NUMERALS[4]] && tile_at(stage, 19, 1) == K[NUMERALS[5]]
+  expect tile_at(stage, 19, 0) == K[NUMERALS[12]] && tile_at(stage, 19, 1) == K[NUMERALS[13]]
   expect tile_at(stage, 7, 0) == K[DOTS[1]]           // the first dot back to its own size
 }
 
-test M66 "a song's ninth to twelfth patterns save and come back at power-on" {
+test M66 "a song's ninth to sixteenth patterns save and come back at power-on" {
   tick 2
   set later[0].own = true
   set later[0].parts[0].steps[0].note = 5
   set later[0].parts[0].steps[0].len = 1
+  set later[4].own = true
+  set later[4].parts[0].steps[0].note = 9
+  set later[4].parts[0].steps[0].len = 2
   press start
   tick 1
   power_cycle
@@ -343,6 +346,10 @@ test M66 "a song's ninth to twelfth patterns save and come back at power-on" {
   expect later[0].parts[0].steps[0].note == 5
   expect later[0].parts[0].steps[0].len == 1
   expect !later[1].own && later[1].parts[0].steps[0].note == 0
+  expect later[4].own
+  expect later[4].parts[0].steps[0].note == 9
+  expect later[4].parts[0].steps[0].len == 2
+  expect !later[5].own && later[5].parts[0].steps[0].note == 0
 }
 
 test M77 "the band view draws the song's notes at a scene's start with no edit" {

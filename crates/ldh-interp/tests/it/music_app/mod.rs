@@ -750,6 +750,87 @@ fn options_record(battery: Option<Vec<u8>>) -> ldh_ir::TraceRecord {
     app.record()
 }
 
+/// A build before the twelve-pattern song: its `Song` is the app's eight-pattern
+/// record with the format byte, so its `piece` save tag is still the app's, and
+/// it has no `later` or `more` record.
+const OLD_EIGHT: &str = "use std.sequencer
+game Old8 { target: dmg, edition: 1, sram: 8192, save_slots: 4 }
+record Pattern { parts: sequencer.Part[4], own: bool = false }
+record Song {
+  key: sequencer.Key = sequencer.Key(),
+  tempo: u8 = 6,
+  lineup: u8[4],
+  insts: sequencer.Inst[4],
+  patterns: Pattern[8],
+  ver: u8 = 0,
+}
+var piece: Song saved
+var slot: u8 saved
+scene S {
+  piece.key.root = 5
+  piece.key.scale = .minor
+  piece.tempo = 9
+  piece.lineup[0] = 4
+  piece.patterns[5].own = true
+  piece.patterns[5].parts[0].steps[3].note = 7
+  piece.patterns[5].parts[0].steps[3].len = 2
+  piece.ver = 1
+  save(0)
+  loop { yield }
+}
+start S
+";
+
+/// An eight-pattern save from before this build's `later` and `more` opens
+/// with its scale, lineup and notes, and the patterns the old build had no
+/// record for open untouched.
+#[test]
+fn a_save_from_before_sixteen_patterns_restores_its_scale_and_notes() {
+    let old = parse_clean("old8.ldh", OLD_EIGHT);
+    let checked = check(&old);
+    let mut old_app = Interp::start(&checked, &RunOptions::default()).expect("the old app runs");
+    old_app
+        .tick(&[])
+        .expect("the old app's first tick saves slot 0");
+    let battery = old_app.battery().expect("the old app saved").to_vec();
+    assert_eq!(battery.len(), 8192, "the old build's cartridge");
+    let files = files();
+    let checked = check(&files);
+    let options = RunOptions {
+        battery: Some(battery),
+        ..RunOptions::default()
+    };
+    let mut app = Interp::start(&checked, &options).expect("the app runs on the old battery");
+    app.set_shape(TraceShape {
+        arrays: true,
+        ..TraceShape::default()
+    });
+    for _ in 0..4 {
+        app.tick(&[]).expect("the app's power-on");
+    }
+    let r = app.record();
+    assert_eq!(r.vars["piece.ver"], 1, "the saved song's own format");
+    assert_eq!(r.vars["piece.key.root"], 5, "the saved scale's root");
+    assert_eq!(r.vars["piece.key.scale"], 1, "minor");
+    assert_eq!(r.vars["piece.tempo"], 9);
+    assert_eq!(r.vars["piece.lineup[0]"], 4, "the saved lineup");
+    assert_eq!(
+        r.vars["piece.patterns[5].own"], 1,
+        "the saved sixth pattern"
+    );
+    assert_eq!(
+        r.vars["piece.patterns[5].parts[0].steps[3].note"], 7,
+        "its note"
+    );
+    assert_eq!(r.vars["piece.patterns[5].parts[0].steps[3].len"], 2);
+    assert_eq!(
+        r.vars["later[0].own"], 0,
+        "a pattern the old build had no record for"
+    );
+    assert_eq!(r.vars["later[4].own"], 0);
+    assert_eq!(r.vars["later[4].parts[0].steps[0].note"], 0);
+}
+
 #[test]
 fn a_save_from_before_the_version_record_opens_as_the_default_song() {
     let old = parse_clean("old.ldh", OLD_APP);

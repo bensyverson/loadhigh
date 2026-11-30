@@ -54,7 +54,7 @@ var rs: bool[4]                              // each creature sits this pattern 
 var bsig: u32 = 0                            // what the banner shows, apart from the play mark
 var hsig: u16 = 0                            // and the header
 var at_seen: u8 = 255                        // the playhead as drawn; 255: none
-var shown_seen: u8 = 12                      // the pattern drawn; 12: none
+var shown_seen: u8 = 16                      // the pattern drawn; 16: none
 var base_seen: u8 = 0                        // the bottom place the creature view was drawn for
 var play_seen: bool = false
 var pick_seen: u8 = 0
@@ -95,8 +95,6 @@ var hr: u8 = 0
 var hc: u8 = 0
 var hcost: u8 = 0
 var landing: bool = false                    // a scene started or a row changed: its label's tiles may still be streaming, and the picture yields until they have
-
-fn playhead() -> u8 { return if clock.playing { clock.at } else { clock.step } }
 
 fn awaiting() -> bool {                      // a scene is loading, or a portrait's parts are still landing. `pending` walks a sprite's parts (206 M), so it is asked only while `landing` may hold
   return loading || lead.pending || harmony.pending || bass.pending || drums.pending
@@ -225,7 +223,7 @@ proc refresh(i: u8) {                        // all of creature i's steps now
 
 proc sign() {                                // what the banner and the header show, as the song stands
   var own: u16 = 0
-  for d in 0..12 {
+  for d in 0..16 {
     if own_of(d) { own += (1 as u16) << d }
   }
   var trick: u16 = 0
@@ -248,7 +246,7 @@ proc sign() {                                // what the banner and the header s
 }
 
 proc watch() {                               // every tick: what the song or the buttons did since the last look
-  let at = playhead()
+  let at = if clock.playing { clock.at } else { clock.step }
   ph = at
   let moved = shown != shown_seen
   if moved { shown_seen = shown }
@@ -457,8 +455,8 @@ proc paint_columns() {                       // the columns to draw, while the t
 
 fn number_at(x: u8, y: u8) -> u8 {           // the pattern number, top right, at one size in both views: tens at 18, units at 19
   let n = shown + 1
+  if x == 18 && n < 10 { return BAR }        // no tens digit under ten; a units 0 shows (10)
   let d = if x == 18 { n / 10 } else { n % 10 }
-  if d == 0 { return BAR }                   // no tens digit under ten
   return NUMERALS[(d << 1) + y]
 }
 
@@ -466,8 +464,8 @@ proc banner_cell(x: u8, y: u8) {             // the band view's row 0 or 1
   var id = BAR
   if x < WORD_LEN[0] {                       // the song's name
     id = if y == 1 { BOTTOM[WORD_AT[0] + x] } else { TOP[WORD_AT[0] + x] }
-  } else if x >= 7 && x < 13 {               // twelve dots in two rows of six: patterns 1-6 top, 7-12 below
-    let n = (x - 7) + (y * 6)
+  } else if x >= 7 && x < 15 {               // sixteen dots in two rows of eight: patterns 1-8 top, 9-16 below
+    let n = (x - 7) + (y * 8)
     var size: u8 = 2
     if own_of(n) { size = 1 }
     if n == shown { size = 0 }
@@ -641,7 +639,7 @@ proc redraw() {                              // a change of view: the band view'
   ry = 255
   pw = false
   pu = 255
-  tc = playhead()                            // what the cells drawn from here show is the bar where the playhead is
+  tc = if clock.playing { clock.at } else { clock.step }   // what the cells drawn from here show is the bar where the playhead is
   if close {
     need = ALL_ROWS
     side = 0
@@ -676,7 +674,7 @@ proc start_drawing(part: u8) {               // the scene's first four ticks, a 
   }
   if part == 3 {
     at_seen = 255
-    shown_seen = 12
+    shown_seen = 16
     base_seen = base
     pick_seen = pick
     place_seen = 255

@@ -421,9 +421,7 @@ fn emit_from(
     if rings::any(p) {
         embed(&mut a, rings::RINGS);
     }
-    if saves::any(p) {
-        embed(&mut a, saves::SAVES);
-    }
+    saves::embed(&mut a, p, &file);
     parts::embed(&mut a, p);
     if p.camera.is_some() {
         embed(&mut a, camera::CAMERA);

@@ -1,8 +1,15 @@
 ; `save`, `restore` and `has_save` (05 ▸ Save/SRAM, Revision 690;
 ; patterns.md Errata 121): the `saved` vars copied between WRAM and a slot
 ; of SRAM in ldh-ir's `.sav` format (sav.rs), the bytes the interpreter's
-; save memory holds. SRAM is MBC5's RAM bank 0 at $A000, enabled around
-; each routine and disabled after. The header: magic and edition
+; save memory holds. SRAM is MBC5's RAM at $A000, enabled around each
+; routine and disabled after; its banks are paged through $4000, and the
+; cursor pages at a bank's end, so a slot past the first bank and a record
+; straddling two are both read (question 771 (b); wSavBank holds the
+; mapped bank). The routines may run in a bank of their own (saves.rs ▸
+; `Unit::Saves`), reached through a ROM0 trampoline at each entry point:
+; they page SRAM, not ROM, and their header, table and glyph table stay in
+; ROM0, visible from the bank, so nothing here depends on the ROM bank.
+; The header: magic and edition
 ; (SaveHeader's first SAV_ID bytes), the slot count, the stride, then a
 ; checksum per slot; each slot a run of records (tag, length, value) and
 ; tag 0. saves.rs writes the constants, SaveHeader (this build's 8 header
@@ -30,10 +37,11 @@
 ; program that reaches many kernels (the music app) passed HRAM's 127
 ; bytes (patterns.md Errata 298). ldh-lower places them as `wSavWords`,
 ; and saves.rs names each byte: wSavSlot the slot; wSavTab (2) the save's
-; next table entry; wSavLeft the vars it has left; wSavStride (2) the
-; header's stride; wSavEnd (2) the slot's end; wSavLen (2) the record's
-; bytes, and a text leaf's record cursor; wSavSeg (2) the segment list;
-; wSavWr (2) the WRAM cursor.
+; next table entry; wSavLeft the vars it has left, and a restoring text's
+; count; wSavStride (2) the header's stride; wSavEnd (2) the slot's bytes
+; left to walk; wSavLen (2) the record's bytes, and a text leaf's record
+; cursor; wSavSeg (2) the segment list; wSavWr (2) the WRAM cursor;
+; wSavBank the SRAM bank paged at $4000.
 ;
 ; A slot's checksum covers its records through the end tag (SAV_USED bytes
 ; for this build's records), which may fall short of its stride under
@@ -51,8 +59,6 @@
 DEF SAV_RAMG EQU $0000          ; MBC5's RAM enable: $0A on, $00 off
 DEF SAV_RAMB EQU $4000          ; its RAM bank
 DEF SAV_SRAM EQU $A000
-
-SECTION "saves.asm:@LINE@:saves", ROM0
 
 ; save: the records into the slot, the header started over first when it
 ; is not this build's (every checksum 0, no slot saved); a slot past the
@@ -103,10 +109,7 @@ SaveSlot::
 	ld [hl], a
 	push bc                 ; C = the slot
 	ld a, c
-	ld hl, SAV_BASE
-	ld de, SAV_STRIDE
-	call SavAt
-	push hl                 ; the slot's first byte
+	call SavSeek            ; HL = the slot's first byte, its bank paged
 	ld a, LOW(SaveTable)
 	ld [wSavTab], a
 	ld a, HIGH(SaveTable)
@@ -129,15 +132,15 @@ SaveSlot::
 	inc de
 	; the record's head: the entry's tag, then its record's bytes
 	ld a, [de]
-	ld [hl+], a
+	call SavPut
 	inc de
 	ld a, [de]
-	ld [hl+], a
+	call SavPut
 	inc de
 	ld a, [wSavLen]
-	ld [hl+], a
+	call SavPut
 	ld a, [wSavLen + 1]
-	ld [hl+], a
+	call SavPut
 	ld a, [de]
 	ld [wSavWr], a
 	inc de
@@ -154,6 +157,7 @@ SaveSlot::
 	ld [wSavTab], a
 	ld a, d
 	ld [wSavTab + 1], a
+IF DEF(SAV_TEXT_RECORD) || DEF(SAV_CANVASES)
 	ld a, [wSavSeg]
 	ld b, a
 	ld a, [wSavSeg + 1]
@@ -163,6 +167,7 @@ SaveSlot::
 	call SavSegIn            ; a raw run or a text leaf, in order
 	jr nc, .segs
 	jr .next
+ENDC
 .whole
 	ld a, [wSavLen]
 	ld c, a
@@ -175,12 +180,18 @@ SaveSlot::
 	jr .record
 .end
 	xor a
-	ld [hl+], a
-	ld [hl+], a             ; tag 0
-	pop hl
+	call SavPut
+	xor a
+	call SavPut             ; tag 0
+	pop bc                  ; C = the slot
+	push bc
+	ld a, c
+	call SavSeek            ; the slot's first byte again, for the checksum
 	ld bc, SAV_USED
 	call SavSum             ; DE = the records' checksum
 	pop bc
+	xor a
+	call SavPage            ; the checksums are in bank 0
 	ld b, 0
 	ld hl, SAV_SRAM + SAV_FIXED
 	add hl, bc
@@ -191,6 +202,8 @@ SaveSlot::
 	call SavOff
 	pop de
 	ret
+
+IF DEF(SAV_TEXT_RECORD) || DEF(SAV_CANVASES)
 
 ; One segment of a save's current var: the list at wSavSeg names a raw
 ; run, copied from wSavWr to HL (SavCopyIn), or a text leaf (SavTextIn),
@@ -252,9 +265,12 @@ IF DEF(SAV_CANVASES)
 	jr .segin
 ENDC
 
+ENDC                    ; SavSegIn, for a build with segments
+
 ; BC bytes from wSavWr to HL, both cursors moving (a raw segment, or a
-; whole var whose record's value is its WRAM image). A, BC die; DE is
-; kept; HL ends past what was written.
+; whole var whose record's value is its WRAM image), the SRAM cursor
+; paging into the next bank at its end. A, BC die; DE is kept; HL ends
+; past what was written.
 SavCopyIn:
 	push de
 	ld a, [wSavWr]
@@ -269,6 +285,10 @@ SavCopyIn:
 	ld [hl+], a
 	inc de
 	dec bc
+	ld a, h
+	cp $C0
+	jr nz, .byte
+	call SavNextBank
 	jr .byte
 .done
 	ld a, e
@@ -354,17 +374,17 @@ SavTextIn:
 .none
 	ld bc, 0
 .map
-	; BC = the count, DE = the glyph numbers, [SP] the record's place.
-	; A wide place's run never holds more than the capacity: a restore
+	; BC = the count, DE = the glyph numbers, [SP] the record's place. A
+	; wide place's run never holds more than the capacity: a restore
 	; wrote it, a stored-template copy cut it, or the showing stopped.
-	pop hl
-	push hl                 ; the record's place, for the zero pad
+	pop hl                  ; the record's cursor, where the record grows
 	ld a, c
-	ld [hl+], a             ; the record's count
+	call SavPut             ; the record's count
 	ld a, l
 	ld [wSavLen], a
 	ld a, h
 	ld [wSavLen + 1], a     ; the record's cursor, past the count
+	push bc                 ; the count, for the zero pad
 .glyph
 	ld a, b
 	or c
@@ -387,65 +407,46 @@ SavTextIn:
 	ld a, [wSavLen + 1]
 	ld h, a                 ; HL = the record's cursor
 	ld a, e
-	ld [hl+], a
+	call SavPut
 	ld a, d
-	ld [hl+], a
+	call SavPut
 	ld a, l
 	ld [wSavLen], a
 	ld a, h
-	ld [wSavLen + 1], a
+	ld [wSavLen + 1], a     ; the record's cursor, past the pair
 	pop bc
 	pop de
 	dec bc
 	jr .glyph
 .pad
-	; Zeros to the record's end, the place [SP] names plus its bytes.
-	pop hl
+	; Zeros to the record's end: SAV_TEXT_RECORD − 1 − 2 × the count.
+	pop bc
+	sla c
+	rl b
+	inc bc
 	ld de, SAV_TEXT_RECORD
-	add hl, de              ; HL = the record's end
-	ld a, [wSavLen]
-	ld e, a
-	ld a, [wSavLen + 1]
-	ld d, a                 ; DE = the record's cursor
-	ld a, l
-	sub e
-	ld c, a
-	ld a, h
-	sbc d
-	ld b, a                 ; BC = the end minus the cursor
 	ld a, e
-	ld l, a
+	sub c
+	ld e, a
 	ld a, d
-	ld h, a
-	xor a
+	sbc b
+	ld d, a
 .zero
-	ld a, b
-	or c
+	ld a, d
+	or e
 	jr z, .moved
 	xor a
-	ld [hl+], a
-	dec bc
+	call SavPut
+	dec de
 	jr .zero
 .moved
-	; wSavWr past the leaf, and the record's end back to the caller.
-	ld a, l
-	ld [wSavLen], a
-	ld a, h
-	ld [wSavLen + 1], a     ; the record's cursor at its end
+	; wSavWr past the leaf; HL is the record's end.
 	ld a, [wSavWr]
-	ld e, a
-	ld a, [wSavWr + 1]
-	ld d, a
-	ld hl, 131
-	add hl, de
-	ld a, l
+	add 131
 	ld [wSavWr], a
-	ld a, h
+	ld a, [wSavWr + 1]
+	adc 0
 	ld [wSavWr + 1], a
-	ld a, [wSavLen]
-	ld l, a
-	ld a, [wSavLen + 1]
-	ld h, a
 	pop de
 	ret
 
@@ -467,12 +468,13 @@ SavTextOut:
 	ld a, HIGH(SAV_TEXT_DESC)
 	ld [de], a
 	inc de                  ; DE = the leaf's count
-	ld a, [hl+]             ; the record's count; a foreign one past the
+	call SavGet             ; the record's count; a foreign one past the
 	cp SAV_TEXT_CAP + 1     ; capacity reads as the capacity
 	jr c, .count
 	ld a, SAV_TEXT_CAP
 .count
 	ld [de], a
+	ld [wSavLeft], a        ; the count, for the record's zero pad
 	ld c, a
 	ld b, 0
 	inc de                  ; DE = the leaf's glyphs
@@ -490,10 +492,7 @@ SavTextOut:
 	ld l, a
 	ld a, [wSavLen + 1]
 	ld h, a
-	ld a, [hl+]
-	ld e, a
-	ld a, [hl+]
-	ld d, a                 ; DE = the record's scalar
+	call SavWord            ; DE = the record's scalar, HL past it
 	ld a, l
 	ld [wSavLen], a
 	ld a, h
@@ -560,20 +559,45 @@ SavTextOut:
 	inc de
 	jr .zero
 .leafdone
-	; wSavWr past the leaf, and the record's end back to the caller.
+	; wSavWr past the leaf, and the record's zero pad written from its
+	; cursor: SAV_TEXT_RECORD − 1 − 2 × the count, paging across a bank.
 	ld a, [wSavWr]
-	ld e, a
-	ld a, [wSavWr + 1]
-	ld d, a
-	ld hl, 131
-	add hl, de
-	ld a, l
+	add 131
 	ld [wSavWr], a
-	ld a, h
+	ld a, [wSavWr + 1]
+	adc 0
 	ld [wSavWr + 1], a
-	pop hl
+	pop hl                  ; the record's place, which the count replaces
+	ld a, [wSavLeft]
+	ld c, a
+	ld b, 0
+	sla c
+	rl b
+	inc bc
 	ld de, SAV_TEXT_RECORD
-	add hl, de
+	ld a, e
+	sub c
+	ld e, a
+	ld a, d
+	sbc b
+	ld d, a                 ; DE = the zeros
+	ld a, [wSavLen]
+	ld l, a
+	ld a, [wSavLen + 1]
+	ld h, a                 ; HL = the record's cursor
+.zero2
+	ld a, d
+	or e
+	jr z, .done
+	xor a
+	call SavPut
+	dec de
+	jr .zero2
+.done
+	ld a, l
+	ld [wSavLen], a
+	ld a, h
+	ld [wSavLen + 1], a
 	pop de
 	ret
 
@@ -603,44 +627,23 @@ RestoreSlot::
 	push de
 	ld [wSavSlot], a
 	call SavOn
-	call SavFind            ; HL = the slot, BC = its stride
+	call SavFind            ; HL = the slot, BC = its records
 	jp c, .none
-	push hl
-	add hl, bc
-	ld a, l
-	ld [wSavEnd], a
-	ld a, h
-	ld [wSavEnd + 1], a
-	pop hl
-.record
-	call SavLeft            ; BC = the bytes left
-	ld a, b
-	or a
-	jr nz, .whole
 	ld a, c
-	cp 4
-	jp c, .done             ; no room for a record's head
-.whole
-	ld a, [hl+]
-	ld e, a
-	ld a, [hl+]
-	ld d, a                 ; DE = the tag
-	or e
-	jp z, .done
-	ld a, [hl+]
-	ld [wSavLen], a
-	ld a, [hl+]
-	ld [wSavLen + 1], a     ; the record's bytes
-	call SavLeft
-	ld a, [wSavLen + 1]
-	cp b
-	jr c, .fits
-	jr nz, .done            ; the value runs past the slot
-	ld a, [wSavLen]
-	cp c
-	jr z, .fits
-	jr nc, .done
+	ld [wSavEnd], a
+	ld a, b
+	ld [wSavEnd + 1], a     ; the bytes left to walk
+.record
+	call SavHead            ; a record's head, or the end
+	jr c, .done
+	; DE = the tag, wSavLen the record's bytes
 .fits
+	; the value's bytes come off the slot's left too
+	ld a, [wSavLen]
+	ld c, a
+	ld a, [wSavLen + 1]
+	ld b, a
+	call SavTakeOff
 	; SaveTable's rows: the record's bytes, the tag, the WRAM address,
 	; the segments.
 	push hl
@@ -675,6 +678,7 @@ RestoreSlot::
 	ld [wSavSeg], a
 	ld a, [hl+]
 	ld [wSavSeg + 1], a
+IF DEF(SAV_TEXT_RECORD) || DEF(SAV_CANVASES)
 	ld a, [wSavSeg]
 	ld b, a
 	ld a, [wSavSeg + 1]
@@ -686,6 +690,7 @@ RestoreSlot::
 	call SavSegOut
 	jr nc, .rsegs
 	jp .record
+ENDC
 .copy
 	pop hl
 	ld a, [wSavLen]
@@ -713,7 +718,7 @@ RestoreSlot::
 	ld c, a
 	ld a, [wSavLen + 1]
 	ld b, a
-	add hl, bc
+	call SavSkip
 	jp .record
 .done
 	call SavOff
@@ -725,6 +730,8 @@ RestoreSlot::
 	xor a
 	pop de
 	ret
+
+IF DEF(SAV_TEXT_RECORD) || DEF(SAV_CANVASES)
 
 ; One segment of a restore's current var: the list at wSavSeg names a raw
 ; run, copied from HL to wSavWr (SavCopyOut), or a text leaf (SavTextOut),
@@ -796,8 +803,11 @@ IF DEF(SAV_CANVASES)
 	jr .segout
 ENDC
 
+ENDC                    ; no segment list without a text or a canvas
+
 ; BC bytes from HL to wSavWr, both cursors moving (a raw segment of a
-; restore). A, BC die; DE is kept; HL ends past what was read.
+; restore), the SRAM cursor paging into the next bank at its end. A, BC
+; die; DE is kept; HL ends past what was read.
 SavCopyOut:
 	push de
 	ld a, [wSavWr]
@@ -812,6 +822,10 @@ SavCopyOut:
 	ld [de], a
 	inc de
 	dec bc
+	ld a, h
+	cp $C0
+	jr nz, .byte
+	call SavNextBank
 	jr .byte
 .done
 	ld a, e
@@ -823,10 +837,12 @@ SavCopyOut:
 
 ; The slot wSavSlot under the header's own layout: carry clear
 ; when it holds a good save (this format's magic and edition, the slot
-; within the header's count and $A000-$BFFF, its records reaching an end
+; within the header's count and the save RAM, its records reaching an end
 ; tag within its stride, their checksum the stored one), HL = its first
 ; byte and BC = its records' bytes through the end tag; carry set
-; otherwise. The walk is sav.rs's `used`.
+; otherwise. The walk is sav.rs's `used`, the cursor paging at a bank's
+; end so a slot past the first bank and a record straddling two read
+; (question 771 (b)).
 SavFind:
 	ld a, [wSavSlot]
 	ld c, a
@@ -849,14 +865,18 @@ SavFind:
 	inc de
 	ld a, [de]
 	ld [wSavStride], a
+	ld [wSavEnd], a         ; the stride, the bytes left to walk
 	inc de
 	ld a, [de]
 	ld [wSavStride + 1], a
-	ld l, b
+	ld [wSavEnd + 1], a
+	; the slot's first byte: the header and its checksums, then its
+	; stride for each slot before it
 	ld h, 0
-	add hl, hl
-	ld de, SAV_SRAM + SAV_FIXED
-	add hl, de              ; HL = the first slot
+	ld l, b
+	add hl, hl              ; two checksum bytes a slot, up to 510
+	ld de, SAV_FIXED
+	add hl, de              ; HL = the header's bytes
 	ld a, [wSavStride]
 	ld e, a
 	ld a, [wSavStride + 1]
@@ -870,113 +890,311 @@ SavFind:
 	dec a
 	jr nz, .times
 .at
-	push hl
-	add hl, de              ; the slot's end, at most $C000
-	jp c, .pop
-	ld a, h
-	cp HIGH(SAV_SRAM + SAV_BANK)
-	jr c, .inside
-	jp nz, .pop
-	ld a, l
-	or a
-	jp nz, .pop
-.inside
-	pop hl
+	; its end within the save RAM
 	push hl
 	add hl, de
-	ld a, l
-	ld [wSavEnd], a
+	jp c, .popno
 	ld a, h
-	ld [wSavEnd + 1], a    ; the stride's end
-	pop hl
-	push hl
+	cp HIGH(SAV_RAM)
+	jr c, .inside
+	jp nz, .popno
+	ld a, l
+	cp LOW(SAV_RAM)
+	jr z, .inside
+	jr c, .inside
+	jp .popno
+.inside
+	pop hl                  ; the slot's first byte, an offset
+	call SavAddr            ; HL = its byte, its bank paged
 .walk
-	call SavLeft            ; BC = the bytes left
-	ld a, b
+	call SavHead            ; a record's head, or the end
+	jr nc, .record
 	or a
-	jr nz, .tag
-	ld a, c
-	cp 2
-	jr c, .pop              ; no room for a tag
-.tag
-	ld a, [hl+]
-	ld e, a
-	ld a, [hl+]
-	or e
-	jr z, .ended
-	call SavLeft
-	ld a, b
-	or a
-	jr nz, .length
-	ld a, c
-	cp 2
-	jr c, .pop              ; no room for a length
-.length
-	ld a, [hl+]
-	ld e, a
-	ld a, [hl+]
-	ld d, a
-	add hl, de              ; past the value
-	jr c, .pop
-	call SavLeft
-	bit 7, b
-	jr nz, .pop             ; the value runs past the stride
+	jp nz, .no              ; a record past the slot
+	jr .ended
+.record
+	ld a, [wSavLen]
+	ld c, a
+	ld a, [wSavLen + 1]
+	ld b, a
+	call SavTakeOff
+	call SavSkip            ; past the value
 	jr .walk
 .ended
-	pop de
-	push de                 ; the slot's first byte
-	ld a, l
-	sub e
+	; the records' bytes: the stride less what is left
+	ld a, [wSavStride]
+	ld e, a
+	ld a, [wSavStride + 1]
+	ld d, a
+	call SavRemain
+	ld a, e
+	sub c
 	ld c, a
-	ld a, h
-	sbc d
-	ld b, a                 ; BC = the records through the end tag
-	ld h, d
-	ld l, e
-	push bc
-	call SavSum             ; DE = their checksum
-	pop bc
+	ld a, d
+	sbc b
+	ld b, a
 	ld a, c
-	ld [wSavStride], a
+	ld [wSavLen], a
 	ld a, b
-	ld [wSavStride + 1], a ; the checked bytes, for the restore's walk
+	ld [wSavLen + 1], a     ; the records' bytes, for the restore
+	; their checksum, from the slot's first byte
+	xor a
+	call SavPage            ; the checksums are in bank 0
 	ld a, [wSavSlot]
 	ld l, a
 	ld h, 0
 	add hl, hl
-	ld bc, SAV_SRAM + SAV_FIXED
-	add hl, bc
+	ld de, SAV_SRAM + SAV_FIXED
+	add hl, de
 	ld a, [hl+]
-	cp e
-	jr nz, .pop
+	ld e, a
 	ld a, [hl]
-	cp d
-	jr nz, .pop
-	pop hl
-	ld a, [wSavStride]
+	ld d, a                 ; DE = the stored checksum
+	push de
+	call SavHeaderSeek      ; HL = the slot's first byte, its bank paged
+	ld a, [wSavLen]
 	ld c, a
-	ld a, [wSavStride + 1]
+	ld a, [wSavLen + 1]
+	ld b, a
+	call SavSum             ; DE = their checksum
+	pop bc                  ; BC = the stored checksum
+	ld a, e
+	cp c
+	jr nz, .no
+	ld a, d
+	cp b
+	jr nz, .no
+	; good: the slot's first byte and the records' bytes answer
+	call SavHeaderSeek
+	ld a, [wSavLen]
+	ld c, a
+	ld a, [wSavLen + 1]
 	ld b, a
 	and a
 	ret
-.pop
+.popno
 	pop hl
 .no
 	scf
 	ret
 
-; HL = HL + A × DE.
-SavAt:
+; HL = the slot wSavSlot's first byte under the header's count and stride,
+; from SAV_FIXED (the header, its checksums and each earlier slot), its
+; bank paged. The caller has checked the header and the slot's end.
+SavHeaderSeek:
+	xor a
+	call SavPage
+	ld a, [SAV_SRAM + 5]    ; the header's slot count
+	ld b, a
+	ld a, [SAV_SRAM + 6]
+	ld e, a
+	ld a, [SAV_SRAM + 7]
+	ld d, a
+	ld a, [wSavSlot]
+	jp SavOffset
+
+; HL = slot A's first byte under this build's count and stride, its bank
+; paged.
+SavSeek:
+	ld b, SAV_SLOTS
+	ld de, SAV_STRIDE
+	jp SavOffset
+
+; HL = the first byte of slot A in B slots of stride DE, its bank paged:
+; SAV_FIXED (the header and its checksums) then each earlier slot.
+SavOffset:
+	push bc
+	push de
+	ld c, a
+	ld h, 0
+	ld l, b
+	add hl, hl              ; the header's checksums: two a slot, up to 510
+	ld de, SAV_FIXED
+	add hl, de
+	pop de
+	ld a, c
 	or a
-	ret z
-.add
+	jr z, .at
+.times
 	add hl, de
 	dec a
-	jr nz, .add
+	jr nz, .times
+.at
+	pop bc
+	jp SavAddr
+
+; HL = the byte at offset HL in the save RAM, its bank paged.
+SavAddr:
+	ld a, h
+	and $E0
+	swap a
+	rrca                    ; the bank: the offset's bit 13 and up
+	ld d, a
+	ld a, h
+	and $1F
+	or HIGH(SAV_SRAM)
+	ld h, a
+	ld a, d
+	ld [SAV_RAMB], a
+	ld [wSavBank], a
+	ret
+
+; Map bank A at $A000.
+SavPage:
+	ld [SAV_RAMB], a
+	ld [wSavBank], a
+	ret
+
+; Map the next bank, HL at its first byte.
+SavNextBank:
+	ld a, [wSavBank]
+	inc a
+	ld [SAV_RAMB], a
+	ld [wSavBank], a
+	ld hl, SAV_SRAM
+	ret
+
+; BC = the bytes left in the slot being walked.
+SavRemain:
+	ld a, [wSavEnd]
+	ld c, a
+	ld a, [wSavEnd + 1]
+	ld b, a
+	ret
+
+; the slot's bytes left, wSavEnd, less BC.
+SavTakeOff:
+	ld a, [wSavEnd]
+	sub c
+	ld [wSavEnd], a
+	ld a, [wSavEnd + 1]
+	sbc b
+	ld [wSavEnd + 1], a
+	ret
+
+; DE = the two bytes at HL, little-endian, HL moving on and the bank
+; paging between them.
+SavWord:
+	ld a, [hl+]
+	ld e, a
+	ld a, h
+	cp HIGH($C000)
+	jr nz, .second
+	call SavNextBank
+.second
+	ld a, [hl+]
+	ld d, a
+	ret
+
+; A written at HL, little-endian, HL moving on and the bank paging at its
+; end. A dies.
+SavPut:
+	ld [hl+], a
+	ld a, h
+	cp HIGH($C000)
+	ret nz
+	jp SavNextBank
+
+IF DEF(SAV_TEXT_RECORD)
+
+; A = the byte at HL, HL moving on and the bank paging at its end.
+SavGet:
+	ld a, [hl+]
+	push af
+	ld a, h
+	cp HIGH($C000)
+	jr nz, .done
+	call SavNextBank
+.done
+	pop af
+	ret
+
+ENDC
+
+; BC bytes skipped from HL, the cursor moving and the bank paging at its
+; end. A dies; BC, DE are kept.
+SavSkip:
+	ld a, b
+	or c
+	ret z
+	ld a, l
+	add c
+	ld e, a
+	ld a, h
+	adc b
+	cp HIGH($C000)
+	jr c, .inside
+	; one crossing at most: a record is under a bank
+	call SavNextBank
+	ld h, HIGH(SAV_SRAM)
+	ld l, e
+	ret
+.inside
+	ld h, a
+	ld l, e
+	ret
+
+; A record's 4-byte head at HL, its tag and bytes: DE = the tag, wSavLen
+; the record's bytes, the head's 4 bytes off wSavEnd and HL past it. Carry
+; and A=0 at the end tag, A=1 for a record past the slot (the walk is over
+; either way).
+SavHead:
+	call SavRemain          ; BC = the bytes left
+	ld a, b
+	or a
+	jr nz, .tag
+	ld a, c
+	cp 2
+	jr c, .past            ; a tag's two bytes; the length's follow it
+.tag
+	call SavWord            ; DE = the tag
+	ld bc, 2
+	call SavTakeOff
+	ld a, d
+	or e
+	jr z, .end
+	push de                 ; the tag, for the caller
+	call SavRemain
+	ld a, b
+	or a
+	jr nz, .len
+	ld a, c
+	cp 2
+	jr c, .past2
+.len
+	call SavWord            ; DE = the value's bytes
+	ld a, e
+	ld [wSavLen], a
+	ld a, d
+	ld [wSavLen + 1], a
+	ld bc, 2
+	call SavTakeOff
+	call SavRemain
+	ld a, [wSavLen + 1]
+	cp b
+	jr c, .ok
+	jr nz, .past2
+	ld a, [wSavLen]
+	cp c
+	jr c, .ok
+	jr nz, .past2
+.ok
+	pop de                  ; the tag
+	and a
+	ret
+.past2
+	pop de
+.past
+	ld a, 1
+	scf
+	ret
+.end
+	xor a
+	scf
 	ret
 
 ; DE = the checksum of the BC bytes from HL: their sum from SAV_SEED,
-; wrapping, 0 taken as 1.
+; wrapping, 0 taken as 1; the cursor pages at a bank's end.
 SavSum:
 	ld de, SAV_SEED
 .byte
@@ -990,6 +1208,10 @@ SavSum:
 	inc d
 .carried
 	dec bc
+	ld a, h
+	cp HIGH($C000)
+	jr nz, .byte
+	call SavNextBank
 	jr .byte
 .done
 	ld a, d
@@ -998,22 +1220,11 @@ SavSum:
 	inc e
 	ret
 
-; BC = wSavEnd − HL.
-SavLeft:
-	ld a, [wSavEnd]
-	sub l
-	ld c, a
-	ld a, [wSavEnd + 1]
-	sbc h
-	ld b, a
-	ret
-
 SavOn:
 	ld a, $0A
 	ld [SAV_RAMG], a
 	xor a
-	ld [SAV_RAMB], a
-	ret
+	jp SavPage
 
 SavOff:
 	xor a

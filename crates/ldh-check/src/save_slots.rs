@@ -1,13 +1,13 @@
 //! D-SAVE-SLOTS (rulings ▸ Hundred-ninth round 1; question 770 (b); 05 ▸
 //! Save/SRAM; 08 Revision 1710): the manifest's `save_slots: N` fixes the
-//! save RAM's slot count, each slot the first bank past the header divided
+//! save RAM's slot count, each slot the save RAM past the header divided
 //! by N, so a rebuild that keeps N keeps every slot where it was. Refused
 //! at the setting's value: a count outside 1 to 255, and a saved set whose
 //! records and end tag pass the stride. The saved set is every `saved`
 //! var's record and every `saved` canvas's, the one list both executors
 //! write (ldh-interp save.rs, ldh-lower saves.rs). With no `save_slots`
 //! the build derives the count from that set (`sav::Layout::new`), so the
-//! set must fit one slot of the first bank, refused at the game's name.
+//! set must fit one slot of the save RAM, refused at the game's name.
 //! The sizes are ldh-ir's own (`sav::image_len`, `sav::Layout`,
 //! `canvas::canvases`), so the checker's stride is the one both executors
 //! lay out; a var with no record (a text, which the interpreter keeps

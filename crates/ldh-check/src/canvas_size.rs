@@ -18,7 +18,7 @@
 //!   after dedup, which the checker does not read, so `ldh budget --vram`
 //!   counts those;
 //! - for a `saved` canvas, more bytes, 16 a tile, than one save slot holds:
-//!   the stride `save_slots` gives, or with none the first bank less its
+//!   the stride `save_slots` gives, or with none the save RAM less its
 //!   header (ldh-ir `sav::Layout::fixed_stride`). Not under `rom: 32k`,
 //!   which has no save RAM to hold a slot (save_ram.rs).
 //!
@@ -219,7 +219,7 @@ fn saved(
     out
 }
 
-/// One save slot's bytes: the first bank past the header divided by the
+/// One save slot's bytes: the save RAM past the header divided by the
 /// manifest's `save_slots`, or by 1 with none. None where the count is
 /// not one D-SAVE-SLOTS accepts, which that rule reports.
 fn slot_bytes(program: &CheckedProgram<'_>, typed: &Program) -> Option<u16> {

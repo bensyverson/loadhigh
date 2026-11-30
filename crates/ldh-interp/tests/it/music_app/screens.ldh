@@ -26,8 +26,8 @@ var rowc: u8 = 8                             // the row in progress
 var cellc: u8 = 0                            // and its next cell
 var wrote: u8 = 0                            // cells looked at this tick: each costs about as much as a write does in the program's own tick
 var solo: bool = false                       // flair's mode: only the picked creature, at the first row
-var seen_shown: u8 = 12                      // flair: the pattern and the source its bar was drawn for
-var seen_source: u8 = 12
+var seen_shown: u8 = 16                      // flair: the pattern and the source its bar was drawn for
+var seen_source: u8 = 16
 var cur_hat: u8 = 0                          // flair: the picked row's hat and trick in the pattern heard, read as a row starts
 var cur_trick: u8 = 0
 var smask: u16 = 0                           // options: the semitones the scale has, from the key's root
@@ -167,7 +167,8 @@ proc flair_cell(r: u8, n: u8) {              // flair's hat row, trick row, bar,
   } else {                                   // the banner: the pattern number, two digits at 18 and 19
     let num = shown + 1
     let d = if (n & 1) == 0 { num / 10 } else { num % 10 }
-    cf(18 + (n & 1), n >> 1, if d == 0 { F_BAR } else { F_NUMERALS[(d << 1) + (n >> 1)] })
+    let blank = (n & 1) == 0 && num < 10
+    cf(18 + (n & 1), n >> 1, if blank { F_BAR } else { F_NUMERALS[(d << 1) + (n >> 1)] })
   }
 }
 
