@@ -1099,6 +1099,12 @@ catalog! {
         "draw {glyph} by hand in {file} (gbcli font edit)",
         [("glyph", "É"), ("font", "talk"), ("base", "E"), ("mark", "U+0301"),
          ("gbcli", "the acute overlaps E at row 1"), ("file", "assets/fonts/talk.yaff")];
+    BuildRefuses = "W-BUILD-REFUSES", Never,
+        "ldh build does not lower {what} yet, so it refuses this game; the interpreter runs it",
+        "write it another way before ldh build; ldh run runs the game on the interpreter meanwhile",
+        [("what", "a saved var holding an array of text")],
+        also "ldh build refuses this game: {why}",
+        [("why", "internal lowering error: no slot group")];
     KindNeverSpawned = "W-KIND-NEVER-SPAWNED", Never,
         "no scene can spawn actor {kind} (in its code, through an actor it spawns, or by its map's legend), so its code never runs",
         "spawn {kind} from a scene, or delete it",

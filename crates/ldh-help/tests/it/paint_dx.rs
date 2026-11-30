@@ -86,6 +86,16 @@ fn saving_says_what_ties_a_save_to_a_build() {
     }
 }
 
+/// A restore maps a saved text's codes through the loading build's glyphs
+/// (leaf `sB5wwj`; ldh-ir sav.rs, ldh-gb saves.asm).
+#[test]
+fn saving_says_a_restored_text_can_lose_characters() {
+    has(
+        &["saving"],
+        "A saved text restores a blank for each character the loading build's texts never show",
+    );
+}
+
 #[test]
 fn the_cartridge_title_is_documented() {
     for words in [&["hardware"][..], &["build"][..]] {

@@ -17,6 +17,7 @@ mod builtin_font_shot;
 mod canvas_cli;
 mod canvas_stamp_cli;
 mod cartridge;
+mod check_build;
 mod check_once;
 mod cli;
 mod cli_budget;

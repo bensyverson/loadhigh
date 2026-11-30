@@ -4,7 +4,9 @@
 //! question 351). It lives here, not in ldh-check, because ldh-check holds
 //! no evaluator and this crate depends on it; the verb only renders.
 
-use ldh_check::{CheckOptions, SourceFile, SourcesReport, TargetError, parse_game};
+use ldh_check::{
+    CheckOptions, GameCheck, ParsedGame, SourceFile, SourcesReport, TargetError, parse_game,
+};
 
 use crate::const_check::constant_faults;
 
@@ -19,22 +21,27 @@ pub fn check_game(
     options: &CheckOptions,
 ) -> Result<SourcesReport, TargetError> {
     let game = parse_game(sources, options)?;
-    let check = game.check();
-    let mut report = check.report;
-    let Some(checked) = check.checked else {
-        return Ok(report);
-    };
+    Ok(check_parsed(&game, sources).report)
+}
+
+/// [`check_game`] of `game`, the parse of `sources`, keeping the checked
+/// program for a host that goes on to read it.
+pub fn check_parsed<'a>(game: &'a ParsedGame, sources: &[SourceFile]) -> GameCheck<'a> {
+    let mut check = game.check();
     // Computes nothing for a program the checker refused (with an error
     // of its own, before `--deny-warnings` promotes any): its typed AST is
     // not runnable.
-    let faults = constant_faults(&checked);
+    let faults = check
+        .checked
+        .as_ref()
+        .map(constant_faults)
+        .unwrap_or_default();
     if faults.is_empty() {
-        return Ok(report);
+        return check;
     }
-    report.diagnostics.extend(faults);
+    let diagnostics = &mut check.report.diagnostics;
+    diagnostics.extend(faults);
     let file_order = |name: &str| sources.iter().position(|s| s.name == name);
-    report
-        .diagnostics
-        .sort_by_key(|d| (file_order(&d.primary.file), d.primary.start));
-    Ok(report)
+    diagnostics.sort_by_key(|d| (file_order(&d.primary.file), d.primary.start));
+    check
 }

@@ -206,6 +206,7 @@ ldh help <CODE> shows one code's page:
   W-TICK-OVERRAN                   warning  ldh measure: scene {scene}, tick {tick} took {cost} M-cycles, over the frame (17,556); the previous frame showed twice
   W-CAMERA-CLAMPED                 warning  camera.{axis} = {value} is outside 0 to {max} in scene {scene}, so the camera holds at {held}
   W-FONT-COMPOSED-OVERLAP          warning  {glyph} in font {font} is composed from {base} and {mark}, and gbcli reports: {gbcli}
+  W-BUILD-REFUSES                  warning  ldh build does not lower {what} yet, so it refuses this game; the interpreter runs it
   W-KIND-NEVER-SPAWNED             warning  no scene can spawn actor {kind} (in its code, through an actor it spawns, or by its map's legend), so its code never runs
   L-VAR-NEVER-MUTATED              lint     var {name} is never written after its initializer
   L-COUNTER-WRAP                   lint     {field} -= 1 in {handler} can wrap {ty} {field} past 0 while {trigger} is waiting

@@ -225,8 +225,11 @@ remedy: FILE:LINE:COL[ in ITEM]: error[CODE]: ... ldh help CODE explains
 a code. Then one rev FILE h-... line per file gives its content hash. A
 game that declares a font has it converted by gbcli (LDH_GBCLI, else
 gbcli on PATH) to report a glyph a literal draws that the font lacks,
-D-FONT-MISSING-GLYPH; a game with no font needs no gbcli. A PATH that
-starts with - goes after --.",
+D-FONT-MISSING-GLYPH; a game with no font needs no gbcli. A game with no
+error is also lowered as ldh build lowers it: what the build will refuse
+is W-BUILD-REFUSES (the interpreter runs it; what only its art, emitter
+or link would refuse is ldh build's alone). A PATH that starts with - goes
+after --.",
         class: Class::Read,
         needs: "never changes a file; needs no build, and gbcli only for a game that declares a font",
         flags: vec![

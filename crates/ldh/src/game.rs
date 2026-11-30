@@ -7,7 +7,7 @@ use std::fs;
 use std::time::{Duration, Instant};
 
 use gbcli_protocol::{KeyEvent, WallGuardSeconds, parse_keys};
-use ldh_check::{CheckOptions, Checked, GameCheck, ParsedGame};
+use ldh_check::{CheckOptions, Checked, GameCheck, ParsedGame, SourceFile};
 use ldh_help::ErrorCode;
 use ldh_interp::{Control, RunError, SavProblem};
 use ldh_target::Target;
@@ -44,7 +44,12 @@ fn load_inner(path: &str, target: Option<Target>, siblings: bool) -> Result<Game
         target,
         deny_warnings: false,
     };
-    Ok(ldh_check::parse_game(&sources, &options)?)
+    parse(&sources, &options)
+}
+
+/// `sources` parsed as one game under `options`.
+pub fn parse(sources: &[SourceFile], options: &CheckOptions) -> Result<Game, CliError> {
+    Ok(ldh_check::parse_game(sources, options)?)
 }
 
 /// Game `g`, loaded from `path`, checked as `ldh check` checks it: one

@@ -21,13 +21,14 @@ build's save,
   var renamed, or type changed  skipped: it keeps its value
   var added                     keeps its value
   var removed                   its record is ignored
-and restore is true even when every var is skipped. A type changes too when
-its record, enum or union is renamed, a field or a member is renamed, added,
-removed or reordered, an array is resized, or (a map var) a map is added,
-removed, renamed or reordered. A canvas goes by name and size. The next save
-writes only this build's vars. Nothing in a .sav
-says which game wrote it; an emulator usually finds it by the ROM's file
-name (ldh help build).
+and restore is true even when every var is skipped. A saved text restores a
+blank for each character the loading build's texts never show, so an update
+can cost a saved name letters. A type changes too when its record, enum or
+union is renamed, a field or a member is renamed, added, removed or reordered,
+an array is resized, or (a map var) a map is added, removed, renamed or
+reordered. A canvas goes by name and size. The next save writes only this
+build's vars. Nothing in a .sav says which game wrote it; an emulator
+usually finds it by the ROM's file name (ldh help build).
 
 Slots: the save RAM notes the slot count and size it was written with, and
 has_save and restore read by those. But the first save by a build with
@@ -53,7 +54,6 @@ game Saving { target: dmg, edition: 1, sram: 8192, save_slots: 1 }
 
 var best: u16 = 0 saved
 var runs: u8 = 0 saved
-
 scene Title {
   if has_save(0) {
     let ok = restore(0)

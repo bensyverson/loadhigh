@@ -19,6 +19,7 @@ pub mod build_banks;
 mod build_rom0;
 mod build_warnings;
 pub mod check;
+pub mod check_build;
 mod check_fonts;
 mod check_strips;
 pub mod envelope;
@@ -103,9 +104,21 @@ fn check_verb(a: &CheckArgs) -> Result<Output, CliError> {
         target: a.target,
         deny_warnings: a.deny_warnings,
     };
-    let mut report = ldh_interp::check_game(&sources, &options)?;
+    let parsed = game::parse(&sources, &options)?;
+    let ldh_check::GameCheck {
+        mut report,
+        checked,
+    } = ldh_interp::check_parsed(&parsed, &sources);
     check_strips::add_strip_sizes(path, &sources, a.target, &mut report)?;
     check_fonts::add_missing_glyphs(path, &sources, a.target, &mut report)?;
+    check_build::add_build_refusal(
+        path,
+        &sources,
+        &parsed,
+        checked.as_ref(),
+        a.deny_warnings,
+        &mut report,
+    )?;
     let files = check::revs(&sources);
     let color = if a.color { Color::Always } else { Color::Never };
     let text = if a.json {
