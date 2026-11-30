@@ -271,7 +271,6 @@ start S
 ";
 
 #[test]
-#[ignore = "red probe: live.rs coalesce moves a store past Op::Recycle (found by review rvacross)"]
 fn a_value_computed_before_a_replacing_spawn_survives_its_finally() {
     must_agree(
         "across-replaced-argument",

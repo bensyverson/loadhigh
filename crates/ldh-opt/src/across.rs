@@ -10,8 +10,8 @@
 //! gains nothing from reads moved off it. A read can, when:
 //!
 //! - every way to it passes the def, with no write after it to a byte of
-//!   `d` or `s`, and no op that runs other code (ops::Effect::Barrier, and
-//!   a replacing spawn's `Recycle`: a callee may write any frame);
+//!   `d` or `s`, and no op that runs other code (ops::Effect::Barrier: a
+//!   callee may write any frame);
 //! - the way is made of `goto`s and tests. A walk's edge carries nothing,
 //!   and a unit with a wait, or with a block entered from outside (a
 //!   trail's `finally` or `when` blocks), is left alone;

@@ -52,10 +52,6 @@ impl Def {
     /// Whether `op` may leave the destination or the source another value.
     pub(crate) fn spoiled_by(&self, op: &Op) -> bool {
         ops::effect(op) == Effect::Barrier
-            // A replacing spawn runs the replaced member's `finally`
-            // bodies (ldh-gb recycle.rs), which keeps the temporaries but
-            // not the frames of what they call.
-            || matches!(op, Op::Recycle { .. })
             || ops::writes(op).iter().any(|w| {
                 ops::overlap(w, &self.dst)
                     || matches!(&self.source, Source::Place(s) if ops::overlap(w, s))

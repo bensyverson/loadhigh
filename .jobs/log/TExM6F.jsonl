@@ -9890,3 +9890,5 @@
 {"v":1,"rep":"TExM6F","seq":9890,"ts":1796057050729,"actor":"stream2","type":"claimed","task":"i4LhNK","data":{"duration":"3h","expires_at":1796067850}}
 {"v":1,"rep":"TExM6F","seq":9891,"ts":1796057165199,"actor":"claude","type":"done","task":"0NnAAF","data":{"note":"across.rs (forwarding across blocks); branchless bool and leftover stores parked in backlog.","cascade":false,"was_status":"available"}}
 {"v":1,"rep":"TExM6F","seq":9892,"ts":1796057165226,"actor":"claude","type":"done","task":"xIvSHR","data":{"note":"T0..T5 Hit copies gone via across.rs; waiting units parked in backlog.","cascade":false,"was_status":"available"}}
+{"v":1,"rep":"TExM6F","seq":9893,"ts":1796058397415,"actor":"claude","type":"labeled","task":"0NnAAF","data":{"names":["reviewed"],"existing":[]}}
+{"v":1,"rep":"TExM6F","seq":9894,"ts":1796058397416,"actor":"claude","type":"labeled","task":"xIvSHR","data":{"names":["reviewed"],"existing":[]}}

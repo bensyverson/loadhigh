@@ -234,6 +234,10 @@ pub fn effect(op: &Op) -> Effect {
         | Op::TextCopy { .. }
         | Op::Fork { .. }
         | Op::Abort { .. }
+        // A replacing spawn runs the replaced member's `finally` bodies
+        // (ldh-gb recycle.rs), which keeps the temporaries but not the
+        // frames of what they call.
+        | Op::Recycle { .. }
         | Op::Spawn {
             live_temps: Some(_),
             ..
