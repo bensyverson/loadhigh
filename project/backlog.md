@@ -436,7 +436,7 @@ What: ldh-opt's across.rs reads a private copy in place across blocks only in a 
 
 ## 2026-11-30 — Ship `ldh` through Homebrew
 
-> **Un-parked 2026-11-30 (Ben):** set up as written below: `../homebrew-tap/Formula/ldh.rb`, `scripts/release` and `scripts/release.conf`, with the gbcli dependency fetched over HTTPS, so the SSH points below no longer hold. No release has been made yet; `scripts/release` makes it.
+> **Un-parked 2026-11-30 (Ben):** set up as written below: `../homebrew-tap/Formula/ldh.rb`, `scripts/release` and `scripts/release.conf`, with the gbcli dependency fetched over HTTPS, so the SSH points below no longer hold. `0.1.0` was released the same day with `scripts/release`.
 
 What: add `ldh` to `../homebrew-tap/` (this entry first said `../homebrew-cask/`, which was wrong) and release it by that repo's procedure, using gbcli (also Rust) as the model. It would replace the checkout install in the README (`cargo install --path crates/ldh`). Why parked: Ben wants edition 1 fully dialed in first. Un-parks when Ben says it is. Open point to settle then: the build fetches gbcli's protocol crate from GitHub over SSH, which a release build cannot assume.
 
