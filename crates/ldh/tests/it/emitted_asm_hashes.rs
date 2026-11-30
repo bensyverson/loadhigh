@@ -56,6 +56,9 @@
 //! Issue i4LhNK re-froze it: the two streams share starve.asm's frame, and
 //! SeamTick marks the map draw landed before it tests the tiles (all
 //! changed again, runtime.asm's call being renamed in its text).
+//! Review rvlow's finding re-froze pong.ldh's three forms and the pong,
+//! rogue and rpg examples: a `guard let` of a reference keeps its binder's
+//! temporary for the rest of its block.
 
 use crate::asm_corpus::{example_games, fixture_programs, root};
 

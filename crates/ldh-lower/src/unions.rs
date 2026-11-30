@@ -22,14 +22,14 @@ pub(crate) fn is_union(t: &ast::Type) -> bool {
 }
 
 /// Whether statement `s` binds locals that outlive it in temporaries: a
-/// `let`, or a `guard let` of a union, whose binders name the bytes it
-/// held (matches.rs ▸ guard_variant).
+/// `let`, or a `guard let`, whose binder holds the reference or names the
+/// bytes of the union it matched (matches.rs ▸ guard_variant).
 pub(crate) fn binds_locals(s: &ast::Stmt) -> bool {
     match &s.kind {
         ast::StmtKind::Let { .. } => true,
-        ast::StmtKind::Guard { clauses, .. } => clauses
-            .iter()
-            .any(|c| matches!(c, ast::Clause::Let { value, .. } if is_union(&value.ty))),
+        ast::StmtKind::Guard { clauses, .. } => {
+            clauses.iter().any(|c| matches!(c, ast::Clause::Let { .. }))
+        }
         _ => false,
     }
 }
