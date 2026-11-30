@@ -6,7 +6,7 @@
 //! `.off`, after the old scene's queued writes land, as the interpreter's
 //! `cut_draw` lands it, unqueued).
 
-use ldh_ir::lir::{Operand, Program, SceneMap};
+use ldh_ir::lir::{Operand, Program, SceneMap, ScriptOwner};
 
 use crate::EmitError;
 use crate::asm::{Asm, hex};
@@ -212,7 +212,9 @@ pub(crate) fn scene_start(a: &mut Asm, p: &Program, si: usize) -> Result<(), Emi
             a.op(format!("ld a, {}", one.map));
             a.op("ld [wMapShown], a");
         }
-        return option_start(a, p, (si, 0), one);
+        // A scene with computed defaults loaded it before them.
+        let load = p.defaults_of(ScriptOwner::Scene(si)).is_none();
+        return option_start(a, p, (si, 0), one, load);
     };
     let done = a.fresh();
     let labels: Vec<String> = shown.options.iter().map(|_| a.fresh()).collect();
@@ -231,7 +233,7 @@ pub(crate) fn scene_start(a: &mut Asm, p: &Program, si: usize) -> Result<(), Emi
         a.label(l.clone());
         a.op(format!("ld a, {}", o.map));
         a.op("ld [wMapShown], a");
-        option_start(a, p, (si, oi), o)?;
+        option_start(a, p, (si, oi), o, true)?;
         a.op(format!("jp {done}"));
     }
     a.label(done);
@@ -248,14 +250,35 @@ pub(crate) fn clear_edits(a: &mut Asm, map: &Operand, allow_tear: bool) {
     a.op("call MapClearEdits");
 }
 
-/// One option's start: its shadow, the picture's flag, its spawns.
-fn option_start(
-    a: &mut Asm,
-    p: &Program,
-    (si, oi): (usize, usize),
-    sm: &SceneMap,
-) -> Result<(), EmitError> {
-    let h = usize::from(sm.map);
+/// Scene `si`'s named `ram` map's shadow loaded before its computed
+/// defaults run, which read the map's data (ldh-interp lifecycle.rs ▸
+/// start_scene drops every shadow before the fields). A chosen map is
+/// loaded once chosen.
+pub(crate) fn shadow_before_defaults(a: &mut Asm, p: &Program, si: usize) -> Result<(), EmitError> {
+    match &p.scenes[si].map {
+        Some(shown) if shown.pick.is_none() => match shown.options.first() {
+            Some(one) => load_shadow(a, p, usize::from(one.map)),
+            None => Ok(()),
+        },
+        _ => Ok(()),
+    }
+}
+
+/// Before the computed starts run: each `ram` shadow outside the scene
+/// union loaded, since a start reads a map as its data, no scene having
+/// started (ldh-interp reads the data of a map never loaded). The
+/// lowering places every shadow a start can read there.
+pub(crate) fn shadows_at_power_on(a: &mut Asm, p: &Program) -> Result<(), EmitError> {
+    for (h, m) in p.maps.iter().enumerate() {
+        if m.shadow.is_some_and(|s| s < p.memory.union_start) {
+            load_shadow(a, p, h)?;
+        }
+    }
+    Ok(())
+}
+
+/// Map `h`'s shadow, if it has one, copied from its ROM cells.
+fn load_shadow(a: &mut Asm, p: &Program, h: usize) -> Result<(), EmitError> {
     let m = p
         .maps
         .get(h)
@@ -266,6 +289,21 @@ fn option_start(
         crate::scene_start::copy(a, &format!("MapCells{h}"), shadow, m.cells.len());
         crate::map_data::bank_out(a);
         a.op("pop de");
+    }
+    Ok(())
+}
+
+/// One option's start: its shadow (where `load`, it is not yet loaded),
+/// the picture's flag, its spawns.
+fn option_start(
+    a: &mut Asm,
+    p: &Program,
+    (si, oi): (usize, usize),
+    sm: &SceneMap,
+    load: bool,
+) -> Result<(), EmitError> {
+    if load {
+        load_shadow(a, p, usize::from(sm.map))?;
     }
     a.op("ld a, 1");
     a.op("ldh [hPicture], a");

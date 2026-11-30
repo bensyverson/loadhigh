@@ -4,8 +4,9 @@
 //! callers run in (routines.rs). A `text` with no layer takes the running
 //! scene's default (ldh-interp draw.rs ▸ text), a write opts its group in
 //! to tearing by the running scene's `allow tear`, and a `ram` map's
-//! shadow is the showing scene's (patterns.md Errata 23): what differs
-//! between those scenes, the ROM cannot follow, so it is refused by name.
+//! shadow is loaded by the scenes showing it (patterns.md Errata 23): what
+//! differs between those scenes, the ROM cannot follow, so it is refused by
+//! name.
 
 use ldh_ir::ast::{self, AssetData, AssetId, ExprKind, Layer, Name, Origin};
 use ldh_ir::lir::ScriptOwner;
@@ -212,9 +213,11 @@ impl Lower<'_> {
     /// Refuses a `what` (`props_at`, `tile_at`, `settile`) of map `map`
     /// from code that can run in a scene that does not show a `ram` map
     /// the handle can name there: the ROM's rows of a `ram` map are its
-    /// shadow, in the showing scene's arm of the scene memory union, which
-    /// another scene's memory overlays (review rv126 F1). A routine's map
-    /// parameter names, in each scene, the maps its callers pass there
+    /// shadow, which only a showing scene's start loads. A map one scene
+    /// shows has it in that scene's arm of the union, which another scene's
+    /// memory overlays (review rv126 F1); a shared one's holds what the
+    /// last showing scene wrote, where the interpreter reads the data. A
+    /// routine's map parameter names, in each scene, the maps its callers pass there
     /// (map_args.rs; question 725 (b)); any other handle held in a place
     /// can name any shadowed map of its tileset (any at all for a bare
     /// `map`).
@@ -259,7 +262,7 @@ impl Lower<'_> {
             };
             return Err(self.unsupported(
                 &format!(
-                    "a `{what}` of `ram` map `{name}`{through} from code that can run in scene `{}`, which does not show it (its shadow is the showing scene's memory)",
+                    "a `{what}` of `ram` map `{name}`{through} from code that can run in scene `{}`, which does not show it (only a scene showing it loads its shadow)",
                     self.scene_name(s)
                 ),
                 o,

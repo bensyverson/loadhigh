@@ -96,6 +96,7 @@ mod save_glyphs;
 mod seamless;
 mod seamless_streams;
 mod shapes;
+mod shared_maps;
 mod shared_waits;
 mod show_band;
 mod sok_refusals;

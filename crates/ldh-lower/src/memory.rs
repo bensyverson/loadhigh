@@ -192,7 +192,7 @@ pub(crate) fn union(
         }
         used[si].push((a, a + bytes));
         symbols.push(Symbol {
-            name: format!("wMapShadow_{si}"),
+            name: format!("{}{si}", crate::scene_maps::SHADOW),
             address: a as u16,
             bytes: bytes as u16,
         });

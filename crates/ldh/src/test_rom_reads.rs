@@ -200,8 +200,8 @@ impl Facts {
 
     /// The tile kind map `name`'s cell (`col`, `row`) holds where the ROM
     /// stands, in `scene`: its shadow's byte, its edit log's entry, or its
-    /// ROM cell. A `ram` map's shadow is its scene's memory, another
-    /// scene's while `scene` does not show it, so that read is refused.
+    /// ROM cell. Only a scene showing a `ram` map loads its shadow, so a
+    /// read of one in a `scene` that does not is refused.
     pub(crate) fn map_kind(
         &self,
         serve: &mut Serve,
@@ -219,7 +219,7 @@ impl Facts {
         if m.shadow.is_some() && !self.shown_in[h].iter().any(|s| s == scene) {
             return Err(format!(
                 "it reads `ram` map {name}'s cell in scene {scene}, which does not show it, \
-                 where the map's shadow on the ROM is another scene's memory"
+                 where the ROM's shadow of the map is not loaded"
             ));
         }
         if col >= u16::from(m.width) || row >= u16::from(m.height) {

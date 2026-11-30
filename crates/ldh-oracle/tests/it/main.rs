@@ -272,6 +272,7 @@ mod self_values;
 mod serve_ephemeral;
 mod sfx_handles;
 mod shadows_timer;
+mod shared_ram_maps;
 mod shared_waits;
 mod show_margin;
 mod show_rom;

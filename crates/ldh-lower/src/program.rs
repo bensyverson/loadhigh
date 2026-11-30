@@ -358,7 +358,7 @@ fn lower_once(
         .collect();
     let scene_sizes: Vec<u16> = scene_records.iter().map(|r| r.end).collect();
     let kind_sizes: Vec<u16> = kind_records.iter().map(|r| r.end).collect();
-    let shadow_bytes = crate::scene_maps::shadow_bytes(&m);
+    let shadow_bytes = crate::scene_maps::shadow_bytes(&m, &statics.power_on);
     // A union past WRAM is refused as an overrun by `memory::union`
     // before any page question.
     let biggest = scene_sizes.iter().copied().max().unwrap_or(1);
@@ -599,7 +599,7 @@ fn lower_once(
     // with none places every later tile where it did (var_says.rs).
     let (var_fonts, owned) = crate::var_says::owned(&literals, font.len())?;
     let glyphs = font.len() + owned.map_or(0, |o| usize::from(o.len));
-    let shadows = crate::scene_maps::shadows(&shown, &union.shadows);
+    let shadows = crate::scene_maps::shadows(&m, &statics, &shown, &union.shadows)?;
     let logs = crate::edit_logs::placed_logs(&m, &statics)?;
     // The tilesets' slots, scoped to scenes once they total more than the
     // background holds (ldh-ir tile_slots.rs).

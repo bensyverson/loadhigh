@@ -164,12 +164,16 @@ pub fn layout_map(p: &lir::Program) -> Layout {
                 items.push(field(path, at, FieldType::Scalar(Scalar::U8)));
             }
         }
-        if let Some(s) = shown_by(p, h) {
-            scoped.push(
-                format!("maps.{}.", m.name),
-                ScopedScenes::One(p.scenes[s].name.clone()),
-            );
-        }
+        // Out of the scenes showing it, the shadow is another scene's
+        // memory, or holds what the last showing scene left where the
+        // interpreter reads the map's data.
+        let names: Vec<String> = shown_in(p, h).map(|s| p.scenes[s].name.clone()).collect();
+        let scenes = match names.as_slice() {
+            [] => continue,
+            [one] => ScopedScenes::One(one.clone()),
+            _ => ScopedScenes::Many(names),
+        };
+        scoped.push(format!("maps.{}.", m.name), scenes);
     }
     let mut live = OrderedMap::default();
     let mut pools = OrderedMap::default();
@@ -338,7 +342,7 @@ pub fn path_in_scene(p: &lir::Program, path: &str, scene: usize) -> bool {
         return p.maps.iter().enumerate().any(|(h, m)| {
             rest.strip_prefix(m.name.as_str())
                 .is_some_and(|r| r.starts_with('.'))
-                && shown_by(p, h) == Some(scene)
+                && shown_in(p, h).any(|s| s == scene)
         });
     }
     if path.starts_with("actors.") {
@@ -353,11 +357,13 @@ pub fn path_in_scene(p: &lir::Program, path: &str, scene: usize) -> bool {
     true
 }
 
-/// The scene showing map `h`, the one whose arm holds its shadow.
-fn shown_by(p: &lir::Program, h: usize) -> Option<usize> {
-    p.scenes.iter().position(|s| {
-        s.map
-            .as_ref()
-            .is_some_and(|m| m.options.iter().any(|o| usize::from(o.map) == h))
+/// The scenes showing map `h`, whose starts load its shadow.
+fn shown_in(p: &lir::Program, h: usize) -> impl Iterator<Item = usize> + '_ {
+    p.scenes.iter().enumerate().filter_map(move |(si, s)| {
+        let m = s.map.as_ref()?;
+        m.options
+            .iter()
+            .any(|o| usize::from(o.map) == h)
+            .then_some(si)
     })
 }

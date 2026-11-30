@@ -2,11 +2,12 @@
 //! maps; patterns.md Errata 20, 36): the map it shows, named or chosen at
 //! the scene's start from a top-level array of maps by a `var`
 //! (`map LEVELS[level_no]`), the `ram` map's shadow on a page of its
-//! scene's arm, and the legend's spawns, each a slot taken as a spawn
-//! statement takes one, live at once, its `pos` the cell's top left pixel,
-//! a std.grid `cell: Cell` its column and row, and its arguments
-//! constants; in a map larger than the screen each is a spawn point,
-//! made as its cell enters the activation band (points.rs). The
+//! scene's arm, or with the `var`s where several scenes show the map or a
+//! power-on start reads it, and the legend's spawns, each a slot taken as
+//! a spawn statement takes one, live at once, its `pos` the cell's top
+//! left pixel, a std.grid `cell: Cell` its column and row, and its
+//! arguments constants; in a map larger than the screen each is a spawn
+//! point, made as its cell enters the activation band (points.rs). The
 //! interpreter's twin is ldh-interp assets.rs ▸ start_settings, legend.rs
 //! and stream.rs.
 
@@ -17,6 +18,7 @@ use ldh_target::Profile;
 
 use crate::LowerError;
 use crate::model::Model;
+use crate::power_on::PowerOn;
 use crate::statics::Statics;
 
 /// The map asset scene `si` (walk order) shows, if its `map` setting
@@ -37,6 +39,10 @@ fn setting<'a>(m: &Model<'a>, si: usize) -> Option<&'a ast::Expr> {
         _ => None,
     })
 }
+
+/// A shadow's symbol, before its scene's index or, with the `var`s, its
+/// map's name.
+pub(crate) const SHADOW: &str = "wMapShadow_";
 
 /// The maps scene `si`'s `map` setting can show, and the index that
 /// chooses among them at the scene's start (ldh-ir spawns.rs ▸
@@ -105,35 +111,59 @@ pub(crate) fn shown<'a>(
     if pick.is_none()
         && let Some(&a) = maps.first()
         && data(m, a).is_some_and(|d| d.storage.cells == MapCells::Ram)
-    {
-        let others =
-            (0..m.scenes.len()).filter(|&o| o != si && named(m, o).is_some_and(|(x, _)| x == a));
-        if others.count() > 0 {
-            return Err(refuse(
-                "a `ram` map several scenes show (its shadow lives with the `var`s)",
-            ));
-        }
-        if (0..m.scenes.len())
+        && (0..m.scenes.len())
             .any(|o| options(m, o).is_some_and(|(maps, pick)| pick.is_some() && maps.contains(&a)))
-        {
-            return Err(refuse(
-                "a `ram` map one scene names and another chooses (its shadow)",
-            ));
-        }
+    {
+        return Err(refuse(
+            "a `ram` map one scene names and another chooses (its shadow)",
+        ));
     }
     Ok(Some(Shown { maps, pick }))
 }
 
-/// Each scene's `ram` map shadow's bytes, if it has one: a named `ram`
-/// map's. A map chosen at the scene's start is read from ROM: no
-/// `settile` reaches it (maps.rs ▸ settile refuses a map no scene names),
-/// so its cells are always its data, as the interpreter's shadow is.
-pub(crate) fn shadow_bytes(m: &Model<'_>) -> Vec<Option<u16>> {
+/// A `ram` map's shadow's bytes, one a cell; None for any other map.
+fn ram_bytes(m: &Model<'_>, a: AssetId) -> Option<u16> {
+    let d = data(m, a).filter(|d| d.storage.cells == MapCells::Ram)?;
+    // A map past 255 cells a side is refused (maps.rs ▸ `maps`).
+    Some(u16::try_from(d.rows.len() * d.rows.first().map_or(0, Vec::len)).unwrap_or(u16::MAX))
+}
+
+/// Whether `ram` map `a`'s shadow is a place with the `var`s, outside
+/// every scene's memory: more than one scene names it (06 ▸ Memory layout,
+/// review F14), each of whose starts loads it; or one does and a power-on
+/// start reads it (`power`), so power-on loads it too, beside any other
+/// such, where scenes' arms would overlap.
+fn with_vars(m: &Model<'_>, power: &PowerOn, a: AssetId) -> bool {
+    let showing = (0..m.scenes.len())
+        .filter(|&si| named(m, si).is_some_and(|(x, _)| x == a))
+        .take(2)
+        .count();
+    showing > 1 || (showing == 1 && power.maps.contains(&a))
+}
+
+/// Each scene's `ram` map shadow's bytes in its arm of the union, if it
+/// has one: a `ram` map it alone names and no power-on start reads. A map chosen at the scene's start
+/// is read from ROM: no `settile` reaches it (maps.rs ▸ settile refuses a
+/// map no scene names), so its cells are always its data, as the
+/// interpreter's shadow is.
+pub(crate) fn shadow_bytes(m: &Model<'_>, power: &PowerOn) -> Vec<Option<u16>> {
     (0..m.scenes.len())
         .map(|si| {
-            let d = data(m, named(m, si)?.0)?;
-            (d.storage.cells == MapCells::Ram)
-                .then(|| (d.rows.len() * d.rows.first().map_or(0, Vec::len)) as u16)
+            let (a, _) = named(m, si)?;
+            ram_bytes(m, a).filter(|_| !with_vars(m, power, a))
+        })
+        .collect()
+}
+
+/// The `ram` maps' shadows that are program words, with the `var`s
+/// ([`with_vars`]): each map, its word's name and its bytes.
+pub(crate) fn var_shadows(m: &Model<'_>, power: &PowerOn) -> Vec<(AssetId, String, u16)> {
+    (0..m.p.assets.len() as u32)
+        .map(AssetId)
+        .filter(|&a| with_vars(m, power, a))
+        .filter_map(|a| {
+            let name = format!("{SHADOW}{}", m.p.assets[a.index()].name);
+            Some((a, name, ram_bytes(m, a)?))
         })
         .collect()
 }
@@ -205,9 +235,16 @@ fn pick_operand(m: &Model<'_>, statics: &Statics, e: &ast::Expr) -> Result<Opera
     }
 }
 
-/// The shown `ram` maps' shadows: each named map with its address.
-pub(crate) fn shadows(shown: &[Option<Shown<'_>>], placed: &[Option<u16>]) -> Vec<(AssetId, u16)> {
-    shown
+/// The shown `ram` maps' shadows, each named map with its address: a
+/// scene's own where the union placed it (`placed`), one with the `var`s
+/// where [`Statics`] did.
+pub(crate) fn shadows(
+    m: &Model<'_>,
+    statics: &Statics,
+    shown: &[Option<Shown<'_>>],
+    placed: &[Option<u16>],
+) -> Result<Vec<(AssetId, u16)>, LowerError> {
+    let mut out: Vec<(AssetId, u16)> = shown
         .iter()
         .zip(placed)
         .filter_map(|(s, p)| {
@@ -217,8 +254,18 @@ pub(crate) fn shadows(shown: &[Option<Shown<'_>>], placed: &[Option<u16>]) -> Ve
                 _ => None,
             }
         })
-        .collect()
+        .collect();
+    for (a, name, _) in var_shadows(m, &statics.power_on) {
+        let word = statics
+            .words
+            .iter()
+            .find(|w| w.name == name)
+            .ok_or_else(|| LowerError::Internal(format!("no word {name}")))?;
+        out.push((a, word.address));
+    }
+    Ok(out)
 }
+
 /// Scene `si`'s `map` setting as LIR: its handle and legend spawns.
 pub(crate) fn scene_map(
     m: &Model<'_>,

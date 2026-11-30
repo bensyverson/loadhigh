@@ -681,7 +681,7 @@ fn code(a: &mut Asm, p: &Program, file: &str) -> Result<(), EmitError> {
             .map_or((file.to_owned(), 1), lifecycle::origin)
     };
     a.section(file, 1, "start-up", "ROM0");
-    lifecycle::program_init(a, p);
+    lifecycle::program_init(a, p)?;
     for (si, s) in p.scenes.iter().enumerate() {
         let (f, line) = owner_origin(ScriptOwner::Scene(si));
         // A banked game's walk goes to its scene's bank (Errata 431):

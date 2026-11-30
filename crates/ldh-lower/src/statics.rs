@@ -499,6 +499,17 @@ impl Statics {
             });
             address
         });
+        // The shadows of the `ram` maps several scenes show, or a power-on
+        // start reads, which no scene's arm of the union can hold (06 ▸
+        // Memory layout).
+        for (_, name, bytes) in crate::scene_maps::var_shadows(m, &power_on) {
+            let address = place(&mut at, bytes, page);
+            words.push(Symbol {
+                name,
+                address,
+                bytes,
+            });
+        }
         if at == PAST_END {
             return Err(overrun());
         }

@@ -83,7 +83,7 @@ pub(crate) fn scene_switch(a: &mut Asm, p: &Program, prefix: &str) {
     a.op("ret");
 }
 
-pub fn program_init(a: &mut Asm, p: &Program) {
+pub fn program_init(a: &mut Asm, p: &Program) -> Result<(), EmitError> {
     a.label("ProgramInit");
     // The declared fonts' and the tilesets' tiles, the display still off (runtime.asm calls
     // ProgramInit before it turns the LCD on).
@@ -107,6 +107,7 @@ pub fn program_init(a: &mut Asm, p: &Program) {
     // The starts the lowering could not fold, computed over the image
     // (04 ▸ Power-on), a banked routine through its trampoline.
     if let Some(r) = p.power_on {
+        crate::maps::shadows_at_power_on(a, p)?;
         a.op(format!("call {}", crate::banks::routine_target(a, p, r)));
     }
     a.op(format!("ld a, {}", p.start));
@@ -143,6 +144,7 @@ pub fn program_init(a: &mut Asm, p: &Program) {
         a.op("ld a, b");
     }
     scene_switch(a, p, "SceneStart_");
+    Ok(())
 }
 
 /// `Tick_<s>`: phase 3, RAISE_UNMARK where the dispatch marks, phase 4.
@@ -393,6 +395,7 @@ pub fn scene_start(a: &mut Asm, p: &Program, si: usize) -> Result<(), EmitError>
     // spawns (ldh-interp lifecycle.rs ▸ start_scene). Its base in DE is
     // the record, as a scene's scripts' is.
     if let Some(r) = p.defaults_of(ScriptOwner::Scene(si)) {
+        crate::maps::shadow_before_defaults(a, p, si)?;
         a.op("push de");
         a.op(format!("ld de, {}", hex(s.record)));
         a.op(format!("call {}", crate::banks::routine_target(a, p, r)));
