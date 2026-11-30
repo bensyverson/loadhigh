@@ -86,7 +86,10 @@ fn step_save(b: &Built, battery: Option<&[u8]>, nth: usize) -> (usize, Image, Im
             .expect("a step");
         steps += 1;
         let sym = body.stop.and_then(|s| s.symbol).unwrap_or_default();
-        if sym.starts_with("SavOff") {
+        // The label itself or a byte inside it, not any name that begins
+        // with its letters: `SavOffset` (the slot seek) begins with
+        // "SavOff" too, and stopping there leaves the save half done.
+        if sym == "SavOff" || sym.starts_with("SavOff+$") {
             break;
         }
         images.push(sav(&mut serve, &at));
