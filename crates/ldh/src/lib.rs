@@ -40,6 +40,7 @@ pub mod test_rom_lines;
 pub mod test_rom_look;
 mod test_rom_reads;
 pub mod test_verb;
+pub mod version;
 
 use std::ffi::OsString;
 
@@ -64,6 +65,7 @@ pub fn run(args: &[OsString]) -> Output {
     let result = match args::parse(args) {
         Ok(Command::Primer) => Ok(Output::stdout(ldh_help::primer(), ExitCode::Success)),
         Ok(Command::Help { words, json }) => help(&words, json),
+        Ok(Command::Version { json }) => Ok(version::version_verb(json)),
         Ok(Command::Check(a)) => check_verb(&a),
         Ok(Command::Run(a)) if a.on == args_interp::On::Rom => rom_shot::run_on_rom(&a),
         Ok(Command::Run(a)) => play::run_verb(&a),

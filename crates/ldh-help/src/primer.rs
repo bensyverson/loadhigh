@@ -62,6 +62,7 @@ pub fn primer() -> String {
         FIRST_FOR_NOW
     };
     let _ = writeln!(out, "First:  {first}");
+    out.push_str("Stale?  ldh help version: is this ldh current, and how to update it\n");
     out.push_str("Learn:  ldh help recipes (goal, code, command), ldh help traps\n");
     out.push_str("Help:   ldh VERB --help (one worked example each)\n");
     wrapped_words(

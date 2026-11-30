@@ -101,6 +101,7 @@ impl Verb {
         matches!(
             self,
             Verb::Help
+                | Verb::Version
                 | Verb::Check
                 | Verb::Run
                 | Verb::Test
@@ -149,6 +150,7 @@ impl Verb {
         match self {
             Verb::Check => Some(check_page()),
             Verb::Help => Some(help_page()),
+            Verb::Version => Some(crate::version_page::version_page()),
             Verb::Run => Some(crate::interp_pages::run_page()),
             Verb::Trace => Some(crate::interp_pages::trace_page()),
             Verb::Test => Some(crate::interp_pages::test_page()),
@@ -203,7 +205,7 @@ pub(crate) const fn exit(code: ExitCode, meaning: &'static str) -> ExitCodeRow {
     }
 }
 
-const JSON: Flag = Flag {
+pub(crate) const JSON: Flag = Flag {
     name: "--json",
     help: "print {ok, result | error, warnings} as one line of JSON instead of text",
 };

@@ -48,7 +48,11 @@ fn recipes_and_schema_alias_their_help_forms_and_version_is_a_verb() {
         Ok(help(&["recipes", "jump"], true))
     );
     assert_eq!(p(&["schema", "ir"]), Ok(help(&["schema", "ir"], false)));
-    assert_eq!(p(&["--version"]), Ok(Command::NotBuilt(Verb::Version)));
+    assert_eq!(p(&["--version"]), Ok(Command::Version { json: false }));
+    assert_eq!(
+        p(&["version", "--json"]),
+        Ok(Command::Version { json: true })
+    );
 }
 
 #[test]

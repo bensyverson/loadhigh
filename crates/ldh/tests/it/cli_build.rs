@@ -42,6 +42,40 @@ fn ldh(gbcli: &Path, args: &[&str]) -> Output {
 }
 
 #[test]
+fn the_default_rom_is_named_for_the_folder_or_the_file() {
+    // With no `--out` the ROM is named for the folder (however PATH spells
+    // it, `..` too) or for the single file, never for the `game` name.
+    let Some(bin) = gbcli() else {
+        eprintln!("skipped: no gbcli (set LDH_GBCLI)");
+        return;
+    };
+    let dir = scratch("default-name").join("outer");
+    let game = dir.join("myfolder");
+    fs::create_dir_all(game.join("art")).unwrap();
+    fs::write(
+        game.join("main.ldh"),
+        "game Zebra { target: dmg, edition: 1 }\nscene S {\n  wait 1\n}\nstart S\n",
+    )
+    .unwrap();
+    for (from, path, rom) in [
+        (game.join("art"), "..", "../build/myfolder.gb"),
+        (game.clone(), ".", "build/myfolder.gb"),
+        (dir.clone(), "myfolder/main.ldh", "myfolder/build/main.gb"),
+    ] {
+        let out = Command::new(env!("CARGO_BIN_EXE_ldh"))
+            .args(["build", path, "--json"])
+            .current_dir(&from)
+            .env("LDH_GBCLI", &bin)
+            .output()
+            .unwrap();
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        let v: serde_json::Value = serde_json::from_str(stdout.trim()).unwrap();
+        assert_eq!(v["result"]["rom"], rom, "{path}: {stdout}");
+        assert!(from.join(rom).is_file(), "{path}");
+    }
+}
+
+#[test]
 fn build_writes_the_rom_its_sym_and_its_layout_map() {
     let Some(bin) = gbcli() else {
         eprintln!("skipped: no gbcli (set LDH_GBCLI)");

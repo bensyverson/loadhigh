@@ -109,6 +109,11 @@ impl From<UsageError> for CliError {
                 format!("`ldh {}` takes one PATH; got `{arg}` too", verb.name()),
                 format!("`ldh {} --help` shows the usage", verb.name()),
             ),
+            UsageError::NoArgument { verb, arg } => CliError::new(
+                bad,
+                format!("`ldh {}` takes no argument; got `{arg}`", verb.name()),
+                format!("`ldh {} --help` shows the usage", verb.name()),
+            ),
             UsageError::MissingValue { verb, flag } => CliError::new(
                 bad,
                 format!("`ldh {} {flag}` needs a value", verb.name()),

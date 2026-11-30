@@ -21,6 +21,10 @@ pub enum Command {
         words: Vec<String>,
         json: bool,
     },
+    /// `ldh version [--json]`, and its alias `ldh --version`.
+    Version {
+        json: bool,
+    },
     Check(CheckArgs),
     Run(PlayArgs),
     Trace(PlayArgs),
@@ -79,6 +83,11 @@ pub enum UsageError {
     },
     /// A second positional argument where the verb takes one.
     ExtraArgument {
+        verb: Verb,
+        arg: String,
+    },
+    /// A positional argument to a verb that takes none.
+    NoArgument {
         verb: Verb,
         arg: String,
     },
@@ -162,6 +171,7 @@ pub fn parse(args: &[OsString]) -> Result<Command, UsageError> {
     }
     match verb {
         Verb::Help => help(rest, json),
+        Verb::Version => version(rest, json),
         Verb::Check => check(rest),
         Verb::Run => crate::args_interp::play(verb, rest).map(Command::Run),
         Verb::Trace => crate::args_interp::play(verb, rest).map(Command::Trace),
@@ -228,6 +238,29 @@ fn help(rest: &[String], json: bool) -> Result<Command, UsageError> {
         words.push(arg.clone());
     }
     Ok(Command::Help { words, json })
+}
+
+fn version(rest: &[String], json: bool) -> Result<Command, UsageError> {
+    let mut flags_end = false;
+    for arg in rest {
+        match arg.as_str() {
+            _ if flags_end || !is_flag(arg) => {
+                return Err(UsageError::NoArgument {
+                    verb: Verb::Version,
+                    arg: arg.clone(),
+                });
+            }
+            END_OF_FLAGS => flags_end = true,
+            JSON => {}
+            _ => {
+                return Err(UsageError::UnknownFlag {
+                    verb: Verb::Version,
+                    flag: arg.clone(),
+                });
+            }
+        }
+    }
+    Ok(Command::Version { json })
 }
 
 fn ir(rest: &[String]) -> Result<Command, UsageError> {

@@ -103,12 +103,17 @@ pub fn gbcli() -> PathBuf {
     std::env::var_os("LDH_GBCLI").map_or_else(|| PathBuf::from("gbcli"), PathBuf::from)
 }
 
-/// The ROM's default path: `build/<name>.gb` in the game's folder.
+/// The ROM's default path: `build/<name>.gb` in the game's folder, the name
+/// the folder's own, or a single file's stem.
 fn default_out(path: &str) -> PathBuf {
     let p = Path::new(path);
     let name = if p.is_dir() {
+        // The folder as PATH spells it, a link by its own name; a PATH
+        // ending in `..` spells none, so the filesystem is asked.
         std::path::absolute(p)
             .ok()
+            .filter(|a| a.file_name().is_some())
+            .or_else(|| p.canonicalize().ok())
             .and_then(|a| a.file_name().map(|n| n.to_string_lossy().into_owned()))
     } else {
         p.file_stem().map(|n| n.to_string_lossy().into_owned())

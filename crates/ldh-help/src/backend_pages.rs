@@ -73,13 +73,16 @@ pub(crate) fn build_page() -> VerbPage {
         body: "\
 Checks the game as ldh check does, lowers it to LIR, runs the optimization
 passes over it, emits RGBDS assembly and has gbcli build it. Writes the
-ROM (default build/<game>.gb in the game's folder), its .sym and the linker's
-.map beside it as gbcli's --out FILE does, and FILE.layout.json, the map of every traced
-field's address that the oracle reads. The default build/ folder gets a
+ROM, its .sym and the linker's .map beside it as gbcli's --out FILE does,
+and FILE.layout.json, the map of every traced field's address that the
+oracle reads. With no --out the ROM is named for PATH on disk, never for
+the game declaration's name: a folder F gives F/build/F.gb (F is the
+folder's own name, so ldh build . in pong/ gives build/pong.gb), and a
+single file D/x.ldh gives D/build/x.gb. That build/ folder gets a
 build/.gitignore of * (one already there stays), so the ROM never shows as
-untracked; a folder named with --out is left as it is. A link error names an assembly
-section; each is named for its .ldh line, so the error is reported there.
-LDH_GBCLI names the gbcli binary, else gbcli on PATH. A construct the
+untracked; a folder named with --out is left as it is. A link error names
+an assembly section; each is named for its .ldh line, so the error is
+reported there. LDH_GBCLI names the gbcli binary, else gbcli on PATH. A construct the
 backend does not lower yet is exit 5, named.",
         class: Class::Act,
         needs: "reads the game; writes the ROM, its .sym and its layout map",

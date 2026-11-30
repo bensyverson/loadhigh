@@ -67,6 +67,30 @@ fn canvas_says_how_to_look_at_it() {
 }
 
 #[test]
+fn saving_says_what_ties_a_save_to_a_build() {
+    for needle in [
+        "each var's name and type",
+        "game renamed, vars reordered all restored",
+        "var renamed, or type changed skipped",
+        "var added keeps its value",
+        "var removed its record is ignored",
+        "restore is true even when every var is skipped",
+        "The next save writes only this build's vars",
+        "empties every other slot",
+        "Nothing in a .sav says which game wrote it",
+    ] {
+        has(&["saving"], needle);
+    }
+}
+
+#[test]
+fn build_names_the_default_rom() {
+    has(&["build"], "F/build/F.gb");
+    has(&["build"], "D/build/x.gb");
+    has(&["build"], "never for the game declaration's name");
+}
+
+#[test]
 fn saving_has_cost_lines() {
     has(&["saving"], "Cost:");
     has(&["saving"], "save is about 2,900 M-cycles");

@@ -45,6 +45,7 @@ mod std_page;
 mod text;
 mod topic;
 mod verb;
+mod version_page;
 
 pub use error::{HelpError, Layer, USAGE_EXIT};
 pub use error_code::ErrorCode;

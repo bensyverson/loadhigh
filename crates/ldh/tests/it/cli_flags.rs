@@ -160,13 +160,9 @@ fn recipes_and_schema_are_aliases_of_their_help_forms() {
 #[test]
 fn version_flag_is_the_version_verb() {
     let dir = scratch("version");
-    let o = ldh(&dir, &["--version"]);
-    assert_eq!(code(&o), Some(2));
-    assert!(
-        err(&o).starts_with("ldh: not_built: ldh version is not built yet\n"),
-        "{}",
-        err(&o)
-    );
+    let (a, v) = (ldh(&dir, &["--version"]), ldh(&dir, &["version"]));
+    assert_eq!(code(&a), Some(0), "{}", err(&a));
+    assert_eq!((out(&a), err(&a)), (out(&v), err(&v)));
 }
 
 #[test]
