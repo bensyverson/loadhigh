@@ -11,6 +11,10 @@ Analysis and prototype tooling, in Python and shell. It is not the toolchain, wh
 - `file_lengths.py`: the source files past 500 lines, which the gate warns about, and the exemptions declared with `// file-length: exempt (why)`.
 - `question_refs.py`: checks design part 11's question numbers across the open and answered files (each in exactly one, the open file holding no stubs) and every anchored link into them.
 
+## Release
+
+- `release [X.Y.Z] [--dry-run]`: publishes `ldh` to Homebrew with the tap's script (`../homebrew-tap`, `--help` for the steps), configured by `release.conf`; each release attaches the example ROMs.
+
 ## Example games
 
 - `build_examples.py [--out DIR]`: every game under `examples/` (a folder holding `.ldh`) as `<folder>.gb` in one folder, `target/roms/` by default, with an `ldh` built from this checkout (`cargo build --release`) and the gbcli `ldh build` finds. The folder gets ROMs alone. A game that does not build is reported with its error, the rest still build, and the exit is 1. It is the command meant for a release's ROM assets ([project/backlog.md](../project/backlog.md) ▸ Ship `ldh` through Homebrew). ROMs are not committed.

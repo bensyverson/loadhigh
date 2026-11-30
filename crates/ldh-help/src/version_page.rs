@@ -14,15 +14,19 @@ Prints the crate version, which many builds share, then the git commit this
 ldh was built from, that commit's date, and its tree: dirty if what it is
 built from (Cargo.toml, Cargo.lock, crates/ but their tests and examples)
 held uncommitted or untracked changes, else clean. A build outside a git
-checkout says unknown.
+checkout says unknown, as one installed with Homebrew does.
+
+Installed with Homebrew (brew install bensyverson/tap/ldh)? Run brew update;
+brew outdated then lists ldh if a newer release exists, and
+brew upgrade ldh installs it. The rest of this page is for a checkout install.
 
 Is it current? In your LoadHigh checkout, CHECKOUT, run
   git -C CHECKOUT log -1 --format=%H
 after any git pull you want. The same hash, with tree: clean, is current. A
 verb, flag or topic you expected and ldh lacks may mean it is not.
 
-ldh is installed from a LoadHigh checkout into ~/.local/bin, which must be
-on PATH. In the checkout, the same line installs and updates it:
+A checkout install goes into ~/.local/bin, which must be on PATH. In the
+checkout, the same line installs and updates it:
   cargo install --path crates/ldh --root ~/.local --locked
 Add --force if an ldh copied there by hand is in the way.",
         class: Class::Help,
@@ -34,7 +38,7 @@ Add --force if an ldh copied there by hand is in the way.",
         ],
         example: Worked {
             command: "ldh version",
-            shows: "ldh 0.1.0, then its commit:, date: and tree: lines",
+            shows: "ldh and its version, then its commit:, date: and tree: lines",
         },
     }
 }

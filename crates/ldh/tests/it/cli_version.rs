@@ -91,6 +91,21 @@ fn version_help_is_the_page_and_says_how_to_update() {
 }
 
 #[test]
+fn version_help_says_how_a_homebrew_install_is_checked_and_updated() {
+    let page = ldh_help::help(&["version"]).expect("a page").text();
+    for want in [
+        "brew install bensyverson/tap/ldh",
+        "brew update",
+        "brew outdated",
+        "brew upgrade ldh",
+    ] {
+        assert!(page.contains(want), "{want}: {page}");
+    }
+    // A release bumps the crate version; the page must not name one.
+    assert!(!page.contains(env!("CARGO_PKG_VERSION")), "{page}");
+}
+
+#[test]
 fn version_takes_no_argument_and_no_other_flag() {
     for (args, message) in [
         (
