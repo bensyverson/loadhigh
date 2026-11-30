@@ -121,6 +121,15 @@ impl Lower<'_> {
         let places = self.payload_places(e, o)?;
         let tys = self.m.p.events[e.index()].payload.clone();
         for ((b, src), ty) in binders.iter().zip(places).zip(&tys) {
+            self.binder_origins.insert(b.slot.0, b.origin);
+            // One a computed index reaches (held.rs).
+            if let Some((cells, ty)) = self.trail_local_at(b.origin) {
+                for (dst, src) in cells.clone().into_iter().zip(src) {
+                    self.op(o, ldh_ir::lir::Op::Copy { dst, src });
+                }
+                self.bind_trail_local(b.slot.0, &ty, cells);
+                continue;
+            }
             let mut cells = Vec::new();
             for s in src {
                 let t = self.temp_of(s.ty(), o)?;

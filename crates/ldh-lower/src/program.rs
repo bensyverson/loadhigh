@@ -50,7 +50,11 @@ pub(crate) fn lower_with(
     // does (indexed.rs): the pass that met such code ends there, and the
     // program is lowered again with them. They are only ever added, so
     // this ends.
+    // And the locals a computed index reaches, which a temporary cannot
+    // hold: the pass that met them lists them, and the program is lowered
+    // again with their storage (held.rs). They are only ever added too.
     let mut cursors = false;
+    let mut held: Vec<crate::held::HeldLocal> = Vec::new();
     let mut layout = crate::text_store::Layout::default();
     let mut align = UnionAlign::default();
     let mut shares = crate::shares::Shares::new();
@@ -63,8 +67,10 @@ pub(crate) fn lower_with(
             shares: &shares,
             share_ops: options.share_ops,
             cursors,
+            held: &held,
         };
         crate::indexed::take_missed();
+        crate::held::take_wanted();
         let lowered = lower_once(checked, host, align, &mut want, pass, &mut crossing);
         let need = crate::text_store::needed();
         let next = crate::text_store::Layout {
@@ -73,8 +79,15 @@ pub(crate) fn lower_with(
             wrapped: layout.wrapped || need.wrapped,
         };
         let missed = crate::indexed::take_missed();
-        if next == layout && want == align && crossing.is_empty() && !missed {
+        let mut wanted = crate::held::take_wanted();
+        wanted.retain(|w| !held.iter().any(|h| h.same_place(w)));
+        if next == layout && want == align && crossing.is_empty() && !missed && wanted.is_empty() {
             return lowered;
+        }
+        for w in wanted {
+            if !held.iter().any(|h| h.same_place(&w)) {
+                held.push(w);
+            }
         }
         cursors |= missed;
         shares.extend(crossing);
@@ -90,6 +103,8 @@ struct Pass<'s> {
     share_ops: usize,
     /// Lay the cursors out whatever the declarations say.
     cursors: bool,
+    /// The locals to keep in their owners' records (held.rs).
+    held: &'s [crate::held::HeldLocal],
 }
 
 /// One lowering with the union started by `align`; `want` is set to the
@@ -132,7 +147,7 @@ fn lower_once(
     let windows = crate::text_box::windows(&m)?;
     // A kind no scene can spawn has no trails (model.rs), so every spawn
     // the code lowering meets has a slot group (code_waits.rs ▸ spawn).
-    let statics = Statics::new(&m, page, profile.wram, align, pass.cursors)?;
+    let statics = Statics::new(&m, page, profile.wram, align, pass.cursors, pass.held)?;
     let camera = (statics.camera.as_ref())
         .map(|_| crate::camera::camera(&m, profile, &shown))
         .transpose()?;

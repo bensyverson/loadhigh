@@ -302,7 +302,10 @@ impl Lower<'_> {
                     );
                 }
             }
-            Operand::Base { .. } | Operand::Saved { .. } | Operand::Other { .. } => {
+            Operand::Base { .. }
+            | Operand::Saved { .. }
+            | Operand::Other { .. }
+            | Operand::Single { .. } => {
                 self.op(
                     o,
                     Op::Addr {
@@ -322,7 +325,7 @@ impl Lower<'_> {
             }
             _ => {
                 return Err(self.unsupported(
-                    "a computed index into an array of records held this way (a literal or a script's local)",
+                    "a computed index into an array held this way (a literal, or a value computed for it)",
                     o,
                 ));
             }
@@ -395,7 +398,12 @@ impl Lower<'_> {
         let indexes = self.chain_indexes(segs, o)?;
         let parts = self.chain_root(root, segs, Cursor::Value, o)?;
         let found = self.resolve(parts, segs, &indexes, Cursor::Value, o)?;
-        if !computed && dst.is_none() {
+        // Through a script-held reference's word, which the next access
+        // moves.
+        let moves = found
+            .iter()
+            .any(|l| matches!(l, Operand::Ind { ptr, .. } if self.scratch_ptr(*ptr)));
+        if !computed && dst.is_none() && !moves {
             // Places at fixed addresses, which no cursor moves.
             return Ok(found);
         }
@@ -468,7 +476,7 @@ impl Lower<'_> {
         let segs = place_segs(p);
         let mark = self.next_temp;
         let indexes = self.chain_indexes(&segs, o)?;
-        let root = self.place_root(p)?;
+        let root = self.indexed_root(p, &segs)?;
         let found = self.resolve(root, &segs, &indexes, Cursor::Place, o)?;
         self.next_temp = mark;
         Ok(found)
@@ -514,7 +522,7 @@ impl Lower<'_> {
                 let indexes = self.chain_indexes(&segs, o)?;
                 let parts = self.chain_root(root, &segs, Cursor::Value, o)?;
                 let src = self.resolve(parts, &segs, &indexes, Cursor::Value, o)?;
-                let root_p = self.place_root(place)?;
+                let root_p = self.indexed_root(place, &segs_p)?;
                 let dst = self.resolve(root_p, &segs_p, &indexes_p, Cursor::Place, o)?;
                 self.copy_leaves(o, place, dst, src)?;
                 self.next_temp = mark;
@@ -535,11 +543,29 @@ impl Lower<'_> {
                 self.kept(vec![v], o)?
             }
         };
-        let root_p = self.place_root(place)?;
+        let root_p = self.indexed_root(place, &segs_p)?;
         let dst = self.resolve(root_p, &segs_p, &indexes_p, Cursor::Place, o)?;
         self.copy_leaves(o, place, dst, src)?;
         self.next_temp = mark;
         Ok(())
+    }
+
+    /// [`Self::place_root`] for a place `segs` index, whose local a computed
+    /// index needs a place for (held.rs).
+    fn indexed_root(
+        &mut self,
+        p: &ast::Place,
+        segs: &[Seg<'_>],
+    ) -> Result<Vec<Operand>, LowerError> {
+        let root = self.place_root(p)?;
+        Ok(match (&p.base, segs.first()) {
+            (PlaceBase::Name(n), Some(Seg::Field(ty, _) | Seg::Index(ty, _)))
+                if self.computed(segs) =>
+            {
+                self.indexable(n, ty, root)
+            }
+            _ => root,
+        })
     }
 
     /// Each leaf not a constant or a temporary copied into one, so setting

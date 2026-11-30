@@ -170,6 +170,7 @@ pub(crate) fn lower_trail(
     }
     let (idle, end) = idle_and_end(t, phase.is_some());
     let mut l = Lower::new(m, statics, owner, end, site_count, site_pooled, literals);
+    l.keeps_locals = true;
     l.own_trail = trail;
     l.cur_trail = trail;
     l.binders = t.binders.iter().map(|b| b.0).collect();

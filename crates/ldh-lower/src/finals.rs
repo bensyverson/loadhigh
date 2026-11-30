@@ -428,6 +428,7 @@ impl Lower<'_> {
             std::mem::take(&mut self.stored),
             std::mem::take(&mut self.dead),
             std::mem::take(&mut self.in_race),
+            self.binder_origins.clone(),
         );
         // A task's `finally` reads its locals in its frame; a trail's,
         // those kept in its owner's storage.
@@ -472,6 +473,7 @@ impl Lower<'_> {
             self.stored,
             self.dead,
             self.in_race,
+            self.binder_origins,
         ) = saved;
         out?;
         if self.reached() {

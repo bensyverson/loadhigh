@@ -424,28 +424,25 @@ start S
     assert!(why.contains("a `for` over a ring"), "{why}");
 }
 
-/// A scene's or an actor's array field has no computed index on the ROM
-/// (arrays.rs ▸ array_at), so a walk over one stops at that index, which
-/// the refusal names.
+/// A walk over a scene's array field reads each element at a computed
+/// index (issue d6NIW9; it was refused at that index).
 #[test]
 #[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
-fn prerelease_a_for_over_an_owners_array_field_is_refused_at_its_index() {
-    let why = refusal(
+fn prerelease_a_for_over_an_owners_array_field_agrees() {
+    must_agree(
         "for-owner-field",
         r"game ForOwnerField { target: dmg, edition: 1 }
 var s: u16 = 0
 scene S {
-  hits: u8[4]
+  hits: u8[4] = [1, 2, 3, 4]
   every frame {
     for h in hits { s += h as u16 }
   }
+  loop { yield }
 }
 start S
 ",
-    );
-    assert!(
-        why.contains("a computed index into an owner's field"),
-        "{why}"
+        &ticks(4),
     );
 }
 

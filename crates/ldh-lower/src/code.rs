@@ -167,6 +167,11 @@ pub(crate) struct Lower<'a> {
     /// Locals bound to their owner's storage, which a wait keeps
     /// (trail_frames.rs).
     pub stored: HashSet<u32>,
+    /// Each local's binder, for one to be given storage (held.rs).
+    pub binder_origins: HashMap<u32, Origin>,
+    /// Whether this code runs with its owner's record at the base, so a
+    /// local can be kept there (held.rs): a trail's.
+    pub keeps_locals: bool,
     pub next_temp: u8,
     /// Whether a place read becomes a temporary at once (pinned.rs).
     pub pin_reads: bool,
@@ -308,6 +313,8 @@ impl<'a> Lower<'a> {
             written: HashSet::new(),
             dead: Vec::new(),
             stored: HashSet::new(),
+            binder_origins: HashMap::new(),
+            keeps_locals: false,
             next_temp: 0,
             pin_reads: false,
             item: None,
@@ -675,6 +682,9 @@ impl<'a> Lower<'a> {
 
     fn stmt_kind(&mut self, s: &ast::Stmt) -> Result<(), LowerError> {
         let o = &s.origin;
+        if let StmtKind::Let { binder, .. } = &s.kind {
+            self.binder_origins.insert(binder.slot.0, binder.origin);
+        }
         match &s.kind {
             StmtKind::Let { value, .. } | StmtKind::Assign { value, .. }
                 if crate::text_waits::kept_choice(value) =>

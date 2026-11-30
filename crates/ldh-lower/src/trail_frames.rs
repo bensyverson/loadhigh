@@ -434,7 +434,11 @@ impl Lower<'_> {
     pub(crate) fn bind_trail_local(&mut self, slot: u32, ty: &ast::Type, cells: Vec<Operand>) {
         self.stored.insert(slot);
         self.dead.retain(|&k| k != slot);
-        if crate::composite::is_composite(ty) || self.checked_ref(ty) || cells.len() != 1 {
+        if crate::composite::is_composite(ty)
+            || crate::composite::is_array(ty)
+            || self.checked_ref(ty)
+            || cells.len() != 1
+        {
             self.local_parts.insert(slot, cells);
         } else if let Some(c) = cells.into_iter().next() {
             self.locals.insert(slot, c);
@@ -453,7 +457,10 @@ impl Lower<'_> {
         // through a walk (`any`, `all`) writes its destination while the
         // walk's item is the base, where an owner's cell is not.
         match cells.as_slice() {
-            [cell] if !crate::composite::is_composite(&value.ty) => {
+            [cell]
+                if !crate::composite::is_composite(&value.ty)
+                    && !crate::composite::is_array(&value.ty) =>
+            {
                 let t = self.temp_of(cell.ty(), o)?;
                 self.expr_into(value, t.clone())?;
                 self.op(

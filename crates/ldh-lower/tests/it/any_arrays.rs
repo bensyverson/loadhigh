@@ -65,11 +65,11 @@ start S
     );
 }
 
-/// An actor's field as the set is the computed-index read of an owner's
-/// field, which the backend refuses by name for a `for` over it too.
+/// An actor's field and a scene's as the set: a computed-index read of an
+/// owner's field (issue d6NIW9; it was refused by name).
 #[test]
-fn any_over_an_owner_field_array_is_refused_by_name() {
-    let e = lower_text(
+fn any_over_an_owner_field_array_lowers() {
+    lowers(
         "aa-fields",
         r"game AaFields { target: dmg, edition: 1 }
 var f: bool = false
@@ -89,12 +89,6 @@ scene S {
 }
 start S
 ",
-    )
-    .expect_err("a computed index into an owner's field lowers");
-    assert!(
-        e.to_string()
-            .contains("a computed index into an owner's field"),
-        "another refusal: {e}"
     );
 }
 

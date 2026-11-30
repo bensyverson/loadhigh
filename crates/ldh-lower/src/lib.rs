@@ -61,6 +61,7 @@ mod fold_fn;
 mod for_arrays;
 mod frames;
 mod glyphs;
+mod held;
 mod indexed;
 mod kernel_words;
 mod kills;

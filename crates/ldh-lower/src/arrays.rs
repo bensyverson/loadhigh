@@ -80,6 +80,18 @@ impl Lower<'_> {
         Ok(i)
     }
 
+    /// Whether `base` names an array a computed index reaches through the
+    /// cursor: an owner's or a scene's field, or a script's local, a walk's
+    /// copy excepted (snapshots.rs). A call's local or parameter has its
+    /// frame's rows (array_args.rs).
+    fn through_leaves(&self, base: &ast::Expr) -> bool {
+        match base.kind {
+            ExprKind::Name(Name::OwnerField(_) | Name::SceneField(..)) => true,
+            ExprKind::Name(Name::Local(_)) => !self.framed() && self.snapshot_at(base).is_none(),
+            _ => false,
+        }
+    }
+
     /// `dst = base[index]`.
     pub(crate) fn index_into(
         &mut self,
@@ -95,8 +107,13 @@ impl Lower<'_> {
             return self.pool_index(base, index, dst, o);
         }
         // Below a field or an index, or into an array of records, unions
-        // or arrays: a chain (indexed.rs).
-        if !matches!(base.kind, ExprKind::Name(_)) || array_of(&base.ty).is_none() {
+        // or arrays: a chain (indexed.rs). So too an owner's, a scene's or
+        // a script's array at a computed index, whose place only its
+        // leaves tell.
+        if !matches!(base.kind, ExprKind::Name(_))
+            || array_of(&base.ty).is_none()
+            || (self.through_leaves(base) && crate::fold::fold(self.m.p, index).is_none())
+        {
             let (root, mut segs) = crate::indexed::walk(base);
             segs.push(crate::indexed::Seg::Index(&base.ty, index));
             self.chain_value(root, &segs, Some(dst), o)?;

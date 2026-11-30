@@ -86,9 +86,8 @@ start S
 }
 
 /// A scene body's local, an actor body's and a task's, each kept across a
-/// wait. The scene's and the actor's are read at constant indexes: a
-/// computed read of one is not lowered yet, cursors or none, so neither is
-/// a compound write.
+/// wait. The scene's and the actor's are read at constant indexes
+/// (computed_reads.rs has their computed reads).
 #[test]
 #[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
 fn prerelease_script_locals_across_waits() {

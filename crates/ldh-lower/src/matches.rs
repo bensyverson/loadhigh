@@ -314,6 +314,7 @@ impl Lower<'_> {
             return;
         }
         for (slot, origin, leaves) in binds {
+            self.binder_origins.insert(*slot, *origin);
             if let Some((cells, ty)) = self.stored_binder(*origin, leaves) {
                 self.bind_trail_local(*slot, &ty, cells);
                 continue;

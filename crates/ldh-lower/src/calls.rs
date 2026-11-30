@@ -542,8 +542,12 @@ impl Lower<'_> {
         dst: Vec<Operand>,
         value: &ast::Expr,
     ) -> Result<(), LowerError> {
+        // A one-element array is leaves too; one read below an index is
+        // `index_into`'s, which takes a single destination.
         if let [d] = dst.as_slice()
             && !crate::composite::is_composite(&value.ty)
+            && (!crate::composite::is_array(&value.ty)
+                || matches!(value.kind, ast::ExprKind::Index { .. }))
         {
             return self.expr_into(value, d.clone());
         }

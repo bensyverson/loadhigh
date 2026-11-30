@@ -11,6 +11,7 @@ mod canvas_refusal;
 mod canvas_stamp;
 mod composites;
 mod computed_copies;
+mod computed_held;
 mod declared_fonts;
 mod default_reach;
 mod driver_wram;

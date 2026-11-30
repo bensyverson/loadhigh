@@ -95,6 +95,8 @@ pub(crate) struct GroupSrc {
 }
 
 pub(crate) struct Statics {
+    /// The locals this pass keeps in their owners' records (held.rs).
+    pub held: Vec<crate::held::HeldLocal>,
     /// Program words, vectors and `var`s, in address order.
     pub words: Vec<Symbol>,
     /// Each `var`'s slot and each `let`'s power-on cell (power_on.rs).
@@ -249,6 +251,7 @@ impl Statics {
         wram: ldh_target::Region,
         align: UnionAlign,
         code_needs_cursors: bool,
+        held: &[crate::held::HeldLocal],
     ) -> Result<Self, LowerError> {
         let p = m.p;
         let page = Pages::of(page, wram);
@@ -550,8 +553,9 @@ impl Statics {
                 lir.extend(lir_fields(&f.decl.name, &slot, &start, &f.decl.ty));
                 slots.push(slot);
             }
-            let counters =
+            let mut counters =
                 crate::repeats::place(p, trail_blocks(&m.kind_trails[ki]), &walk_slots, &mut next);
+            counters.hold(m, held, lir::ScriptOwner::Kind(ki), &mut next);
             lir.extend(crate::repeats::fields(&counters));
             kind_repeats.push(counters);
             kind_defaults.push(computed);
@@ -594,8 +598,9 @@ impl Statics {
                 lir.extend(lir_fields(&f.name, &slot, &start, &f.ty));
                 slots.push(slot);
             }
-            let counters =
+            let mut counters =
                 crate::repeats::place(p, trail_blocks(&m.scene_trails[si]), &walk_slots, &mut next);
+            counters.hold(m, held, lir::ScriptOwner::Scene(si), &mut next);
             lir.extend(crate::repeats::fields(&counters));
             scene_repeats.push(counters);
             scene_defaults.push(computed);
@@ -624,6 +629,7 @@ impl Statics {
             task_frames,
             rings,
             camera,
+            held: held.to_vec(),
             kind_repeats,
             scene_repeats,
             kind_defaults,

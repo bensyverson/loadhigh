@@ -125,6 +125,36 @@ impl Counters {
         Self::default()
     }
 
+    /// Places, from `*next` on, each of `held` that `owner` is to keep and
+    /// no wait already keeps (held.rs).
+    pub(crate) fn hold(
+        &mut self,
+        m: &crate::model::Model<'_>,
+        held: &[crate::held::HeldLocal],
+        owner: ldh_ir::lir::ScriptOwner,
+        next: &mut u16,
+    ) {
+        for h in held.iter().filter(|h| h.owner == owner) {
+            if self.locals.contains_key(&h.origin) {
+                continue;
+            }
+            // The wider reference form, as for a local a wait keeps; an
+            // array of references has leaves only in the program's own.
+            let lay = |refs| crate::composite::leaves(m.p, &h.ty, refs);
+            let Some(lv) = lay(crate::refs::RefForm::Checked).or_else(|| lay(m.refs)) else {
+                continue;
+            };
+            let bytes = crate::composite::size(&lv);
+            let local = crate::trail_frames::TrailLocal {
+                offset: *next,
+                bytes,
+                ty: h.ty.clone(),
+            };
+            self.locals.insert(h.origin, local);
+            *next += bytes;
+        }
+    }
+
     /// The counter of the `repeat` at `o`.
     pub(crate) fn get(&self, o: &Origin) -> Option<&(u16, Scalar)> {
         self.repeats.get(o)

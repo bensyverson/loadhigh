@@ -16,7 +16,7 @@ use ldh_tables::{Scalar, Value};
 use crate::LowerError;
 use crate::arrays::Held;
 use crate::code::Lower;
-use crate::composite::{field_range, fold_leaves_in, leaves, start_leaves};
+use crate::composite::{field_range, fold_leaves_in, is_array, is_composite, leaves, start_leaves};
 use crate::indexed::{Cursor, Seg};
 use crate::refs::RefForm;
 
@@ -76,6 +76,13 @@ pub(crate) fn table_bytes(p: &ast::Program, t: TableId, refs: RefForm) -> Option
     Some(bytes)
 }
 
+/// Whether a field read of `base` is an actor's, through whatever names it.
+fn actor_root(base: &ast::Expr) -> bool {
+    !is_composite(&base.ty)
+        && !matches!(base.ty, ast::Type::Row(..) | ast::Type::TileProps)
+        && !matches!(base.kind, ExprKind::Call(_))
+}
+
 impl Lower<'_> {
     /// The leaves a chain's root gives `resolve`: a table's, or a
     /// top-level `let`'s (Errata 297), through `cursor` pointed at its
@@ -106,6 +113,22 @@ impl Lower<'_> {
                     return Err(self.unsupported("a top-level `let` it cannot fold", o));
                 }
                 Held::Global(g.index())
+            }
+            // A script's local, which a computed index needs a place for
+            // (held.rs).
+            ExprKind::Name(ref n @ Name::Local(_)) if self.computed(segs) => {
+                let parts = self.parts_unpinned(root)?;
+                return Ok(self.indexable(n, &root.ty, parts));
+            }
+            // An actor's array, or what a computed index reaches into: its
+            // leaves where they lie, not copied out of a reference.
+            ExprKind::Field { ref base, field }
+                if actor_root(base) && (is_array(&root.ty) || self.computed(segs)) =>
+            {
+                return match base.kind {
+                    ExprKind::Name(Name::SelfActor) => self.field_parts(base, field, o),
+                    _ => self.actor_field_raw(base, field),
+                };
             }
             // A root is an address the cursor is set from, never a value
             // read: pinning (pinned.rs) would copy its first byte into a

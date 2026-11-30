@@ -27,6 +27,7 @@ mod compare;
 mod compare_display;
 mod composites;
 mod computed_copies;
+mod computed_reads;
 mod construction_order;
 mod copy_loops;
 mod cursorless_writes;
