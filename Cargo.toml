@@ -55,8 +55,9 @@ ldh-oracle = { path = "crates/ldh-oracle" }
 ldh-fuzz = { path = "crates/ldh-fuzz" }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
-# Pinned by rev over SSH (rulings ▸ Fortieth round 1); bump it deliberately,
-# with the protocol pin in crates/ldh-check/tests/it/protocol_pin.rs.
+# Pinned by rev (rulings ▸ Fortieth round 1), over HTTPS so a build needs no
+# SSH key; bump it deliberately, with the protocol pin in
+# crates/ldh-check/tests/it/protocol_pin.rs.
 gbcli-protocol = { git = "https://github.com/bensyverson/gbcli.git", rev = "14a3702acbea568c806188b35ece4b8e1e3d55ed" }
 
 [workspace.lints.rust]
