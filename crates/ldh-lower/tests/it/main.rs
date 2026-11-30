@@ -30,6 +30,7 @@ mod menu_disabled;
 mod menu_targets;
 mod never_live;
 mod opt_absolute;
+mod opt_across;
 mod opt_effects;
 mod opt_effects_review;
 mod opt_fold;

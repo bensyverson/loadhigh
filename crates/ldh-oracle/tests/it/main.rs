@@ -1,3 +1,4 @@
+mod across_blocks;
 mod allow_tear_rom;
 mod angles;
 mod anims;

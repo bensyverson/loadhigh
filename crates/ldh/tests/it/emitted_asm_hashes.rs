@@ -50,6 +50,9 @@
 //! Leaves RI4cLy, eG1xAn and Sioh0s re-froze it together: the object
 //! table's loop, computed and block copies, and the part stream's forced
 //! frame (runtime.asm is every program's text, so all changed).
+//! Leaves 0NnAAF and xIvSHR re-froze 15 (plat.ldh's three forms and every
+//! example game but adventure, haiku-shmup and paint): ldh-opt's across.rs
+//! reads private copies and button bools in place across blocks.
 
 use crate::asm_corpus::{example_games, fixture_programs, root};
 

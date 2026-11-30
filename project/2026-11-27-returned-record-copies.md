@@ -52,6 +52,17 @@ read of an absolute address is 1 M dearer than a temporary's on the backend's ro
 forwarding (forward.rs ▸ `rank`) never makes that trade. It is worth at most 42 M a tick, less 1 M
 for each field read on the tick's path (about 37 M on coin8's tick 8).
 
+> **Corrected 2026-11-30 (leaves 0NnAAF, xIvSHR):** (C) is no longer left. ldh-opt's across.rs
+> (06 Revision 2060) reads a private copy in place across blocks when every read the copy reaches
+> can, so `Hero.every frame` reads step's `ret`. The same step does far more than (C): it also
+> removes inlined routines' parameter copies read in later blocks (std.platformer's `touch`,
+> `move_x`, `move_y`) and `pad()`'s press and release bools. Against fb5c870b, by
+> `scripts/r7_figures.py` (gbcli 0.2.0): coin8 9,514 to 9,247 M, run-jump 8,112 to 7,804, stand
+> 6,664 to 6,445, ceiling 8,148 to 7,856, goto 7,482 to 7,229. The composed 4/8/4/2 song
+> (`scripts/music_song.py DIR 4 8 4 2`, `ldh build`, `scripts/rom_ticks.py ticks`) falls from
+> 15,698 to 15,564 M at worst and 10,324 to 10,247 mean. The music app's ROM bank 0
+> (`ldh budget --rom`) goes from 16,039 to 16,027 bytes.
+
 ## Figures
 
 `LDH_GBCLI=$(command -v gbcli) python3 -I -B scripts/r7_figures.py WORKDIR`, gameplay worst (tick):

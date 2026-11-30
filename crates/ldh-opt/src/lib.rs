@@ -37,6 +37,8 @@
 )]
 
 mod absolute;
+mod across;
+mod across_def;
 mod effect_form;
 mod effect_graph;
 mod effect_walk;
@@ -77,8 +79,10 @@ pub enum Pass {
     /// needs removed; a value computed into a slot only to be copied on
     /// computed into the copy's destination; a routine's result written
     /// where its one caller copies it, and a local it returns built where
-    /// it returns it (results.rs); and each call's and emit's saved
-    /// temporaries cut to those live across it.
+    /// it returns it (results.rs); a copy between private places, and a
+    /// button's bool, read where it came from across blocks (across.rs);
+    /// and each call's and emit's saved temporaries cut to those live
+    /// across it.
     Forward,
 }
 
@@ -191,6 +195,11 @@ pub enum Stage {
     /// are private before it as after (an `Addr` that forwarding drops
     /// exposes them before forwarding, effects.rs).
     Results(usize),
+    /// Forwarding across blocks (across.rs), once, after the rounds.
+    Across,
+    /// Forwarding again, when [`Stage::Across`] changed anything: the
+    /// stores no read needs now, and the temporaries calls keep.
+    AfterAcross,
     /// The routines no call is left to dropped, after every pass.
     DropUncalled,
 }
@@ -203,6 +212,8 @@ impl std::fmt::Display for Step {
             Stage::BeforeInline => write!(f, " (before inlining)"),
             Stage::Round(n) => write!(f, " (round {n})"),
             Stage::Results(n) => write!(f, " (results in place, round {n})"),
+            Stage::Across => write!(f, " (across blocks)"),
+            Stage::AfterAcross => write!(f, " (after across blocks)"),
             Stage::DropUncalled => write!(f, " (dropping uncalled routines)"),
         }
     }
@@ -262,6 +273,17 @@ fn drive<E>(
         }
         if !changed {
             break;
+        }
+    }
+    if has(Pass::Forward) {
+        let across = around(step(Pass::Forward, Stage::Across), p, &mut |p| {
+            across::run(p)
+        })?;
+        if across {
+            around(step(Pass::Forward, Stage::AfterAcross), p, &mut |p| {
+                forward::run(p);
+                false
+            })?;
         }
     }
     if has(Pass::Inline) {

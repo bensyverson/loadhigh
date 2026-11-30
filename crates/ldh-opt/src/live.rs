@@ -182,6 +182,11 @@ pub(crate) struct Calls {
 }
 
 impl Calls {
+    /// What routine `r` reads before writing it; None when not known.
+    pub(crate) fn entry_of(&self, r: usize) -> Option<&Live> {
+        self.entries.get(r).and_then(Option::as_ref)
+    }
+
     pub(crate) fn of(p: &Program, private: &Private) -> Calls {
         let mut calls = Calls {
             entries: vec![None; p.routines.len()],

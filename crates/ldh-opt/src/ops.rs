@@ -2,7 +2,9 @@
 //! which bytes a pass may track exactly (temporaries, and private frames),
 //! and which ops have effects beyond their operands.
 
-use ldh_ir::lir::{Arith, Cond, FrameSpan, Op, Operand, Program, Term, TextCol, TextPiece};
+use ldh_ir::lir::{
+    Arith, Cond, FrameSpan, MusicOp, Op, Operand, Program, Term, TextCol, TextPiece,
+};
 use ldh_tables::Scalar;
 
 /// A byte the passes track exactly: a temporary's, or a private frame's.
@@ -297,6 +299,7 @@ pub fn reads(op: &Op) -> Vec<&Operand> {
             v.extend(args);
         }
         Op::PartSet { value, .. } => v.push(value),
+        Op::Music(MusicOp::Play(song)) => v.push(song),
         Op::LoadAt { index, .. } | Op::SlotOf { index, .. } => v.push(index),
         Op::StoreAt { index, src, .. } => v.extend([index, src]),
         Op::CopyTable { from, to, .. } => v.extend([from, to]),
@@ -404,6 +407,7 @@ pub fn reads_mut(op: &mut Op, f: &mut dyn FnMut(&mut Operand, Slot)) {
         // The part's routine loads the value a byte at a time (ldh-gb
         // parts.rs).
         Op::PartSet { value, .. } => f(value, Slot::Source),
+        Op::Music(MusicOp::Play(song)) => f(song, Slot::Other),
         Op::LoadAt { index, .. } | Op::SlotOf { index, .. } => f(index, Slot::Other),
         Op::StoreAt { index, src, .. } => {
             f(index, Slot::Other);
