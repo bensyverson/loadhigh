@@ -50,16 +50,38 @@ impl Lower<'_> {
         otherwise: &ast::Block,
     ) -> Result<(), LowerError> {
         let (bound, none) = (self.new_block(o), self.new_block(o));
+        let start = self.next_temp;
         self.if_let(o, pattern, value, bound, none)?;
+        // Past the guard only the binder is held: what computed the value
+        // and the `else`'s own locals are free again.
+        let held = self.binder_end(pattern).max(start);
         let before = self.turn;
         self.enter(none);
         self.block(otherwise)?;
         if self.reached() {
             self.finish(o, Term::Goto(bound));
         }
+        self.next_temp = held;
         self.turn = before;
         self.enter(bound);
         Ok(())
+    }
+
+    /// Past the last temporary `pattern`'s binder is held in; 0 where it
+    /// is in none (a frame's or its owner's bytes).
+    fn binder_end(&self, pattern: &ast::Pattern) -> u8 {
+        let ast::PatternKind::Bind(b) = &pattern.kind else {
+            return 0;
+        };
+        let one = self.locals.get(&b.slot.0).into_iter();
+        let many = self.local_parts.get(&b.slot.0).into_iter().flatten();
+        one.chain(many)
+            .filter_map(|cell| match *cell {
+                Operand::Tmp { index, ty } => Some(index + ty.bytes() as u8),
+                _ => None,
+            })
+            .max()
+            .unwrap_or(0)
     }
 
     /// `guard let b = r else { … }` whose test can never hold: `r` is a

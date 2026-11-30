@@ -23,13 +23,15 @@ pub(crate) fn is_union(t: &ast::Type) -> bool {
 
 /// Whether statement `s` binds locals that outlive it in temporaries: a
 /// `let`, or a `guard let`, whose binder holds the reference or names the
-/// bytes of the union it matched (matches.rs ▸ guard_variant).
+/// bytes of the union it matched (matches.rs ▸ guard_variant). A spawn's
+/// binds none: it names its kind's one slot.
 pub(crate) fn binds_locals(s: &ast::Stmt) -> bool {
     match &s.kind {
         ast::StmtKind::Let { .. } => true,
-        ast::StmtKind::Guard { clauses, .. } => {
-            clauses.iter().any(|c| matches!(c, ast::Clause::Let { .. }))
-        }
+        ast::StmtKind::Guard { clauses, .. } => clauses.iter().any(|c| {
+            matches!(c, ast::Clause::Let { value, .. }
+                if !matches!(value.kind, ast::ExprKind::Spawn(_)))
+        }),
         _ => false,
     }
 }

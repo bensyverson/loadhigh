@@ -18,6 +18,7 @@ mod driver_wram;
 mod edits_maps;
 mod fail_closed;
 mod frame_pages;
+mod guard_temps;
 mod half_crossing;
 mod hitboxes;
 mod kernel_words;
