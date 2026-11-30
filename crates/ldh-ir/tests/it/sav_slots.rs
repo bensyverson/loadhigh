@@ -237,7 +237,7 @@ fn the_slot_checksum_is_zeroed_before_any_record_byte() {
 /// that moves from 8 KiB to 32 KiB, or for a 32 KiB game saved by a build
 /// before 0ee53410 (its stride was the first bank's).
 #[test]
-#[ignore = "red probe (issue Found in: 6ivWNQ was found in EMRlIt): review rv-save F1, a 32 KiB rebuild's first save empties an older build's other slots"]
+#[ignore = "red probe (issue 6ivWNQ): review rv-save F1, a 32 KiB rebuild's first save empties an older build's other slots"]
 fn a_rebuild_onto_32k_keeps_an_older_builds_other_slots_when_it_saves_one() {
     let lens = [1u16, 2];
     let old = Layout::of(8192, Some(4), &lens).unwrap();
