@@ -217,6 +217,43 @@ fn prerelease_a_banked_block_copy_from_a_table_kept_in_rom0_agrees() {
     agrees(&bin, &work, "blockpinned", PINNED_TABLE, &p, &rom, 12);
 }
 
+/// Review of 79f23935: a loop that also made a read it did not store was
+/// still taken as a copy, so the ROM never ran that read's index: no call
+/// of the `fn` that writes through `inout`, and no random draw of the
+/// record's default.
+const UNSTORED_READS: &str = r"game BlockUnstored { target: dmg, edition: 1 }
+record R { a: u8 = rand(0, 7) }
+let SRC: u8[8] = [1, 2, 3, 4, 5, 6, 7, 8]
+var dst: u8[8]
+var calls: u8 = 0
+var drawn: u8 = 0
+fn bump(inout n: u8) -> u8 {
+  n +%= 1
+  return 0
+}
+scene S {
+  loop {
+    for i in 0..8 {
+      let x = SRC[i]
+      let spare = SRC[bump(&calls)]
+      dst[i] = x
+    }
+    for (i, x) in SRC {
+      let spare = SRC[R().a]
+      dst[i as u8] = x
+    }
+    drawn = rand(0, 255)
+    yield
+  }
+}
+start S
+";
+
+#[test]
+fn a_read_the_loop_does_not_store_still_runs() {
+    must_agree("block-unstored", UNSTORED_READS, &ticks(4));
+}
+
 /// An unbanked game copies in line, with no routine and no switch.
 #[test]
 fn an_unbanked_block_copy_calls_nothing() {

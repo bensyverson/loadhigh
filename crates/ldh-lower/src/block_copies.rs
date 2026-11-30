@@ -213,12 +213,13 @@ impl Lower<'_> {
         let StmtKind::Assign { place, value } = &last.kind else {
             return Ok(false);
         };
+        // An element bound and not stored is a read the loop makes, whose
+        // index may call or draw, so the one bound must be the one stored.
         let value = match &value.kind {
             ExprKind::Name(Name::Local(s)) => match names.items.get(&s.0) {
-                Some(read) => read,
-                None => return Ok(false),
+                Some(read) if names.items.len() == 1 => read,
+                _ => return Ok(false),
             },
-            // An element bound and not stored is a read the loop makes.
             _ if names.items.is_empty() => value,
             _ => return Ok(false),
         };

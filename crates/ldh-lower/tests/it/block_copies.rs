@@ -149,6 +149,23 @@ fn any_other_shape_keeps_its_loop() {
     keeps_its_loop("  for i in 0..8 { small[i] = BYTES[(i as u16) + 355] }");
 }
 
+/// A read the loop makes and does not store can run a call or draw a
+/// random number, which a block copy would drop with it.
+#[test]
+fn a_read_that_is_not_stored_keeps_the_loop() {
+    keeps_its_loop(
+        "  for i in 0..8 {\n    let x = BYTES[i]\n    let spare = BYTES[n]\n    small[i] = x\n  }",
+    );
+    keeps_its_loop(
+        "  for (i, x) in WORDS {\n    let spare = BYTES[n]\n    words[i as u8] = x\n  }",
+    );
+    // Another name for the counter reads nothing, and keeps the copy.
+    copies(
+        "  for i in 0..8 {\n    let j = i\n    let x = BYTES[j]\n    small[j] = x\n  }",
+        8,
+    );
+}
+
 /// An offset through an `inout` parameter may name a byte of the array the
 /// copy writes, so the loop reads it each time.
 #[test]
