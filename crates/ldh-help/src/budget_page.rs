@@ -25,7 +25,7 @@ scene start mapping its scene's bank, a call through a routine's
 trampoline (36 M-cycles over a direct call), a constant table read
 through FarRead (41 M plus 12 M a byte, against 2 M a byte unbanked),
 and a loop copying a constant array into a var, which is one block copy
-through FarCopy (49 M plus the 10 M a byte it costs unbanked).
+through FarCopy (49 M plus 10 M a byte, 47 M over an unbanked copy).
 Those cycles are counted from the instructions, not measured: ldh
 measure is the measured figure. --rom and --wram choose one report;
 with neither, both. A game whose state does not fit WRAM is never built:

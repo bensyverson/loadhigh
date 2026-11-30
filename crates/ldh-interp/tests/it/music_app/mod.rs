@@ -617,8 +617,8 @@ fn each_scene_changes_within_its_tileset_stream_and_the_fades() {
 /// A build from before the song format byte: `piece` is this app's own `Song` without `ver` (so
 /// its save tag differs), and no format byte sits in it. A slot saved then must open as the
 /// default song, not as a half-restored one (05 Revision 1967; `RestoreSlot` answers true for a
-/// slot that holds records, matched or not). Its notes sit in pattern 1 and in `later`, its
-/// ninth pattern, so a record that partly landed would show.
+/// slot that holds records, matched or not). Its notes sit in the first and last patterns its
+/// `piece` holds, so a record that landed in part, from its head, would show in both.
 const OLD_APP: &str = "use std.sequencer
 game Old { target: dmg, edition: 1, sram: 8192, save_slots: 4 }
 record Pattern { parts: sequencer.Part[4], own: bool = false }
@@ -640,9 +640,9 @@ scene S {
   piece.patterns[0].own = true
   piece.patterns[0].parts[0].steps[3].note = 7
   piece.patterns[0].parts[0].steps[3].len = 2
-  later[0].own = true
-  later[0].parts[0].steps[1].note = 6
-  later[0].parts[0].steps[1].len = 1
+  piece.patterns[7].own = true
+  piece.patterns[7].parts[0].steps[1].note = 6
+  piece.patterns[7].parts[0].steps[1].len = 1
   save(0)
   loop { yield }
 }
@@ -930,16 +930,15 @@ fn a_save_from_before_the_version_record_opens_as_the_default_song() {
         "the slot's note is gone"
     );
     assert_eq!(
-        r.vars["piece.patterns[8].own"], 0,
-        "the slot's twelfth pattern is gone"
+        r.vars["piece.patterns[7].own"], 0,
+        "the slot's eighth pattern is gone"
     );
     assert_eq!(
-        r.vars["piece.patterns[8].parts[0].steps[1].note"], 0,
+        r.vars["piece.patterns[7].parts[0].steps[1].note"], 0,
         "the slot's note in it is gone"
     );
     assert_eq!(
         r.vars["piece.insts[0].kit[0].rate"], 32,
         "the default kit, from the cast"
     );
-    assert_eq!(r.vars["piece.patterns[8].own"], 0);
 }

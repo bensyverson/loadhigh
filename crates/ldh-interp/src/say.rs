@@ -67,7 +67,7 @@ const NO_BOX: &str = "a say or dialog in a scene with no message box, which the 
 const CHOICE_LIST: &str =
     "a dialog choice other than a list literal (a named list of texts, an array rule)";
 /// A `dialog`'s choice row is a menu of fixed-font cells (menu.rs), which a
-/// box in a variable font does not have.
+/// box in a variable font does not have. The checker refuses one.
 const VARIABLE_CHOICE: &str = "a dialog's choice in a message box in a variable font";
 /// The pixel a box row's text starts at: column 1's left edge.
 const TEXT_PX: u32 = BOX_TEXT_COL as u32 * FIXED_GLYPH_PX;

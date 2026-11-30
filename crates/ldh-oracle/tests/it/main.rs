@@ -29,6 +29,7 @@ mod composites;
 mod computed_copies;
 mod construction_order;
 mod copy_loops;
+mod cursorless_writes;
 mod cut_fixes;
 mod cut_tasks;
 mod cuts;

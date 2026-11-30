@@ -196,6 +196,100 @@ fn a_fixed_game_font_is_clean() {
     assert!(codes(&src).is_empty(), "{:?}", codes(&src));
 }
 
+// ---- D-VARIABLE-FONT-FIXED-ONLY: a dialog's choice ---------------------------
+
+const BOX: &str = "  messages rows 2 at row 16 font talk\n";
+const FIXED_BOX: &str = "  messages rows 2 at row 16 font digits\n";
+const CHOICE: &str = "  await dialog \"Go?\" choice [\"Y\", \"N\"]\n";
+const REMEDY: &str = "give scene S's message box a fixed font (dropping font talk leaves it the game font), or drop the choice";
+
+#[test]
+fn a_dialogs_choice_in_a_variable_box_is_refused() {
+    let src = scene(BOX, CHOICE);
+    let d = of(&src, FIXED_ONLY);
+    assert_eq!(d.len(), 1, "{:?}", codes(&src));
+    assert_eq!(
+        d[0].message,
+        "choice [\"Y\", \"N\"] is in scene S's message box; a dialog's choice is drawn in fixed-font cells, and talk is variable"
+    );
+    assert_eq!(d[0].remedy.as_deref(), Some(REMEDY));
+    assert_eq!(d[0].primary.line, 6);
+    assert_eq!(codes(&src), [FIXED_ONLY]);
+}
+
+#[test]
+fn the_remedys_boxes_and_a_dialog_with_no_choice_are_clean() {
+    for (settings, body) in [
+        (FIXED_BOX, CHOICE),
+        ("  messages rows 2 at row 16\n", CHOICE),
+        (BOX, "  await dialog \"Go?\"\n"),
+        (BOX, "  await say \"Go?\"\n"),
+    ] {
+        let src = scene(settings, body);
+        assert!(
+            codes(&src).is_empty(),
+            "{settings}{body}: {:?}",
+            codes(&src)
+        );
+    }
+}
+
+#[test]
+fn a_kept_choice_and_one_in_a_handler_are_refused() {
+    for body in [
+        "  let c = await dialog \"Go?\" choice [\"Y\", \"N\"]\n",
+        "  on press b { await dialog \"Go?\" choice [\"Y\", \"N\"] }\n",
+    ] {
+        let src = scene(BOX, body);
+        assert_eq!(of(&src, FIXED_ONLY).len(), 1, "{body}: {:?}", codes(&src));
+    }
+}
+
+/// A task's or an actor's dialog draws in the box of the scene running it.
+#[test]
+fn a_choice_in_a_task_or_an_actor_the_scene_runs_is_refused_once() {
+    let ask = "await dialog \"Go?\" choice [\"Y\", \"N\"]";
+    let task = format!(
+        "task ask() {{ {ask} }}\ntask outer() {{ await ask() }}\nscene S {{\n{BOX}  await outer()\n  await ask()\n  loop {{ yield }}\n}}\nstart S\n"
+    );
+    let actor = format!(
+        "actor A 8x8 {{ {ask} }}\nscene S {{\n{BOX}  spawn A()\n  loop {{ yield }}\n}}\nstart S\n"
+    );
+    for src in [task, actor] {
+        let d = of(&src, FIXED_ONLY);
+        assert_eq!(d.len(), 1, "{src}: {:?}", codes(&src));
+        assert!(
+            d[0].message.contains("is in scene S's message box"),
+            "{}",
+            d[0].message
+        );
+    }
+}
+
+/// Code a fixed box and a variable one both run is refused for the variable
+/// one, once, however many variable boxes run it.
+#[test]
+fn a_task_shared_with_a_fixed_box_is_refused_for_the_variable_one() {
+    let src = format!(
+        "task ask() {{ await dialog \"Go?\" choice [\"Y\", \"N\"] }}\nscene F {{\n{FIXED_BOX}  await ask()\n  goto V\n}}\nscene V {{\n{BOX}  await ask()\n  goto W\n}}\nscene W {{\n{BOX}  await ask()\n  goto F\n}}\nstart F\n"
+    );
+    let d = of(&src, FIXED_ONLY);
+    assert_eq!(d.len(), 1, "{:?}", codes(&src));
+    assert!(
+        d[0].message.contains("is in scene V's message box"),
+        "{}",
+        d[0].message
+    );
+}
+
+#[test]
+fn a_choice_no_variable_box_runs_is_clean() {
+    let src = format!(
+        "task ask() {{ await dialog \"Go?\" choice [\"Y\", \"N\"] }}\ntask never() {{ await dialog \"No?\" choice [\"Y\", \"N\"] }}\nactor A 8x8 {{ await dialog \"A?\" choice [\"Y\", \"N\"] }}\nscene F {{\n{FIXED_BOX}  spawn A()\n  await ask()\n  goto V\n}}\nscene V {{\n{BOX}  await say \"HI\"\n  goto F\n}}\nstart F\n"
+    );
+    assert!(of(&src, FIXED_ONLY).is_empty(), "{:?}", codes(&src));
+}
+
 // ---- D-SPEED-FIXED-FONT ------------------------------------------------------
 
 #[test]

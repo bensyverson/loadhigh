@@ -112,14 +112,7 @@ impl Lower<'_> {
             // temporary.
             _ => return self.parts_unpinned(root),
         };
-        let (place, value) = self
-            .statics
-            .cursors
-            .ok_or_else(|| LowerError::Internal("a table with no cursors".into()))?;
-        let at = match cursor {
-            Cursor::Place => place,
-            Cursor::Value => value,
-        };
+        let at = self.cursor(cursor)?;
         self.op(
             o,
             Op::TableAddr {

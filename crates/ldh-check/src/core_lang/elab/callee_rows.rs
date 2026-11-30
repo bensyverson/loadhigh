@@ -18,12 +18,16 @@
 //! A `say`'s or `dialog`'s own W-TEXT-WRAPS is held until here too (issue
 //! He4afK): it is dropped when only variable fonts' boxes run it
 //! (ldh-ir say_boxes.rs).
+//! D-VARIABLE-FONT-FIXED-ONLY at a `dialog`'s choice that a variable font's
+//! box runs (08 Revision 2090): a choice is drawn in fixed-font cells,
+//! which neither executor draws in such a box yet.
 
 use std::collections::{HashMap, HashSet};
 
+use ldh_diag::Code;
 use ldh_ir::ast::{
-    self, CallableKind, ExprKind, Layer, Origin, Program, SceneId, Span, StmtKind, Wait,
-    default_text_layer, fixed_layer,
+    self, CallableKind, ExprKind, FontWidth, Layer, Origin, Program, SceneId, SceneSetting, Span,
+    StmtKind, Wait, default_text_layer, fixed_layer,
 };
 use ldh_ir::reach::{Reach, expr_children, stmt_roots, visit};
 use ldh_ir::say_boxes::{box_font, variable_only, walk_scene};
@@ -111,7 +115,65 @@ impl Elab<'_, '_> {
                 self.report(d);
             }
         }
+        self.variable_choices(prog, &owners, &spawns);
         self.label = label;
+    }
+
+    /// D-VARIABLE-FONT-FIXED-ONLY at each `dialog` choice a scene with a
+    /// variable font's box runs, once, naming the first such scene. Its
+    /// walk is apart from the rows': that one is shared by the scenes with
+    /// one fixed layer, whatever font their boxes take.
+    fn variable_choices(
+        &mut self,
+        prog: &Program,
+        owners: &HashMap<(u32, Span), String>,
+        spawns: &Spawns,
+    ) {
+        let never = |_: &ast::CallableDecl| false;
+        let mut reach = Reach::new(prog, &never);
+        let mut walked = vec![false; prog.kinds.len()];
+        for (i, s) in prog.scenes.iter().enumerate() {
+            if box_font(&s.settings, &prog.assets) != Some(FontWidth::Variable) {
+                continue;
+            }
+            let Some(font) = s.settings.iter().find_map(|x| match *x {
+                SceneSetting::Messages { font, .. } => font,
+                _ => None,
+            }) else {
+                continue;
+            };
+            let font = prog.assets[font.index()].name.clone();
+            let mut found = Vec::new();
+            let mut find = |st: &ast::Stmt| {
+                for (_, d) in draws_of(st) {
+                    if let Draw::Dialog(choice) = d {
+                        let owner = owners.get(&(st.origin.file.0, st.origin.span));
+                        found.push((choice.origin, owner.cloned()));
+                    }
+                }
+            };
+            let id = SceneId(i as u32);
+            walk_scene(prog, spawns, id, &mut reach, &mut walked, &mut find);
+            for (at, owner) in found {
+                self.label = owner.unwrap_or_else(|| format!("scene {}", s.name));
+                let d = self.catalog(
+                    Code::VariableFontFixedOnly,
+                    at,
+                    &[
+                        ("stmt", &format!("choice {}", self.text(at))),
+                        ("place", &format!("scene {}'s message box", s.name)),
+                        ("rule", "a dialog's choice is drawn in fixed-font cells"),
+                        ("font", &font),
+                        ("fixed", &font),
+                    ],
+                );
+                let d = d.with_remedy(format!(
+                    "give scene {}'s message box a fixed font (dropping font {font} leaves it the game font), or drop the choice",
+                    s.name
+                ));
+                self.report(d);
+            }
+        }
     }
 }
 

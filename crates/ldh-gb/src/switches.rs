@@ -35,7 +35,11 @@ pub const NEAR_READ_BYTE_M: u32 = 2;
 /// M-cycles a block copy through `FarCopy` costs past the same copy
 /// unbanked: the caller's `ld a, BANK(..)` and `call`, and `FarCopy`'s
 /// switch and restore (patterns.md Errata 466).
-pub const FAR_COPY_M: u32 = 49;
+pub const FAR_COPY_M: u32 = 47;
+
+/// M-cycles a block copy spends past its bytes, banked or not: the `dec b`
+/// and `jr nz` after the last pass, less the `jr nz` that pass did not take.
+const COPY_END_M: u32 = 2;
 
 /// M-cycles a block copy spends a byte, banked or not: `ld a, [hl+]`,
 /// `ld [de], a`, `inc de`, `dec c`, `jr nz`.
@@ -103,7 +107,9 @@ impl Switch {
             Switch::SceneStart { .. } => SCENE_BANK_M,
             Switch::Trampoline { .. } => TRAMPOLINE_M,
             Switch::FarRead { bytes } => FAR_READ_M + u32::from(*bytes) * FAR_READ_BYTE_M,
-            Switch::FarCopy { bytes } => FAR_COPY_M + u32::from(*bytes) * FAR_COPY_BYTE_M,
+            Switch::FarCopy { bytes } => {
+                FAR_COPY_M + COPY_END_M + u32::from(*bytes) * FAR_COPY_BYTE_M
+            }
             Switch::MapRead { routine } if routine == "StreamGather" => MAP_STREAM_M,
             Switch::MapRead { .. } => MAP_READ_M,
             Switch::MapInline => MAP_INLINE_M,

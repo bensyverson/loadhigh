@@ -68,13 +68,9 @@ fn refused(say: &str, why: &str) {
     }
 }
 
+/// Its choice is the checker's to refuse (D-VARIABLE-FONT-FIXED-ONLY).
 #[test]
-fn a_dialogs_choice_in_a_variable_font_is_refused_by_name() {
-    refused(
-        "let c = await dialog \"GO?\" choice [\"YES\", \"NO\"]",
-        "a dialog's choice in a message box in a variable font",
-    );
-    // A dialog with no choice types as a say does.
+fn a_dialog_with_no_choice_types_as_a_say_does() {
     assert!(lower_text("vs-dialog", &game("await dialog \"GO\"")).is_ok());
 }
 

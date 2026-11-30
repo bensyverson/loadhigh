@@ -402,8 +402,11 @@ fn a_banked_block_copy_is_listed_and_costed_from_its_code() {
         })
         .collect();
     assert_eq!(copies, [600, 256], "{sites:#?}");
+    // 47 M past the unbanked copy, which is 2 M past its bytes: `dec b`
+    // and a `jr nz` not taken, less the inner loop's last `jr nz`.
     let copy = Switch::FarCopy { bytes: 600 };
-    assert_eq!(copy.cost_m(), FAR_COPY_M + 600 * FAR_COPY_BYTE_M);
+    assert_eq!(copy.over_m(), 47);
+    assert_eq!(copy.cost_m(), 49 + 600 * FAR_COPY_BYTE_M);
     assert_eq!(copy.over_m(), FAR_COPY_M);
 
     let far: Vec<&str> = body(include_str!("../../../ldh-gb/src/farcopy.asm"), "FarCopy::");
@@ -411,18 +414,16 @@ fn a_banked_block_copy_is_listed_and_costed_from_its_code() {
     let end = far.iter().position(|op| op.starts_with("jr nz")).unwrap();
     let a_byte: u32 = far[at..=end].iter().map(|op| timing(op)).sum();
     assert_eq!(a_byte, FAR_COPY_BYTE_M);
-    // The rest once, `dec b` / `jr nz` ending it with a fall through.
-    let rest: u32 = far[..at]
+    // The unbanked loop ends in the same two instructions, so only what is
+    // around the loop and its caller's `ld a, BANK(..)` and `call` are
+    // over it.
+    assert_eq!(far[end + 1..end + 3], ["dec b", "jr nz, .byte"]);
+    let around: u32 = far[..at]
         .iter()
-        .chain(&far[end + 1..])
-        .map(|op| match *op {
-            "jr nz, .byte" => 2,
-            op => timing(op),
-        })
+        .chain(&far[end + 3..])
+        .map(|op| timing(op))
         .sum();
-    // The caller: `ld a, BANK(..)` and `call FarCopy`; the last pass of
-    // the inner loop falls through.
-    assert_eq!(2 + 6 + rest - 1, FAR_COPY_M);
+    assert_eq!(2 + 6 + around, FAR_COPY_M);
 }
 
 #[test]

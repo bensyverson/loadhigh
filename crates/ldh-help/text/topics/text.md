@@ -47,10 +47,10 @@ and its marks); declare a fixed font for your own, or name one for a box:
   font arcade fixed from "assets/fonts/arcade.yaff"
   game Shop { target: dmg, edition: 1, font: arcade }
 Text in a variable font draws over ticks, so it waits: only where a wait
-may, never in a hud, and never with holes. speed N types a letter every N
-ticks, speed max as fast as the write budget allows; with none, say and
-dialog type 2 ticks a letter. A fixed-font text, the built-in included,
-refuses speed (D-SPEED-FIXED-FONT); dialog takes no speed clause.
+may, never in a hud or with holes; a dialog choice needs a fixed-font box.
+speed N types a letter every N ticks, speed max as fast as the write budget
+allows; with none, say and dialog type 2 ticks a letter. Fixed-font text,
+built-in too, refuses speed (D-SPEED-FIXED-FONT); dialog takes no speed.
 
 Traps: a fixed font draws at once and costs write budget, so a long redraw
 each tick can go over it; the built-in font has no outline, so center over

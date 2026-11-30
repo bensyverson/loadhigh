@@ -46,6 +46,11 @@ pub(crate) fn lower_with(
     // before it found crossing the threshold, and one that finds more is
     // lowered again with them. The set only grows, so this ends too; a
     // program none of whose pairs crosses is lowered as with no sharing.
+    // And the cursors, where no declaration asks for them but the code
+    // does (indexed.rs): the pass that met such code ends there, and the
+    // program is lowered again with them. They are only ever added, so
+    // this ends.
+    let mut cursors = false;
     let mut layout = crate::text_store::Layout::default();
     let mut align = UnionAlign::default();
     let mut shares = crate::shares::Shares::new();
@@ -57,7 +62,9 @@ pub(crate) fn lower_with(
         let pass = Pass {
             shares: &shares,
             share_ops: options.share_ops,
+            cursors,
         };
+        crate::indexed::take_missed();
         let lowered = lower_once(checked, host, align, &mut want, pass, &mut crossing);
         let need = crate::text_store::needed();
         let next = crate::text_store::Layout {
@@ -65,9 +72,11 @@ pub(crate) fn lower_with(
             stages: layout.stages.max(need.stages),
             wrapped: layout.wrapped || need.wrapped,
         };
-        if next == layout && want == align && crossing.is_empty() {
+        let missed = crate::indexed::take_missed();
+        if next == layout && want == align && crossing.is_empty() && !missed {
             return lowered;
         }
+        cursors |= missed;
         shares.extend(crossing);
         layout = next;
         align = want;
@@ -79,6 +88,8 @@ pub(crate) fn lower_with(
 struct Pass<'s> {
     shares: &'s crate::shares::Shares,
     share_ops: usize,
+    /// Lay the cursors out whatever the declarations say.
+    cursors: bool,
 }
 
 /// One lowering with the union started by `align`; `want` is set to the
@@ -121,7 +132,7 @@ fn lower_once(
     let windows = crate::text_box::windows(&m)?;
     // A kind no scene can spawn has no trails (model.rs), so every spawn
     // the code lowering meets has a slot group (code_waits.rs ▸ spawn).
-    let statics = Statics::new(&m, page, profile.wram, align)?;
+    let statics = Statics::new(&m, page, profile.wram, align, pass.cursors)?;
     let camera = (statics.camera.as_ref())
         .map(|_| crate::camera::camera(&m, profile, &shown))
         .transpose()?;

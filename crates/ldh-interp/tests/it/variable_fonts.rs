@@ -186,7 +186,7 @@ fn a_box_in_a_variable_font_without_its_glyphs_stops_by_name() {
 }
 
 #[test]
-fn a_dialogs_choice_in_a_variable_box_stops_by_name() {
+fn a_dialogs_choice_in_a_variable_box_is_the_checkers_to_refuse() {
     let src = "scene S {
   messages rows 2 at row 16 font talk
   let c = await dialog \"HI\" choice [\"H\", \"I\"]
@@ -194,11 +194,12 @@ fn a_dialogs_choice_in_a_variable_box_stops_by_name() {
 }
 start S
 ";
-    interp_of(src, true, |interp| {
-        let e = interp.tick(&[]).expect_err("a choice in a variable box");
-        let text = format!("{e:?}");
-        assert!(text.contains("variable font"), "{text}");
-    });
+    let files = parse_clean("t.ldh", &format!("{HEAD}{src}"));
+    let e = Interp::new(&check(&files))
+        .err()
+        .expect("a refused program");
+    let text = format!("{e:?}");
+    assert!(text.contains("a program ldh check refuses"), "{text}");
 }
 
 /// A glyph a variable font lacks is reported in the frame as a fixed font's

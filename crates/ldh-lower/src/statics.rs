@@ -248,6 +248,7 @@ impl Statics {
         page: u16,
         wram: ldh_target::Region,
         align: UnionAlign,
+        code_needs_cursors: bool,
     ) -> Result<Self, LowerError> {
         let p = m.p;
         let page = Pages::of(page, wram);
@@ -467,7 +468,7 @@ impl Statics {
         var_fields.extend(crate::rand_streams::words(p, &mut |n, b| {
             word(n, b, &mut at)
         }));
-        let cursors = crate::indexed::needs_cursors(p).then(|| {
+        let cursors = (code_needs_cursors || crate::indexed::needs_cursors(p)).then(|| {
             (
                 word(crate::indexed::CURSOR_PLACE.to_owned(), 2, &mut at),
                 word(crate::indexed::CURSOR_VALUE.to_owned(), 2, &mut at),

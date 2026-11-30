@@ -35,9 +35,21 @@ pub(crate) const CURSOR_PLACE: &str = "wCursorP";
 /// The value cursor's word.
 pub(crate) const CURSOR_VALUE: &str = "wCursorV";
 
-/// Whether the program can need the cursors: it declares an array of
-/// records, unions or arrays, or a record or union holding an array (a
-/// chain's computed index lands below a field), or a table.
+thread_local! {
+    /// Whether the pass met code that needs cursors it laid out none of.
+    static MISSED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Whether a pass met such code since the last call.
+pub(crate) fn take_missed() -> bool {
+    MISSED.with(|m| m.replace(false))
+}
+
+/// Whether the declarations alone say the program can need the cursors: an
+/// array of records, unions or arrays, a record or union holding an array
+/// (a chain's computed index lands below a field), or a table. Code can
+/// need them where no declaration does, a computed write into a local or
+/// a field array say, which only its lowering tells (program.rs).
 pub(crate) fn needs_cursors(p: &ast::Program) -> bool {
     let fields = p
         .records
@@ -221,6 +233,19 @@ impl Lower<'_> {
         Ok(parts)
     }
 
+    /// `cursor`'s word. A pass laid out without the cursors ends here, and
+    /// the next lays them out (program.rs).
+    pub(crate) fn cursor(&self, cursor: Cursor) -> Result<u16, LowerError> {
+        let Some((place, value)) = self.statics.cursors else {
+            MISSED.with(|m| m.set(true));
+            return Err(LowerError::Internal("code with no cursors".into()));
+        };
+        Ok(match cursor {
+            Cursor::Place => place,
+            Cursor::Value => value,
+        })
+    }
+
     /// The cursor = the address of `first`, an array's first byte, plus
     /// `index` × `stride`; its address.
     fn point(
@@ -231,14 +256,7 @@ impl Lower<'_> {
         cursor: Cursor,
         o: &Origin,
     ) -> Result<u16, LowerError> {
-        let (place, value) = self
-            .statics
-            .cursors
-            .ok_or_else(|| self.unsupported("a computed index into this array", o))?;
-        let at = match cursor {
-            Cursor::Place => place,
-            Cursor::Value => value,
-        };
+        let at = self.cursor(cursor)?;
         let c = Operand::Abs {
             address: at,
             ty: Scalar::U16,

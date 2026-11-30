@@ -167,11 +167,18 @@ test M58 "a playhead the drawing cannot keep up with leaves one bar, at the step
   tick 80
   expect !clock.playing
   expect clock.step == 13
-  // One bar, over the step the playhead stands on, and no other step barred.
+  // One bar, over the step the playhead stands on, and no other step barred:
+  // all sixteen of the roll's first row.
   expect tile_at(stage, 17, 2) == K[PBAND[0]]      // the playhead, over the fourteenth step
   expect tile_at(stage, 4, 2) == K[BAND[28]]       // the first step's voice glyph
-  expect tile_at(stage, 5, 2) == K[BAND[0]]
-  expect tile_at(stage, 8, 2) == K[BAND[32]]       // and the beat's mark
+  expect tile_at(stage, 8, 2) == K[BAND[32]] && tile_at(stage, 12, 2) == K[BAND[32]] &&
+    tile_at(stage, 16, 2) == K[BAND[32]]           // and the beats' marks
+  expect tile_at(stage, 5, 2) == K[BAND[0]] && tile_at(stage, 6, 2) == K[BAND[0]] &&
+    tile_at(stage, 7, 2) == K[BAND[0]] && tile_at(stage, 9, 2) == K[BAND[0]] &&
+    tile_at(stage, 10, 2) == K[BAND[0]] && tile_at(stage, 11, 2) == K[BAND[0]] &&
+    tile_at(stage, 13, 2) == K[BAND[0]] && tile_at(stage, 14, 2) == K[BAND[0]] &&
+    tile_at(stage, 15, 2) == K[BAND[0]] && tile_at(stage, 18, 2) == K[BAND[0]] &&
+    tile_at(stage, 19, 2) == K[BAND[0]]
   expect tile_at(stage, 4, 5) == K[BAND[5]]        // the note's start pill, at its pitch
   expect tile_at(stage, 5, 5) == K[BAND[1]]        // its body
   expect tile_at(stage, 8, 5) == K[BAND[33]]       // its body on the beat
