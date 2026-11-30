@@ -179,3 +179,103 @@ fn values_read_in_place_across_blocks_agree_with_the_interpreter() {
     assert_eq!((hit_copies(&before), hit_copies(&after)), (4, 2));
     must_agree("across", &source(), &input());
 }
+
+/// A spawn into a full `recycle` pool runs the replaced member's `finally`
+/// body, which calls `f`: `f`'s result, read before the spawn, is not read
+/// from `f`'s frame after it (review rvacross).
+const REPLACED: &str = r"game Replaced { target: dmg, edition: 1 }
+var pad: u8 = 0
+var seen: u8 = 0
+var gone: u8 = 0
+var n: u8 = 0
+var t: u8 = 0
+var got: u8 = 0
+proc f(k: u8) -> u8 {
+// PAD
+  return k +% 1
+}
+actor K 8x8 {
+  id: u8 = 0
+  race {
+    wait 99
+  } with {
+    wait 98
+  } finally {
+    gone = f(200)
+  }
+  loop { yield }
+}
+pool ks: K[1] recycle
+scene S {
+  spawn K(id: 1) in ks
+  every frame {
+    t +%= 1
+    if t % 4 == 0 {
+      n +%= 1
+      let r = f(n)
+      spawn K(id: r) in ks
+      seen = r
+      for k in ks { got = k.id }
+    }
+  }
+}
+start S
+";
+
+#[test]
+fn a_result_read_past_a_replacing_spawns_finally_agrees_with_the_interpreter() {
+    must_agree(
+        "across-replaced",
+        &REPLACED.replace("// PAD\n", PAD),
+        r#"{"ticks": 20, "keys": [], "pokes": []}"#,
+    );
+}
+
+/// The block-local half of the same hole: live.rs's coalescing computes
+/// `h`'s argument into `h`'s frame before the replacing spawn, whose
+/// `finally` calls `h`.
+const REPLACED_ARGUMENT: &str = r"game ReplacedArgument { target: dmg, edition: 1 }
+var pad: u8 = 0
+var seen: u8 = 0
+var gone: u8 = 0
+var n: u8 = 0
+var t: u8 = 0
+proc h(k: u8) -> u8 {
+// PAD
+  return k
+}
+actor K 8x8 {
+  race {
+    wait 99
+  } with {
+    wait 98
+  } finally {
+    gone = h(200)
+  }
+  loop { yield }
+}
+pool ks: K[1] recycle
+scene S {
+  spawn K() in ks
+  every frame {
+    t +%= 1
+    if t % 4 == 0 {
+      n +%= 1
+      let v = n +% 3
+      spawn K() in ks
+      seen = h(v)
+    }
+  }
+}
+start S
+";
+
+#[test]
+#[ignore = "red probe: live.rs coalesce moves a store past Op::Recycle (found by review rvacross)"]
+fn a_value_computed_before_a_replacing_spawn_survives_its_finally() {
+    must_agree(
+        "across-replaced-argument",
+        &REPLACED_ARGUMENT.replace("// PAD\n", PAD),
+        r#"{"ticks": 20, "keys": [], "pokes": []}"#,
+    );
+}

@@ -340,6 +340,8 @@ fn a_call_or_another_barrier_between_keeps_the_copy() {
             dst: 0xC200,
             src: 0xC300,
         },
+        // A replacing spawn runs the replaced member's `finally` bodies.
+        Op::Recycle { group: 0 },
     ] {
         only_the_witness_goes(vec![
             block(
