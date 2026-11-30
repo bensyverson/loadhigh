@@ -146,7 +146,8 @@ costliest routines under the scene (own and with callees, by the
 declaration each came from): the ROM runs again with gbcli's profile on
 for it: that list, where the cycles went after the inliner has folded
 the calls together, is what to read before rewriting anything. Own figures
-count the cycles the CPU ran, as the tick does, and add up to it. With
+count the cycles the CPU ran, as the tick does, and add up to it (in a tick
+that follows a cut, to it and the cut's wait, whose routines are listed). With
 callees also counts a wait in HALT inside, and counts a callee again in
 each caller, so it is no sum; a line no call enters (runtime start-up,
 0 calls) has none (no inclusive_m in --json). --profile T lists the costliest

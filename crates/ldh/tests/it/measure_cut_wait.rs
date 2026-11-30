@@ -185,3 +185,44 @@ fn measure_prints_a_cut_wait_under_its_scene() {
     );
     assert_eq!(lines.len(), 4, "{out}");
 }
+
+/// The profiled run of the tick after a cut holds the cut's wait, so that
+/// tick's rows add up to both, as `ldh measure`'s page says.
+#[test]
+fn the_profile_after_a_cut_adds_up_to_the_tick_and_its_wait() {
+    let Some(bin) = gbcli() else {
+        eprintln!("skipped: no gbcli (set LDH_GBCLI)");
+        return;
+    };
+    let o = Command::new(env!("CARGO_BIN_EXE_ldh"))
+        .arg("measure")
+        .arg(program("profile"))
+        .args([
+            "--logic-ticks",
+            "8",
+            "--profile",
+            "5",
+            "--top",
+            "1000",
+            "--json",
+        ])
+        .env("LDH_GBCLI", &bin)
+        .output()
+        .unwrap();
+    let out = String::from_utf8_lossy(&o.stdout);
+    let v: serde_json::Value = serde_json::from_str(out.trim()).unwrap();
+    let rows = v["result"]["profile"]["routines"].as_array().unwrap();
+    let own: u64 = rows
+        .iter()
+        .map(|r| r["exclusive_m"].as_u64().unwrap())
+        .sum();
+    let wait = v["result"]["scenes"][0]["cut_waits"][0]["m"]
+        .as_u64()
+        .unwrap();
+    let worst = v["result"]["scenes"][0]["worst"]["m"].as_u64().unwrap();
+    // Tick 5 is gated, so its own cycles are no more than the worst tick's.
+    assert!(
+        own > wait && own - wait <= worst,
+        "{own} {wait} {worst}\n{out}"
+    );
+}
