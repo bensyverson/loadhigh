@@ -339,3 +339,30 @@ fn prerelease_rv247_a_small_proc_s_statements_keep_its_text_parameter() {
     let d = box_series("rv247-small-cells", SMALL, &[], &at, 14).expect("gbcli");
     assert!(d.is_empty(), "{}", d.join("\n"));
 }
+
+/// An array literal's elements lie wherever their values do, so a computed
+/// index into one read the bytes after the first. A record array gives the
+/// program cursors, which the refusal had leaned on being without.
+#[test]
+fn a_computed_index_into_a_literal_is_refused_not_misread() {
+    need_gbcli();
+    for (i, e) in [
+        "any([t, t % 2, 7], it == 1)",
+        "[t, 9, 9][(t % 3) as u8] == 1",
+    ]
+    .iter()
+    .enumerate()
+    {
+        let text = format!(
+            "game Rv247Lit {{ target: dmg, edition: 1 }}\nrecord R {{ v: u8 }}\nvar rs: R[2] = [R(v: 0), R(v: 0)]\n\
+             var t: u8 = 0\nvar a: bool = false\n\
+             scene S {{\n  every frame {{\n    t +%= 1\n    rs[(t % 2) as rs.Index].v = t\n    a = {e}\n  }}\n  loop {{ yield }}\n}}\nstart S\n"
+        );
+        agrees_or_is_refused(
+            &format!("rv247-lit{i}"),
+            &text,
+            &ticks(12),
+            "does not lower",
+        );
+    }
+}
