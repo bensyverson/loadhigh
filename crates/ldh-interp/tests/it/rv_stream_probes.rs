@@ -284,7 +284,7 @@ fn rv_stream_f4_a_second_part_assigned_while_the_set_waits_queues_it() {
 /// `pending` stays false, as the cartridge does. The interpreter queues
 /// them in the stream, since the body runs after the flushed tick.
 #[test]
-#[ignore = "red probe (issue ): a part assigned in a cut body streams"]
+#[ignore = "red probe (issue cUh6sA): a part assigned in a cut body streams"]
 fn rv_stream_red_a_part_assigned_in_a_cut_body_is_written_at_once() {
     for cut in ["cut", "cut fade 1"] {
         let src = format!(
