@@ -27,16 +27,22 @@
 ;   tiles left are set to its whole count, two a slot it draws in
 ;   (question 484 (a)), restarting one already waiting; in any other scene
 ;   only the byte is set.
-; - Last in phase 6 (PartsStep), the room the tick's other writes leave,
-;   ⌊(B − w) ÷ PART_CHARGE⌋ (ldh-target's part_share), at most
-;   PARTS_LIMIT (ldh-target's parts_limit: the scan costs more than a free
-;   tick has left), goes to the waiting units by sprite, then part: the
-;   part's slots in order, a slot's whole 8x16 unit (32 bytes) in one
-;   entry of the visible lane, UnitCheck, which names the store's bank,
-;   destination and source; the VBlank drain copies the art from ROM
-;   (04 §7 ▸ Sprite parts, Revision 1964), so the tick pays to name a
-;   unit, not to carry it. A tick that writes std.sound's image queues
-;   none: that tick's own work leaves no room.
+; - Last in phase 6 (PartsStep), where the tick's other writes leave room
+;   for PART_CHARGE under B (ldh-target's part_share), the next waiting
+;   unit is queued, by sprite, then part: the part's slots in order, a
+;   slot's whole 8x16 unit (32 bytes) in one entry of the visible lane,
+;   UnitCheck, which names the store's bank, destination and source; the
+;   VBlank drain copies the art from ROM (04 §7 ▸ Sprite parts, Revision
+;   1964), so the tick pays to name a unit, not to carry it. One a tick
+;   (PARTS_LIMIT, ldh-target's parts_limit: finding one costs more than a
+;   free tick has left over), and none in a tick that strikes or stops a
+;   note: that tick's own work leaves no room.
+; - A tick that queues none while a part waits counts one (hPartsStarved).
+;   At PARTS_STARVE in a row the next tick starts with a frame of its own
+;   (PartsDue): what earlier ticks left queued drains, then one unit is
+;   queued alone and drained, each drain one a VBlank runs on request, as
+;   a full queue's. Nothing else is in that drain, so no group is applied
+;   in part and the queue does not grow (Revision 2000).
 ; - A cut's scene start (PartsCut) drops every waiting tile and marks
 ;   every sprite to be loaded whole; a seamless one (PartsSeamless) drops
 ;   the tiles of sprites the new scene does not hold, and queues every
@@ -45,15 +51,14 @@
 ;   (b)).
 
 DEF PT_DESC EQU 0       ; dw the sprite's descriptor
-DEF PT_ROOM EQU 2       ; the units the tick has room for
+DEF PT_ROOM EQU 2       ; 1 while the stream's unit is not yet queued
 DEF PT_PART EQU 3       ; the part being streamed
 DEF PT_K EQU 4          ; its next tile (even: a unit is two)
-DEF PT_N EQU 5          ; the units left to queue of it this tick
 DEF PT_SPRITE EQU 6     ; the sprite being streamed
 DEF PT_BIT EQU 7        ; 1 << PT_PART
 DEF PT_MASK EQU 8       ; the slot's mask, shifted
 DEF PT_I EQU 9          ; the parts left to fold
-DEF PT_BUSY EQU 10      ; 1 when some part may have tiles left: set where they are set, cleared by a pass that finds none
+DEF PT_BUSY EQU 10      ; 1 exactly when some part has tiles left, as the starved count and the interpreter read it
 
 ; The caller's bank, for PARTS_RESTORE. AF dies.
 MACRO PARTS_SAVE
@@ -80,6 +85,9 @@ MACRO ADD_HL_A
 	sub l
 	ld h, a
 ENDM
+
+SECTION "parts.asm:@LINE@:starved", HRAM
+hPartsStarved:: db      ; ticks in a row that queued no unit while one waited, at most PARTS_STARVE
 
 IF DEF(PARTS_BANKED)
 SECTION "parts.asm:@LINE@:unit bank", HRAM
@@ -134,18 +142,17 @@ PartsSetBody:
 	ld a, c
 	ADD_HL_A
 	ld b, [hl]              ; B = the part's tiles
-	ld a, PD_PARTS
-	call PartsDescByte
+	call PartsCount
 	add c
 	call PartsWordAt        ; HL = its tiles left
 	ld [hl], b
-	ld a, 1
-	ld [wPartsTmp + PT_BUSY], a
+	ld a, b
+	and a
+	call nz, PartsWaits     ; a part that draws in no slot leaves none waiting
 	PARTS_RESTORE
 	ret
 .reload
-	ld a, PD_PARTS
-	call PartsDescByte
+	call PartsCount
 	add a
 	call PartsWordAt
 	ld [hl], 1
@@ -156,8 +163,7 @@ PartsSetBody:
 PartsPending::
 	PARTS_SAVE
 	call PartsDescOf        ; maps the store's bank
-	ld a, PD_PARTS
-	call PartsDescByte
+	call PartsCount
 	ld c, a
 	call PartsWordAt        ; HL = its tiles left, a byte a part
 .part
@@ -181,8 +187,7 @@ PartsReload::
 .sprite
 	push bc
 	call PartsDescOf        ; maps the store's bank
-	ld a, PD_PARTS
-	call PartsDescByte
+	call PartsCount
 	add a
 	call PartsWordAt
 	ld a, [hl]
@@ -207,8 +212,7 @@ PartsCut::
 	ld b, 0
 .sprite
 	call PartsDescOf        ; maps the store's bank
-	ld a, PD_PARTS
-	call PartsDescByte
+	call PartsCount
 	ld c, a
 	call PartsWordAt        ; HL = its tiles left
 	xor a
@@ -221,6 +225,8 @@ PartsCut::
 	ld a, b
 	cp PARTS_N
 	jr c, .sprite
+	xor a
+	ld [wPartsTmp + PT_BUSY], a
 	pop bc
 	ret
 
@@ -232,7 +238,11 @@ PartsCut::
 ; scene's at once.
 PartsSeamless::
 	push bc
-	ld b, 0
+	ld a, [wPartsTmp + PT_BUSY]
+	ld [wPartsTmp + PT_ROOM], a ; whether anything waited
+	xor a
+	ld [wPartsTmp + PT_BUSY], a ; set again by each sprite left with a tile waiting
+	ld b, a
 .sprite
 	call PartsDescOf        ; maps the store's bank
 	ld a, PD_HELD
@@ -245,8 +255,7 @@ PartsSeamless::
 	and a
 	jr nz, .held
 	push bc
-	ld a, PD_PARTS
-	call PartsDescByte
+	call PartsCount
 	ld c, a
 	call PartsWordAt
 	xor a
@@ -261,18 +270,29 @@ PartsSeamless::
 	ADD_HL_A
 	ld a, [hl]
 	and a
-	jr nz, .next            ; the old scene held it: its slots are loaded
+	jr z, .new
+	; the old scene held it: what of it waits, waits on, which is asked
+	; only when something did
+	ld a, [wPartsTmp + PT_ROOM]
+	and a
+	jr z, .next
+	push bc
+	call PartsPending       ; C dies
+	pop bc
+	and a
+	call nz, PartsWaits
+	jr .next
+.new
 	ld a, PD_TILES
 	call PartsDescWord
 	ld a, [hl]              ; the first part's whole count
 	push af
-	ld a, PD_PARTS
-	call PartsDescByte
+	call PartsCount
 	call PartsWordAt        ; HL = the first part's tiles left
 	pop af
 	ld [hl], a
-	ld a, 1
-	ld [wPartsTmp + PT_BUSY], a
+	and a
+	call nz, PartsWaits
 .next
 	inc b
 	ld a, b
@@ -281,30 +301,35 @@ PartsSeamless::
 	pop bc
 	ret
 
-; Last in phase 6: the waiting tiles in the room the tick's other writes
-; leave, a unit (a slot's two tiles) an entry, at most PARTS_LIMIT units.
-; A tick that writes the sound image queues none: its own work leaves no
-; room for the scan that finds them (04 §7 ▸ Sprite parts).
-; Every register dies.
+; Some part has tiles left. A dies; the flags are kept.
+PartsWaits:
+	ld a, 1
+	ld [wPartsTmp + PT_BUSY], a
+	ret
+
+; Last in phase 6: the next waiting unit (a slot's two tiles), where the
+; room the tick's other writes leave under B holds one. A tick that strikes
+; or stops a note queues none: its own work leaves no room for the scan
+; that finds it (04 §7 ▸ Sprite parts). A tick that queues none while a
+; part waits counts one. Every register dies.
 PartsStep::
+	ASSERT PARTS_LIMIT == 1 ; one unit a tick: a compare, no division
+	ASSERT PART_CHARGE <= DRAIN_B
 	ld a, [wPartsTmp + PT_BUSY]
 	and a
-	ret z                   ; no part has a tile left: the scan below would find none
+	jr z, .count            ; no part has a tile left (A = 0): the count starts over
 IF DEF(PARTS_SOUND)
-	; The image's marks are `pending`'s four and `fresh`, one run: any set
-	; means this tick wrote the image. The lowering gives the two
-	; addresses from std.sound's layout, which holds them in that order.
-	ASSERT PARTS_SND_FRESH == PARTS_SND_PENDING + 4
+	; std.sound's `pending`, a mark a voice: .idle 0, .tune 1, .strike 2,
+	; .stop 3. A new wave shape marks its voice .stop.
 	ld hl, PARTS_SND_PENDING
-	ld b, 5
+	ld b, 4
 .sound
 	ld a, [hl+]
-	and a
-	ret nz
+	cp 2
+	jr nc, .starved
 	dec b
 	jr nz, .sound
 ENDC
-	PARTS_SAVE
 	ldh a, [hBacklog]       ; the backlog, the tick's charges, and its
 	ld l, a                 ; header's H unless they hold it already
 	ldh a, [hBacklog + 1]
@@ -322,31 +347,30 @@ ENDC
 .charged
 	ld a, h
 	and a
-	jr nz, .full
-	ld a, DRAIN_B
-	sub l
-	jr nc, .room
-.full
+	jr nz, .starved
+	ld a, DRAIN_B - PART_CHARGE
+	cp l
+	jr nc, PartsStream      ; the charges leave a unit's room
+.starved
+	ldh a, [hPartsStarved]
+	cp PARTS_STARVE
+	ret nc
+	inc a
+.count
+	ldh [hPartsStarved], a
+	ret
+
+; Queues the next waiting unit, of the first part with a tile left by sprite
+; and then part, and leaves PT_BUSY set when a tile waits after it: the scan
+; goes on only until it knows. Every register dies.
+PartsStream:
+	PARTS_SAVE
 	xor a
-.room
-	ld b, 0
-.div
-	cp PART_CHARGE
-	jr c, .divided
-	sub PART_CHARGE
-	inc b
-	jr .div
-.divided
-	ld a, PARTS_LIMIT
-	cp b
-	jr c, .limited          ; limit < the room the drain leaves: keep the limit
-	ld a, b
-.limited
-	ld [wPartsTmp + PT_ROOM], a ; the units this tick has room for, at most PARTS_LIMIT
-	and a
-	jp z, .out              ; none fits: the busy flag stays set for the next tick
-	xor a
-	ld [wPartsTmp + PT_BUSY], a ; set again by each part still waiting
+	ldh [hPartsStarved], a
+	ld [wPartsTmp + PT_BUSY], a
+	inc a
+	ld [wPartsTmp + PT_ROOM], a
+	dec a
 .sprite
 	ld [wPartsTmp + PT_SPRITE], a
 	ld b, a
@@ -355,45 +379,28 @@ ENDC
 .part
 	ld [wPartsTmp + PT_PART], a
 	ld c, a
-	ld a, PD_PARTS
-	call PartsDescByte
+	call PartsCount
 	add c
 	call PartsWordAt        ; HL = the part's tiles left
 	ld a, [hl]
 	and a
 	jr z, .nextPart
-	ld b, a                 ; B = the tiles left
-	ld a, 1
-	ld [wPartsTmp + PT_BUSY], a
-	ld a, b
-	srl a                   ; its units left
-	ld c, a
 	ld a, [wPartsTmp + PT_ROOM]
-	cp c
-	jr c, .some
-	ld a, c                 ; all of them
-.some
 	and a
-	jr z, .nextPart         ; no room left
-	ld c, a                 ; C = the units queued now
-	ld [wPartsTmp + PT_N], a
-	add a
-	ld d, a                 ; the tiles queued now
-	ld a, b
-	sub d
-	ld [hl], a              ; the tiles left after this tick
-	push bc                 ; B = the tiles left before it
+	jr z, .waits            ; the unit is queued: this part waits on
+	xor a
+	ld [wPartsTmp + PT_ROOM], a
+	ld b, [hl]              ; B = the tiles left before the unit
+	dec [hl]
+	dec [hl]                ; a unit is two, and the count even
+	call nz, PartsWaits
 	ld a, PD_TILES
-	call PartsDescWord
+	call PartsDescWord      ; BC kept
 	ld a, [wPartsTmp + PT_PART]
 	ADD_HL_A
-	pop bc
 	ld a, [hl]
 	sub b
-	ld [wPartsTmp + PT_K], a ; the first not yet queued: its whole less what is left
-	ld a, [wPartsTmp + PT_ROOM]
-	sub c
-	ld [wPartsTmp + PT_ROOM], a
+	ld [wPartsTmp + PT_K], a ; the first not yet queued: its whole less what was left
 	ld a, [wPartsTmp + PT_PART]
 	ld b, a
 	inc b
@@ -405,17 +412,12 @@ ENDC
 	jr .bit
 .bitDone
 	ld [wPartsTmp + PT_BIT], a
-.unit
 	call PartsUnit
-	ld hl, wPartsTmp + PT_K
-	inc [hl]
-	inc [hl]
-	ld hl, wPartsTmp + PT_N
-	dec [hl]
-	jr nz, .unit
+	ld a, [wPartsTmp + PT_BUSY]
+	and a
+	jr nz, .out             ; its own part waits on
 .nextPart
-	ld a, PD_PARTS
-	call PartsDescByte
+	call PartsCount
 	ld b, a
 	ld a, [wPartsTmp + PT_PART]
 	inc a
@@ -428,6 +430,46 @@ ENDC
 .out
 	PARTS_RESTORE
 	ret
+.waits
+	call PartsWaits
+	jr .out
+
+; A tick's start, after QTickBegin (runtime.asm; with a seamless change,
+; SeamTick's moves, so the tick whose group opens with the map draw leaves
+; it to the next): the interpreter's parts::force. After PARTS_STARVE ticks
+; in a row queued no unit, and with the display on: what earlier ticks left
+; queued drains, then one unit is queued alone and drained before the tick
+; runs. Every register dies.
+PartsDue::
+	ldh a, [hPartsStarved]
+	cp PARTS_STARVE
+	ret c
+	ldh a, [hTickOff]
+	and a
+	ret nz
+	call PartsDrain
+	call PartsStream
+	; its records join the published ones, which the drain has emptied, as
+	; FlushPending moves them; no VBlank takes a frame. The backlog and the
+	; charge hold the header's and the unit's, each high byte 0.
+	ldh a, [hPendingCount]
+	ldh [hDrainCount], a
+	ldh a, [hPendingCharge]
+	ldh [hBacklog], a
+	xor a
+	ldh [hPendingCount], a
+	ldh [hPendingCharge], a
+	ldh [hHdrDone], a
+	; and its drain
+
+; Waits while a record is queued: each VBlank asked runs one budgeted
+; drain and counts it (QBlock; `display.blocked`).
+PartsDrain:
+	ldh a, [hDrainCount]
+	and a
+	ret z
+	call QBlock
+	jr PartsDrain
 
 ; Unit PT_K ÷ 2 of the part being streamed, queued: pair PT_K ÷ 2 of the
 ; slots that hold the part, under the look now, as a record the drain
@@ -623,8 +665,7 @@ PartsSrc:
 	ld a, [hl]
 	ld [wPartsTmp + PT_MASK], a
 	push de
-	ld a, PD_PARTS
-	call PartsDescByte
+	call PartsCount
 	ld [wPartsTmp + PT_I], a
 	ld a, PD_WORD
 	call PartsDescWord
@@ -754,6 +795,11 @@ PartsDescAt:
 	ret nc
 	inc h
 	ret
+
+; A = the sprite's parts, then as PartsDescByte.
+PartsCount:
+	ASSERT PD_PARTS == 0
+	xor a
 
 ; A = the descriptor's byte at offset A. BC, DE and HL kept.
 PartsDescByte:

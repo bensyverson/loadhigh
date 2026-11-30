@@ -47,6 +47,9 @@
 //! Review rv-save re-froze the five that save (adventure, haiku-rogue,
 //! paint, rogue, rpg): saves.asm's SavWord and SavSkip page correctly at a
 //! save-RAM bank's end, and a restored text's pad is skipped, not written.
+//! Leaves RI4cLy, eG1xAn and Sioh0s re-froze it together: the object
+//! table's loop, computed and block copies, and the part stream's forced
+//! frame (runtime.asm is every program's text, so all changed).
 
 use crate::asm_corpus::{example_games, fixture_programs, root};
 

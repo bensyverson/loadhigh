@@ -443,6 +443,29 @@ impl Queue {
         self.fault.take().map_or(Ok(()), Err)
     }
 
+    /// Frames of their own between two ticks, for the part stream's forced
+    /// unit (04 §7 ▸ Sprite parts): what is queued closes as a group, and
+    /// while any group waits one budgeted drain runs, counted in `blocked`
+    /// as the ROM's drain on request is. A drain's error stops the run at
+    /// the tick's own drain.
+    pub fn drain_between_ticks(&mut self, b: &WriteBudget, screen: &mut Screen) {
+        if let Err(e) = self.close(b) {
+            self.fault = Some(e);
+        }
+        while self.fault.is_none() && !self.groups.is_empty() {
+            self.blocked = self.blocked.wrapping_add(1);
+            if let Err(e) = self.drain_budget(b, screen) {
+                self.fault = Some(e);
+            }
+        }
+    }
+
+    /// Whether the open group is a `seamless` start's map draw, queued ahead
+    /// of the new scene's first tick.
+    pub fn draw_open(&self) -> bool {
+        self.open_tearing == Tearing::Exempt
+    }
+
     /// One drain of B over the closed groups.
     fn drain_budget(&mut self, b: &WriteBudget, screen: &mut Screen) -> Result<(), DebugCheck> {
         let mut budget = b.budget;

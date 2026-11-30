@@ -104,6 +104,7 @@ mod oam_table;
 mod opt_peep;
 mod parts_banks;
 mod parts_pace_rom;
+mod parts_starve_rom;
 mod phase4_kill;
 mod place_order;
 mod placed_alias;

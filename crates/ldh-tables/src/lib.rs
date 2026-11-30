@@ -43,6 +43,11 @@ pub const MAX_TEXT_GLYPHS: u16 = 128;
 /// rv185_probes.rs ▸ rv185_the_roms_text_depth_is_the_languages_limit
 /// holds to this.
 pub const MAX_TEXT_DEPTH: u8 = 8;
+/// The most ticks in a row a sprite's part stream may queue no unit while a
+/// part's tiles wait; the tick after them starts with a frame that lands one
+/// (04 §7 ▸ Sprite parts, Revision 2000). It bounds how long `pending` can
+/// read true, on both executors.
+pub const PARTS_STARVE_TICKS: u8 = 4;
 
 pub use decimal::{MAX_DECIMALS, fixed_places, fixed_shortest, shortest_places};
 pub use linebreak::{BreakClass, Gap, PAIR_CLASSES, PAIR_TABLE, break_allowed, break_class};

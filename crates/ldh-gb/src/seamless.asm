@@ -151,6 +151,9 @@ SeamTick:
 	ldh [hTickFlags], a
 	jp SeamDraw
 .moves
+IF DEF(PARTS)
+	call PartsDue           ; first, so the moves see what its drains landed (parts.asm)
+ENDC
 	ld hl, wSeam + SEAM_DONE
 	ld a, [wSeam + SEAM_STAGE]
 	cp ST_OUT

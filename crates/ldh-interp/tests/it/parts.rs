@@ -121,19 +121,19 @@ fn a_part_streams_one_unit_a_tick_at_the_cap() {
     assert!(lead(&rs)[3].2, "and still, at 16");
 }
 
-/// A tick that writes std.sound's image queues no part unit: a note-start
-/// tick has no room for the scan (04 §7 ▸ Sprite parts). Read from the
-/// image's own marks, before the tick publishes clears them, so the same
-/// tick's `sound` writes are present in its record.
+/// A tick that strikes a note queues no part unit: a note-start tick has no
+/// room for the scan (04 §7 ▸ Sprite parts). Read from std.sound's own
+/// marks, before the tick's publish clears them, so the same tick's `sound`
+/// writes are present in its record.
 #[test]
-fn a_tick_that_writes_the_sound_image_queues_no_unit() {
+fn a_tick_that_strikes_a_note_queues_no_unit() {
     let src = "game G { target: dmg, edition: 1 }\n\
                use std.sound\n\
                sprite lead 16x16 (rest) part hat (bare, narrow, wide)\n\
                actor Singer 16x16 sprite lead { }\n\
                scene A {\n  voices all\n  spawn Singer\n  wait 1\n\
                  lead.hat = .wide\n  wait 1\n\
-                 sound.tune(.pulse1, sound.pitch(24))\n  wait 1\n  wait 1\n}\n\
+                 sound.pulse(.one, sound.Tone(), sound.pitch(24))\n  wait 1\n  wait 1\n}\n\
                start A\n";
     let files = parse_clean("t.ldh", src);
     let checked = check(&files);
@@ -156,9 +156,9 @@ fn a_tick_that_writes_the_sound_image_queues_no_unit() {
     assert_eq!(
         tiles,
         [0, 6, 6, 4, 2],
-        "tick 2 tunes, so its unit waits for tick 3"
+        "tick 2 strikes, so its unit waits for tick 3"
     );
-    assert!(rs[2].sound.is_some(), "the tune is the tick's sound work");
+    assert!(rs[2].sound.is_some(), "the strike is the tick's sound work");
     assert!(rs[3].sound.is_none(), "the next tick writes no image");
 }
 

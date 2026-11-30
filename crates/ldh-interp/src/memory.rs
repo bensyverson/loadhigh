@@ -255,8 +255,9 @@ pub struct World<'a> {
     pub part_waiting: std::collections::BTreeMap<(usize, u16), u32>,
     /// Each asset's slots as video memory holds them (parts.rs ▸ Loaded).
     pub parts_loaded: crate::parts::Loaded,
-    /// The parted sprites whose tiles the stream set carries (parts.rs).
-    pub in_set: crate::parts::InSet,
+    /// The ticks in a row that queued no part unit while one waited, the
+    /// cartridge's `hPartsStarved` (parts.rs ▸ force). Never traced.
+    pub parts_starved: u8,
     /// Scene starts since power-on, a power cycle's included (lifecycle.rs
     /// ▸ start_scene): a reference made under another epoch names an actor
     /// that ended with its scene, so it reads `none`. Never traced.

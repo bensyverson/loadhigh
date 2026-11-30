@@ -251,6 +251,11 @@ ENDC
 .begin
 	ldh [hTickOff], a
 	call QTickBegin
+IF DEF(PARTS)
+IF !DEF(SEAMLESS)
+	call PartsDue   ; a starved part stream's frame, before the tick (parts.asm)
+ENDC
+ENDC
 IF DEF(CANVASES)
 	xor a
 	ld [wCvFresh], a        ; no scene started in this tick yet (canvas.asm)

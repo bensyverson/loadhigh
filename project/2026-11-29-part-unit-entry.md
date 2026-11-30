@@ -73,3 +73,39 @@ gbcli run --frames 800 --frame-budget --keys '<the test's row keys>'
 ```
 The two pre-release tests are `music_ticks_rom::prerelease_timing_`; both are
 red at the app's ROM0 estimate first, so no ROM exists to time.
+
+## The figures behind the cap
+
+> Moved here 2026-11-30 (leaf `Sioh0s`) from 04 §7 ▸ Sprite parts, Revision
+> 1966: they are the music app's, measured to choose `parts_limit`, and not part
+> of the language rule.
+
+A unit's lookup and append cost about 830 M-cycles in the tick that queues it
+(`PartsUnit` with `PartsSrc`, `gbcli run --profile`), on top of the scan that
+finds it (about 1,000 to 2,800 M). A free tick had 1,950 to 3,350 M to spare, so
+a tick with room spends about 2,000 M on the stream and one without spends
+nothing.
+
+## The stream after Revision 2000 (2026-11-30, leaf `Sioh0s`)
+
+04 Revision 2000 lets a `.tune` tick stream, and forces a frame after four
+starved ticks. The music app, measured with
+`cargo test -p ldh --test it -- --ignored music_ticks_rom::`:
+
+- Seven of the eight tests pass before and after.
+- `prerelease_every_screen_transition_keeps_a_heavy_song_in_time`, red before
+  (issue `3H14Tr`), lost 30 frames before (Options>Chooser 6, Chooser>Stage 8,
+  Stage>Chooser 1, Chooser>Options 1, Options>Stage 14) and loses 29 after (the
+  last is 13).
+
+Two costs had to come out first, and both show how little room the app has:
+
+- **ROM0.** As first written the change added 89 bytes, and the bank plan moved a
+  script that runs every tick (script 1, 121 bytes) into a switched bank: one
+  more frame lost at a scene change. About 31 bytes was the most it could take
+  (measured by padding `parts.asm` with `ds`). As landed it adds 30, so ROM0 has
+  260 bytes free where it had 290. **The next byte or two of runtime will move
+  script 1 again.**
+- **A seamless scene start.** Its tick had about 580 M to spare; asking every
+  parted sprite whether it still waited cost more than that
+  (`gbcli run --frame-budget`, frame 124 of the eight-note scene change).

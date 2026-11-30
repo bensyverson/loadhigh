@@ -229,28 +229,25 @@ pub(crate) fn scene_start<'a>(
     Ok(())
 }
 
-/// Whether this tick has written std.sound's image: a voice's mark waiting
-/// in `pending`, or a bit in `fresh`. The part stream queues no unit in
-/// such a tick, since a tick that starts a note has no room for the scan
-/// (04 §7 ▸ Sprite parts); the cartridge's `PartsStep` reads the same bytes
-/// of the image, before the tick's `SoundPublish` moves them to the latch
-/// and clears them.
-pub fn wrote_image(model: &Model<'_>, world: &World<'_>) -> bool {
+/// Whether this tick strikes or stops a note: a voice's mark in `pending`
+/// saying so (a new wave shape marks a stop). The part stream queues no unit
+/// in such a tick (04 §7 ▸ Sprite parts). A tune, a volume or a pan is a
+/// register write or two and does not count. The cartridge's `PartsStep`
+/// reads the same marks, before the tick's `SoundPublish` moves them to the
+/// latch and clears them.
+pub fn strikes_or_stops(model: &Model<'_>, world: &World<'_>) -> bool {
     let Some(s) = model.sound.as_ref() else {
         return false;
     };
-    let marked = match &world.vars[s.pending] {
-        Val::Array(marks) => marks.iter().any(|m| match m {
-            Val::Num(n) => n.raw() != 0,
-            _ => false,
-        }),
-        _ => false,
+    let note = |v: &Val| {
+        let Val::Num(n) = v else { return false };
+        let mark = u8::try_from(n.raw()).ok().and_then(Mark::from_index);
+        matches!(mark, Some(Mark::Strike | Mark::Stop))
     };
-    let fresh = match &world.vars[s.fresh] {
-        Val::Num(n) => n.raw() != 0,
+    match &world.vars[s.pending] {
+        Val::Array(marks) => marks.iter().any(note),
         _ => false,
-    };
-    marked || fresh
+    }
 }
 
 /// The tick publishes: its marks and `fresh` move to the hardware layer's

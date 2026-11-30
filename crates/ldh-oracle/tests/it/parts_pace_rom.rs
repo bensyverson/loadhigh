@@ -1,9 +1,10 @@
 //! The part stream spends a tick's room and no more, the same on the ROM
-//! and the interpreter (04 §7 ▸ Sprite parts, Revision 1964): a tick that
-//! writes std.sound's image queues no unit, and a free tick queues at most
-//! `parts_limit` (1). Both read the image's own marks in phase 6, before
-//! the tick publishes clears them. Read from the ROM's look word: a part's
-//! byte holds its tiles left to stream, so a tick's stream is the drop.
+//! and the interpreter (04 §7 ▸ Sprite parts, Revisions 1964 and 2000): a
+//! tick that strikes a note queues no unit, a tick that only tunes one does,
+//! and a free tick queues at most `parts_limit` (1). Both read std.sound's
+//! marks in phase 6, before the tick's publish clears them. Read from the
+//! ROM's look word: a part's byte holds its tiles left to stream, so a
+//! tick's stream is the drop.
 
 use std::path::Path;
 
@@ -18,8 +19,9 @@ fn app_art() -> std::path::PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../ldh-interp/tests/it/music_app/art")
 }
 
-/// Its `pulse` sprite, a trick assigned, then a tune two ticks later: the
-/// trick's 40 tiles are 20 units, so the tune lands mid-stream.
+/// Its `pulse` sprite, a trick assigned, then a strike two ticks later and
+/// a tune two after that: the trick's 40 tiles are 20 units, so both land
+/// mid-stream.
 fn source(art: &Path) -> String {
     format!(
         "game G {{ target: dmg, edition: 1 }}\n\
@@ -37,8 +39,10 @@ fn source(art: &Path) -> String {
          wait 2\n\
          lead.trick = .shades\n\
          wait 2\n\
-         sound.tune(.pulse1, sound.pitch(24))\n\
-         wait 10\n\
+         sound.pulse(.one, sound.Tone(), sound.pitch(24))\n\
+         wait 2\n\
+         sound.tune(.pulse1, sound.pitch(31))\n\
+         wait 8\n\
          }}\nstart S\n",
         art.join("pulse.png").display(),
         art.join("pulse-hats.png").display(),
@@ -47,7 +51,7 @@ fn source(art: &Path) -> String {
 }
 
 #[test]
-fn a_tune_tick_streams_no_unit_and_a_free_tick_one() {
+fn a_strike_tick_streams_no_unit_and_a_tune_or_free_tick_one() {
     let Some(bin) = gbcli() else {
         eprintln!("skipped: no gbcli or no RGBDS");
         return;
@@ -117,20 +121,21 @@ fn a_tune_tick_streams_no_unit_and_a_free_tick_one() {
     )
     .unwrap();
 
-    // The interpreter's, after each tick, and the tick each tune sounded
-    // in (its `sound` writes are the ones a tick that writes the image
-    // leaves).
+    // The interpreter's, after each tick, and the ticks that sounded: the
+    // strike's, then the tune's (and tick 0's, the scene start's stops).
     let mut interp_tiles = Vec::new();
-    let mut tuned = Vec::new();
+    let mut sounded = Vec::new();
     for tick in 0..ticks + 1 {
         interp.tick(&[]).unwrap();
         let r = interp.record();
         interp_tiles.push(r.stream.as_ref().unwrap().tiles);
-        if r.sound.is_some() {
-            tuned.push(tick);
+        if r.sound.is_some() && tick > 0 {
+            sounded.push(tick as usize);
         }
     }
-    assert!(!tuned.is_empty(), "some tick tunes");
+    let [strike, tune] = sounded[..] else {
+        panic!("a strike and a tune: {sounded:?}")
+    };
 
     // A boundary's state is the interpreter's after the same tick: tick
     // `k`'s record is the drain that applied it, so the two series align
@@ -146,23 +151,18 @@ fn a_tune_tick_streams_no_unit_and_a_free_tick_one() {
     );
 
     // The shape of it: the assignment's tick streams `parts_limit` units
-    // (2 tiles), the tune's tick streams none, and the next free ones
-    // stream 2 again until the whole 40 have landed.
+    // (2 tiles), the strike's tick streams none, and the tune's and the
+    // free ones stream 2 again.
     let mut drops: Vec<i64> = Vec::new();
     for k in 1..rom.len() {
         drops.push(i64::from(rom[k - 1]) - i64::from(rom[k]));
     }
-    eprintln!("tiles by tick: {rom:?}\ndrops: {drops:?}\ntuned: {tuned:?}");
-    // Tick `t`'s stream is `drops[t - 1]`; tick 0's sound is the scene
-    // start's stops, and nothing is waiting then.
-    let tune_drop: Vec<i64> = tuned
-        .iter()
-        .filter(|&&t| t > 0)
-        .map(|&t| drops[(t - 1) as usize])
-        .collect();
-    assert!(
-        !tune_drop.is_empty() && tune_drop.iter().all(|&d| d == 0),
-        "a tune tick streams no unit: {tune_drop:?} in {drops:?}"
+    eprintln!("tiles by tick: {rom:?}\ndrops: {drops:?}\nsounded: {sounded:?}");
+    // Tick `t`'s stream is `drops[t - 1]`.
+    assert_eq!(
+        (drops[strike - 1], drops[tune - 1]),
+        (0, 2),
+        "the strike's tick and the tune's: {drops:?}"
     );
     let stream_drops: Vec<i64> = drops.iter().copied().filter(|&d| d > 0).collect();
     assert!(
@@ -172,6 +172,6 @@ fn a_tune_tick_streams_no_unit_and_a_free_tick_one() {
     assert_eq!(
         rom.last(),
         Some(&16),
-        "40 tiles at one unit a tick, 15 ticks in: 38 streamed"
+        "40 tiles at one unit a tick but the strike's, 24 streamed"
     );
 }

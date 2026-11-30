@@ -63,6 +63,10 @@ pub(crate) fn constants(a: &mut Asm, p: &Program) -> Result<(), EmitError> {
     a.op("DEF PARTS EQU 1");
     a.op(format!("DEF PARTS_N EQU {n}"));
     a.op(format!("DEF PART_UNIT EQU {}", ldh_ir::lir::UNIT_BYTES));
+    a.op(format!(
+        "DEF PARTS_STARVE EQU {}",
+        ldh_tables::PARTS_STARVE_TICKS
+    ));
     if let Some(s) = &p.sound {
         // The gate reads std.sound's own marks, which SoundPublish clears
         // later in the tick (04 §7 ▸ Sprite parts).
@@ -70,10 +74,6 @@ pub(crate) fn constants(a: &mut Asm, p: &Program) -> Result<(), EmitError> {
         a.op(format!(
             "DEF PARTS_SND_PENDING EQU {}",
             crate::asm::hex(s.pending)
-        ));
-        a.op(format!(
-            "DEF PARTS_SND_FRESH EQU {}",
-            crate::asm::hex(s.fresh)
         ));
     }
     if a.bank.banked() {

@@ -200,21 +200,18 @@ fn into_holder(holders: &[&str]) -> Vec<TraceRecord> {
     go(&src, 4, p)
 }
 
-/// 04 §7 ▸ Sprite parts: "A tile already waiting in the stream, from an
-/// earlier assignment or from a seamless change still `loading`, is
-/// retargeted to the new version rather than queued twice." None of the
-/// set has been queued, so lead's tiles all wait in it and the hat queues
-/// nothing more: 20, not 28.
+/// 04 §7 ▸ Sprite parts: a part already waiting, from an earlier
+/// assignment or from a seamless change, starts over rather than being
+/// queued twice. The entry queues the first part's 8 beside the set's 20,
+/// as the cartridge's `PartsSeamless` does (question 853 (b)), and 2 land
+/// in the `goto`'s tick; B's assignment then starts the hat's count over
+/// under the new look, as `PartsSet` does (Revision 2000).
 #[test]
-fn rv90_s2_a_part_assigned_while_its_tiles_wait_in_the_stream_set_is_retargeted() {
+fn rv90_s2_a_part_assigned_while_the_entrys_tiles_wait_starts_over() {
     let rs = into_holder(&["B"]);
     assert_eq!(rs[1].scene, "B");
     assert!(rs[1].stream.as_ref().unwrap().loading);
-    // The entry queues the first part's 8 on top of the set's 20, as the
-    // cartridge's PartsSeamless does (04 §7 ▸ Sprite parts, Revision 1964;
-    // question 853 (b)); B's assignment then retargets it, so it is not
-    // queued twice and the count holds.
-    assert_eq!(tiles(&rs)[1..4], [26, 26, 26]);
+    assert_eq!(tiles(&rs)[1..4], [26, 28, 28]);
     assert!(rs[3].stream.as_ref().unwrap().sprites["lead"].pending);
 }
 

@@ -258,6 +258,8 @@ impl<'a> Interp<'a> {
         // A cut's body runs between ticks; its suspension lifts in phase 3
         // (cut.rs).
         cut::between(&self.model, &mut self.world).map_err(|f| f.at_tick(tick))?;
+        // A part stream that has starved takes a frame before the tick.
+        parts::force(&self.model, &mut self.world);
         // Phase 1: the latch, opposing directions masked.
         self.world.prev = self.world.held;
         self.world.held = Buttons::latch(held);
@@ -482,7 +484,7 @@ pub(crate) fn blank_world<'a>(
         looks: parts::power_on(model.typed),
         part_waiting: Default::default(),
         parts_loaded: parts::Loaded::power_on(model.typed),
-        in_set: Default::default(),
+        parts_starved: 0,
         epoch: 0,
         sram: Default::default(),
         bands: Default::default(),

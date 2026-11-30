@@ -17,13 +17,15 @@
 //! that lands half a slot shows its top tile new and its bottom old, as
 //! the cartridge's queue does.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use ldh_ir::{SpriteLook, ast};
-use ldh_tables::{Scalar, Value};
+use ldh_tables::{PARTS_STARVE_TICKS, Scalar, Value};
+use ldh_target::Write;
 
 use crate::memory::World;
 use crate::model::Model;
+use crate::queue::Append;
 use crate::value::Val;
 
 /// Each asset's look, by asset index: its parts' variants, as enum
@@ -93,68 +95,35 @@ fn load(world: &mut World<'_>, sprite: usize) {
     world.parts_loaded.load(sprite, look);
 }
 
-/// The parted sprites a seamless change's stream set carries: those the
-/// new scene holds and the old did not, so their tiles are not yet in
-/// their slots. Until the first of the set is queued every one of their
-/// tiles waits in it, and an assignment retargets them (04 §7 ▸ Sprite
-/// parts); once some of the set has gone, which of them went is the
-/// placement's slot order, which the host does not give (open question
-/// 480), and an assignment queues the part's tiles on top.
-#[derive(Clone, Debug, Default)]
-pub struct InSet {
-    sprites: BTreeSet<usize>,
-    /// The set's whole count, to tell that none of it is queued yet.
-    whole: u32,
-    /// Sprites assigned while their tiles wait in the set: `pending` until
-    /// the set is queued.
-    retargeted: BTreeSet<usize>,
-}
-
-/// A seamless start from `from` to `to`: the sprites whose tiles the new
-/// stream set carries.
+/// A seamless start from `from` to `to`: each parted sprite the new scene
+/// holds and the old did not has its first part, which draws in every slot,
+/// waiting under the look, whether or not a stream set carries anything, as
+/// the cartridge's `PartsSeamless` queues it (04 §7 ▸ Sprite parts,
+/// question 853 (b)).
 pub fn set_started(model: &Model<'_>, world: &mut World<'_>, from: usize, to: usize) {
-    let sprites = (0..model.typed.assets.len())
-        .filter(|&s| !model.typed.assets[s].parts.is_empty())
-        .filter(|&s| holds(model, world, to, s) && !holds(model, world, from, s))
-        .collect::<BTreeSet<_>>();
-    // The cartridge queues the sprite's first part under the look whether
-    // or not a stream set carries the slots (04 §7 ▸ Sprite parts,
-    // question 853 (b)): its tiles left are the part's whole count, so
-    // `pending` reads true until they land. The set's own tiles are the
-    // tileset's, and which of them are the sprite's is the placement's
-    // order (question 480), so the part's is queued here too.
-    for &s in &sprites {
+    for s in 0..model.typed.assets.len() {
         let a = &model.typed.assets[s];
+        if a.parts.is_empty() || !holds(model, world, to, s) || holds(model, world, from, s) {
+            continue;
+        }
         let key = (a.name.clone(), a.parts[0].name.clone());
         let tiles = world.placement.part_tiles.get(&key).copied().unwrap_or(0);
         if tiles > 0 {
             world.part_waiting.insert((s, 0), tiles);
         }
     }
-    world.in_set = InSet {
-        sprites,
-        whole: world.stream_left,
-        retargeted: BTreeSet::new(),
-    };
 }
 
 /// After `sprite.part` was assigned: in a scene that holds the sprite,
-/// the part's tiles wait in the stream, a part already waiting retargeted
-/// rather than queued twice, the stream set's included; behind a scene
-/// start's implicit cut they are written at once, and in any other scene
-/// nothing is queued.
+/// the part's tiles wait in the stream, a part already waiting starting
+/// over rather than queued twice; behind a scene start's implicit cut they
+/// are written at once, and in any other scene nothing is queued.
 pub fn assigned(model: &Model<'_>, world: &mut World<'_>, sprite: usize, part: u16) {
     if world.flushed() {
         load(world, sprite);
         return;
     }
     if !holds(model, world, world.scene_index, sprite) {
-        return;
-    }
-    let set = &mut world.in_set;
-    if world.stream_left > 0 && world.stream_left == set.whole && set.sprites.contains(&sprite) {
-        set.retargeted.insert(sprite);
-        load(world, sprite);
         return;
     }
     let a = &model.typed.assets[sprite];
@@ -261,11 +230,59 @@ pub fn waiting(world: &World<'_>) -> u32 {
     world.part_waiting.values().sum()
 }
 
-/// `sprite.pending`: its parts' tiles have not all landed, in the stream
-/// set when they were retargeted there.
+/// `sprite.pending`: its parts' tiles have not all landed.
 pub fn pending(world: &World<'_>, sprite: usize) -> bool {
     world.part_waiting.keys().any(|&(s, _)| s == sprite)
-        || (world.stream_left > 0 && world.in_set.retargeted.contains(&sprite))
+}
+
+/// Queues `units` part units, the last of the tick's writes: each one entry
+/// charged `part_charge`, which the drain copies from the sprite store (04
+/// §7 ▸ Sprite parts).
+pub(crate) fn queue_units(model: &Model<'_>, world: &mut World<'_>, units: u32, how: Append) {
+    let p = model.profile();
+    let length = ldh_ir::lir::UNIT_BYTES as u16;
+    for k in 0..units {
+        // A unit starts on an even tile, so its 32 bytes lie within a page;
+        // which slots the parts draw in is the placement's.
+        let tile = (2 * k as u16) % (p.vram.tiles & !1);
+        if let Some(address) = p.vram.tile_address(tile) {
+            let w = Write { address, length };
+            world
+                .queue
+                .write_unit(&p.write_budget, w, how, &mut world.screen);
+        }
+    }
+}
+
+/// Phase 6's end, after the stream took `took` tiles: a tick that took none
+/// while a part waits counts one, up to [`PARTS_STARVE_TICKS`].
+pub(crate) fn count_starved(world: &mut World<'_>, took: u32) {
+    world.parts_starved = if took > 0 || world.part_waiting.is_empty() {
+        0
+    } else {
+        PARTS_STARVE_TICKS.min(world.parts_starved + 1)
+    };
+}
+
+/// A tick's start, the cartridge's `PartsDue`: after
+/// [`PARTS_STARVE_TICKS`] ticks in a row queued no unit with a part
+/// waiting, what earlier ticks left queued drains, then one unit drains
+/// alone, so no group is applied in part and no queue grows (04 §7 ▸ Sprite
+/// parts). A tick drained with the display off has no such frame, and the
+/// tick after a `seamless` start, which opens with the map draw, leaves it
+/// to the next.
+pub(crate) fn force(model: &Model<'_>, world: &mut World<'_>) {
+    if world.parts_starved < PARTS_STARVE_TICKS || world.flushed() || world.queue.draw_open() {
+        return;
+    }
+    let b = &model.profile().write_budget;
+    world.queue.drain_between_ticks(b, &mut world.screen);
+    let took = take(model, world, 2);
+    queue_units(model, world, took / 2, Append::default());
+    world.queue.drain_between_ticks(b, &mut world.screen);
+    world.parts_starved = 0;
+    // The drains may have landed what a seamless change was `loading`.
+    crate::change::after_drain(world);
 }
 
 /// Each parted sprite's look as the record traces it.

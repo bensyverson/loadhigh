@@ -192,7 +192,6 @@ fn shared_stream(model: &Model<'_>, from: usize, to: usize) -> u32 {
 pub fn cut(world: &mut World<'_>) {
     world.change = None;
     world.stream_left = 0;
-    world.in_set = Default::default();
 }
 
 /// Phase 6, before the drain: the change moves on a stage, and while it is
@@ -219,6 +218,7 @@ pub fn before_drain(model: &Model<'_>, world: &mut World<'_>) {
         0
     };
     if set == 0 && world.part_waiting.is_empty() {
+        world.parts_starved = 0;
         return;
     }
     let p = model.profile();
@@ -232,14 +232,10 @@ pub fn before_drain(model: &Model<'_>, world: &mut World<'_>) {
     let from_set = room.min(set);
     world.stream_left -= from_set;
     let after = charged + from_set * (u32::from(p.vram.tile_bytes) + b.entry);
-    // A part's stream is queued a unit, its slot's two tiles, in one entry
-    // charged `part_charge`: the cartridge copies the store's unit in the
-    // drain (04 §7 ▸ Sprite parts), so the tick pays to name it, not to
-    // copy it. A tick that writes std.sound's image queues no unit at all:
-    // its own work leaves no room for the scan, and both executors read
-    // the image's marks here, before the tick publishes clears them.
-    let unit_bytes = ldh_ir::lir::UNIT_BYTES as u16;
-    let units = if crate::sound::wrote_image(model, world) {
+    // A tick that strikes or stops a note queues no unit: its own work
+    // leaves no room for the scan, and both executors read the image's
+    // marks here, before the tick's publish clears them.
+    let units = if crate::sound::strikes_or_stops(model, world) {
         0
     } else {
         b.parts_share(after)
@@ -251,6 +247,7 @@ pub fn before_drain(model: &Model<'_>, world: &mut World<'_>) {
     } else {
         crate::parts::take(model, world, 2 * units)
     };
+    crate::parts::count_starved(world, part_tiles);
     let how = Append {
         flushed: world.flushed(),
         ..Append::default()
@@ -267,18 +264,7 @@ pub fn before_drain(model: &Model<'_>, world: &mut World<'_>) {
             world.queue.write(b, w, how, None, &mut world.screen);
         }
     }
-    for k in 0..part_tiles / 2 {
-        // A unit starts on an even tile, so its 32 bytes lie within a page;
-        // which slots the parts draw in is the placement's.
-        let tile = (2 * k as u16) % (p.vram.tiles & !1);
-        if let Some(address) = p.vram.tile_address(tile) {
-            let w = Write {
-                address,
-                length: unit_bytes,
-            };
-            world.queue.write_unit(b, w, how, &mut world.screen);
-        }
-    }
+    crate::parts::queue_units(model, world, part_tiles / 2, how);
 }
 
 /// Phase 6, after the drain: `loading` ends in the drain that lands the

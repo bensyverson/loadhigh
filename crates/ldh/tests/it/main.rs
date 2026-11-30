@@ -1,5 +1,6 @@
 mod anim_freeze;
 mod animtiles_on_both;
+mod app_stream_rom;
 mod asm_corpus;
 mod assets_objects;
 mod assets_palettes;

@@ -1,6 +1,6 @@
 //! Review rv91's probes of commit 5374840b: the fade's traced records at
-//! small N, the stream set's retarget (parts.rs ▸ InSet) across a second
-//! change and after the set has started, and `pending` while retargeted.
+//! small N, a part assigned while a seamless entry's tiles wait, across a
+//! second change and after the set has started, and `pending` meanwhile.
 //! A probe named `rv91_ok_…` held and records what was checked.
 
 use ldh_interp::{Interp, Placement, TraceShape};
@@ -136,20 +136,20 @@ fn into_holder(b_before: &str) -> String {
     )
 }
 
-/// Retargeted into the set, lead is `pending` exactly while the set has
-/// tiles left, and not after the record whose drain takes the last. The
+/// `pending` reads the sprite's own parts alone, not the set's tiles. The
 /// entry queues the first part's 8 beside the set's 20 (Revision 1964;
-/// question 853 (b)), and the assignment retargets it rather than adding
-/// another 8.
+/// question 853 (b)); the assignment starts the part over (Revision 2000),
+/// and lead is `pending` until the part's tiles have landed, with 4 of the
+/// set still to go.
 #[test]
-fn rv91_ok_a_retargeted_sprite_is_pending_until_the_set_is_queued() {
+fn rv91_ok_a_sprite_is_pending_until_its_own_tiles_land() {
     let rs = go(&into_holder(""), 14, holder_placement(20, 0));
     let t = tiles(&rs);
-    let p = pending(&rs);
-    for k in 2..t.len() {
-        assert_eq!(p[k], t[k] > 0, "tick {k}: tiles {t:?} pending {p:?}");
-    }
-    assert!(t.contains(&0) && t[1] == 26, "{t:?}");
+    assert_eq!(t[1..10], [26, 28, 28, 28, 22, 16, 10, 4, 0], "{t:?}");
+    assert_eq!(
+        pending(&rs)[1..10],
+        [true, true, true, true, true, true, true, false, false]
+    );
 }
 
 /// Once some of the set has gone, the hat's tiles go on top (question 480
@@ -167,9 +167,9 @@ fn rv91_ok_an_assignment_after_the_set_starts_queues_on_top() {
 
 /// A second entry into B, after a round trip through A that does not hold
 /// lead: B's new set carries lead again, and the hat assigned in B's first
-/// tick is retargeted again: no 8 on top.
+/// tick starts its count over, never two counts of it.
 #[test]
-fn rv91_ok_a_second_change_into_the_holder_retargets_again() {
+fn rv91_ok_a_second_change_into_the_holder_starts_over_again() {
     let src = format!(
         "game G {{ target: dmg, edition: 1 }}\ntiles ts (empty, wall)\n\
          sprite lead 16x16 (rest) part hat (bare, narrow, wide)\n\
@@ -196,10 +196,11 @@ fn rv91_ok_a_second_change_into_the_holder_retargets_again() {
             )
         });
     assert_eq!(
-        t[second], 26,
-        "the second set and the part, retargeted: {t:?}"
+        t[second..second + 2],
+        [26, 28],
+        "the second set and the part, started over: {t:?}"
     );
-    assert!(t[second..].iter().all(|&n| n <= 26), "{t:?}");
+    assert!(t[second..].iter().all(|&n| n <= 28), "{t:?}");
     assert!(pending(&rs)[second + 1], "{:?} {t:?}", pending(&rs));
     assert!(!pending(&rs)[39]);
     assert_eq!(
