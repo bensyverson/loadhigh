@@ -113,6 +113,7 @@ fn runs_code(m: &Model<'_>, c: &ast::CallableDecl) -> bool {
 /// callee's local slots and a `for` item's must not read as the caller's.
 pub(crate) struct Names {
     single_refs: std::collections::HashMap<u32, usize>,
+    binder_origins: std::collections::HashMap<u32, ldh_ir::ast::Origin>,
     binders: Vec<u32>,
     dead_binders: Vec<u32>,
     item: Option<(u32, usize)>,
@@ -219,6 +220,7 @@ impl Lower<'_> {
     pub(crate) fn mask_names(&mut self) -> Names {
         let names = Names {
             single_refs: std::mem::take(&mut self.single_refs),
+            binder_origins: std::mem::take(&mut self.binder_origins),
             binders: std::mem::take(&mut self.binders),
             dead_binders: std::mem::take(&mut self.dead_binders),
             item: self.item,
@@ -229,6 +231,7 @@ impl Lower<'_> {
 
     pub(crate) fn restore_names(&mut self, names: Names) {
         self.single_refs = names.single_refs;
+        self.binder_origins = names.binder_origins;
         self.binders = names.binders;
         self.dead_binders = names.dead_binders;
         self.item = names.item;

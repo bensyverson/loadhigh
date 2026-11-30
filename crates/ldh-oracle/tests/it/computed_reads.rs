@@ -54,6 +54,50 @@ start S
     );
 }
 
+/// A callee numbers its locals from 0 as its caller does: one lowered in
+/// place or awaited between a local's `let` and its computed index must not
+/// take the local's name (review rvidx F1).
+#[test]
+fn a_call_that_binds_locals_leaves_the_callers_held_local_alone() {
+    must_agree(
+        "computed-after-call",
+        r"game ComputedAfterCall { target: dmg, edition: 1 }
+event Ping
+var n: u8 = 0
+var w: u16 = 0
+proc placed() {
+  let z: u8 = n +% 1
+  emit Ping
+  w +%= z as u16
+}
+task waited() {
+  let z: u8 = n +% 2
+  wait 1
+  w +%= z as u16
+}
+scene S {
+  on Ping { w +%= 100 }
+  every frame {
+    var a: u8[4] = [1, 2, 3, 4]
+    placed()
+    a[n % 4] +%= 5
+    w +%= a[(n +% 1) % 4] as u16 +% a[n % 4] as u16
+  }
+  loop {
+    var b: u8[3] = [7, 8, 9]
+    await waited()
+    b[n % 3] +%= 1
+    w +%= b[(n +% 1) % 3] as u16 +% b[n % 3] as u16
+    n +%= 1
+    yield
+  }
+}
+start S
+",
+        &ticks(10),
+    );
+}
+
 /// Every element type, in a local held in temporaries and in one of its
 /// elements' compounds.
 #[test]
