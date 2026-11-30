@@ -3,8 +3,8 @@
 //! as any `var`, and the save record is a table of its tag, address and
 //! bytes, which ldh-gb's save code walks into and out of a slot of SRAM in
 //! ldh-ir's `.sav` format, the one the interpreter's save memory holds.
-//! The records follow the typed AST's declaration order, the order the
-//! interpreter writes them in (ldh-interp save.rs), then each `saved`
+//! The records follow the typed AST's order of globals, which is by name,
+//! the order the interpreter writes them in (ldh-interp save.rs), then each `saved`
 //! canvas's buffer in the canvases' declaration order (05 ▸ Save/SRAM,
 //! Revision 1626), and the slots the layout ldh-ir's `sav::Layout::of`
 //! gives, under `game { save_slots: N }` or derived from the saved set.
@@ -18,12 +18,12 @@ use crate::code::{Lower, ScriptCode};
 use crate::model::Model;
 use crate::statics::Statics;
 
-/// The `saved` vars, in the typed AST's declaration order.
+/// The `saved` vars, in the typed AST's order, by name.
 fn saved(p: &ast::Program) -> impl Iterator<Item = (usize, &ast::GlobalDecl)> {
     (p.globals.iter().enumerate()).filter(|(_, g)| g.saved && g.mutability == ast::Mutability::Var)
 }
 
-/// Refuses, by name, the first `saved` var in declaration order whose type
+/// Refuses, by name, the first `saved` var in name order whose type
 /// the save record cannot hold, by ldh-ir's one rule (`sav::image_len`,
 /// which the interpreter reads too; review rv165 F2): a union whose
 /// variant holds text, an array of text, an actor reference, a ring, a

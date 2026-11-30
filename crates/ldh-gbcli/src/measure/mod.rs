@@ -144,10 +144,15 @@ pub struct RoutineCost {
     pub bank: u16,
     pub addr: u16,
     pub calls: u64,
-    /// Its own cycles, those of the routines it called left out.
+    /// Its own active cycles, those of the routines it called left out,
+    /// and those it spent halted, as a tick's cost leaves them out.
     pub exclusive_m: u64,
-    /// Its own and its callees', the interrupts in them included.
-    pub inclusive_m: u64,
+    /// Its own and its callees', the interrupts in them included, and a
+    /// wait in HALT too, which the profiler splits out of a routine's own
+    /// cycles only. None for a routine no call enters, whose figure runs
+    /// the whole profile.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub inclusive_m: Option<u64>,
 }
 
 /// The routines that cost the most in tick `tick`, most first.

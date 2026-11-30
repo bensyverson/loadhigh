@@ -729,7 +729,7 @@ catalog! {
     ChoiceTooWide = "D-CHOICE-TOO-WIDE", Never,
         "{form} item {label} is {width} glyphs wide and ends in column {end}; a box row ends at column {last}",
         "shorten the labels, or set the item in a menu, one to a row",
-        [("form", "dialog choice"), ("label", "\"TO LOOK\""), ("width", "7"), ("end", "21"), ("last", "18")];
+        [("form", "dialog choice"), ("label", "\"TO LOOK\""), ("width", "7"), ("end", "21"), ("last", "19")];
     BlitOutsideMap = "D-BLIT-OUTSIDE-MAP", Sometimes,
         "{kind} {name} is {n} tiles {extent}; blitted from {axis} {value} it runs past the {target} tile map's last {axis}, {last}",
         "blit it from {axis} 0 to {max}, so its {n} tiles fit",
@@ -987,7 +987,7 @@ catalog! {
         [("value", "0"), ("most", "255")],
         also "save_slots: {slots} leaves each slot {stride} bytes, fewer than the {need} the saved vars and canvases take",
         [("slots", "4"), ("stride", "2044"), ("need", "2194"), ("most", "3")],
-        also "the saved vars and canvases take {need} bytes; with no save_slots, one slot of the first bank holds {stride}",
+        also "the saved vars and canvases take {need} bytes; with no save_slots, one slot of the save RAM holds {stride}",
         [("need", "8306"), ("stride", "8182"), ("most", "0")];
     CheckerGap = "D-CHECKER-GAP", Never,
         "the checker cannot type this yet: {what}",
@@ -1017,9 +1017,9 @@ catalog! {
         "keep the line {room} glyphs or shorter, or test one row of the wrap",
         [("form", "say"), ("glyphs", "19"), ("room", "18"), ("first", "The woods are"), ("at", "13")];
     ChoiceWidth = "W-CHOICE-WIDTH", Never,
-        "{form} item {label} has a hole, so whether it fits a box row's {room} columns is not known",
+        "{form} item {label} has a hole, so whether it ends by a box row's last column, {last}, is not known",
         "write the label as a literal, or keep it short enough to fit",
-        [("form", "menu"), ("label", "\"BUY {t}\""), ("room", "18")];
+        [("form", "menu"), ("label", "\"BUY {t}\""), ("last", "19")];
     IndexUnchecked = "W-INDEX-UNCHECKED", Never,
         "{array}[{index}]: {index} is a u16, and the ROM does not check it against the {len} entries of {array}",
         "index with {array}.Index ({index} as {array}.Index, interpreter-checked), or a u8 known to be in range",

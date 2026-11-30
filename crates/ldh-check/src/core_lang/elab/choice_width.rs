@@ -1,9 +1,10 @@
 //! D-CHOICE-TOO-WIDE and W-CHOICE-WIDTH (08 Revisions 1955 and 1957): a
 //! menu item or a `dialog`'s choice drawn in the message box from column 1,
-//! which runs past the box's 18 columns, or whose hole leaves its width
-//! unknown. An item takes its cursor's cell and its glyphs; a `dialog`'s
-//! choices share its last row, one blank cell between items (question 495
-//! (a); 04 §7 ▸ Fonts in text). A menu with `at (c, r)` is placed by its
+//! which runs past the box's last column, or whose hole leaves its width
+//! unknown. Such a row has no ▼, so it may take the column a `say`'s ▼
+//! does (issue Rty072). An item takes its cursor's cell and its glyphs; a
+//! `dialog`'s choices share its last row, one blank cell between items
+//! (question 495 (a); 04 §7 ▸ Fonts in text). A menu with `at (c, r)` is placed by its
 //! writer, so its items are not judged, and a `targets` menu's names are
 //! values the checker does not see.
 //!
@@ -16,10 +17,14 @@
 
 use ldh_diag::Code;
 use ldh_ir::ast::{Axis, Expr as Typed, ExprKind as TKind, Menu, MenuOption, MenuSource};
-use ldh_ir::lir::{BOX_ROW_GLYPHS, BOX_TEXT_COL};
+use ldh_ir::lir::{BOX_COLS, BOX_TEXT_COL};
 
 use super::Elab;
 use super::text_bounds::{glyph_width, text_origin};
+
+/// The last column a menu or choice row draws: the box's last, which the
+/// screen shows.
+const LAST_COL: i64 = BOX_COLS as i64 - 1;
 
 impl Elab<'_, '_> {
     /// D-CHOICE-TOO-WIDE or W-CHOICE-WIDTH for each item of `m`, which is
@@ -74,7 +79,6 @@ impl Elab<'_, '_> {
     /// item whose width is unknown is warned of, and the row's later
     /// items' columns are not known. Whether it was refused.
     fn row_widths(&mut self, form: &str, items: &[Typed]) -> bool {
-        let last = BOX_TEXT_COL + i64::from(BOX_ROW_GLYPHS) - 1;
         let mut cursor = BOX_TEXT_COL;
         for item in items {
             let Some(width) = glyph_width(item) else {
@@ -84,8 +88,8 @@ impl Elab<'_, '_> {
                 return false;
             };
             let end = cursor + 1 + i64::from(width) - 1;
-            if end > last {
-                self.refuse_choice_width(form, item, width, end, last);
+            if end > LAST_COL {
+                self.refuse_choice_width(form, item, width, end);
                 return true;
             }
             // The blank cell between this item and the next.
@@ -95,9 +99,9 @@ impl Elab<'_, '_> {
     }
 
     /// D-CHOICE-TOO-WIDE at `item`, whose last glyph is column `end`.
-    fn refuse_choice_width(&mut self, form: &str, item: &Typed, width: u32, end: i64, last: i64) {
+    fn refuse_choice_width(&mut self, form: &str, item: &Typed, width: u32, end: i64) {
         let label = self.label(item);
-        let (width, end, last) = (width.to_string(), end.to_string(), last.to_string());
+        let (width, end, last) = (width.to_string(), end.to_string(), LAST_COL.to_string());
         let d = self.catalog(
             Code::ChoiceTooWide,
             text_origin(item),
@@ -116,11 +120,11 @@ impl Elab<'_, '_> {
     /// unknown.
     fn warn_choice_width(&mut self, form: &str, item: &Typed) {
         let label = self.label(item);
-        let room = BOX_ROW_GLYPHS.to_string();
+        let last = LAST_COL.to_string();
         let d = self.catalog(
             Code::ChoiceWidth,
             text_origin(item),
-            &[("form", form), ("label", &label), ("room", &room)],
+            &[("form", form), ("label", &label), ("last", &last)],
         );
         self.report(d);
     }

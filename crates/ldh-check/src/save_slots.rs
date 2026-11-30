@@ -163,7 +163,7 @@ fn derived(
     )
 }
 
-/// The value bytes of each `saved` var's record, in declaration order.
+/// The value bytes of each `saved` var's record, in name order.
 fn var_lens(typed: &Program) -> Vec<u16> {
     (typed.globals.iter())
         .filter(|g| g.saved && g.mutability == Mutability::Var)

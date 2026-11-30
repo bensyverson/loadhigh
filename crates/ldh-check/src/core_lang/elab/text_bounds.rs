@@ -27,7 +27,7 @@
 use ldh_diag::Code;
 use ldh_ir::ast::{
     Arg as IrArg, Builtin, Call as IrCall, Callee as IrCallee, Expr as Typed, ExprKind as TKind,
-    Glyph, Glyphs, Origin, TemplatePart, Type,
+    FontWidth, Glyph, Glyphs, Origin, TemplatePart, Type,
 };
 use ldh_ir::lir::{BOX_ROW_GLYPHS, BOX_ROW_PX, FIXED_GLYPH_PX};
 use ldh_tables::Scalar;
@@ -160,7 +160,10 @@ impl Elab<'_, '_> {
     }
 
     /// W-TEXT-WRAPS at a literal `t` whose first line wraps in a fixed
-    /// font's box: the line's glyphs, and the first line it wraps to.
+    /// font's box: the line's glyphs, and the first line it wraps to. A
+    /// variable font's box wraps by glyph widths, which the checker has not
+    /// got, so none is given there; a callable's or an actor's is held
+    /// until the scenes that run it are known (callee_rows.rs).
     fn say_wrap(&mut self, t: &Typed, form: &str) {
         let Some(glyphs) = literal_glyphs(t) else {
             return;
@@ -194,7 +197,17 @@ impl Elab<'_, '_> {
                 ("at", &at),
             ],
         );
-        self.report(d);
+        match self.scene_layer.as_ref().map(|s| s.box_font) {
+            Some(Some(FontWidth::Variable)) => {}
+            Some(_) => {
+                self.report(d);
+            }
+            None if self.quiet => {}
+            None => {
+                let held = (text_origin(t), self.label.clone(), d);
+                self.held_wraps.push(held);
+            }
+        }
     }
 }
 

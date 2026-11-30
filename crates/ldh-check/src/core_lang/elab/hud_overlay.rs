@@ -4,7 +4,7 @@
 //! fixed_rows.rs's.
 
 use ldh_diag::Code;
-use ldh_ir::ast::{Edge, Layer, Origin, SceneSetting, Span};
+use ldh_ir::ast::{AssetData, AssetDecl, Edge, FontWidth, Layer, Origin, SceneSetting, Span};
 use ldh_syntax::ast::{HudDecl, HudOverlay};
 use ldh_target::FixedLayer;
 
@@ -23,6 +23,25 @@ pub(crate) struct SceneLayer {
     /// Whether the scene owns pulse two, which an inline tone strikes
     /// (sfx_voice.rs).
     pub owns_pulse2: bool,
+    /// Its message box's font kind, None with no box: what a `say` there
+    /// wraps by (text_bounds.rs).
+    pub box_font: Option<FontWidth>,
+}
+
+/// The width kind of the message box's font in a scene of `settings`:
+/// the clause's, else the game font's, which takes a fixed one. None
+/// with no box.
+pub(crate) fn box_font(settings: &[SceneSetting], assets: &[AssetDecl]) -> Option<FontWidth> {
+    settings.iter().find_map(|s| match *s {
+        SceneSetting::Messages { font, .. } => {
+            let kind = font.and_then(|f| match assets[f.index()].data {
+                AssetData::Font { width } => Some(width),
+                _ => None,
+            });
+            Some(kind.unwrap_or(FontWidth::Fixed))
+        }
+        _ => None,
+    })
 }
 
 /// Why an overlay clause is refused: 08's wordings of D-HUD-OVERLAY.

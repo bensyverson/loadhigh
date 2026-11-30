@@ -30,7 +30,7 @@ pub struct Saves {
     /// save_slots: N }` the save RAM past the header divided by N.
     pub stride: u16,
     /// Each record in the order it takes in a slot: the `saved` vars in
-    /// declaration order, then the `saved` canvases in theirs, each a
+    /// name order, then the `saved` canvases in declaration order, each a
     /// [`VarSeg::Canvas`] (ldh-ir canvas.rs ▸ `save_tag`).
     pub vars: Vec<SavedVar>,
 }

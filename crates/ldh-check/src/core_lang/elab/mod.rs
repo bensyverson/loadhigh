@@ -195,6 +195,10 @@ pub(crate) struct Elab<'a, 's> {
     /// The scene whose script or handlers are being elaborated, which a
     /// text's layer and rows are judged by (hud_overlay.rs).
     pub scene_layer: Option<hud_overlay::SceneLayer>,
+    /// W-TEXT-WRAPS of a callable's or an actor's texts, each with its
+    /// text and item, held until the boxes that run it are known
+    /// (callee_rows.rs).
+    pub held_wraps: Vec<(Origin, String, ldh_diag::Diagnostic)>,
     /// Whether this item's D-NESTING-TOO-DEEP is reported (once per item,
     /// depth_limit.rs).
     pub too_deep_reported: bool,
@@ -297,6 +301,7 @@ impl<'a, 's> Elab<'a, 's> {
             chain_narrowed: false,
             label: String::new(),
             scene_layer: None,
+            held_wraps: Vec::new(),
             too_deep_reported: false,
             shift_place: None,
             arm_partner: None,

@@ -578,7 +578,7 @@ fn a_saved_canvas_larger_than_a_save_slot_is_refused() {
         e,
         ["2:12 D-CANVAS-SIZE saved canvas pad takes 3,072 bytes; a save slot holds 2,044"]
     );
-    // With no count, one slot: the first bank less its header, 8,182.
+    // With no count, one slot: the save RAM less its header, 8,182.
     clean(&format!(
         "{GAME} }}\ncanvas pad 128x96 saved\nscene S {{\n  loop {{ yield }}\n}}\nstart S\n"
     ));

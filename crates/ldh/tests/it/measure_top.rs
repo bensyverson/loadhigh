@@ -204,3 +204,49 @@ fn json_carries_the_same_routines_sorted_by_exclusive_cycles() {
         .collect();
     assert!(m.windows(2).all(|w| w[0] >= w[1]), "{m:?}");
 }
+
+/// The overrun scene's worst tick, its figure and every routine's row.
+fn worst_tick_rows(name: &str) -> Option<(u64, Vec<serde_json::Value>)> {
+    let (out, err, code) = run(name, &["--top", "1000", "--json"])?;
+    assert_eq!(code, Some(0), "{out}{err}");
+    let v: serde_json::Value = serde_json::from_str(out.trim()).unwrap();
+    let worst = v["result"]["scenes"][0]["worst"]["m"].as_u64().unwrap();
+    let rows = v["result"]["top"][0]["routines"]
+        .as_array()
+        .unwrap()
+        .clone();
+    Some((worst, rows))
+}
+
+/// A tick's cost leaves halted cycles out, so each routine's own figure
+/// does too (issue cuQ3Cv): they add up to the tick, and the list stays
+/// sorted by them.
+#[test]
+fn own_figures_add_up_to_the_ticks_cost() {
+    let Some((worst, rows)) = worst_tick_rows("own-sum") else {
+        return;
+    };
+    let own: Vec<u64> = rows
+        .iter()
+        .map(|r| r["exclusive_m"].as_u64().unwrap())
+        .collect();
+    assert_eq!(own.iter().sum::<u64>(), worst, "{rows:?}");
+    assert!(own.windows(2).all(|w| w[0] >= w[1]), "{own:?}");
+}
+
+/// A routine no call enters has no with-callees figure in the JSON either:
+/// the profiler's is the whole run, its halts included.
+#[test]
+fn json_gives_no_inclusive_total_for_a_routine_no_call_enters() {
+    let Some((worst, rows)) = worst_tick_rows("root-json") else {
+        return;
+    };
+    let (roots, called): (Vec<_>, Vec<_>) = rows.iter().partition(|r| r["calls"] == 0);
+    assert!(!roots.is_empty() && !called.is_empty(), "{rows:?}");
+    for r in roots {
+        assert!(r.get("inclusive_m").is_none(), "{r}");
+    }
+    for r in called {
+        assert!(r["inclusive_m"].as_u64().unwrap() <= worst, "{r}");
+    }
+}

@@ -84,6 +84,7 @@ mod lang_spawn_values;
 mod lang_spills;
 mod lang_unions;
 mod menu_disabled;
+mod menu_last_column;
 mod menu_starts;
 mod menu_targets;
 mod seq_settle;

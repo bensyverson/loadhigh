@@ -480,7 +480,7 @@ pub fn checksum(region: &[u8]) -> u16 {
 pub struct Layout {
     pub slots: u8,
     /// Each slot's bytes: with no `save_slots`, its records and the end
-    /// tag; with one, the first bank past the header divided by the count.
+    /// tag; with one, the save RAM past the header divided by the count.
     pub stride: u16,
 }
 

@@ -201,7 +201,8 @@ struct TopRoutine {
     source: Option<Source>,
     calls: u64,
     exclusive_m: u64,
-    inclusive_m: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    inclusive_m: Option<u64>,
 }
 
 /// The breakdown of each overran scene's worst tick, found by running the
@@ -506,11 +507,7 @@ fn routine_rows(out: &mut String, routines: &[TopRoutine]) {
         out.push_str(&format!(
             "    {:>7} {:>7}  {} ({} {})\n",
             thousands(r.exclusive_m),
-            if r.calls == 0 {
-                "–".to_owned()
-            } else {
-                thousands(r.inclusive_m)
-            },
+            r.inclusive_m.map_or("–".to_owned(), thousands),
             what,
             r.calls,
             if r.calls == 1 { "call" } else { "calls" }

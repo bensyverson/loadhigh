@@ -20,16 +20,16 @@ use crate::code::{load_byte, store_byte};
 /// The save routines' assembly.
 pub(crate) const SAVES: &str = include_str!("saves.asm");
 
-/// Where the save routines' section goes: `ROMX, BANK[1]` as written, which
-/// an unbanked build links as its second bank and a banked one has the plan
-/// rewrite to `Unit::Saves`'s bank (`banks::place`). Their data — the
-/// header, the table and the glyph table — stays in ROM0 (`data`), visible
-/// from every bank.
+/// Where the save routines' section goes when they are called from far:
+/// `ROMX, BANK[1]` as written, which the plan rewrites to `Unit::Saves`'s
+/// bank (`banks::place`); otherwise they sit in ROM0 (`embed`). Their
+/// header and table stay in ROM0 (`data`), as a banked build's glyph table
+/// does, visible from every bank.
 const SAVE_SECTION: &str = crate::rom0::BANK1;
 
 /// Where a saving program's code calls a save routine: the routine itself
-/// when the build is not banked (its section is the unbanked second bank,
-/// always mapped), else its ROM0 trampoline, which pages the saves' bank in
+/// where the routines sit in ROM0 (an unbanked build, or a banked one whose
+/// plan had room), else its ROM0 trampoline, which pages the saves' bank in
 /// around the call (`trampolines`).
 fn entry(a: &Asm, routine: &str) -> String {
     if a.bank.saves_far() {

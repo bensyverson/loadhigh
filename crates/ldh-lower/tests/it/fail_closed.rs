@@ -251,7 +251,7 @@ start S
 }
 
 /// `game { save_slots: N }` (rulings ▸ Hundred-ninth round 1): the save
-/// record lays N slots, each the first bank past the header divided by N,
+/// record lays N slots, each the save RAM past the header divided by N,
 /// whatever the saved set.
 #[test]
 fn save_slots_fixes_the_slot_count_and_stride() {

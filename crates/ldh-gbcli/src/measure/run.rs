@@ -159,6 +159,26 @@ pub fn profile_ticks(
     Ok(walk(serve, probe, script, Some(Start::Boot), ticks, top)?.1)
 }
 
+/// The `top` routines of a profile's rows by their own active cycles,
+/// most first: gbcli orders them with their halted cycles counted.
+fn routine_costs(rows: &[RoutineRow], top: u32) -> Vec<RoutineCost> {
+    let mut out: Vec<RoutineCost> = rows
+        .iter()
+        .map(|r| RoutineCost {
+            name: r.name.clone(),
+            bank: r.bank,
+            addr: r.addr,
+            calls: r.calls,
+            exclusive_m: r.exclusive_t.saturating_sub(r.idle_t) / T_PER_M,
+            inclusive_m: (r.calls > 0).then_some(r.inclusive_t / T_PER_M),
+        })
+        .collect();
+    // A stable sort: ties keep gbcli's order.
+    out.sort_by_key(|c| std::cmp::Reverse(c.exclusive_m));
+    out.truncate(top as usize);
+    out
+}
+
 /// [`measure_ticks`], and the profile of each of the ticks `want`, from
 /// `from` when one is given.
 fn walk(
@@ -240,19 +260,7 @@ fn walk(
         if want.contains(&tick) {
             profiles.push(TickProfile {
                 tick,
-                routines: ran
-                    .routines
-                    .iter()
-                    .take(top as usize)
-                    .map(|r| RoutineCost {
-                        name: r.name.clone(),
-                        bank: r.bank,
-                        addr: r.addr,
-                        calls: r.calls,
-                        exclusive_m: r.exclusive_t / T_PER_M,
-                        inclusive_m: r.inclusive_t / T_PER_M,
-                    })
-                    .collect(),
+                routines: routine_costs(&ran.routines, top),
             });
         }
         costs.push(TickCost {

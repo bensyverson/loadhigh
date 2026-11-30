@@ -94,7 +94,7 @@ struct Saved<'m> {
 }
 
 impl Exec<'_, '_> {
-    /// The `saved` vars, in declaration order. Takes the model so the
+    /// The `saved` vars, in the typed AST's order, by name. Takes the model so the
     /// storages it lends outlive the `&mut self` a save images through.
     fn saved_vars_of<'m>(model: &'m crate::model::Model<'m>) -> Vec<Saved<'m>> {
         let typed = model.typed;

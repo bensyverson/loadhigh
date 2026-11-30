@@ -44,7 +44,6 @@ fn rv_check_a_repeat_after_a_multibyte_cell_counts_cells() {
 /// An 18-glyph menu item ends in column 19, which the interpreter draws
 /// whole (the box's window is 20 columns, 0 to 19).
 #[test]
-#[ignore = "red probe (issue Rty072): D-CHOICE-TOO-WIDE refuses column 19, which the window shows"]
 fn rv_check_an_eighteen_glyph_menu_item_is_drawn_whole_so_checks() {
     let src = format!(
         "scene S {{\n  messages rows 4 at row 14\n  await menu [\"{}\"]\n  wait 9\n}}\nstart S\n",

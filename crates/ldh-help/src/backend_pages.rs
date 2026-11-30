@@ -145,10 +145,11 @@ W-TICK-OVERRAN, never an error, and the report then lists that tick's
 costliest routines under the scene (own and with callees, by the
 declaration each came from): the ROM runs again with gbcli's profile on
 for it: that list, where the cycles went after the inliner has folded
-the calls together, is what to read before rewriting anything. A line from
-the runtime rather than your game (runtime start-up shows 0 calls) is not
-your code, and the with-callees column can add up past the tick: read the
-list for where the cycles go, not as a sum. --profile T lists the costliest
+the calls together, is what to read before rewriting anything. Own figures
+count the cycles the CPU ran, as the tick does, and add up to it. With
+callees also counts a wait in HALT inside, and counts a callee again in
+each caller, so it is no sum; a line no call enters (runtime start-up,
+0 calls) has none (no inclusive_m in --json). --profile T lists the costliest
 routines of any tick, in the frame or over it, which is how to read a tick
 that is close to the frame without passing it; --top N sets how many rows
 each list shows (default 8). Choose keys

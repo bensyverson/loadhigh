@@ -224,7 +224,7 @@ fn a_set_past_the_first_bank_is_refused_with_no_slot_count_to_write() {
 
 /// With no `save_slots` the build derives the slot count from the whole
 /// set (ldh-ir `Layout::new`, which both executors lay out), so the set
-/// must fit one slot of the first bank; refused at the game's name, where
+/// must fit one slot of the save RAM; refused at the game's name, where
 /// the count would be written.
 #[test]
 fn no_count_refuses_a_set_that_fits_no_slot() {
@@ -232,7 +232,7 @@ fn no_count_refuses_a_set_that_fits_no_slot() {
                scene S {\n  save(0)\n  wait 1\n}\nstart S\n";
     assert_eq!(
         shown(src),
-        ["1:6 D-SAVE-SLOTS the saved vars and canvases take 8306 bytes; with no save_slots, one slot of the first bank holds 8182 | save fewer or smaller vars or canvases".to_string()]
+        ["1:6 D-SAVE-SLOTS the saved vars and canvases take 8306 bytes; with no save_slots, one slot of the save RAM holds 8182 | save fewer or smaller vars or canvases".to_string()]
     );
 }
 

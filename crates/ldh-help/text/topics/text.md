@@ -29,7 +29,7 @@ stored, so fn greet(n: text) -> text { return "HI {n}" } works.
 Text goes to the fixed layer when the scene has one (hud, messages), else
 the background; say and dialog need a box: messages rows 4 at row 14. A
 box row holds 18 characters (column 19 is the ▼): a 19-character say line
-wraps, so shown of it is false, and W-TEXT-WRAPS names the wrap point. The
+wraps, so shown of it is false; W-TEXT-WRAPS names a fixed font's wrap. The
 fixed layer shows only its declared rows, for text and menu alike
 (D-FIXED-ROW-UNDECLARED), and center draws on the background: on a hud
 overlay row use text ... at (c, r). A top hud 1 overlay 9 puts PAUSE on 9.
@@ -38,9 +38,9 @@ menu gives a Choice: .Pick(index) or .Back (B). Options: at (c, r), wrap,
 axis horizontal (default vertical), disabled [1], start i; wrap is the
 cursor's, past an end, and never wraps a label; one item a row,
 so a 4-row box shows 4. dialog gives the same Choice across the box's last
-row, sharing its 18 columns. An item takes its cursor's cell and up to 17
-glyphs: a wider one, or a dialog row past 18 columns, is D-CHOICE-TOO-WIDE;
-a hole's width is unknown (W-CHOICE-WIDTH). menu targets foes lists records' names above hp 0; .Pick, start and disabled name its indexes.
+row. A menu or choice row has no ▼, so it may end in column 19: an item
+takes its cursor's cell and up to 18 glyphs, and a wider one, or a dialog
+row past column 19, is D-CHOICE-TOO-WIDE; a hole's width is unknown (W-CHOICE-WIDTH). menu targets foes lists records' names above hp 0; .Pick, start and disabled name its indexes.
 
 Fonts: with none in the header, text uses the built-in 8 by 8 font (ASCII
 and its marks); declare a fixed font for your own, or name one for a box:
