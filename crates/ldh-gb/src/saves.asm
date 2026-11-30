@@ -559,8 +559,9 @@ SavTextOut:
 	inc de
 	jr .zero
 .leafdone
-	; wSavWr past the leaf, and the record's zero pad written from its
-	; cursor: SAV_TEXT_RECORD − 1 − 2 × the count, paging across a bank.
+	; wSavWr past the leaf, and the record's cursor past its zero pad:
+	; SAV_TEXT_RECORD − 1 − 2 × the count, paging across a bank. A restore
+	; reads the pad and never writes it (review rv-save F4).
 	ld a, [wSavWr]
 	add 131
 	ld [wSavWr], a
@@ -585,15 +586,9 @@ SavTextOut:
 	ld l, a
 	ld a, [wSavLen + 1]
 	ld h, a                 ; HL = the record's cursor
-.zero2
-	ld a, d
-	or e
-	jr z, .done
-	xor a
-	call SavPut
-	dec de
-	jr .zero2
-.done
+	ld b, d
+	ld c, e
+	call SavSkip
 	ld a, l
 	ld [wSavLen], a
 	ld a, h
@@ -1073,18 +1068,20 @@ SavTakeOff:
 	ret
 
 ; DE = the two bytes at HL, little-endian, HL moving on and the bank
-; paging between them.
+; paging after each, so a word that ends a bank leaves HL at the next
+; bank's first byte (review rv-save F2). A dies.
 SavWord:
 	ld a, [hl+]
 	ld e, a
 	ld a, h
 	cp HIGH($C000)
-	jr nz, .second
-	call SavNextBank
-.second
+	call z, SavNextBank
 	ld a, [hl+]
 	ld d, a
-	ret
+	ld a, h
+	cp HIGH($C000)
+	ret nz
+	jp SavNextBank
 
 ; A written at HL, little-endian, HL moving on and the bank paging at its
 ; end. A dies.
@@ -1112,11 +1109,14 @@ SavGet:
 ENDC
 
 ; BC bytes skipped from HL, the cursor moving and the bank paging at its
-; end. A dies; BC, DE are kept.
+; end. A dies; BC, DE are kept. One crossing at most: a record's value is
+; under a bank, since WRAM holds it; past the bank's end the cursor lands
+; as far into the next one as it went past (review rv-save F3).
 SavSkip:
 	ld a, b
 	or c
 	ret z
+	push de
 	ld a, l
 	add c
 	ld e, a
@@ -1124,14 +1124,14 @@ SavSkip:
 	adc b
 	cp HIGH($C000)
 	jr c, .inside
-	; one crossing at most: a record is under a bank
+	sub HIGH($C000) - HIGH(SAV_SRAM)
+	ld d, a
 	call SavNextBank
-	ld h, HIGH(SAV_SRAM)
-	ld l, e
-	ret
+	ld a, d
 .inside
 	ld h, a
 	ld l, e
+	pop de
 	ret
 
 ; A record's 4-byte head at HL, its tag and bytes: DE = the tag, wSavLen

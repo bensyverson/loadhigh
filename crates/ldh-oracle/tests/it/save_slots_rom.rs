@@ -350,3 +350,102 @@ fn a_saved_text_whose_record_straddles_a_bank_round_trips_on_both() {
         "the restored text saves as it was"
     );
 }
+
+const HEAD_AT_END: &str = r"game HeadAtEnd { target: dmg, edition: 1, sram: 32768, save_slots: 6 }
+var a: u8[2708] saved
+var b: u8 saved
+var got: u8 saved
+scene S {
+  on press a {
+    a[0] = 5
+    b = 77
+    save(1)
+  }
+  on press b {
+    a[0] = 0
+    b = 0
+    if restore(1) { got = 1 } else { got = 2 }
+    save(2)
+  }
+  loop { yield }
+}
+start S
+";
+
+/// Review rv-save F2: six slots of 5,458 bytes, slot 1 at 5,478, so `a`'s
+/// 2,708-byte value ends at 8,190 and `b`'s record head begins there: its
+/// tag is the first bank's last two bytes. SavWord pages only between a
+/// word's two bytes, so after the tag its cursor stands at $C000 with no
+/// bank paged, and SavHead reads the length from WRAM: the ROM's restore
+/// misses a save the interpreter finds. Slot 2 is saved after the restore,
+/// so the two `.sav`s differ when the restores do.
+#[test]
+fn a_record_head_that_ends_a_bank_restores_on_the_rom() {
+    let Some((interp, rom)) = batteries("head-at-end", HEAD_AT_END, WIDE_TEXT_KEYS) else {
+        eprintln!("skipped head at end: no gbcli or RGBDS");
+        return;
+    };
+    let img = Image::from_bytes(interp.clone());
+    let slot2 = img.restore(2).expect("the interpreter saved slot 2");
+    assert_eq!(slot2[1].1, vec![77], "the interpreter restored b");
+    assert_eq!(slot2[2].1, vec![1], "and its restore answered true");
+    assert_eq!(
+        Image::from_bytes(rom.clone()).restore(2),
+        Some(slot2),
+        "the ROM restored slot 1 as the interpreter did"
+    );
+    assert!(interp == rom, "the whole save RAM is the interpreter's");
+}
+
+const SKIP_PAST_BANK: &str = r"game SkipPast { target: dmg, edition: 1, sram: 32768, save_slots: 6 }
+var big: u8[3000] saved
+var b: u8 saved
+var got: u8 saved
+scene S {
+  on press a {
+    big[0] = 5
+    big[2999] = 6
+    b = 77
+    save(4)
+  }
+  on press b {
+    big[0] = 0
+    big[2999] = 0
+    b = 0
+    if restore(4) { got = 1 } else { got = 2 }
+    save(5)
+  }
+  loop { yield }
+}
+start S
+";
+
+/// Review rv-save F3: slot 4 begins at 21,852 with `b`'s record, so `big`'s
+/// 3,000-byte value runs from 21,861 across the third bank's end at 24,576
+/// to 24,861, 285 bytes into the fourth. SavFind walks past each record with SavSkip,
+/// which pages the bank but keeps only the low byte of where it lands
+/// (`ld h, HIGH(SAV_SRAM)`), so a skip that lands 256 bytes or more past a
+/// bank's start reads `b`'s head from the wrong place, and the ROM finds
+/// no save where the interpreter restores one.
+#[test]
+fn a_record_that_ends_far_into_the_next_bank_restores_on_the_rom() {
+    let Some((interp, rom)) = batteries("skip-past-bank", SKIP_PAST_BANK, WIDE_TEXT_KEYS) else {
+        eprintln!("skipped skip past bank: no gbcli or RGBDS");
+        return;
+    };
+    let slot5 = Image::from_bytes(interp.clone())
+        .restore(5)
+        .expect("the interpreter saved slot 5");
+    let lens: Vec<usize> = slot5.iter().map(|r| r.1.len()).collect();
+    assert_eq!(
+        lens,
+        vec![1, 3000, 1],
+        "b, big and got: the records go by name"
+    );
+    assert_eq!(
+        Image::from_bytes(rom.clone()).restore(5),
+        Some(slot5),
+        "the ROM restored slot 4 as the interpreter did"
+    );
+    assert!(interp == rom, "the whole save RAM is the interpreter's");
+}

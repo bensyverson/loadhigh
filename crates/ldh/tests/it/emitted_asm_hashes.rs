@@ -44,6 +44,9 @@
 //! `PARTS_LIMIT`, two `DEF` lines, 52 bytes of text each (04 §7 ▸ Sprite
 //! parts, Revision 1964). No example game has a parted sprite, so the
 //! parts code itself changed no game's hash.
+//! Review rv-save re-froze the five that save (adventure, haiku-rogue,
+//! paint, rogue, rpg): saves.asm's SavWord and SavSkip page correctly at a
+//! save-RAM bank's end, and a restored text's pad is skipped, not written.
 
 use crate::asm_corpus::{example_games, fixture_programs, root};
 
