@@ -279,3 +279,43 @@ fn rv_stream_f4_a_second_part_assigned_while_the_set_waits_queues_it() {
     // 2 landed. B's first tick: the eyes' 14 on top.
     assert_eq!(tiles(&rs)[1..3], [26, 40]);
 }
+
+/// 04 §7 ▸ Sprite parts: in a cut's body the tiles are written at once and
+/// `pending` stays false, as the cartridge does. The interpreter queues
+/// them in the stream, since the body runs after the flushed tick.
+#[test]
+#[ignore = "red probe (issue ): a part assigned in a cut body streams"]
+fn rv_stream_red_a_part_assigned_in_a_cut_body_is_written_at_once() {
+    for cut in ["cut", "cut fade 1"] {
+        let src = format!(
+            "game G {{ target: dmg, edition: 1 }}\n\
+             sprite lead 16x16 (rest) part hat (bare, narrow, wide)\n\
+             actor Singer 16x16 sprite lead {{ }}\n\
+             scene A {{\n  spawn Singer\n  wait 1\n  {cut} {{ lead.hat = .wide }}\n  wait 9\n}}\n\
+             start A\n"
+        );
+        let rs = run(&src, 6);
+        assert_eq!(tiles(&rs), [0; 6], "{cut}");
+        assert!(!pending(&rs).contains(&true), "{cut}");
+    }
+}
+
+/// A faded cut's armed tick lands with the display off but starts with it
+/// on, which is all the cartridge knows then: a due stream takes its frame.
+/// Four stops count to the limit, and tick 5 is the cut's armed tick.
+#[test]
+fn rv_stream_a_faded_cuts_armed_tick_still_takes_a_due_frame() {
+    let src = "game G { target: dmg, edition: 1 }\n\
+         use std.sound\n\
+         sprite lead 16x16 (rest) part hat (bare, narrow, wide)\n\
+         actor Singer 16x16 sprite lead { }\n\
+         var n: u8 = 0\n\
+         scene A {\n  voices all\n  spawn Singer\n  wait 1\n  lead.hat = .wide\n\
+           for i in 0..3 {\n    sound.stop(.pulse1)\n    yield\n  }\n\
+           sound.stop(.pulse1)\n  cut fade 1 { n = 1 }\n  wait 9\n}\n\
+         start A\n";
+    let rs = run(src, 8);
+    // Tick 5: the forced unit, then the tick's own, since nothing holds it.
+    assert_eq!(tiles(&rs)[..6], [0, 8, 8, 8, 8, 4]);
+    assert_eq!(blocked(&rs)[4..6], [0, 1]);
+}

@@ -133,6 +133,14 @@ impl<'a> Exec<'_, 'a> {
     }
 }
 
+/// Whether the tick about to run is a faded cut's armed tick: its drain is
+/// the flush, but it starts with the display on.
+pub(crate) fn arms_in_this_tick(world: &World<'_>) -> bool {
+    world
+        .cut
+        .is_some_and(|c| !c.ran && world.ticks == c.armed())
+}
+
 /// Makes tick `t`'s drain the display-off flush.
 fn flush(world: &mut World<'_>, t: u32) {
     world.flush_through = Some(world.flush_through.map_or(t, |f| f.max(t)));

@@ -268,11 +268,12 @@ pub(crate) fn count_starved(world: &mut World<'_>, took: u32) {
 /// [`PARTS_STARVE_TICKS`] ticks in a row queued no unit with a part
 /// waiting, what earlier ticks left queued drains, then one unit drains
 /// alone, so no group is applied in part and no queue grows (04 §7 ▸ Sprite
-/// parts). A tick drained with the display off has no such frame, and the
-/// tick after a `seamless` start, which opens with the map draw, leaves it
-/// to the next.
+/// parts). A tick that starts with the display off has no such frame (a
+/// faded cut's armed tick starts with it on), and the tick after a
+/// `seamless` start, which opens with the map draw, leaves it to the next.
 pub(crate) fn force(model: &Model<'_>, world: &mut World<'_>) {
-    if world.parts_starved < PARTS_STARVE_TICKS || world.flushed() || world.queue.draw_open() {
+    let off = world.flushed() && !crate::cut::arms_in_this_tick(world);
+    if world.parts_starved < PARTS_STARVE_TICKS || off || world.queue.draw_open() {
         return;
     }
     let b = &model.profile().write_budget;

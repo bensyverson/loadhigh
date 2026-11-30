@@ -321,6 +321,27 @@ fn prerelease_a_seamless_entry_that_starves_lands_the_parts_on_both() {
     assert_eq!(run.tear(), 0);
 }
 
+/// A faded cut's armed tick lands with the display off but starts with it
+/// on: the cartridge takes a due frame there, and so must the interpreter.
+/// Four stops count to the limit, and the next tick is the cut's armed one.
+#[test]
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_due_frame_in_a_faded_cuts_armed_tick_agrees() {
+    let src = format!(
+        "game P {{ target: dmg, edition: 1 }}\n{SOUND}{SPRITE}\
+         scene S {{\n  voices all\n  spawn Singer(pos: (16, 24))\n  \
+         every frame {{ waiting = lead.pending }}\n  wait 2\n  \
+         lead.who = .b\n  lead.hat = .bare\n  \
+         for i in 0..3 {{\n    sound.stop(.pulse1)\n    yield\n  }}\n  \
+         sound.stop(.pulse1)\n  cut fade 1 {{ n = 1 }}\n  \
+         loop {{ yield }}\n}}\nstart S\n"
+    );
+    let Some(run) = agree("starve-armed", &src, 30) else {
+        return skipped();
+    };
+    assert_eq!(run.blocked(), 1, "the armed tick's frame");
+}
+
 /// A program whose scene A shows the Singer, dresses it and strikes twice,
 /// then changes to B by `goto`, with `b` as B's body. Every tick of both
 /// scenes after the dressing stops a note.
