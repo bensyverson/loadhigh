@@ -5,7 +5,8 @@
 //!
 //! The header names MBC5 alone by default, MBC5 with RAM and battery only
 //! for a program that declares `sram:`, and ROM only for `rom: 32k`; Ben's
-//! 512 KB MBC5 boards carry no RAM, so none is assumed. rgbfix, which
+//! 512 KB MBC5 boards carry no RAM, so none is assumed. The title is the
+//! LIR's, at `$0134` to `$0142`, `$0143` (the CGB flag) left zero. rgbfix, which
 //! gbcli's build runs with `-v -p`, writes the logo, the checksums and the
 //! ROM size; gbcli links a header with no MBC as one flat 32 KB when the
 //! split link spills (gbcli's crates/build/src/project.rs).
@@ -44,6 +45,10 @@ pub(crate) fn constants(a: &mut Asm, p: &Program) -> Result<(), EmitError> {
     a.text.push_str(&format!(
         "DEF {CART_TYPE} EQU ${kind:02X}\nDEF CART_RAM EQU ${ram:02X}\n"
     ));
+    // The title as numbers, which no charmap or string syntax reads.
+    let title = p.cartridge.title.bytes().map(|b| format!("${b:02X}"));
+    a.text
+        .push_str(&format!("DEF CART_TITLE EQUS \"{}\"\n", title.join(", ")));
     Ok(())
 }
 

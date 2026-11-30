@@ -147,6 +147,7 @@ const EXAMPLES: &[(&str, &str)] = &[
         include_str!("../text/codes/W-TASK-COPIES-ARG.md"),
     ),
     ("D-SRAM-SIZE", include_str!("../text/codes/D-SRAM-SIZE.md")),
+    ("D-TITLE", include_str!("../text/codes/D-TITLE.md")),
     (
         "D-ROM-LAYOUT",
         include_str!("../text/codes/D-ROM-LAYOUT.md"),

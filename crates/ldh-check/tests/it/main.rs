@@ -437,6 +437,7 @@ mod text_widths;
 mod thirty_ninth_round;
 mod thirty_seventh_round;
 mod tile_handles;
+mod title;
 mod twenty_eighth_round;
 mod twenty_fourth_round;
 mod twenty_ninth_round;

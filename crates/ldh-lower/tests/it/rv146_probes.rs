@@ -1,6 +1,5 @@
 //! Review rv146 of commit 6e199e68 (leaf U88aro): the LIR's cartridge
-//! reads back from its JSON, and a program with neither setting writes
-//! none.
+//! reads back from its JSON, and a program with no `game` writes none.
 
 use ldh_ir::lir::{self, Cartridge, RomLayout};
 
@@ -20,6 +19,7 @@ fn every_cartridge_round_trips_through_json() {
             Cartridge {
                 layout: RomLayout::Mbc5,
                 save_ram: None,
+                title: "G".to_owned().into(),
             },
         ),
         (
@@ -27,13 +27,15 @@ fn every_cartridge_round_trips_through_json() {
             Cartridge {
                 layout: RomLayout::Plain32k,
                 save_ram: None,
+                title: "G".to_owned().into(),
             },
         ),
         (
-            "game G { target: dmg, edition: 1, sram: 32768 }",
+            r#"game G { target: dmg, edition: 1, sram: 32768, title: "Ab \"c\"" }"#,
             Cartridge {
                 layout: RomLayout::Mbc5,
                 save_ram: Some(32768),
+                title: r#"Ab "c""#.to_owned().into(),
             },
         ),
     ] {

@@ -150,6 +150,7 @@ impl<'a> Decls<'a, '_> {
                 self.game_edition_unit(item, name);
                 self.game_rom(item);
                 self.game_sram(item);
+                self.game_title(item);
                 let fields = crate::check_sources::field_names(item);
                 self.names_twice(&fields, &format!("game {name}"));
             }

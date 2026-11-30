@@ -83,6 +83,30 @@ pub struct Game {
     pub save_slots: Option<u8>,
     /// `font:`, the fixed font that replaces the built-in one.
     pub font: Option<AssetId>,
+    /// `title:`, the cartridge header's title as written: printable ASCII
+    /// of at most [`TITLE_MAX`] (D-TITLE); none where unwritten.
+    pub title: Option<String>,
+}
+
+/// The most characters the header's title holds: `$0134` to `$0142`,
+/// `$0143` being the CGB flag.
+pub const TITLE_MAX: usize = 15;
+
+impl Game {
+    /// The title the cartridge header carries: `title:`, else the `game`
+    /// name uppercased and cut at [`TITLE_MAX`] (06 ▸ Banking ▸ The
+    /// header's title). A name is ASCII, as the lexer reads one.
+    pub fn header_title(&self) -> String {
+        match &self.title {
+            Some(title) => title.clone(),
+            None => self
+                .name
+                .chars()
+                .take(TITLE_MAX)
+                .collect::<String>()
+                .to_ascii_uppercase(),
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]

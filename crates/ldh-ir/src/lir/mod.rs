@@ -45,7 +45,7 @@ pub use animtiles::{
 };
 pub use camera::{Camera, Stream, StreamMap};
 pub use canvases::{Canvas, CanvasDraw, CanvasRead};
-pub use cartridge::{Cartridge, RomLayout};
+pub use cartridge::{Cartridge, RomLayout, Title};
 pub use code::{
     Arith, ArrayAt, BlitPicture, Block, BlockId, Compare, Cond, EmitVia, Fading, FixedShow, Op,
     Operand, Ring, TextCol, TextPiece, TextRun,

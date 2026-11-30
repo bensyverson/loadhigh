@@ -182,6 +182,7 @@ ldh help <CODE> shows one code's page:
   D-SAVED-REFERENCE                error    {place}: a saved var cannot hold an actor reference, which always reads none
   D-SAVED-TAG-CLASH                error    saved var {name} has the save tag of {other} at {at} ({tag}), so a restore cannot tell them apart
   D-SAVE-SLOTS                     error    save_slots: {slots} leaves each slot {stride} bytes, fewer than the {need} the saved vars take
+  D-TITLE                          error    title: {value} is {count} characters; the cartridge header holds 15
   D-CHECKER-GAP                    error    the checker cannot type this yet: {what}
   W-INEXACT-LITERAL                warning  {literal} is not exact in {ty}; using {value} ({num}/256); neighbor {neighbor} ({neighbor_num}/256)
   W-SHIFT-SIGNED-DIVIDE            warning  {expr} shifts a signed {ty} and feeds arithmetic; it floors (-1 >> {n} is -1) where {quotient} truncates (0)

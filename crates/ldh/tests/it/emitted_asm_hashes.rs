@@ -61,6 +61,9 @@
 //! temporary for the rest of its block. The rpg line, and part of rogue's,
 //! had already moved before that change, unnoticed because the commit hook
 //! leaves LDH_GBCLI unset.
+//! The header title re-froze it (all 71 changed): a `DEF CART_TITLE` line,
+//! and runtime.asm's header writing it at `$0134`; sixteen built ROMs
+//! differed only there and in their checksums.
 
 use crate::asm_corpus::{example_games, fixture_programs, root};
 

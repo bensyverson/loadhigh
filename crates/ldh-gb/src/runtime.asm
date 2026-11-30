@@ -16,11 +16,14 @@ DEF rIE EQU $FFFF
 DEF RST_JPHL EQU $08
 
 ; The ROM header (06 ▸ Banking): the layout and save RAM ldh-gb's
-; cartridge.rs gives as CART_TYPE and CART_RAM. rgbfix, which gbcli's
-; build runs with -v, writes the logo and both checksums.
+; cartridge.rs gives as CART_TYPE and CART_RAM, and the title's 15 bytes
+; as CART_TITLE. rgbfix, which gbcli's build runs with -v, writes the
+; logo and both checksums.
 SECTION "runtime.asm:@LINE@:header", ROM0[$0100]
 	nop
 	jp Start
+	ds $0134 - @, 0
+	db {CART_TITLE}
 	ds $0147 - @, 0
 	db CART_TYPE    ; cartridge type: ROM only, MBC5, or MBC5+RAM+BATTERY
 	db $00          ; ROM size: 32 KB (rgbfix -p pads to it)

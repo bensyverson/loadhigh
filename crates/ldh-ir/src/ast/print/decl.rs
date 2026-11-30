@@ -29,6 +29,9 @@ impl Printer<'_> {
             if let Some(f) = game.font {
                 settings.push(format!("font: {}", self.asset(f.0 as usize)));
             }
+            if let Some(title) = &game.title {
+                settings.push(format!("title: {}", literal(title)));
+            }
             let text = format!("game {} {{ {} }}", game.name, settings.join(", "));
             self.line(out, 0, &text, Some(&game.origin));
         }
@@ -434,4 +437,18 @@ impl Printer<'_> {
             Trigger::When(e) => format!("when {}", self.write_expr(e)),
         }
     }
+}
+
+/// A `title:` as source writes it: the quote, the backslash and the braces
+/// escaped.
+fn literal(title: &str) -> String {
+    let mut out = String::from("\"");
+    for c in title.chars() {
+        if matches!(c, '"' | '\\' | '{' | '}') {
+            out.push('\\');
+        }
+        out.push(c);
+    }
+    out.push('"');
+    out
 }

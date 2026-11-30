@@ -1,7 +1,7 @@
 //! The manifest `game` into the typed AST (07 ▸ the manifest; 05 ▸ Text
-//! and font): `target:`, `edition:`, `rom:`, `sram:`, `save_slots:` and
-//! `font:`, each as the checker validated it (items.rs: D-UNKNOWN-TARGET,
-//! D-SRAM-SIZE, D-ROM-LAYOUT; save_slots.rs: D-SAVE-SLOTS). A setting no part designs (spike s4's `type_ticks`, gap
+//! and font): `target:`, `edition:`, `rom:`, `sram:`, `save_slots:`,
+//! `font:` and `title:`, each as the checker validated it (items.rs: D-UNKNOWN-TARGET,
+//! D-SRAM-SIZE, D-ROM-LAYOUT, D-TITLE; save_slots.rs: D-SAVE-SLOTS). A setting no part designs (spike s4's `type_ticks`, gap
 //! G33) or a value the typed field cannot hold is a gap.
 //!
 //! A game has one manifest (rulings ▸ Sixty-sixth round 1; 07 ▸ `--target
@@ -66,7 +66,7 @@ pub(super) fn game(
     for f in field_names(item) {
         if !matches!(
             f.text,
-            "target" | "edition" | "rom" | "sram" | "save_slots" | "font"
+            "target" | "edition" | "rom" | "sram" | "save_slots" | "font" | "title"
         ) {
             return Some(format!("a game setting no part designs: {}", f.text));
         }
@@ -116,6 +116,9 @@ pub(super) fn game(
         sram,
         save_slots,
         font,
+        // A value that is no title is D-TITLE (title.rs), so it is left
+        // out here.
+        title: field_value(item, "title").and_then(|v| crate::title::read(v).ok()),
     });
     None
 }

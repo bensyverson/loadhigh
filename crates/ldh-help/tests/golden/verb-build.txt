@@ -14,8 +14,11 @@ single file D/x.ldh gives D/build/x.gb. That build/ folder gets a
 build/.gitignore of * (one already there stays), so the ROM never shows as
 untracked; a folder named with --out is left as it is. A link error names
 an assembly section; each is named for its .ldh line, so the error is
-reported there. LDH_GBCLI names the gbcli binary, else gbcli on PATH. A construct the
-backend does not lower yet is exit 5, named.
+reported there. The cartridge header's title is the game declaration's
+name uppercased, cut at 15, or its title: as written (at most 15
+characters of printable ASCII). LDH_GBCLI names the gbcli binary, else
+gbcli on PATH. A construct the backend does not lower yet is exit 5,
+named.
 
 CLASS
   act: reads the game; writes the ROM, its .sym and its layout map

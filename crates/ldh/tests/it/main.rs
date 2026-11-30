@@ -47,6 +47,7 @@ mod font_missing_glyph;
 mod font_tiles_banked;
 mod fuzz;
 mod haiku_divergences;
+mod header_title;
 mod hram_kernels;
 mod hugedriver;
 mod jumps;

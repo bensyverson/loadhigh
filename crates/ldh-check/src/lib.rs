@@ -143,6 +143,7 @@ mod test_seeds;
 mod text_overflows;
 mod tile_handles;
 mod tiles;
+mod title;
 pub mod ty;
 mod type_size;
 mod typed_index;

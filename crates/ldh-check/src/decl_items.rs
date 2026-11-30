@@ -100,6 +100,24 @@ impl<'a> Decls<'a, '_> {
         );
     }
 
+    /// D-TITLE: manifest `game`'s `title:` is no title the cartridge
+    /// header holds (title.rs). A value the parser stopped inside is its
+    /// syntax error's.
+    pub(crate) fn game_title(&mut self, game: &Item<'a>) {
+        let Some(value) = crate::check_sources::field_value(game, "title") else {
+            return;
+        };
+        if !crate::check_sources::field_closed(game, "title") {
+            return;
+        }
+        let Err(why) = crate::title::read(value) else {
+            return;
+        };
+        let (start, end) = value.range();
+        let at = self.parse.span(start, end);
+        self.push(crate::title::diagnostic(at, value.text().trim(), &why));
+    }
+
     /// D-SRAM-SIZE: manifest `game`'s `sram:` is not a byte count from the
     /// sizes its target's cartridge offers (rulings ▸ Forty-second round 2).
     /// A value the parser stopped inside (`sram: 8 k`, a syntax error at

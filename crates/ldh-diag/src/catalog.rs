@@ -989,6 +989,14 @@ catalog! {
         [("slots", "4"), ("stride", "2044"), ("need", "2194"), ("most", "3")],
         also "the saved vars and canvases take {need} bytes; with no save_slots, one slot of the save RAM holds {stride}",
         [("need", "8306"), ("stride", "8182"), ("most", "0")];
+    Title = "D-TITLE", Never,
+        "title: {value} is {count} characters; the cartridge header holds 15",
+        "write at most 15 printable ASCII characters in quotes, or leave title: out for the game's name",
+        [("value", "\"The Quest Begins\""), ("count", "16")],
+        also "title: {value} holds {held}, which is not printable ASCII",
+        [("value", "\"Café\""), ("held", "é")],
+        also "title: {value} is not a string in quotes",
+        [("value", "QUEST")];
     CheckerGap = "D-CHECKER-GAP", Never,
         "the checker cannot type this yet: {what}",
         "write it another way for now: this is a gap in ldh check, not a rule of the language",

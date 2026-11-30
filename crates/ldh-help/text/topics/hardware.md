@@ -29,6 +29,11 @@ for a hot read, a byte table indexed (row << 4) | col beat (ROWS[row] >> col)
 A budget over its limit fails ldh budget (exit 1), except the cycle bound:
 only ldh measure can show a tick that overran, as the warning W-TICK-OVERRAN.
 
+The cartridge header's title is the game's name uppercased and cut at 15,
+or what title: says, written as written: at most 15 characters of printable
+ASCII (D-TITLE). It names no file and ties no save.
+  game Quest { target: dmg, edition: 1, title: "Quest II" }
+
 The Game Boy's registers are there when you need them. Say so at the top
 of the file, and the build for another target fails there, cleanly:
   use std.hw.gb.reg

@@ -84,6 +84,15 @@ fn saving_says_what_ties_a_save_to_a_build() {
 }
 
 #[test]
+fn the_cartridge_title_is_documented() {
+    for words in [&["hardware"][..], &["build"][..]] {
+        has(words, "title:");
+        has(words, "15");
+        has(words, "name uppercased");
+    }
+}
+
+#[test]
 fn build_names_the_default_rom() {
     has(&["build"], "F/build/F.gb");
     has(&["build"], "D/build/x.gb");

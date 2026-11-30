@@ -78,6 +78,7 @@ fn x_local() -> Vec<Local> {
 fn extras() -> Program {
     let mut p = program();
     p.game = Some(Game {
+        title: None,
         name: "Pong".into(),
         origin: at(),
         target: Target::Dmg,

@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 pub use ldh_target::RomLayout;
 
-use crate::ast::Game;
+use crate::ast::{Game, TITLE_MAX};
 
 /// The cartridge a program builds for (06 ▸ Banking; rulings ▸
 /// Eighty-fourth round 6, Eighty-fifth round 1): the manifest's `rom:`
@@ -18,6 +18,44 @@ pub struct Cartridge {
     /// Save RAM in bytes; None for a cartridge with none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub save_ram: Option<u32>,
+    /// The header's title, [`Game::header_title`]'s; empty for a program
+    /// with no `game`.
+    #[serde(default, skip_serializing_if = "Title::is_empty")]
+    pub title: Title,
+}
+
+/// The header's title bytes, `$0134` on, zeros past the text: printable
+/// ASCII, which D-TITLE holds `title:` to and a name is.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(from = "String", into = "String")]
+pub struct Title([u8; TITLE_MAX]);
+
+impl Title {
+    pub fn bytes(self) -> [u8; TITLE_MAX] {
+        self.0
+    }
+
+    fn is_empty(&self) -> bool {
+        *self == Title::default()
+    }
+}
+
+impl From<String> for Title {
+    /// `text`'s first [`TITLE_MAX`] bytes.
+    fn from(text: String) -> Self {
+        let mut out = [0; TITLE_MAX];
+        for (to, from) in out.iter_mut().zip(text.bytes()) {
+            *to = from;
+        }
+        Title(out)
+    }
+}
+
+impl From<Title> for String {
+    fn from(title: Title) -> Self {
+        let text = title.0.iter().take_while(|&&b| b != 0);
+        text.map(|&b| char::from(b)).collect()
+    }
 }
 
 impl Cartridge {
@@ -27,10 +65,12 @@ impl Cartridge {
         Cartridge {
             layout: game.map(|g| g.rom).unwrap_or_default(),
             save_ram: game.and_then(|g| g.sram),
+            title: game.map(|g| g.header_title().into()).unwrap_or_default(),
         }
     }
 
-    /// MBC5 with no save RAM, what a manifest with neither setting gets.
+    /// MBC5 with no save RAM and no title, what a program with no `game`
+    /// gets.
     pub fn is_default(&self) -> bool {
         *self == Cartridge::default()
     }
