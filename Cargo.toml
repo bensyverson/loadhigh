@@ -69,3 +69,10 @@ unsafe_code = "forbid"
 [workspace.lints.clippy]
 disallowed_methods = "allow"
 disallowed_types = "allow"
+
+# The tests spend their time running the checker, the interpreter and the
+# backend; unoptimized, the warm suite takes over twice its 30 s limit
+# (project/2026-11-30-test-profile.md).
+[profile.dev]
+opt-level = 1
+debug = "line-tables-only"
