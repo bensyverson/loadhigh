@@ -30,6 +30,7 @@ use ldh_ir::ast::{
     FontWidth, Glyph, Glyphs, Origin, TemplatePart, Type,
 };
 use ldh_ir::lir::{BOX_ROW_GLYPHS, BOX_ROW_PX, FIXED_GLYPH_PX};
+pub(super) use ldh_ir::say_boxes::text_origin;
 use ldh_tables::Scalar;
 
 use super::{Elab, Reported, Val};
@@ -261,14 +262,6 @@ fn last_cell() -> (String, String) {
         (Axis::Column.size() - 1).to_string(),
         (Axis::Row.size() - 1).to_string(),
     )
-}
-
-/// Where text `t` is written: the expression a conversion wraps.
-pub(super) fn text_origin(t: &Typed) -> Origin {
-    match &t.kind {
-        TKind::Convert { value, .. } => text_origin(value),
-        _ => t.origin,
-    }
 }
 
 /// The glyphs text `t` shows, when every value of it shows as many: a

@@ -11,3 +11,4 @@ mod scenes;
 mod sharing;
 mod support;
 mod wait_spin;
+mod word_wider_fonts;

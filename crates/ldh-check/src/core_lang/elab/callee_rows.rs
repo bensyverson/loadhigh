@@ -16,29 +16,29 @@
 //! only at run time in a scene with rows is still the interpreter's debug
 //! check `fixed_row_undeclared`, and a std body's draw is std's.
 //! A `say`'s or `dialog`'s own W-TEXT-WRAPS is held until here too (issue
-//! He4afK): it is dropped when every box that runs it has a variable font.
+//! He4afK): it is dropped when only variable fonts' boxes run it
+//! (ldh-ir say_boxes.rs).
 
 use std::collections::{HashMap, HashSet};
 
 use ldh_ir::ast::{
-    self, CallableKind, ExprKind, FontWidth, Layer, Origin, Program, SceneId, Span, StmtKind, Wait,
+    self, CallableKind, ExprKind, Layer, Origin, Program, SceneId, Span, StmtKind, Wait,
     default_text_layer, fixed_layer,
 };
 use ldh_ir::reach::{Reach, expr_children, stmt_roots, visit};
+use ldh_ir::say_boxes::{box_font, variable_only, walk_scene};
 use ldh_ir::spawns::Spawns;
 use ldh_target::FixedLayer;
 
 use super::Elab;
-use super::hud_overlay::{SceneLayer, box_font};
-use super::text_bounds::text_origin;
+use super::hud_overlay::SceneLayer;
 
 /// A draw the walk found: a `text` statement, a `menu` and where its form
-/// is, a `dialog`'s choice, or the text a `say` or `dialog` types.
+/// is, or a `dialog`'s choice.
 enum Draw<'p> {
     Text(&'p ast::TextStmt),
     Menu(&'p ast::Menu, Origin),
     Dialog(&'p ast::Expr),
-    Say(&'p ast::Expr),
 }
 impl Elab<'_, '_> {
     /// D-FIXED-ROW-UNDECLARED, D-CHOICE-TOO-WIDE and W-CHOICE-WIDTH at each
@@ -49,9 +49,6 @@ impl Elab<'_, '_> {
         let spawns = Spawns::new(prog);
         let mut judged: HashSet<(u32, Span)> = HashSet::new();
         let label = std::mem::take(&mut self.label);
-        // The `say` texts a variable font's box runs, and a fixed one's.
-        let mut in_variable: HashSet<(u32, Span)> = HashSet::new();
-        let mut in_fixed: HashSet<(u32, Span)> = HashSet::new();
         let never = |_: &ast::CallableDecl| false;
         // By the layer a scene draws on, all but its name: the walk of the
         // code the scenes with that layer run, and by kind whether it has
@@ -60,7 +57,7 @@ impl Elab<'_, '_> {
         // first did, which refused it there or showed it (rv171's 2000
         // scenes each holding one actor once re-walked its code per scene:
         // leaf `xskPjX`).
-        type Layered = (FixedLayer, Layer, bool, Option<FontWidth>);
+        type Layered = (FixedLayer, Layer, bool);
         let mut layers: Vec<(Layered, Reach<'_, '_>, Vec<bool>)> = Vec::new();
         for (i, s) in prog.scenes.iter().enumerate() {
             let here = SceneLayer {
@@ -70,8 +67,7 @@ impl Elab<'_, '_> {
                 owns_pulse2: super::sfx_voice::owns_pulse2(&s.settings),
                 box_font: box_font(&s.settings, &prog.assets),
             };
-            let kind = here.box_font;
-            let key = (here.layer.clone(), here.default, here.owns_pulse2, kind);
+            let key = (here.layer.clone(), here.default, here.owns_pulse2);
             let at = match layers.iter().position(|(k, ..)| *k == key) {
                 Some(at) => at,
                 None => {
@@ -87,15 +83,6 @@ impl Elab<'_, '_> {
                     return;
                 };
                 for (at, d) in draws_of(st) {
-                    if let Draw::Say(text) = d {
-                        let at = text_origin(text);
-                        match kind {
-                            Some(FontWidth::Variable) => in_variable.insert((at.file.0, at.span)),
-                            Some(FontWidth::Fixed) => in_fixed.insert((at.file.0, at.span)),
-                            None => false,
-                        };
-                        continue;
-                    }
                     if judged.contains(&(at.file.0, at.span)) {
                         continue;
                     }
@@ -108,45 +95,18 @@ impl Elab<'_, '_> {
                             row | self.menu_widths(m)
                         }
                         Draw::Dialog(choice) => self.dialog_choice_widths(choice),
-                        Draw::Say(_) => false,
                     };
                     if refused {
                         judged.insert((at.file.0, at.span));
                     }
                 }
             };
-            reach.walk(&s.script.block, &mut find);
-            for d in s.fields.iter().filter_map(|f| f.default.as_ref()) {
-                reach.walk_expr(d, &mut find);
-            }
-            for h in &s.handlers {
-                reach.walk(&h.body.block, &mut find);
-            }
-            let mut kinds: Vec<_> = spawns
-                .scene(SceneId(i as u32))
-                .iter()
-                .map(|h| h.kind)
-                .collect();
-            kinds.sort();
-            kinds.dedup();
-            for k in kinds {
-                if std::mem::replace(&mut walked[k.index()], true) {
-                    continue;
-                }
-                let k = &prog.kinds[k.index()];
-                reach.walk(&k.script.block, &mut find);
-                for d in k.fields.iter().filter_map(|f| f.decl.default.as_ref()) {
-                    reach.walk_expr(d, &mut find);
-                }
-                for h in &k.handlers {
-                    reach.walk(&h.body.block, &mut find);
-                }
-            }
+            walk_scene(prog, &spawns, SceneId(i as u32), reach, walked, &mut find);
         }
         self.scene_layer = None;
+        let variable = variable_only(prog);
         for (at, item, d) in std::mem::take(&mut self.held_wraps) {
-            let key = (at.file.0, at.span);
-            if in_fixed.contains(&key) || !in_variable.contains(&key) {
+            if !variable.contains(&(at.file.0, at.span)) {
                 self.label = item;
                 self.report(d);
             }
@@ -191,13 +151,10 @@ fn draws_of(s: &ast::Stmt) -> Vec<(Origin, Draw<'_>)> {
     match &s.kind {
         StmtKind::Text(t) => out.push((s.origin, Draw::Text(t))),
         StmtKind::Await(Wait::Menu(m)) => out.push((s.origin, Draw::Menu(m, s.origin))),
-        StmtKind::Await(Wait::Say { text, .. }) => out.push((s.origin, Draw::Say(text))),
-        StmtKind::Await(Wait::Dialog { text, choice }) => {
-            out.push((s.origin, Draw::Say(text)));
-            if let Some(choice) = choice {
-                out.push((s.origin, Draw::Dialog(choice)));
-            }
-        }
+        StmtKind::Await(Wait::Dialog {
+            choice: Some(choice),
+            ..
+        }) => out.push((s.origin, Draw::Dialog(choice))),
         _ => {}
     }
     let mut exprs = stmt_roots(s);
@@ -205,13 +162,10 @@ fn draws_of(s: &ast::Stmt) -> Vec<(Origin, Draw<'_>)> {
         if let ExprKind::Await(w) = &e.kind {
             match w.as_ref() {
                 Wait::Menu(m) => out.push((e.origin, Draw::Menu(m, e.origin))),
-                Wait::Say { text, .. } => out.push((e.origin, Draw::Say(text))),
-                Wait::Dialog { text, choice } => {
-                    out.push((e.origin, Draw::Say(text)));
-                    if let Some(choice) = choice {
-                        out.push((e.origin, Draw::Dialog(choice)));
-                    }
-                }
+                Wait::Dialog {
+                    choice: Some(choice),
+                    ..
+                } => out.push((e.origin, Draw::Dialog(choice))),
                 _ => {}
             }
         }

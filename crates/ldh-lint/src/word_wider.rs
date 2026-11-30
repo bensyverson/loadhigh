@@ -8,7 +8,8 @@
 //! code; once per word that forces a break. A template's text is not
 //! judged (its holes' widths are known only when it runs), and neither is
 //! a `dialog`'s prompt, which 08's row does not name. Every glyph is 8 px
-//! wide: the fixed font's advance, the only one built.
+//! wide, the fixed font's advance, so a text only variable fonts' boxes
+//! run is not judged: the lint has no glyph widths (ldh-ir say_boxes.rs).
 
 use ldh_diag::{Code, Diagnostic};
 use ldh_ir::ast::{Expr, ExprKind, Glyph, Wait};
@@ -76,12 +77,13 @@ pub(crate) fn check(cx: &Ctx<'_>) -> Vec<Diagnostic> {
     for u in walk::units(cx) {
         walk::unit(&u, &mut says);
     }
+    let variable = ldh_ir::say_boxes::variable_only(cx.typed);
     let mut out = Vec::new();
     for e in says.found {
         let ExprKind::Text(glyphs) = &e.kind else {
             continue;
         };
-        if !cx.own(e.origin) {
+        if !cx.own(e.origin) || variable.contains(&(e.origin.file.0, e.origin.span)) {
             continue;
         }
         let chars: Vec<char> = glyphs

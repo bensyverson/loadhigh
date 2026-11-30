@@ -30,6 +30,7 @@ pub mod lir;
 mod ordered;
 pub mod reach;
 pub mod sav;
+pub mod say_boxes;
 pub mod spawns;
 pub mod tile_slots;
 mod trace;

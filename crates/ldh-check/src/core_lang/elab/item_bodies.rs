@@ -262,7 +262,7 @@ impl<'a> Elab<'a, '_> {
                 layer: ldh_ir::ast::fixed_layer(s),
                 default: ldh_ir::ast::default_text_layer(s),
                 owns_pulse2: super::sfx_voice::owns_pulse2(s),
-                box_font: super::hud_overlay::box_font(s, &prog.assets),
+                box_font: ldh_ir::say_boxes::box_font(s, &prog.assets),
             }),
             _ => None,
         };
