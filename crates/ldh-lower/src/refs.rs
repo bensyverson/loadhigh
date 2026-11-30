@@ -190,6 +190,11 @@ impl Lower<'_> {
         let parts = match &e.kind {
             ExprKind::Name(n) => self.name_parts(n, &e.ty, o)?,
             ExprKind::Field { base, field } => self.field_parts(base, *field, o)?,
+            // An array's element is a stored one, as a field is: tested
+            // once, against the generation it holds.
+            ExprKind::Index { base, index } if self.holds_ref_elements(base, index) => {
+                self.ref_element(base, index, o)?
+            }
             _ if crate::calls::user_call(e).is_some() => {
                 let c = crate::calls::user_call(e).expect("a call");
                 match call {

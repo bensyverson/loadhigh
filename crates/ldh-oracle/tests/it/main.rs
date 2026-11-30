@@ -148,6 +148,7 @@ mod raster_s4;
 mod read_blocks;
 mod recycle_refs;
 mod recycle_rom;
+mod ref_arrays;
 mod ref_fields;
 mod rv102_probes;
 mod rv113_fixes;

@@ -14,6 +14,7 @@ use crate::LowerError;
 use crate::array_args::Indexed;
 use crate::code::Lower;
 use crate::composite::array_of;
+use crate::refs::Held as HeldRef;
 
 /// Whether an operand can be `LoadAt`'s destination or `StoreAt`'s
 /// source as it is: its byte moves through `A` alone.
@@ -106,6 +107,14 @@ impl Lower<'_> {
         {
             return self.pool_index(base, index, dst, o);
         }
+        // Not the one scalar `array_of` counts: read as the reference the
+        // element holds.
+        if self.holds_ref_elements(base, index) {
+            let parts = self.ref_element(base, index, o)?;
+            let src = self.held_value(HeldRef::of_leaves(&parts)?, o)?;
+            self.op(o, Op::Copy { dst, src });
+            return Ok(());
+        }
         // Below a field or an index, or into an array of records, unions
         // or arrays: a chain (indexed.rs). So too an owner's, a scene's or
         // a script's array at a computed index, whose place only its
@@ -168,6 +177,31 @@ impl Lower<'_> {
         }
         self.next_temp = mark;
         Ok(())
+    }
+
+    /// Whether `base[index]` is an element of an array of checked references,
+    /// which is two leaves (its address and generation; refs.rs). A
+    /// top-level `let` at a computed index is not read so: no constant names
+    /// an actor, so each element is `none` and the one-leaf `LoadAt` of its
+    /// table is right.
+    pub(crate) fn holds_ref_elements(&self, base: &ast::Expr, index: &ast::Expr) -> bool {
+        let constant_table = matches!(base.kind, ExprKind::Name(Name::Global(g))
+            if !self.statics.vars.contains_key(&g.0))
+            && crate::fold::fold(self.m.p, index).is_none();
+        matches!(&base.ty, ast::Type::Array(elem, _) if self.checked_ref(elem)) && !constant_table
+    }
+
+    /// The leaves of `base[index]`, one of [`Self::holds_ref_elements`],
+    /// found as a record array's element is (indexed.rs).
+    pub(crate) fn ref_element(
+        &mut self,
+        base: &ast::Expr,
+        index: &ast::Expr,
+        o: &Origin,
+    ) -> Result<Vec<Operand>, LowerError> {
+        let (root, mut segs) = crate::indexed::walk(base);
+        segs.push(crate::indexed::Seg::Index(&base.ty, index));
+        self.chain_value(root, &segs, None, o)
     }
 
     /// `place = value` where the place is a `var` array's element at a
