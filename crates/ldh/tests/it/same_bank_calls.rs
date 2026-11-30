@@ -217,7 +217,8 @@ pub(crate) fn placed(
 /// through a trampoline into the bank its section is placed in, some
 /// call is direct for it, and switching it off moves no line.
 #[test]
-fn no_placed_call_goes_through_a_trampoline_into_its_own_bank() {
+#[ignore = "pre-release: builds the music app and two banked games"]
+fn prerelease_no_placed_call_goes_through_a_trampoline_into_its_own_bank() {
     let Some(bin) = gbcli() else {
         eprintln!("skipped: no gbcli (set LDH_GBCLI)");
         return;

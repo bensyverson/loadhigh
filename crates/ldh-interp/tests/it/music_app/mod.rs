@@ -90,7 +90,8 @@ fn placement() -> Placement {
 /// text from `use std.sound` on, and the second scenes.ldh's, so a change to
 /// either file or its block shows here.
 #[test]
-fn the_program_is_05s_block() {
+#[ignore = "pre-release: runs the music app"]
+fn prerelease_the_program_is_05s_block() {
     let design = include_str!("../../../../../project/design/05-kernel-sequencer.md");
     let section = design
         .split("## What it looks like in a program")
@@ -117,7 +118,8 @@ fn the_program_is_05s_block() {
 
 /// `ldh check` gives the program no diagnostic at all.
 #[test]
-fn the_app_checks_clean() {
+#[ignore = "pre-release: runs the music app"]
+fn prerelease_the_app_checks_clean() {
     let files = files();
     let checked = check(&files);
     let all: Vec<String> = checked
@@ -131,7 +133,8 @@ fn the_app_checks_clean() {
 
 /// `ldh test` on the app: every test block passes.
 #[test]
-fn its_test_blocks_pass() {
+#[ignore = "pre-release: runs the music app"]
+fn prerelease_its_test_blocks_pass() {
     let files = files();
     let checked = check(&files);
     let options = TestOptions {
@@ -430,7 +433,8 @@ fn prerelease_a_key_script_walks_all_four_screens_with_no_placement() {
 /// With the host's placement: each change streams its set before the
 /// fade-in, and a part's tiles are pending until they land.
 #[test]
-fn a_key_script_walks_all_four_screens_with_the_hosts_placement() {
+#[ignore = "pre-release: runs the music app"]
+fn prerelease_a_key_script_walks_all_four_screens_with_the_hosts_placement() {
     walk(Some(placement()));
 }
 
@@ -443,7 +447,8 @@ fn a_key_script_walks_all_four_screens_with_the_hosts_placement() {
 /// after Select, where 185 tiles still stream at twelve), and a right then
 /// lands with `pending` false.
 #[test]
-fn choosers_right_waits_for_loading_and_its_look_for_the_stream() {
+#[ignore = "pre-release: runs the music app"]
+fn prerelease_choosers_right_waits_for_loading_and_its_look_for_the_stream() {
     let files = files();
     let checked = check(&files);
     let mut w = Walk::new(&checked, None);
@@ -504,7 +509,8 @@ fn choosers_right_waits_for_loading_and_its_look_for_the_stream() {
 /// yields: while any part is `pending` a tick looks at no cell, and the
 /// cells it owed are drawn once the stream has landed.
 #[test]
-fn a_tick_draws_nothing_while_a_portraits_parts_are_pending() {
+#[ignore = "pre-release: runs the music app"]
+fn prerelease_a_tick_draws_nothing_while_a_portraits_parts_are_pending() {
     let files = files();
     let checked = check(&files);
     let mut w = Walk::new(&checked, Some(placement()));
@@ -585,7 +591,8 @@ fn prerelease_a_row_half_closes_its_mouth_between_notes() {
 /// for them. The ticks from a press to a settled change are the tiles over 4,
 /// plus the fade-out and the map's draw, plus the fade-in.
 #[test]
-fn each_scene_changes_within_its_tileset_stream_and_the_fades() {
+#[ignore = "pre-release: runs the music app"]
+fn prerelease_each_scene_changes_within_its_tileset_stream_and_the_fades() {
     let files = files();
     let checked = check(&files);
     let mut w = Walk::new(&checked, None);
@@ -677,7 +684,8 @@ start S
 ";
 
 #[test]
-fn a_song_saved_before_the_new_scales_keeps_blues() {
+#[ignore = "pre-release: runs the music app"]
+fn prerelease_a_song_saved_before_the_new_scales_keeps_blues() {
     let old = parse_clean("old3.ldh", OLD_SCALE_APP);
     let checked = check(&old);
     let mut old_app = Interp::start(&checked, &RunOptions::default()).expect("the old app runs");
@@ -717,7 +725,8 @@ fn a_song_saved_before_the_new_scales_keeps_blues() {
 /// `ver` is what refuses a song whose record still matches: one written by the
 /// format before this one opens as the default.
 #[test]
-fn a_song_of_an_older_format_byte_opens_as_the_default_song() {
+#[ignore = "pre-release: runs the music app"]
+fn prerelease_a_song_of_an_older_format_byte_opens_as_the_default_song() {
     let older = OLD_SCALE_APP.replace("piece.ver = 2", "piece.ver = 1");
     let battery = battery_of("older.ldh", &older);
     let r = options_record(Some(battery));
@@ -806,7 +815,8 @@ fn battery_of(name: &str, source: &str) -> Vec<u8> {
 }
 
 #[test]
-fn a_save_from_before_the_one_sixteen_pattern_record_opens_as_the_default_song() {
+#[ignore = "pre-release: runs the music app"]
+fn prerelease_a_save_from_before_the_one_sixteen_pattern_record_opens_as_the_default_song() {
     let battery = battery_of("old8.ldh", OLD_SPLIT);
     let files = files();
     let checked = check(&files);
@@ -833,7 +843,8 @@ fn a_save_from_before_the_one_sixteen_pattern_record_opens_as_the_default_song()
 /// A note in pattern 16 of the song in hand must not show up in the old song
 /// opened over it.
 #[test]
-fn an_old_slot_opened_over_a_new_song_keeps_none_of_its_patterns() {
+#[ignore = "pre-release: runs the music app"]
+fn prerelease_an_old_slot_opened_over_a_new_song_keeps_none_of_its_patterns() {
     let battery = battery_of("old8.ldh", OLD_SPLIT);
     let files = files();
     let checked = check(&files);
@@ -882,7 +893,8 @@ fn an_old_slot_opened_over_a_new_song_keeps_none_of_its_patterns() {
 }
 
 #[test]
-fn a_save_from_before_the_version_record_opens_as_the_default_song() {
+#[ignore = "pre-release: runs the music app"]
+fn prerelease_a_save_from_before_the_version_record_opens_as_the_default_song() {
     let old = parse_clean("old.ldh", OLD_APP);
     let checked = check(&old);
     let mut old_app = Interp::start(&checked, &RunOptions::default()).expect("the old app runs");

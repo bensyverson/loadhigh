@@ -152,7 +152,8 @@ fn prerelease_every_example_and_fixtures_kernel_words_are_sound() {
 /// they land across every page boundary up to WRAMX's first byte and past
 /// it.
 #[test]
-fn every_kernels_words_are_sound_wherever_the_state_ends() {
+#[ignore = "pre-release: sweeps every kernel across page boundaries"]
+fn prerelease_every_kernels_words_are_sound_wherever_the_state_ends() {
     let body = |pad: u32, high: u32| {
         format!(
             "game P {{ target: dmg, edition: 1 }}\nvar n: u8 = 7\nvar c: u16 = 9\n\

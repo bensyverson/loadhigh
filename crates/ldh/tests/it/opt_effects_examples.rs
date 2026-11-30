@@ -34,7 +34,8 @@ fn through_every_pass(path: &Path) -> Result<ldh_opt::Checked, String> {
 }
 
 #[test]
-fn no_pass_changes_an_effect_of_any_example() {
+#[ignore = "pre-release: optimizes every example game"]
+fn prerelease_no_pass_changes_an_effect_of_any_example() {
     let mut compared = 0;
     for game in examples() {
         let c = through_every_pass(&game).unwrap_or_else(|e| panic!("{e}"));
