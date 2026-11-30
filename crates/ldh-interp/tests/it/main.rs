@@ -155,6 +155,7 @@ mod rv93_probes;
 mod rv95_probes;
 mod rv97_probes;
 mod rv99_probes;
+mod rv_stream_probes;
 mod sav_image;
 mod sav_slots;
 mod sav_stmt;
