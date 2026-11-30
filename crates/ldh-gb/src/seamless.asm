@@ -151,8 +151,8 @@ SeamTick:
 	ldh [hTickFlags], a
 	jp SeamDraw
 .moves
-IF DEF(PARTS)
-	call PartsDue           ; first, so the moves see what its drains landed (parts.asm)
+IF DEF(STREAM_STARVE)
+	call StreamDue          ; first, so the moves see what its drains landed (starve.asm)
 ENDC
 	ld hl, wSeam + SEAM_DONE
 	ld a, [wSeam + SEAM_STAGE]
@@ -185,6 +185,23 @@ ENDC
 	ld a, [wSeam + SEAM_STAGE]
 	cp ST_LOADING
 	jr nz, .loading
+	; the map draw's group: marked as soon as it has landed, since a tileset
+	; stream may outlast the byte that counts the records published after it
+	ld a, [wSeam + SEAM_MARK]
+	cp 2
+	jr z, .drawn
+	dec a
+	jr nz, .loading         ; unpublished
+	ld a, [wSeam + SEAM_AFTER]
+	ld b, a
+	ldh a, [hDrainCount]
+	cp b
+	jr z, .mark_drawn
+	jr nc, .loading
+.mark_drawn
+	ld a, 2
+	ld [wSeam + SEAM_MARK], a
+.drawn
 IF DEF(TSTREAM)
 	ld a, [wTiles + TS_POS]
 	ld b, a
@@ -192,20 +209,6 @@ IF DEF(TSTREAM)
 	cp b
 	jr nz, .loading         ; tiles still to queue: not landed (tile_scopes.asm)
 ENDC
-	ld a, [wSeam + SEAM_MARK]
-	cp 2
-	jr z, .whole
-	dec a
-	jr nz, .loading         ; unpublished
-	ld a, [wSeam + SEAM_AFTER]
-	ld b, a
-	ldh a, [hDrainCount]
-	cp b
-	jr z, .whole
-	jr nc, .loading
-.whole
-	ld a, 2
-	ld [wSeam + SEAM_MARK], a
 IF DEF(FADE)                    ; no faded change, no fade: SEAM_N is 0
 	ld a, [wSeam + SEAM_N]
 	and a

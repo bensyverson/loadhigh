@@ -26,6 +26,10 @@
 ;   of the visible lane through QAppendEntry, a tile of an animated base
 ;   holding the frame the base shows (TileShown). The change has landed
 ;   only once none is left to queue (seamless.asm ▸ SeamTick).
+; - A tick of the stream that queues no tile counts one (hTilesStarved),
+;   except while the map draw still lands; at STREAM_STARVE the next tick
+;   starts with a frame of its own, in which TilesStep runs on an empty
+;   queue (starve.asm ▸ StreamDue).
 
 DEF TD_SRC EQU 0
 DEF TD_ID EQU 2
@@ -194,6 +198,11 @@ TileAdvance:
 
 IF DEF(TSTREAM)
 
+SECTION "tile_scopes.asm:@LINE@:starved", HRAM
+hTilesStarved:: db      ; ticks of the stream in a row that queued no tile, at most STREAM_STARVE
+
+SECTION "tile_scopes.asm:@LINE@:stream", ROM0
+
 ; A seamless start from wScene into scene C: the new scene's tilesets that
 ; the old one does not hold, listed for the stream. BC kept.
 TilesSeam::
@@ -202,6 +211,7 @@ TilesSeam::
 	ld [wTiles + TS_N], a
 	ld [wTiles + TS_POS], a
 	ld [wTiles + TS_LEFT], a
+	ldh [hTilesStarved], a
 	ld a, [wScene]
 	call SceneSetList
 	ld a, l
@@ -306,6 +316,28 @@ TilesStep::
 	ld a, STREAM_LIMIT       ; the drain's room may hold more, but a
 .limited                     ; note-start tick has room for four (04 §7)
 	ld [wTiles + TS_ROOM], a
+	and a
+	jr nz, .queues
+	; none goes: counted, except while the map draw still lands, which is
+	; `loading`'s progress
+	ld a, [wSeam + SEAM_MARK]
+	cp 2
+	jr z, .starved
+	ldh a, [hDrainCount]
+	ld b, a
+	ld a, [wSeam + SEAM_AFTER]
+	cp b
+	ret c                   ; the draw's records still wait
+.starved
+	ldh a, [hTilesStarved]
+	cp STREAM_STARVE
+	ret nc
+	inc a
+	ldh [hTilesStarved], a
+	ret
+.queues
+	xor a
+	ldh [hTilesStarved], a
 .tile
 	ld a, [wTiles + TS_ROOM]
 	and a

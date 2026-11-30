@@ -80,6 +80,7 @@ mod shadows;
 mod slots;
 mod sound;
 mod sprites;
+mod starve;
 mod stream;
 mod switches;
 mod targets;
@@ -366,6 +367,7 @@ fn emit_from(
     points::constants(&mut a, p);
     saves::constants(&mut a, p)?;
     parts::constants(&mut a, p)?;
+    starve::constants(&mut a, p);
     if raster::any(p) {
         // Its macro, which runtime.asm's VBlank expands.
         embed(&mut a, raster::STAGE);
@@ -430,6 +432,7 @@ fn emit_from(
     cuts::layers(&mut a, p, &file);
     seamless::layer(&mut a, p, &file)?;
     tile_scopes::embed(&mut a, p);
+    starve::embed(&mut a, p);
     if shadows::any(p) {
         embed(&mut a, shadows::SHADOWS);
     }

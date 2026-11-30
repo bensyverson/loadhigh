@@ -20,7 +20,7 @@
 use std::collections::BTreeMap;
 
 use ldh_ir::{SpriteLook, ast};
-use ldh_tables::{PARTS_STARVE_TICKS, Scalar, Value};
+use ldh_tables::{Scalar, Value};
 use ldh_target::Write;
 
 use crate::memory::World;
@@ -252,38 +252,6 @@ pub(crate) fn queue_units(model: &Model<'_>, world: &mut World<'_>, units: u32, 
                 .write_unit(&p.write_budget, w, how, &mut world.screen);
         }
     }
-}
-
-/// Phase 6's end, after the stream took `took` tiles: a tick that took none
-/// while a part waits counts one, up to [`PARTS_STARVE_TICKS`].
-pub(crate) fn count_starved(world: &mut World<'_>, took: u32) {
-    world.parts_starved = if took > 0 || world.part_waiting.is_empty() {
-        0
-    } else {
-        PARTS_STARVE_TICKS.min(world.parts_starved + 1)
-    };
-}
-
-/// A tick's start, the cartridge's `PartsDue`: after
-/// [`PARTS_STARVE_TICKS`] ticks in a row queued no unit with a part
-/// waiting, what earlier ticks left queued drains, then one unit drains
-/// alone, so no group is applied in part and no queue grows (04 §7 ▸ Sprite
-/// parts). A tick that starts with the display off has no such frame (a
-/// faded cut's armed tick starts with it on), and the tick after a
-/// `seamless` start, which opens with the map draw, leaves it to the next.
-pub(crate) fn force(model: &Model<'_>, world: &mut World<'_>) {
-    let off = world.flushed() && !crate::cut::arms_in_this_tick(world);
-    if world.parts_starved < PARTS_STARVE_TICKS || off || world.queue.draw_open() {
-        return;
-    }
-    let b = &model.profile().write_budget;
-    world.queue.drain_between_ticks(b, &mut world.screen);
-    let took = take(model, world, 2);
-    queue_units(model, world, took / 2, Append::default());
-    world.queue.drain_between_ticks(b, &mut world.screen);
-    world.parts_starved = 0;
-    // The drains may have landed what a seamless change was `loading`.
-    crate::change::after_drain(world);
 }
 
 /// Each parted sprite's look as the record traces it.

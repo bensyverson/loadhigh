@@ -174,6 +174,7 @@ mod sprite_cycle_world;
 mod start_defaults;
 mod std_start_order;
 mod stored_text;
+mod stream_starve;
 mod stream_view;
 mod streamer;
 mod streamer_axes;

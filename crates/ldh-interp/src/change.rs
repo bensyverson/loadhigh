@@ -1,9 +1,10 @@
 //! A `seamless` scene change while it runs (04 §7 ▸ Tile data under
 //! `seamless`, and the seamless fade): `goto X seamless fade N`'s N
 //! fade-out ticks, in which the old scene's other trails run on; the new
-//! scene's ticks while it is `loading`, in which the stream set's tiles
-//! take the room each tick's other writes leave, last in phase 6; and N
-//! fade-in ticks. Until it is whole another `goto` changes nothing.
+//! scene's ticks while it is `loading`, in which, from the second, the
+//! stream set's tiles take the room each tick's other writes leave, last in
+//! phase 6, and a set that gets none takes a frame of its own (starve.rs);
+//! and N fade-in ticks. Until it is whole another `goto` changes nothing.
 //!
 //! The stream set is the compiler's (06 ▸ Streaming in the trace): one
 //! function, ldh-ir's tile slots, which the ROM's loads read too, gives a
@@ -171,6 +172,7 @@ pub fn started(model: &Model<'_>, world: &mut World<'_>, from: usize, to: usize)
         .get(&key)
         .copied()
         .unwrap_or_else(|| shared_stream(model, from, to));
+    world.starved.tiles = 0;
     crate::parts::set_started(model, world, from, to);
     if world.change.is_none_or(|c| !c.blocks()) {
         world.change = Some(Change {
@@ -212,25 +214,35 @@ pub fn before_drain(model: &Model<'_>, world: &mut World<'_>) {
         };
         world.change = stage.map(|stage| Change { stage, ..c });
     }
-    let set = if !changing && world.change.is_some_and(|c| c.loading()) {
+    // The new scene's first tick opens with the map draw and streams none of
+    // the set, as the cartridge's `TilesStep`.
+    let first = changing || world.queue.draw_open();
+    let set = if !first && world.change.is_some_and(|c| c.loading()) {
         world.stream_left
     } else {
         0
     };
     if set == 0 && world.part_waiting.is_empty() {
-        world.parts_starved = 0;
+        world.starved.parts = 0;
         return;
     }
     let p = model.profile();
     let b = &p.write_budget;
     let charged = world.queue.charged() + b.group_header;
-    let room = b.tiles_share(p.vram.tile_bytes, charged);
     // The stream set's tiles, then the parts' (slot order is the
     // placement's). The set's share is capped so a tick that also starts
     // notes fits its frame; the parts then take the room the drain leaves
     // after the set's entries, as the cartridge's PartsStep computes it.
-    let from_set = room.min(set);
-    world.stream_left -= from_set;
+    let from_set = if set > 0 {
+        take(model, world, charged)
+    } else {
+        0
+    };
+    // A tick whose room the map draw still fills is not starved: `loading`
+    // goes on landing.
+    if set > 0 && (from_set > 0 || !world.queue.drawing()) {
+        crate::starve::count(&mut world.starved.tiles, from_set, true);
+    }
     let after = charged + from_set * (u32::from(p.vram.tile_bytes) + b.entry);
     // A tick that strikes or stops a note queues no unit: its own work
     // leaves no room for the scan, and both executors read the image's
@@ -247,12 +259,32 @@ pub fn before_drain(model: &Model<'_>, world: &mut World<'_>) {
     } else {
         crate::parts::take(model, world, 2 * units)
     };
-    crate::parts::count_starved(world, part_tiles);
+    let waiting = !world.part_waiting.is_empty();
+    crate::starve::count(&mut world.starved.parts, part_tiles, waiting);
     let how = Append {
         flushed: world.flushed(),
         ..Append::default()
     };
-    for k in 0..from_set {
+    queue_tiles(model, world, from_set, how);
+    crate::parts::queue_units(model, world, part_tiles / 2, how);
+}
+
+/// Takes from the stream set what a tick charged `charged` has room for
+/// (04 §7 ▸ Tile data under `seamless`), and gives how many.
+pub(crate) fn take(model: &Model<'_>, world: &mut World<'_>, charged: u32) -> u32 {
+    let p = model.profile();
+    let n = p
+        .write_budget
+        .tiles_share(p.vram.tile_bytes, charged)
+        .min(world.stream_left);
+    world.stream_left -= n;
+    n
+}
+
+/// Queues `n` of the set's tiles, a tile's entry each.
+pub(crate) fn queue_tiles(model: &Model<'_>, world: &mut World<'_>, n: u32, how: Append) {
+    let p = model.profile();
+    for k in 0..n {
         // Which slots the set holds is the placement's; every slot's data
         // is a whole tile within a page, so any one is shaped alike.
         let slot = (k as u16) % p.vram.tiles;
@@ -261,10 +293,11 @@ pub fn before_drain(model: &Model<'_>, world: &mut World<'_>) {
                 address,
                 length: p.vram.tile_bytes,
             };
-            world.queue.write(b, w, how, None, &mut world.screen);
+            world
+                .queue
+                .write(&p.write_budget, w, how, None, &mut world.screen);
         }
     }
-    crate::parts::queue_units(model, world, part_tiles / 2, how);
 }
 
 /// Phase 6, after the drain: `loading` ends in the drain that lands the

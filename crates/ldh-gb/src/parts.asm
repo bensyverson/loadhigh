@@ -38,11 +38,12 @@
 ;   free tick has left over), and none in a tick that strikes or stops a
 ;   note: that tick's own work leaves no room.
 ; - A tick that queues none while a part waits counts one (hPartsStarved).
-;   At PARTS_STARVE in a row the next tick starts with a frame of its own
-;   (PartsDue): what earlier ticks left queued drains, then one unit is
-;   queued alone and drained, each drain one a VBlank runs on request, as
-;   a full queue's. Nothing else is in that drain, so no group is applied
-;   in part and the queue does not grow (Revision 2000).
+;   At STREAM_STARVE in a row the next tick starts with a frame of its own
+;   (starve.asm ▸ StreamDue, which the tileset stream shares): what
+;   earlier ticks left queued drains, then one unit is queued and drained,
+;   each drain one a VBlank runs on request, as a full queue's. Only the
+;   streams' shares are in that drain, so no group is applied in part and
+;   the queue does not grow (Revision 2000).
 ; - A cut's scene start (PartsCut) drops every waiting tile and marks
 ;   every sprite to be loaded whole; a seamless one (PartsSeamless) drops
 ;   the tiles of sprites the new scene does not hold, and queues every
@@ -87,7 +88,7 @@ MACRO ADD_HL_A
 ENDM
 
 SECTION "parts.asm:@LINE@:starved", HRAM
-hPartsStarved:: db      ; ticks in a row that queued no unit while one waited, at most PARTS_STARVE
+hPartsStarved:: db      ; ticks in a row that queued no unit while one waited, at most STREAM_STARVE
 
 IF DEF(PARTS_BANKED)
 SECTION "parts.asm:@LINE@:unit bank", HRAM
@@ -353,7 +354,7 @@ ENDC
 	jr nc, PartsStream      ; the charges leave a unit's room
 .starved
 	ldh a, [hPartsStarved]
-	cp PARTS_STARVE
+	cp STREAM_STARVE
 	ret nc
 	inc a
 .count
@@ -433,43 +434,6 @@ PartsStream:
 .waits
 	call PartsWaits
 	jr .out
-
-; A tick's start, after QTickBegin (runtime.asm; with a seamless change,
-; SeamTick's moves, so the tick whose group opens with the map draw leaves
-; it to the next): the interpreter's parts::force. After PARTS_STARVE ticks
-; in a row queued no unit, and with the display on: what earlier ticks left
-; queued drains, then one unit is queued alone and drained before the tick
-; runs. Every register dies.
-PartsDue::
-	ldh a, [hPartsStarved]
-	cp PARTS_STARVE
-	ret c
-	ldh a, [hTickOff]
-	and a
-	ret nz
-	call PartsDrain
-	call PartsStream
-	; its records join the published ones, which the drain has emptied, as
-	; FlushPending moves them; no VBlank takes a frame. The backlog and the
-	; charge hold the header's and the unit's, each high byte 0.
-	ldh a, [hPendingCount]
-	ldh [hDrainCount], a
-	ldh a, [hPendingCharge]
-	ldh [hBacklog], a
-	xor a
-	ldh [hPendingCount], a
-	ldh [hPendingCharge], a
-	ldh [hHdrDone], a
-	; and its drain
-
-; Waits while a record is queued: each VBlank asked runs one budgeted
-; drain and counts it (QBlock; `display.blocked`).
-PartsDrain:
-	ldh a, [hDrainCount]
-	and a
-	ret z
-	call QBlock
-	jr PartsDrain
 
 ; Unit PT_K ÷ 2 of the part being streamed, queued: pair PT_K ÷ 2 of the
 ; slots that hold the part, under the look now, as a record the drain

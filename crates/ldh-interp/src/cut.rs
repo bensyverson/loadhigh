@@ -170,7 +170,10 @@ fn between_cut<'a>(model: &Model<'a>, world: &mut World<'a>) -> R<()> {
         flush(world, now);
     }
     if !cut.ran && now == cut.armed() + 1 {
-        run_body(model, world, cut)?;
+        world.in_cut_body = true;
+        let ran = run_body(model, world, cut);
+        world.in_cut_body = false;
+        ran?;
     }
     Ok(())
 }

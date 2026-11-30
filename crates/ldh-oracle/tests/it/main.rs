@@ -310,6 +310,7 @@ mod text_waits;
 mod tile_art;
 mod tile_blocks;
 mod tile_scopes;
+mod tile_starve_rom;
 mod union_pages;
 mod voices;
 mod wait_walks;

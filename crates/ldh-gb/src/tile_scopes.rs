@@ -23,6 +23,11 @@ pub(crate) fn any(p: &Program) -> bool {
     of(p).is_some()
 }
 
+/// Whether a seamless change streams the scoped tilesets.
+pub(crate) fn streams(p: &Program) -> bool {
+    any(p) && crate::seamless::any(p)
+}
+
 /// The constants tile_scopes.asm reads, before the hardware layer.
 pub(crate) fn constants(a: &mut Asm, p: &Program) -> Result<(), EmitError> {
     if !any(p) {
@@ -32,7 +37,7 @@ pub(crate) fn constants(a: &mut Asm, p: &Program) -> Result<(), EmitError> {
         return Err(EmitError::Lir("scoped tilesets with no `wTiles`".into()));
     }
     a.op("DEF TSCOPES EQU 1");
-    if crate::seamless::any(p) {
+    if streams(p) {
         a.op("DEF TSTREAM EQU 1");
     }
     if a.bank.banked() {

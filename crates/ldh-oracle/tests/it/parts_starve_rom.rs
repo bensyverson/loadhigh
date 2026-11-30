@@ -13,6 +13,7 @@ use ldh_oracle::compare;
 use ldh_oracle::gbcli::{Plan, Serve, Symbols, read_memory, run_rom_observed};
 
 use crate::built_roms::build;
+use crate::rv114_probes::{must_agree, ticks};
 use crate::rv168_probes::shot;
 use crate::sprite_parts_rom::{hat, lead};
 use crate::support::{gbcli, workdir};
@@ -340,6 +341,51 @@ fn prerelease_a_due_frame_in_a_faded_cuts_armed_tick_agrees() {
         return skipped();
     };
     assert_eq!(run.blocked(), 1, "the armed tick's frame");
+}
+
+/// A part assigned in a cut's body is written at once on both, whether
+/// what an earlier tick assigned has landed or still waits.
+#[test]
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_part_assigned_in_a_cut_body_agrees() {
+    for (name, wait, cut) in [
+        ("cutbody", 3, "cut"),
+        ("cutbody-fade", 3, "cut fade 1"),
+        ("cutbody-waiting", 0, "cut"),
+    ] {
+        let wait = if wait > 0 {
+            format!("  wait {wait}\n")
+        } else {
+            String::new()
+        };
+        let src = format!(
+            "game P {{ target: dmg, edition: 1 }}\n{SPRITE}\
+             scene S {{\n  spawn Singer(pos: (16, 24))\n  \
+             every frame {{ waiting = lead.pending }}\n  wait 2\n  \
+             lead.who = .b\n  lead.hat = .bare\n{wait}  \
+             {cut} {{ lead.hat = .cap }}\n  loop {{ yield }}\n}}\nstart S\n"
+        );
+        if agree(name, &src, 30).is_none() {
+            return skipped();
+        }
+    }
+}
+
+/// A cut's body that queues more than the ring holds lands it all with the
+/// display off on both: no drain is counted.
+#[test]
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_cut_body_that_overfills_the_queue_agrees() {
+    let rows = vec![".".repeat(20); 18].join("\n");
+    let src = format!(
+        "game P {{ target: dmg, edition: 1 }}\ntiles ts (empty, wall)\n\
+         map m cell 8 ram legend {{ '.': empty }} \"\"\"\n{rows}\n\"\"\"\n\
+         var n: u8 = 0\n\
+         scene S {{\n  map m\n  wait 2\n  \
+         cut {{\n    for r in 0..18 {{\n      for c in 0..20 {{ settile(m, c, r, ts.wall) }}\n    }}\n  }}\n  \
+         n = 1\n  loop {{ yield }}\n}}\nstart S\n"
+    );
+    must_agree("cutbody-overfill", &src, &ticks(20));
 }
 
 /// A program whose scene A shows the Singer, dresses it and strikes twice,

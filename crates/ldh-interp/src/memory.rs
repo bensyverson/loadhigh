@@ -213,6 +213,9 @@ pub struct World<'a> {
     /// The last tick whose drain is a scene start's display-off flush:
     /// the `goto`'s tick and the new scene's first (04 §7 ▸ Scene start).
     pub flush_through: Option<u32>,
+    /// A cut's body is running, between ticks, with the display off
+    /// (cut.rs).
+    pub in_cut_body: bool,
     /// The `cut` that has issued and not yet ended (cut.rs).
     pub cut: Option<crate::cut::Cutting<'a>>,
     /// The ticks, from the first to before the second, in which every
@@ -255,9 +258,8 @@ pub struct World<'a> {
     pub part_waiting: std::collections::BTreeMap<(usize, u16), u32>,
     /// Each asset's slots as video memory holds them (parts.rs ▸ Loaded).
     pub parts_loaded: crate::parts::Loaded,
-    /// The ticks in a row that queued no part unit while one waited, the
-    /// cartridge's `hPartsStarved` (parts.rs ▸ force). Never traced.
-    pub parts_starved: u8,
+    /// How long each stream has queued nothing (starve.rs). Never traced.
+    pub starved: crate::starve::Starved,
     /// Scene starts since power-on, a power cycle's included (lifecycle.rs
     /// ▸ start_scene): a reference made under another epoch names an actor
     /// that ended with its scene, so it reads `none`. Never traced.
@@ -393,11 +395,11 @@ impl<'a> World<'a> {
         }
     }
 
-    /// Whether this tick's drain is a display-off flush, unbudgeted: tick
-    /// 0, a `goto`'s tick and its new scene's first, a cut's armed tick
-    /// (04 §7 ▸ Scene start; cut.rs).
+    /// Whether what is written now lands by a display-off flush,
+    /// unbudgeted: in tick 0, a `goto`'s tick and its new scene's first, a
+    /// cut's armed tick and a cut's body (04 §7 ▸ Scene start; cut.rs).
     pub fn flushed(&self) -> bool {
-        self.flush_through.is_some_and(|t| self.ticks <= t)
+        self.in_cut_body || self.flush_through.is_some_and(|t| self.ticks <= t)
     }
 
     /// Whether trail `label` of `owner` is frozen now: a suspension is in

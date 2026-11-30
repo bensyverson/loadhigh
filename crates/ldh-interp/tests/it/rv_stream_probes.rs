@@ -1,7 +1,7 @@
 //! The paced part stream always makes progress (04 §7 ▸ Sprite parts,
 //! Revision 2000; review rv-stream, issue Sioh0s). A tick queues no unit
 //! when it strikes or stops a note, or when its other writes leave no room
-//! under B for one. After `PARTS_STARVE_TICKS` (4) such ticks in a row with
+//! under B for one. After `STREAM_STARVE_TICKS` (4) such ticks in a row with
 //! a part waiting, the next tick starts with a frame of its own: what
 //! earlier ticks left queued drains, then one unit drains alone. Each such
 //! drain counts in `display.blocked`. The ROM's twin of these shapes is
@@ -281,23 +281,62 @@ fn rv_stream_f4_a_second_part_assigned_while_the_set_waits_queues_it() {
 }
 
 /// 04 §7 ▸ Sprite parts: in a cut's body the tiles are written at once and
-/// `pending` stays false, as the cartridge does. The interpreter queues
-/// them in the stream, since the body runs after the flushed tick.
+/// `pending` stays false, as the cartridge does (issue cUh6sA).
 #[test]
-#[ignore = "red probe (issue cUh6sA): a part assigned in a cut body streams"]
-fn rv_stream_red_a_part_assigned_in_a_cut_body_is_written_at_once() {
+fn rv_stream_a_part_assigned_in_a_cut_body_is_written_at_once() {
     for cut in ["cut", "cut fade 1"] {
-        let src = format!(
-            "game G {{ target: dmg, edition: 1 }}\n\
-             sprite lead 16x16 (rest) part hat (bare, narrow, wide)\n\
-             actor Singer 16x16 sprite lead {{ }}\n\
-             scene A {{\n  spawn Singer\n  wait 1\n  {cut} {{ lead.hat = .wide }}\n  wait 9\n}}\n\
-             start A\n"
-        );
-        let rs = run(&src, 6);
-        assert_eq!(tiles(&rs), [0; 6], "{cut}");
-        assert!(!pending(&rs).contains(&true), "{cut}");
+        for body in ["lead.hat = .wide", "dress()"] {
+            let src = format!(
+                "game G {{ target: dmg, edition: 1 }}\n\
+                 sprite lead 16x16 (rest) part hat (bare, narrow, wide)\n\
+                 actor Singer 16x16 sprite lead {{ }}\n\
+                 proc dress() {{ lead.hat = .wide }}\n\
+                 scene A {{\n  spawn Singer\n  wait 1\n  {cut} {{ {body} }}\n  wait 9\n}}\n\
+                 start A\n"
+            );
+            let rs = run(&src, 6);
+            assert_eq!(tiles(&rs), [0; 6], "{cut} {body}");
+            assert!(!pending(&rs).contains(&true), "{cut} {body}");
+        }
     }
+}
+
+/// What an earlier tick left waiting goes on waiting through a body that
+/// assigns another part: the cartridge keeps the count.
+#[test]
+fn rv_stream_a_cut_bodys_assignment_keeps_what_already_waited() {
+    let src = "game G { target: dmg, edition: 1 }\n\
+         sprite lead 16x16 (rest) part hat (bare, narrow, wide) part eyes from \"eyes.png\" (plain, shades)\n\
+         actor Singer 16x16 sprite lead { }\n\
+         scene A {\n  spawn Singer\n  wait 1\n  lead.hat = .wide\n  \
+         cut { lead.eyes = .shades }\n  wait 9\n}\n\
+         start A\n";
+    let mut p = placement();
+    p.part_tiles.insert(("lead".into(), "eyes".into()), 14);
+    let rs = run_with(src, 8, p);
+    // Tick 1 assigns the hat and arms the cut: its 8 tiles wait, 2 land in
+    // the armed tick's flush; the body's eyes queue nothing.
+    assert_eq!(tiles(&rs), [0, 6, 4, 2, 0, 0, 0, 0]);
+    assert!(pending(&rs)[2]);
+}
+
+/// The body runs with the display off, where a full queue lands everything
+/// queued, as the cartridge's does: it neither faults nor counts a drain.
+#[test]
+fn rv_stream_a_cut_body_may_write_more_than_the_queue_holds() {
+    let row = ".".repeat(20);
+    let map = vec![row; 18].join("\n");
+    let src = format!(
+        "game G {{ target: dmg, edition: 1 }}\ntiles ts (empty, wall)\n\
+         map m cell 8 ram legend {{ '.': empty }} \"\"\"\n{map}\n\"\"\"\n\
+         var n: u8 = 0\n\
+         scene A {{\n  map m\n  wait 1\n  \
+         cut {{\n    for r in 0..18 {{\n      for c in 0..20 {{ settile(m, c, r, ts.wall) }}\n    }}\n  }}\n  \
+         n = 1\n  wait 9\n}}\nstart A\n"
+    );
+    let rs = run_with(&src, 5, Placement::default());
+    assert_eq!(blocked(&rs), [0; 5]);
+    assert_eq!(rs[4].vars["n"], 1);
 }
 
 /// A faded cut's armed tick lands with the display off but starts with it

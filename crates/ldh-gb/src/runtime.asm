@@ -253,7 +253,7 @@ ENDC
 	call QTickBegin
 IF DEF(PARTS)
 IF !DEF(SEAMLESS)
-	call PartsDue   ; a starved part stream's frame, before the tick (parts.asm)
+	call StreamDue  ; a starved stream's frame, before the tick (starve.asm)
 ENDC
 ENDC
 IF DEF(CANVASES)

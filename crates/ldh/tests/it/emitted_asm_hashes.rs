@@ -53,6 +53,9 @@
 //! Leaves 0NnAAF and xIvSHR re-froze 15 (plat.ldh's three forms and every
 //! example game but adventure, haiku-shmup and paint): ldh-opt's across.rs
 //! reads private copies and button bools in place across blocks.
+//! Issue i4LhNK re-froze it: the two streams share starve.asm's frame, and
+//! SeamTick marks the map draw landed before it tests the tiles (all
+//! changed again, runtime.asm's call being renamed in its text).
 
 use crate::asm_corpus::{example_games, fixture_programs, root};
 
