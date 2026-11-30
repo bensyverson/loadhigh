@@ -21,7 +21,7 @@ use ldh_oracle::{Comparison, Scope, compare};
 
 use crate::rv102_probes::gbcli;
 
-const APP: &str = "../ldh-interp/tests/it/music_app";
+const APP: &str = "../../fixtures/band";
 
 /// A player's keys: each call holds a set for some ticks.
 struct Script {

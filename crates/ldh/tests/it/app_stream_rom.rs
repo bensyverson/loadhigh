@@ -9,7 +9,7 @@ use std::process::Command;
 
 use crate::rv102_probes::gbcli;
 
-const APP: &str = "../ldh-interp/tests/it/music_app";
+const APP: &str = "../../fixtures/band";
 
 /// The lead wobbling, a note of one step on every step of pattern 1, then
 /// its row dressed as another creature.
@@ -35,9 +35,6 @@ fn copy_tree(from: &Path, to: &Path) {
     for entry in std::fs::read_dir(from).unwrap() {
         let entry = entry.unwrap();
         let name = entry.file_name();
-        if name == "mod.rs" {
-            continue;
-        }
         if entry.file_type().unwrap().is_dir() {
             copy_tree(&entry.path(), &to.join(&name));
         } else {

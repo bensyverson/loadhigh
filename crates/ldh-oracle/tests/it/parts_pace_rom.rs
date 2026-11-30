@@ -16,7 +16,7 @@ use crate::support::{gbcli, workdir};
 
 /// The music app's own sheets.
 fn app_art() -> std::path::PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../ldh-interp/tests/it/music_app/art")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/band/art")
 }
 
 /// Its `pulse` sprite, a trick assigned, then a strike two ticks later and

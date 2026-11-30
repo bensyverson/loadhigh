@@ -113,12 +113,12 @@ fn a_program_may_use_std_sequencer_without_std_sound() {
 #[test]
 fn the_parts_music_example_checks_clean() {
     const PART: &str = include_str!("../../../../project/design/05-kernel-sequencer.md");
-    const DRAW: &str = include_str!("../../../ldh-interp/tests/it/music_app/draw.ldh");
-    const UI: &str = include_str!("../../../ldh-interp/tests/it/music_app/ui.ldh");
-    const SCREENS: &str = include_str!("../../../ldh-interp/tests/it/music_app/screens.ldh");
-    const PICK: &str = include_str!("../../../ldh-interp/tests/it/music_app/pick.ldh");
-    const FLAIR: &str = include_str!("../../../ldh-interp/tests/it/music_app/flair.ldh");
-    const OPTS: &str = include_str!("../../../ldh-interp/tests/it/music_app/opts.ldh");
+    const DRAW: &str = include_str!("../../../../fixtures/band/draw.ldh");
+    const UI: &str = include_str!("../../../../fixtures/band/ui.ldh");
+    const SCREENS: &str = include_str!("../../../../fixtures/band/screens.ldh");
+    const PICK: &str = include_str!("../../../../fixtures/band/pick.ldh");
+    const FLAIR: &str = include_str!("../../../../fixtures/band/flair.ldh");
+    const OPTS: &str = include_str!("../../../../fixtures/band/opts.ldh");
     let section = PART
         .split("\n## What it looks like in a program\n")
         .nth(1)

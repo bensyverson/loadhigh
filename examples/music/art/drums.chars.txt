@@ -1,6 +1,0 @@
-# drums.png: the music app's six drum icons, one row of six 16 x 16 cells, left to right in
-# std.sequencer's kit order: kick, snare, closed hat, open hat, tom, crash. The last line names
-# them, space separated (the two hats' names are short here). The sheet is the source: Ben edits
-# it by hand, `python3 -I scripts/creature_art.py check examples/music/art` fails unless it is
-# six cells of the four shades, and scripts/music_ui.py reads it into the Stage's tiles.
-kick snare closed open tom crash

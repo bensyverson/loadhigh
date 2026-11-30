@@ -226,7 +226,7 @@ fn rv99_f1_a_later_parts_units_reach_the_slots_it_draws_in() {
 
 /// The art directory the music app's own sheets live in.
 fn app_art() -> std::path::PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../ldh-interp/tests/it/music_app/art")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/band/art")
 }
 
 /// A parted sprite's declaration, the app's (`parts_banks.rs ▸ family`).

@@ -1,7 +1,7 @@
 //! The music app (design part 05-kernel-sequencer ▸ What it looks like in
-//! a program; leaf cCaLig) run end to end: `music.ldh` beside this file is
-//! 05's program with its sprite sheets named for art/, which
-//! `scripts/creature_art.py assemble` makes from examples/music/art. Its
+//! a program; leaf cCaLig) run end to end, from the frozen snapshot in
+//! fixtures/band/ (fixtures/README.md ▸ band/): `music.ldh` there is 05's
+//! program with its sprite sheets named for art/. Its
 //! four scenes and Begin are `scenes.ldh`, one file because a scene's
 //! declaration order is the ROM's (the folder is read sorted, so four files
 //! named for their scenes would renumber them), and its test blocks are
@@ -20,22 +20,22 @@ use ldh_ir::{Button, TraceRecord};
 
 use crate::support::{check, parse_clean};
 
-const SOURCE: &str = include_str!("music.ldh");
-const SCENES: &str = include_str!("scenes.ldh");
-const DRAW: &str = include_str!("draw.ldh");
-const UI: &str = include_str!("ui.ldh");
-const SCREENS: &str = include_str!("screens.ldh");
-const PICK: &str = include_str!("pick.ldh");
-const FLAIR: &str = include_str!("flair.ldh");
-const OPTS: &str = include_str!("opts.ldh");
-const TESTS_BAND: &str = include_str!("tests_band.ldh");
-const TESTS_NOTES: &str = include_str!("tests_notes.ldh");
-const TESTS_HELD: &str = include_str!("tests_held.ldh");
-const TESTS_DRUMS: &str = include_str!("tests_drums.ldh");
-const TESTS_CHOOSER: &str = include_str!("tests_chooser.ldh");
-const TESTS_FLAIR: &str = include_str!("tests_flair.ldh");
-const TESTS_OPTIONS: &str = include_str!("tests_options.ldh");
-const TESTS_VIEW: &str = include_str!("tests_view.ldh");
+const SOURCE: &str = include_str!("../../../../fixtures/band/music.ldh");
+const SCENES: &str = include_str!("../../../../fixtures/band/scenes.ldh");
+const DRAW: &str = include_str!("../../../../fixtures/band/draw.ldh");
+const UI: &str = include_str!("../../../../fixtures/band/ui.ldh");
+const SCREENS: &str = include_str!("../../../../fixtures/band/screens.ldh");
+const PICK: &str = include_str!("../../../../fixtures/band/pick.ldh");
+const FLAIR: &str = include_str!("../../../../fixtures/band/flair.ldh");
+const OPTS: &str = include_str!("../../../../fixtures/band/opts.ldh");
+const TESTS_BAND: &str = include_str!("../../../../fixtures/band/tests_band.ldh");
+const TESTS_NOTES: &str = include_str!("../../../../fixtures/band/tests_notes.ldh");
+const TESTS_HELD: &str = include_str!("../../../../fixtures/band/tests_held.ldh");
+const TESTS_DRUMS: &str = include_str!("../../../../fixtures/band/tests_drums.ldh");
+const TESTS_CHOOSER: &str = include_str!("../../../../fixtures/band/tests_chooser.ldh");
+const TESTS_FLAIR: &str = include_str!("../../../../fixtures/band/tests_flair.ldh");
+const TESTS_OPTIONS: &str = include_str!("../../../../fixtures/band/tests_options.ldh");
+const TESTS_VIEW: &str = include_str!("../../../../fixtures/band/tests_view.ldh");
 const SPRITES: [&str; 4] = ["lead", "harmony", "bass", "drums"];
 
 fn files() -> Vec<ldh_syntax::Parse> {
@@ -63,8 +63,7 @@ fn files() -> Vec<ldh_syntax::Parse> {
 }
 
 /// The placement's tables as a host would give them. The parts' tiles are
-/// `python3 -I scripts/creature_art.py assemble examples/music/art …`'s
-/// counts (three poses; two tiles for each video-memory slot a part draws
+/// the art's counts (three poses; two tiles for each video-memory slot a part draws
 /// in, frames sharing a cell's slot where their base unit is the same for
 /// every creature, 04 §7 ▸ Sprite parts, Revision 168: the most an
 /// assignment streams, question 484 (a)). The stream sets are not given:
@@ -90,9 +89,8 @@ fn placement() -> Placement {
 /// text from `use std.sound` on, and the second scenes.ldh's, so a change to
 /// either file or its block shows here.
 #[test]
-#[ignore = "pre-release: runs the music app"]
-fn prerelease_the_program_is_05s_block() {
-    let design = include_str!("../../../../../project/design/05-kernel-sequencer.md");
+fn the_program_is_05s_block() {
+    let design = include_str!("../../../../project/design/05-kernel-sequencer.md");
     let section = design
         .split("## What it looks like in a program")
         .nth(1)
@@ -586,8 +584,8 @@ fn prerelease_a_row_half_closes_its_mouth_between_notes() {
 /// Each screen holds its own tileset, so a change streams the new scene's
 /// whole tileset at the stream limit, 4 tiles a tick, behind the fade-out and
 /// the map draw: ldh-ir tile_slots.rs counts Stage 244, Chooser 185, Flair 173
-/// and Options 163 tiles (`ldh budget --rom`, which scripts/music_screens.py
-/// keeps under the 255 a scene holds), and the interpreter's `loading` holds
+/// and Options 163 tiles (`ldh budget --rom`, each under the 255 a scene
+/// holds), and the interpreter's `loading` holds
 /// for them. The ticks from a press to a settled change are the tiles over 4,
 /// plus the fade-out and the map's draw, plus the fade-in.
 #[test]

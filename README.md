@@ -4,7 +4,7 @@ A simple language for making Game Boy games, built so AI helpers can write them 
 
 LoadHigh (`ldh` for short) describes a Game Boy or Game Boy Color game the way a designer thinks about it: the things in it, the rules they follow, and scripts that unfold over time, such as "wait 60 frames, then serve the ball". The `ldh` tool checks a game, suggests fixes, lets you play it on your computer before it is built, and compiles it into a real Game Boy ROM. It builds and runs the ROM with [gbcli](../gbcli/), and tests can check that the ROM behaves exactly like the game you wrote.
 
-**Status: edition 1 complete.** `ldh` checks, runs, tests, measures and builds LoadHigh games for the DMG. Pong, a platformer, Sokoban, a side-scroller, a short adventure in English and Japanese, and the RPG build into ROMs that agree with the interpreter on their tests; the music app passes on both executors, and its remaining art and packaging are tracked after edition 1. `ldh` prints the verbs that work today when run with no arguments.
+**Status: edition 1 complete.** `ldh` checks, runs, tests, measures and builds LoadHigh games for the DMG. Pong, a platformer, Sokoban, a side-scroller, a short adventure in English and Japanese, and the RPG build into ROMs that agree with the interpreter on their tests; a frozen copy of the music app passes on both executors. The game itself now lives in its own repo, [stuffieshuffle](../stuffieshuffle/). `ldh` prints the verbs that work today when run with no arguments.
 
 ## Install
 

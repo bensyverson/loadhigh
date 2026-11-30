@@ -225,7 +225,7 @@ fn prerelease_no_placed_call_goes_through_a_trampoline_into_its_own_bank() {
     };
     let tmp = Path::new(env!("CARGO_TARGET_TMPDIR")).join("same_bank_calls");
     for (name, at) in [
-        ("music", "../ldh-interp/tests/it/music_app"),
+        ("music", "../../fixtures/band"),
         ("rogue", "../../examples/rogue"),
         ("rpg", "../../examples/rpg"),
     ] {

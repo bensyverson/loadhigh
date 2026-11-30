@@ -56,5 +56,5 @@ pub const EXAMPLE_GAMES: &[&str] = &[
     "examples/sokoban/sokoban.ldh",
     "examples/scroller/scroller.ldh",
     "examples/adventure/adventure.ldh",
-    "crates/ldh-interp/tests/it/music_app/music.ldh",
+    "fixtures/band/music.ldh",
 ];

@@ -445,7 +445,7 @@ fn prerelease_every_placed_section_keeps_its_measured_size() {
     };
     let tmp = Path::new(env!("CARGO_TARGET_TMPDIR")).join("jump_sizes");
     for (name, at) in [
-        ("music", "../ldh-interp/tests/it/music_app"),
+        ("music", "../../fixtures/band"),
         ("rogue", "../../examples/rogue"),
         ("rpg", "../../examples/rpg"),
     ] {

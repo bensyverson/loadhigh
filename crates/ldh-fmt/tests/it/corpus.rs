@@ -29,8 +29,8 @@ fn corpus() -> Vec<PathBuf> {
     out
 }
 
-/// Every `.ldh` file under a crate's `tests/` folder, at any depth, less
-/// the example games already listed.
+/// Every `.ldh` file under a crate's `tests/` folder or the frozen band app
+/// (fixtures/band/), at any depth, less the example games already listed.
 fn crate_test_programs() -> Vec<PathBuf> {
     let mut out = Vec::new();
     let crates = std::fs::read_dir(root().join("crates")).expect("the crates folder");
@@ -40,6 +40,7 @@ fn crate_test_programs() -> Vec<PathBuf> {
             ldh_files_under(&tests, &mut out);
         }
     }
+    ldh_files_under(&root().join("fixtures/band"), &mut out);
     let games: Vec<PathBuf> = EXAMPLE_GAMES.iter().map(|g| root().join(g)).collect();
     out.retain(|p| !games.iter().any(|g| same_file(g, p)));
     out.sort();

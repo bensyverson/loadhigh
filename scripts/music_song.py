@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Copy the music app (crates/ldh-interp/tests/it/music_app) with a composed default song.
+"""Copy the frozen music app (fixtures/band) with a composed default song.
 
   python3 -I scripts/music_song.py OUT_DIR [E0 E1 E2 E3] [--no-draw]
 
@@ -14,7 +14,7 @@ import os
 import shutil
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
-APP = os.path.join(ROOT, "crates", "ldh-interp", "tests", "it", "music_app")
+APP = os.path.join(ROOT, "fixtures", "band")
 
 ANCHOR = "  for i in 0..4 { cast_in(i) }\n}\n"
 
@@ -48,21 +48,22 @@ def main():
     if len(a.every) != 4:
         p.error("four periods")
     shutil.rmtree(a.out, ignore_errors=True)
-    shutil.copytree(APP, a.out, ignore=shutil.ignore_patterns("mod.rs"))
+    shutil.copytree(APP, a.out)
     path = os.path.join(a.out, "music.ldh")
     text = open(path).read()
     assert text.count(ANCHOR) == 1, "defaults() changed shape"
-    text = text.replace(ANCHOR, fill(a.every))
+    open(path, "w").write(text.replace(ANCHOR, fill(a.every)))
     if a.no_draw:
+        path = os.path.join(a.out, "scenes.ldh")
+        text = open(path).read()
         n = text.count(NO_DRAW)
         if n != 1:
             raise SystemExit(
-                f"music_song.py --no-draw: music.ldh holds {n} of the Stage's paint line, not 1:\n"
+                f"music_song.py --no-draw: scenes.ldh holds {n} of the Stage's paint line, not 1:\n"
                 f"  {NO_DRAW!r}\n"
-                "The Stage's frame changed shape; update NO_DRAW here and the timing test."
+                "The Stage's frame changed shape; update NO_DRAW here."
             )
-        text = text.replace(NO_DRAW, "")
-    open(path, "w").write(text)
+        open(path, "w").write(text.replace(NO_DRAW, ""))
 
 
 if __name__ == "__main__":

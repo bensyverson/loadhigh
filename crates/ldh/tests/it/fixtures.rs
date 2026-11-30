@@ -521,6 +521,16 @@ fn manifest_matches_the_fixtures() {
             files(&root().join("parse").join(set), "ldh").len(),
         );
     }
+    for (count, dir, ext) in [
+        ("programs", "band", "ldh"),
+        ("pixels", "band/art", "pixels"),
+        ("png", "band/art", "png"),
+    ] {
+        expect(
+            &format!("/band/{count}"),
+            files(&root().join(dir), ext).len(),
+        );
+    }
     for set in ["checker", "s6"] {
         let dir = root().join("diagnostics").join(set);
         expect(

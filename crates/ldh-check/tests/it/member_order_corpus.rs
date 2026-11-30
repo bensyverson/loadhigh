@@ -24,6 +24,7 @@ fn corpus() -> Vec<PathBuf> {
     for dir in [
         "examples",
         "fixtures/programs",
+        "fixtures/band",
         "fixtures/parse",
         "fixtures/agents",
         "fixtures/diagnostics",

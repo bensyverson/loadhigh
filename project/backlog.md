@@ -264,7 +264,7 @@ What: lower `ForSource::Elements` over a named array (a `var`, a constant table,
 
 ## 2026-11-19 — A seamless start's draw of an `edits` map, and a seamless change beside a `cut` or an `await fade`, on the ROM
 
-What: leaf `HHg8Nu` built `goto X seamless [fade N]` on the ROM (project/design/patterns.md Errata 136 to 140) and refuses by name a target scene's `edits` map (the draw would need the log's patches in each queued row), and a seamless goto in a program with a `cut` (04 §7: a cut waits for the change, which neither executor builds; the interpreter stops a cut's body during a change) or an `await fade` (one palette shadow steps both). Why parked: the music app, the one program that asks for `seamless`, uses none of them (crates/ldh-interp/tests/it/music_app/music.ldh). What would un-park it: a program that needs one; the `cut` case needs the interpreter's wait first.
+What: leaf `HHg8Nu` built `goto X seamless [fade N]` on the ROM (project/design/patterns.md Errata 136 to 140) and refuses by name a target scene's `edits` map (the draw would need the log's patches in each queued row), and a seamless goto in a program with a `cut` (04 §7: a cut waits for the change, which neither executor builds; the interpreter stops a cut's body during a change) or an `await fade` (one palette shadow steps both). Why parked: the music app, the one program that asks for `seamless`, uses none of them (fixtures/band/music.ldh). What would un-park it: a program that needs one; the `cut` case needs the interpreter's wait first.
 
 ## 2026-11-19 — Start defaults that do not fold, on the ROM
 
@@ -344,7 +344,7 @@ Every slot of a pool group is unrolled in ROM0: about 41 bytes in `Spawn_G`, 15 
 
 ## 2026-11-21 — The editor poses hats with shifts the build cannot store
 
-**What:** the art editor's `NAME-shifts.json` moves a hat or a trick by whole pixels in each pose, in its preview and its tile cost. The assembled family sheets carry no shifts (09 ▸ Sprite parts: a part draws over every frame at the same place, and a part's sheet has one frame per look, not per pose), so the music app draws every pose at zero offset. On the current pulse art the build's store is 373 units (about 15.3 KB, fitting its bank) and `creature_art.py check` (which applies the shifts) is 377; the 4 units are the shifts, and the editor's per-creature count sums units the family store dedups. Both fit today, so nothing is blocked; but what Ben poses in the editor is not what the game shows.
+**What:** the art editor's `NAME-shifts.json` moves a hat or a trick by whole pixels in each pose, in its preview and its tile cost. The assembled family sheets carry no shifts (09 ▸ Sprite parts: a part draws over every frame at the same place, and a part's sheet has one frame per look, not per pose), so the music app draws every pose at zero offset. On the current pulse art the build's store is 373 units (about 15.3 KB, fitting its bank) and `creature_art.py check` (which applies the shifts; the editor and the script are in the stuffieshuffle repo since 2026-11-30) is 377; the 4 units are the shifts, and the editor's per-creature count sums units the family store dedups. Both fit today, so nothing is blocked; but what Ben poses in the editor is not what the game shows.
 
 **Why parked:** the shifts are preview-only by the sheet format, and the app's art otherwise fits. Baking them needs a per-pose part frame (or a store that carries an offset per pose), which is a format and backend change, not an art pass.
 

@@ -149,7 +149,7 @@ fn the_music_app_s_lir_labels_write_b_and_c_before_reading_them() {
         eprintln!("skipped the music app: no gbcli (set LDH_GBCLI)");
         return;
     };
-    let at = "../ldh-interp/tests/it/music_app";
+    let at = "../../fixtures/band";
     let loaded = ldh::game::load(at, None).unwrap_or_else(|e| panic!("{at}: {}", e.message));
     let checked = ldh::game::check(at, &loaded).unwrap_or_else(|e| panic!("{at}: {}", e.message));
     let (built, reads) = ldh_gb::track_label_reads(|| {

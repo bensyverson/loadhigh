@@ -239,8 +239,8 @@ fn prerelease_match_in_procs_fns_and_tasks_agrees_with_the_interpreter() {
     must_agree("match-framed", FRAMED, &ticks(40));
 }
 
-/// The music app's `match` forms (crates/ldh-interp/tests/it/music_app
-/// /music.ldh, `show`, `wear` and `wear_lead`): an enum field of a record
+/// The music app's `match` forms (fixtures/band/music.ldh,
+/// `show`, `wear` and `wear_lead`): an enum field of a record
 /// parameter mapped to another enum, member by member, and a row number's
 /// low bits choosing which proc to call.
 const MUSIC: &str = r#"game MatchMusic { target: dmg, edition: 1 }

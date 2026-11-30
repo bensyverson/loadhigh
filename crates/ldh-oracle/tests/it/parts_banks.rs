@@ -12,7 +12,7 @@ use ldh_gb::{Place, Unit};
 use crate::banks_rom::build_banked;
 use crate::support::{gbcli, workdir};
 
-const ART: &str = "../ldh-interp/tests/it/music_app/art";
+const ART: &str = "../../fixtures/band/art";
 
 fn art(file: &str) -> String {
     Path::new(env!("CARGO_MANIFEST_DIR"))

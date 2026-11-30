@@ -220,7 +220,7 @@ fn no_temporary_is_live_at_a_return_or_a_jump_between_compiled_sections() {
 /// gbcli, which converts its art.
 fn music_app() -> Option<(String, String)> {
     let gbcli = std::path::PathBuf::from(std::env::var_os("LDH_GBCLI")?);
-    let at = "../ldh-interp/tests/it/music_app";
+    let at = "../../fixtures/band";
     let loaded = ldh::game::load(at, None).unwrap_or_else(|e| panic!("{at}: {}", e.message));
     let checked = ldh::game::check(at, &loaded).unwrap_or_else(|e| panic!("{at}: {}", e.message));
     let (_, asm) = ldh::build::lower_and_emit(&gbcli, at, &checked, &ldh_opt::Passes::all())

@@ -328,7 +328,7 @@ fn prerelease_the_scroller_passes_on_both() {
 #[ignore = "pre-release: the music app's tests run about half a minute on gbcli, every element compared each tick"]
 fn prerelease_the_music_app_passes_on_both() {
     passes_on_both(
-        "crates/ldh-interp/tests/it/music_app",
+        "fixtures/band",
         &[
             ("M1", "pass", ""),
             ("M2", "pass", ""),

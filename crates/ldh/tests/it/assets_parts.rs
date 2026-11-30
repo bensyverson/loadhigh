@@ -4,9 +4,9 @@
 //! every frame under every look, keeps each distinct composed unit once,
 //! gives the slots the frames' cells share, and for each slot the index
 //! from the look to its unit. The composition is tested on small cells
-//! without gbcli, and on the music app's art with gbcli against the
-//! figures `python3 -I scripts/creature_art.py check examples/music/art`
-//! measured (09 ▸ Sprite parts, 2026-11-14).
+//! without gbcli, and on the music app's art (fixtures/band/art) with gbcli
+//! against the figures first measured from its source sheets (09 ▸ Sprite
+//! parts, 2026-11-14).
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -184,7 +184,7 @@ fn encode(px: &[u8; 128]) -> Vec<u8> {
     out
 }
 
-const ART: &str = "../ldh-interp/tests/it/music_app/art";
+const ART: &str = "../../fixtures/band/art";
 
 fn art(file: &str) -> String {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -262,7 +262,7 @@ fn scratch(name: &str) -> PathBuf {
 }
 
 /// The music app's three family sheets, composed: the units, slots and
-/// index entries creature_art.py counts, and each part's stream count,
+/// index entries, and each part's stream count,
 /// as of the art of 2026-11-28 (09 ▸ Sprite parts).
 #[test]
 fn the_music_apps_parts_compose_to_the_measured_store() {

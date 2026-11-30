@@ -445,5 +445,10 @@
         "mixed-types": 23
       }
     }
+  },
+  "band": {
+    "programs": 16,
+    "pixels": 4,
+    "png": 9
   }
 }

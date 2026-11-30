@@ -2,7 +2,7 @@
 //! counts ticks (std.sequencer `step`), so the band keeps 120 bpm, 7.465
 //! frames a step, only while every tick fits the 17,556 M-cycle frame and
 //! the ROM runs one tick a frame. The app's drawing is spread so that a tick
-//! it plays untouched draws a few cells (music_app/draw.ldh), which this
+//! it plays untouched draws a few cells (fixtures/band/draw.ldh), which this
 //! file holds the ROM to: from frame 120, with the app's default song and no
 //! key pressed, no frame lags and the ticks word advances once a frame.
 //! Leaf nWdjSb: the same holds for a song with notes in it, where a tick
@@ -20,7 +20,7 @@ use serde_json::Value;
 
 use crate::rv102_probes::gbcli;
 
-const APP: &str = "../ldh-interp/tests/it/music_app";
+const APP: &str = "../../fixtures/band";
 
 /// The frames the run settles in (the startup draws and loads, and the
 /// first steps), and the frames then measured.
@@ -89,9 +89,6 @@ fn copy_tree(from: &Path, to: &Path) {
     for entry in std::fs::read_dir(from).unwrap() {
         let entry = entry.unwrap();
         let name = entry.file_name();
-        if name == "mod.rs" {
-            continue;
-        }
         if entry.file_type().unwrap().is_dir() {
             copy_tree(&entry.path(), &to.join(&name));
         } else {
