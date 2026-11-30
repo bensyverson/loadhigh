@@ -356,3 +356,21 @@ fn the_forms_not_built_stay_refused() {
         }
     }
 }
+
+/// Forwarding once rewrote a stored reference's two-byte address to a
+/// temporary a byte off the one it was copied to, and the low byte landed
+/// in both.
+#[test]
+fn a_reference_bound_through_a_local_agrees() {
+    agrees(
+        "ref-array-bound",
+        "",
+        &format!(
+            r"  var r: C? = ps[1]
+  if let c = r {{ c.hp +%= 3 }}
+  yield
+  if let c = ps[1] {{ out = c.hp as u16 }}
+{KILL}"
+        ),
+    );
+}

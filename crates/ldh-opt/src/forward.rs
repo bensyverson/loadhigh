@@ -206,6 +206,9 @@ fn propagate(b: &mut Block, private: &Private) -> bool {
         let before = op.clone();
         ops::early_mut(op, &mut |o| forward_address(o, &facts));
         ops::reads_mut(op, &mut |o, slot| replace(o, slot, &facts));
+        if *op != before && reads_across_a_write(op) {
+            *op = before.clone();
+        }
         if let Op::Copy { dst, src } = op
             && dst == src
         {
@@ -223,6 +226,24 @@ fn propagate(b: &mut Block, private: &Private) -> bool {
         changed = true;
     }
     changed
+}
+
+/// Whether `op` reads a place overlapping one it writes that starts at
+/// another byte: the ROM goes byte by byte, so it would read bytes it had
+/// already written.
+fn reads_across_a_write(op: &Op) -> bool {
+    let writes = ops::writes(op);
+    ops::reads(op)
+        .into_iter()
+        .any(|r| writes.iter().any(|w| overlap(r, w) && !same_start(r, w)))
+}
+
+fn same_start(a: &Operand, b: &Operand) -> bool {
+    match (a, b) {
+        (Operand::Tmp { index: x, .. }, Operand::Tmp { index: y, .. }) => x == y,
+        (Operand::Abs { address: x, .. }, Operand::Abs { address: y, .. }) => x == y,
+        _ => false,
+    }
 }
 
 pub(crate) fn forward_address(o: &mut Operand, facts: &Facts) {
