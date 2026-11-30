@@ -153,6 +153,37 @@ class Labels(unittest.TestCase):
         self.assertIn("\nu+0020:\n", text)
 
 
+def order_and_metrics(text):
+    """The .chars.txt's glyph order and its metric lines, parsed as music_ui does."""
+    order = next(ln for ln in text.splitlines() if ln.startswith(" ") and not ln.startswith("@"))
+    metrics = [tuple(ln[2:].split()) for ln in text.splitlines() if ln.startswith("@ ")]
+    return order, metrics
+
+
+class Metrics(unittest.TestCase):
+    """The .chars.txt carries the advances the run composer lays glyphs out by: one
+    line per glyph, in the sheet's order, its advance in pixels and the cell column
+    its pen sits at."""
+
+    def test_every_glyph_has_an_advance_and_a_pen_column(self):
+        for stem, source, settings, size, chars, samples in mf.SHEETS:
+            _, text = mf.sheet_files(stem, source, settings, size, chars, samples)
+            order, metrics = order_and_metrics(text)
+            self.assertEqual(order, " " + chars, stem)
+            self.assertEqual(len(metrics), len(order), stem)
+            self.assertTrue(all(float(adv) > 0 and int(origin) == 0 for adv, origin in metrics), stem)
+
+    def test_the_advances_are_the_rasters(self):
+        f = font(mf.PIXELIFY[0])
+        _, space = ttf_raster.rasterize(f, " ", 16, mf.PIXELIFY[1], samples=mf.AREA)
+        _, a = ttf_raster.rasterize(f, "A", 16, mf.PIXELIFY[1], samples=mf.AREA)
+        _, text = mf.sheet_files(*mf.SHEETS[1])
+        order, metrics = order_and_metrics(text)
+        advance = dict(zip(order, (float(adv) for adv, _ in metrics)))
+        self.assertEqual(advance[" "], round(space, 2))
+        self.assertEqual(advance["A"], round(a, 2))
+
+
 class Sheets(unittest.TestCase):
     def test_each_size_keeps_its_true_height_in_whole_tiles(self):
         heights = {"names-14": 9, "names-16": 10, "numerals-20": 12, "numerals-22": 13,
@@ -168,7 +199,7 @@ class Sheets(unittest.TestCase):
     def test_every_listed_character_has_a_cell_in_order(self):
         for stem, source, settings, size, chars, samples in mf.SHEETS:
             _, text = mf.sheet_files(stem, source, settings, size, chars, samples)
-            order = text.splitlines()[-1]
+            order, _ = order_and_metrics(text)
             self.assertEqual(order, " " + chars, stem)
 
     def test_the_sheet_uses_only_the_mockups_ink_and_paper(self):

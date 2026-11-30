@@ -8,7 +8,9 @@ at the mockup's own sizes by scripts/ttf_raster.py. Nothing is scaled to fit.
                    rows) are taller than 8, which a .yaff cannot hold, so each
                    mockup size is a tile-art sheet: one row of glyph cells, in
                    the mockup's four shades, plus a .chars.txt listing the
-                   glyphs in order (examples/music/fonts/README.md).
+                   glyphs in order and their advances and pen columns, which
+                   scripts/music_ui.py lays a word out by
+                   (examples/music/fonts/README.md).
 
 Run: python3 -I -B scripts/music_fonts.py [--out DIR]
 """
@@ -55,7 +57,7 @@ AREA = 16
 # (file stem, source, settings, px per em, characters, samples): the sizes the mockup draws.
 SHEETS = [
     ("names-14", *PIXELIFY, 14, NAME_CHARS, AREA),   # titles: SONG 2, PICK YOUR BAND, THE SONG, FLAIR
-    ("names-16", *PIXELIFY, 16, NAME_CHARS, AREA),   # a creature's name, the scale's name
+    ("names-16", *PIXELIFY, 16, NAME_CHARS, AREA),   # the mockup's creature and scale names; not drawn: its cells are 55 tiles, Stage has 45 for the names
     ("numerals-20", *JERSEY, 20, NUMERAL_CHARS, CENTER),  # the song-options buttons
     ("numerals-22", *JERSEY, 22, NUMERAL_CHARS, CENTER),  # the tempo
     ("numerals-24", *JERSEY, 24, NUMERAL_CHARS, CENTER),  # the pattern number
@@ -79,7 +81,15 @@ def sheet(source, settings, size, chars, samples=CENTER):
     cell of whole tiles, the baseline the same row in every cell. rows are
     strings of '.' paper and '@' ink. Callers must not change the result:
     it is cached, since a sheet of area-sampled glyphs takes seconds."""
-    return _sheet(source, tuple(sorted(settings.items())), size, chars, samples)
+    return _sheet(source, tuple(sorted(settings.items())), size, chars, samples)[:3]
+
+
+def advances(source, settings, size, chars, samples=CENTER):
+    """(space advance, [(char, advance, pen_column)]) for the glyphs `sheet`
+    draws, in the same order. A pen_column is the cell column the pen sits at:
+    0 unless a glyph's ink starts left of its pen, which the cell shifts right
+    to hold."""
+    return _sheet(source, tuple(sorted(settings.items())), size, chars, samples)[3]
 
 
 @functools.cache
@@ -87,25 +97,31 @@ def _sheet(source, settings, size, chars, samples):
     settings = dict(settings)
     font = ttf_raster.Font(os.path.join(SOURCES, source))
     drawn = {}
+    pen = {}
     for ch in chars:
         if font.glyph_id(ch) == 0:
             continue
-        ink, _ = raster(font, ch, size, settings, samples)
+        ink, adv = raster(font, ch, size, settings, samples)
         if ink:
+            left = min(x for x, _ in ink)
             drawn[ch] = ink
+            pen[ch] = (adv, max(0, -left))
+    _, space = raster(font, " ", size, settings, samples)
     top = max(y for ink in drawn.values() for _, y in ink)
     bottom = min(y for ink in drawn.values() for _, y in ink)
     right = max(x for ink in drawn.values() for x, _ in ink)
-    left = min(x for ink in drawn.values() for x, _ in ink)
-    cell_w = tile_up(right - min(left, 0) + 2)
+    origin = max((o for _, o in pen.values()), default=0)
+    cell_w = tile_up(right + origin + 2)
     cell_h = tile_up(top - bottom + 1)
     base_row = top + (cell_h - (top - bottom + 1))  # extra rows go above
     out = []
     for ch, ink in drawn.items():
-        rows = ["".join("@" if (x, base_row - r) in ink else "." for x in range(cell_w))
+        adv, o = pen[ch]
+        rows = ["".join("@" if (x - o, base_row - r) in ink else "." for x in range(cell_w))
                 for r in range(cell_h)]
         out.append((ch, rows))
-    return cell_w, cell_h, out
+    metrics = [(ch, pen[ch][0], pen[ch][1]) for ch in drawn]
+    return cell_w, cell_h, out, (space, metrics)
 
 
 def png(width, height, pixel):
@@ -123,9 +139,12 @@ def png(width, height, pixel):
 def sheet_files(stem, source, settings, size, chars, samples=CENTER):
     """(png bytes, chars text) for one sheet: a single row, glyphs in ASCII
     order, a space first as a blank cell so cell n holds the nth character
-    of the .chars.txt line."""
+    of the .chars.txt line. The text ends with one metric line a glyph: its
+    advance in pixels and the cell column its pen sits at."""
     cell_w, cell_h, glyphs = sheet(source, settings, size, chars, samples)
+    space, metrics = advances(source, settings, size, chars, samples)
     glyphs = [(" ", ["." * cell_w] * cell_h)] + glyphs
+    metrics = [(" ", space, 0)] + metrics
     paper, ink = SHADES[0], SHADES[3]
 
     def pixel(x, y):
@@ -134,7 +153,10 @@ def sheet_files(stem, source, settings, size, chars, samples=CENTER):
     chars = "".join(ch for ch, _ in glyphs)
     text = (f"# {stem}.png: {source}, {size} px per em, {cell_w} x {cell_h} px cells in one row,\n"
             f"# in this order (the first is the space). Written by scripts/music_fonts.py.\n"
-            f"{chars}\n")
+            f"# Then one line a glyph, in the same order, '@' and its advance in pixels\n"
+            f"# and the cell column its pen sits at (more than 0 shifts a negative bearing in).\n"
+            f"{chars}\n"
+            + "".join(f"@ {adv:.2f} {origin}\n" for _, adv, origin in metrics))
     return png(cell_w * len(glyphs), cell_h, pixel), text
 
 

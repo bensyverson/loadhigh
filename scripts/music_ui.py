@@ -7,7 +7,8 @@ rules and the fonts in examples/music/fonts/.
 
 The band view and the creature view share one scene (project/2026-11-10-music-app-interface.md
 Open 3), so one tileset holds both rolls, the note-name column, the banner's tile text and the
-pattern numerals; the scene has 230 background tiles. Identical tiles are one tile. `ui.ldh` is
+pattern numerals; the scene has 247 app tiles of its 256 background ids (244 drawn). Identical
+tiles are one tile. `ui.ldh` is
 the tileset's declaration, the starting map (the band view with no notes: everything the band
 view draws that never changes) and the tables the program's draw.ldh indexes tiles by; the
 checker types no `ui[k]` yet, so a `let` array of the kinds stands in for it.
@@ -16,11 +17,16 @@ The tile art follows the mockup (project/mockups/music-app.umbra) in the shades 
 to darkest: the band view's rows of sixteen 8-pixel steps, each 32 pixels tall (a note is a
 4-pixel pill on one of eight pitch levels, a drum hit a 4-pixel pill); the creature view's 14
 rows of 8 (a note is a 6-pixel pill); the note names'
-glyphs and the voice and costume words from examples/music/fonts/labels.yaff; the song name and
-the creature names from names-14.png and the pattern numerals from numerals-20.png, light on the
-dark bar.
+glyphs and the voice and costume words from examples/music/fonts/labels.yaff; the song's title
+and the creature names from names-14.png's shared glyph cells, and the pattern numerals from
+numerals-20.png, light on the dark bar. The names are not composed as runs: Stage has 45 app
+tiles for the whole name table, where the fifteen names at pen positions are 134 tiles at 14 px
+or 178 at 16 px, and even the 16 px face's shared cells are 55. The tab and Back words,
+made in scripts/music_screens.py, are composed at names-14.png's pen positions and cut into
+8-pixel columns, so their bearings and advances are the font's, not whole cells a glyph.
 """
 
+import math
 import os
 import sys
 
@@ -236,38 +242,77 @@ def label_width(glyphs, text):
     return sum(len(glyphs[ch][0]) for ch in text)
 
 
-def sheet_glyphs(stem, cell):
-    """{char: columns}, each column a list of 8 x 8 tiles per 8-pixel row of the cell: ink as
-    paper and paper as ink, for the dark bar. A glyph past 8 pixels is two columns."""
-    width, height, px = creature_art.read_png(os.path.join(FONTS, stem + ".png"))
-    chars = open(os.path.join(FONTS, stem + ".chars.txt")).read().splitlines()[-1]
-    out = {}
-    for i, ch in enumerate(chars):
-        def shade(x, y, i=i):
-            return LIGHT if px[y * width + i * cell + x][:3] == INK else BLACK
-        ink_right = max((x for y in range(height) for x in range(cell) if px[y * width + i * cell + x][:3] == INK), default=-1)
-        cols = []
-        for c in range((ink_right + 8) // 8 if ink_right >= 0 else 1):
-            cols.append([[[shade(c * 8 + x, r * 8 + y) for x in range(8)] for y in range(8)]
-                         for r in range(height // 8)])
-        out[ch] = cols
-    return out
+def read_chars(stem):
+    """(order, {char: (advance, pen_column)}) from the sheet's .chars.txt: the line after the
+    comments is the glyph order (a space first), then one '@ advance pen_column' a glyph."""
+    order, metrics = None, []
+    with open(os.path.join(FONTS, stem + ".chars.txt")) as f:
+        for line in f:
+            line = line.rstrip("\n")
+            if line.startswith("@ "):
+                advance, pen = line[2:].split()
+                metrics.append((float(advance), int(pen)))
+            elif order is None and line.startswith(" "):
+                order = line
+    if order is None or len(metrics) != len(order):
+        raise ValueError(f"{stem}.chars.txt: {len(metrics)} metric lines for its glyph order")
+    return order, dict(zip(order, metrics))
+
+
+class Face:
+    """A tall face read from its sheet and metrics: its glyphs' ink around the pen, a run placed
+    at the pens the advances carry, and the run cut into the 8-pixel columns the app draws."""
+
+    def __init__(self, stem, cell):
+        width, height, px = creature_art.read_png(os.path.join(FONTS, stem + ".png"))
+        order, metrics = read_chars(stem)
+        self.height = height
+        self.rows = height // 8
+        self.metrics, self.ink = {}, {}
+        for i, ch in enumerate(order):
+            advance, origin = metrics[ch]
+            self.metrics[ch] = (advance, origin)
+            self.ink[ch] = {(x - origin, y) for y in range(height) for x in range(cell)
+                            if px[y * width + i * cell + x][:3] == INK}
+
+    def place(self, text, x=0):
+        """({(x, y)}, pen): the run's ink at the pen each glyph follows the last by, y down
+        from the cell's top, and the pen after the last glyph."""
+        pen, ink = float(x), set()
+        for ch in text:
+            at = math.floor(pen + 0.5)
+            ink |= {(at + dx, y) for dx, y in self.ink[ch]}
+            pen += self.metrics[ch][0]
+        return ink, pen
+
+    def compose(self, text, ink=LIGHT, ground=BLACK, x=0, first_col=0):
+        """The run cut into 8-pixel columns from column `first_col` on, each a list of `rows`
+        8-row tiles: `ink` on `ground`. Empty when the run draws nothing."""
+        points, _ = self.place(text, x)
+        last = max((px for px, _ in points), default=-1)
+        if last < 0:
+            return []
+        n = -(-(last + 1) // 8)
+        strip = [[ground] * (8 * n) for _ in range(self.height)]
+        for px, y in points:
+            strip[y][px] = ink
+        return [[[row[8 * c:8 * c + 8] for row in strip[r * 8:(r + 1) * 8]]
+                 for r in range(self.rows)] for c in range(first_col, n)]
 
 
 def numeral_glyphs():
     """{digit: (top tile, bottom tile)}: the pattern number's digits in the 20 px face, each cut to
-    one 8-pixel column and shifted left by its bearing, so two digits fit the banner's two cells.
-    The 20 px face's digits are 7 or 8 pixels wide; the 24 px face's are 9 or 10."""
-    width, height, px = creature_art.read_png(os.path.join(FONTS, "numerals-20.png"))
-    chars = open(os.path.join(FONTS, "numerals-20.chars.txt")).read().splitlines()[-1]
+    one 8-pixel column and set flush right in it, so the string ends at the banner's right edge
+    and its two cells hold 10 to 12. The 20 px face's digits are 7 or 8 pixels wide; the 24 px
+    face's are 9 or 10."""
+    face = Face("numerals-20", 16)
     out = {}
     for ch in NUMBERS:
-        i = chars.index(ch)
-        ink = [(x, y) for y in range(height) for x in range(16) if px[y * width + i * 16 + x][:3] == INK]
-        left = min(x for x, _ in ink)
+        points = face.ink[ch]
+        shift = 7 - max(x for x, _ in points)
         tiles = []
         for r in range(2):
-            tiles.append([[LIGHT if (x + left, r * 8 + y) in ink else BLACK for x in range(8)]
+            tiles.append([[LIGHT if (x - shift, r * 8 + y) in points else BLACK for x in range(8)]
                           for y in range(8)])
         out[ch] = tiles
     return out
@@ -343,8 +388,12 @@ def build():
     g["oct"] = [t.add(tile, f"octave word {i}") for i, tile in enumerate(label_run(labels, "OCT", 0, 2))]
     g["octave"] = [t.add(label_run(labels, str(d), 0, 1)[0], f"base octave {d}") for d in range(1, 8)]
 
-    # Two-row words in the names face: a glyph is a column (two, past 8 pixels) of a top and a bottom tile.
-    names = sheet_glyphs("names-14", 16)
+    # Two-row words in the 14 px face's shared glyph cells. A word at its face's pen positions
+    # is cut into its own columns, and fifteen names that way are 178 tiles where the scene has
+    # 45 for the whole name table (Stage is 244 of 247, 202 without names; 188 names and title
+    # together refuse at 390), so a name keeps the shared cell. The 16 px face is out too: its
+    # cells alone are 55.
+    names = Face("names-14", 16)
 
     def word(s):
         out = []
@@ -352,8 +401,8 @@ def build():
             if ch == " ":
                 out.append((g["bar"], g["bar"]))
                 continue
-            for col in names[ch]:
-                out.append((t.add(col[0], f"name {ch} top"), t.add(col[1], f"name {ch} bottom")))
+            for col in names.compose(ch):
+                out.append((t.add(col[0], f"name {s} top"), t.add(col[1], f"name {s} bottom")))
         return out
 
     g["words"] = [word(s) for s in [SONG_NAME] + CREATURE_NAMES]
@@ -531,7 +580,14 @@ def main(argv):
                 with open(path, "w") as f:
                     f.write(text)
             return 0
-        stale = [p for p, text in want.items() if not os.path.exists(p) or open(p).read() != text]
+        stale = []
+        for p, text in want.items():
+            if not os.path.exists(p):
+                stale.append(p)
+                continue
+            with open(p) as f:
+                if f.read() != text:
+                    stale.append(p)
         for path in stale:
             print(f"{path} is not what scripts/music_ui.py writes; run `write`", file=sys.stderr)
         return 1 if stale else 0

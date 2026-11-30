@@ -171,6 +171,8 @@ whole word or string at the font's pen positions, then cut the run into tiles; u
 creature names and `names-14` for titles; right-align the pattern numeral and render tempo
 strings as runs. That is the mockup's look.
 
+**Built 2026-11-29 (leaf `0XQYsM`).** The sheets' `.chars.txt` now carry each glyph's advance and pen column, and `scripts/music_ui.py`'s `Face` composes a word at the pen positions and cuts it into columns; the tab bar's SONG, BAND and BACK are runs (five columns instead of six), and the pattern number's digits are flush right in their two cells. The creature names are not runs: Stage has 247 app tiles, 45 for its whole name table, and the fifteen names at pen positions are 178 tiles (188 with the title; the 16 px face's shared cells alone are 55), so they keep the 14 px face's shared cells and Stage stays 244. `names-16` needs a scene of its own or names on sprites before it can be drawn. The SIL OFL text and copyright lines are in `examples/music/fonts/OFL.txt`, linked from that folder's README, which now names the `.yaff` and the sheets with their `.chars.txt` metrics as the source after generation.
+
 ### 8. Hat offsets
 
 Not an app bug: the sprite-part system draws a part's sheet identically over every pose, so a

@@ -1,3 +1,26 @@
 # numerals-20.png: Jersey25-Regular.ttf, 20 px per em, 16 x 16 px cells in one row,
 # in this order (the first is the space). Written by scripts/music_fonts.py.
+# Then one line a glyph, in the same order, '@' and its advance in pixels
+# and the cell column its pen sits at (more than 0 shifts a negative bearing in).
  0123456789ABCDEFG+-#
+@ 4.88 0
+@ 9.27 0
+@ 6.34 0
+@ 9.76 0
+@ 9.76 0
+@ 9.27 0
+@ 9.76 0
+@ 9.76 0
+@ 9.27 0
+@ 9.76 0
+@ 9.76 0
+@ 9.76 0
+@ 9.76 0
+@ 10.24 0
+@ 9.76 0
+@ 9.76 0
+@ 8.78 0
+@ 10.24 0
+@ 9.76 0
+@ 9.27 0
+@ 13.17 0

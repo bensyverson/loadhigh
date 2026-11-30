@@ -210,6 +210,56 @@ class Words(unittest.TestCase):
                 self.assertLessEqual(6 + len(role) + len(costume), 18)   # one tile's margin, the voice, the role
 
 
+class Runs(unittest.TestCase):
+    """A word is composed at the face's pen positions and cut into 8-pixel columns,
+    not one whole cell per glyph."""
+
+    def test_a_run_advances_the_pen_by_each_glyphs_advance(self):
+        face = ui.Face("names-16", 16)
+        ink, _ = face.place("HI")
+        self.assertTrue(face.ink["H"] <= ink)
+        dx = round(face.metrics["H"][0])
+        self.assertTrue({(x + dx, y) for x, y in face.ink["I"]} <= ink)
+
+    def test_a_space_moves_the_pen_by_the_fonts_space_advance(self):
+        face = ui.Face("names-16", 16)
+        ink, _ = face.place("I I")
+        dx = round(face.metrics["I"][0] + face.metrics[" "][0])
+        self.assertTrue({(x + dx, y) for x, y in face.ink["I"]} <= ink)
+
+    def test_a_run_is_cut_into_whole_8_pixel_columns(self):
+        face = ui.Face("names-16", 16)
+        # Two A's: the second starts at the first's advance, 10 px, so its ink
+        # reaches 17 px and the run is three columns, not two whole glyph cells.
+        self.assertEqual(len(face.compose("AA")), 3)
+        self.assertEqual(len(face.compose("I")), 1)
+        self.assertEqual(len(face.compose(" ")), 0)   # nothing to draw
+
+    def test_the_name_table_keeps_shared_glyph_cells(self):
+        _, g = ui.build()
+        cells = ui.Face("names-14", 16)
+        f = sum(len(cells.compose(ch)) for ch in "FROGGY")
+        self.assertEqual(len(g["words"][1]), f)
+        self.assertEqual(len(g["words"][0]), 6)
+        # A word at pen positions would cost this scene more than it can hold, which is why
+        # the name and title tables keep the shared cells: the names' run is 178 tiles (188
+        # with the title) against 45 free.
+        face = ui.Face("names-16", 16)
+        run = {tuple(v for row in tile for v in row)
+               for s in ui.CREATURE_NAMES for col in face.compose(s) for tile in col}
+        t, g = ui.build()
+        named = {i for w in g["words"] for i in w}
+        room = ui.TILE_BUDGET - (len(t.pixels) - len(named))
+        self.assertGreater(len(run), room)
+
+    def test_the_pattern_numerals_sit_on_their_cells_right_edge(self):
+        t, g = ui.build()
+        for pair in g["numerals"]:
+            xs = [x for tile in pair for row in tile_of(t, tile) for x, shade in enumerate(row)
+                  if shade == ui.LIGHT]
+            self.assertEqual(max(xs), 7)
+
+
 class Written(unittest.TestCase):
     def test_the_checked_in_files_are_what_the_script_writes(self):
         self.assertEqual(ui.main(["check", APP]), 0)

@@ -1,3 +1,49 @@
 # names-14.png: PixelifySans[wght].ttf, 14 px per em, 16 x 16 px cells in one row,
 # in this order (the first is the space). Written by scripts/music_fonts.py.
+# Then one line a glyph, in the same order, '@' and its advance in pixels
+# and the cell column its pen sits at (more than 0 shifts a negative bearing in).
  ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+-.#!?'
+@ 2.80 0
+@ 8.44 0
+@ 8.44 0
+@ 8.44 0
+@ 8.44 0
+@ 8.44 0
+@ 8.44 0
+@ 8.44 0
+@ 8.44 0
+@ 5.96 0
+@ 8.44 0
+@ 8.44 0
+@ 8.44 0
+@ 10.91 0
+@ 8.44 0
+@ 8.44 0
+@ 8.44 0
+@ 8.44 0
+@ 8.44 0
+@ 8.44 0
+@ 8.44 0
+@ 8.44 0
+@ 8.44 0
+@ 10.91 0
+@ 8.44 0
+@ 8.44 0
+@ 8.44 0
+@ 8.44 0
+@ 5.96 0
+@ 8.44 0
+@ 8.44 0
+@ 8.44 0
+@ 8.44 0
+@ 8.44 0
+@ 8.44 0
+@ 8.44 0
+@ 8.44 0
+@ 8.40 0
+@ 5.14 0
+@ 3.49 0
+@ 9.69 0
+@ 3.49 0
+@ 8.44 0
+@ 4.10 0

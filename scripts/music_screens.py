@@ -62,7 +62,7 @@ class Screen:
         self.scalars = []          # (NAME, value, note)
         self.tables = []           # (NAME, values, note)
         self.labels = ui.read_yaff(os.path.join(ui.FONTS, "labels.yaff"))
-        self.names = ui.sheet_glyphs("names-14", 16)
+        self.names = ui.Face("names-14", 16)
         self.bar = self.add(ui.blank(BLACK), "bar")
         self.rule = self.add(ui.paint(ui.blank(), 0, 7, 8, 1, MID), "rule")
         self.div = self.add(ui.paint(ui.blank(), 0, 0, 1, 8, DARK), "divider")
@@ -96,33 +96,14 @@ class Screen:
         return [self.add(t, f"word {text}") for t in ink_run(self.labels, text, left, ground, ink)]
 
     def banner_word(self, text, x0, inverse=False, place=True):
-        """A two-row word of the names face at pixel x0, light on the dark bar or its inverse; the
-        tiles it takes, each column's top then bottom. `place` puts it in the starting map."""
+        """A two-row word of the names face composed at pixel x0: the glyphs at the face's pen
+        positions, the run cut into its 8-pixel columns, light on the dark bar or its inverse;
+        the tiles it takes, each column's top then bottom. `place` puts it in the starting map."""
         ink, ground = (DARK, LIGHT) if inverse else (LIGHT, BLACK)
-        start, off = x0 // 8, x0 % 8
-        cells, width = [], 0
-        for ch in text:
-            if ch == " ":
-                width += 6
-                continue
-            cols = self.names[ch]
-            cell = [[cols[x8 // 8][y // 8][y % 8][x8 % 8] for x8 in range(8 * len(cols))] for y in range(16)]
-            inked = [c for c in range(8 * len(cols)) if any(cell[y][c] == LIGHT for y in range(16))]
-            cells.append((cell, inked[0], inked[-1]))
-            width += inked[-1] - inked[0] + 3
-        width = width - 3 if cells else 0
-        span = -(-(off + width) // 8)
-        strip = [[ground] * (8 * span) for _ in range(16)]
-        x = off
-        for cell, left, right in cells:
-            for c in range(left, right + 1):
-                for y in range(16):
-                    strip[y][x + c - left] = ink if cell[y][c] == LIGHT else ground
-            x += right - left + 3
+        start = x0 // 8
         ids = []
-        for t in range(span):
-            top = [row[8 * t:8 * t + 8] for row in strip[:8]]
-            bottom = [row[8 * t:8 * t + 8] for row in strip[8:]]
+        for t, (top, bottom) in enumerate(self.names.compose(text, ink=ink, ground=ground,
+                                                             x=x0, first_col=start)):
             ids.append(self.add(top, f"tab {text} {'inverse' if inverse else 'plain'} {t} top"))
             ids.append(self.add(bottom, f"tab {text} {'inverse' if inverse else 'plain'} {t} bottom"))
             if place:
@@ -256,21 +237,10 @@ def canvas():
     return [[LIGHT] * 16 for _ in range(16)]
 
 
-def sheet_ink(stem, cell):
-    """{char: its cell's ink pixels in a tile-art sheet}, read from examples/music/fonts/."""
-    width, height, px = creature_art.read_png(os.path.join(ui.FONTS, stem + ".png"))
-    chars = open(os.path.join(ui.FONTS, stem + ".chars.txt")).read().splitlines()[-1]
-    out = {}
-    for i, ch in enumerate(chars):
-        out[ch] = {(x, y) for y in range(height) for x in range(cell)
-                   if px[y * width + i * cell + x][:3] == ui.INK}
-    return out
-
-
-def hero_block(s, ink, ch, cols, rows, pad_top, note):
+def hero_block(s, face, ch, cols, rows, pad_top, note):
     """A sheet glyph cut to a block of tiles, its ink centered across the block and `pad_top`
     pixels down, on paper; the ids, one column of rows at a time."""
-    points = ink[ch]
+    points = face.ink[ch]
     x0 = min(x for x, _ in points)
     y0 = min(y for _, y in points)
     left = (cols * 8 - (max(x for x, _ in points) + 1 - x0)) // 2
@@ -476,12 +446,12 @@ def options():
             "a key's natural letter: the index of its plain picker cell, which the row's name is")
     s.table("KEYSHARP", [1 if "#" in k else 0 for k in KEYS], "1 for a key with a sharp sign")
     # The heroes: 16 px glyphs, each a block of one tile column of two rows.
-    ink = sheet_ink("numerals-20", 16)
+    face = ui.Face("numerals-20", 16)
     hero = []
     for ch in HERO_DIGITS:
-        hero += hero_block(s, ink, ch, 1, 2, 2, "hero digit")
+        hero += hero_block(s, face, ch, 1, 2, 2, "hero digit")
     for ch in HERO_LETTERS:
-        hero += hero_block(s, ink, ch, 1, 2, 2, "hero letter")
+        hero += hero_block(s, face, ch, 1, 2, 2, "hero letter")
     s.table("HERO", hero, "a hero's 16 px glyph: glyph * 2 + (top, bottom)")
     s.table("KEYHERO", [len(HERO_DIGITS) + HERO_LETTERS.index(k[0]) for k in KEYS],
             "a key's hero letter: its glyph number in HERO")
@@ -529,7 +499,14 @@ def main(argv):
                 with open(path, "w") as f:
                     f.write(text)
             return 0
-        stale = [p for p, text in want.items() if not os.path.exists(p) or open(p).read() != text]
+        stale = []
+        for p, text in want.items():
+            if not os.path.exists(p):
+                stale.append(p)
+                continue
+            with open(p) as f:
+                if f.read() != text:
+                    stale.append(p)
         for path in stale:
             print(f"{path} is not what scripts/music_screens.py writes; run `write`", file=sys.stderr)
         return 1 if stale else 0

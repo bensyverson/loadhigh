@@ -66,6 +66,19 @@ class Tabs(unittest.TestCase):
         self.assertIn(c.grid[0][12], band)
         self.assertNotEqual(song[0], band[0])
 
+    def test_a_tab_word_is_a_run_cut_into_columns(self):
+        s = sc.chooser()
+        for word, x0 in (("SONG", 20), ("BAND", 100)):
+            ids = next(v for n, v, _ in s.tables if n == "P_TAB_" + word)
+            run = ui.Face("names-14", 16).compose(word, x=x0, first_col=x0 // 8)
+            self.assertEqual(len(ids), 2 * len(run), word)
+            self.assertEqual(len(ids), 10, word)      # five columns, top then bottom
+
+    def test_the_back_bar_is_a_run_cut_into_columns(self):
+        s = sc.flair()
+        ids = next(v for n, v, _ in s.tables if n == "F_BACK")
+        self.assertEqual(len(ids), 10)                # BACK is five columns at 14 px
+
     def test_the_two_words_have_plain_and_inverse_tiles(self):
         for make, tag in ((sc.chooser, "P_"), (sc.options, "O_")):
             s = make()
