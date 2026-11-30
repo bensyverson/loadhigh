@@ -8,7 +8,13 @@ LoadHigh (`ldh` for short) describes a Game Boy or Game Boy Color game the way a
 
 ## Install
 
-`ldh` is a Rust program. Build it from a checkout with `cargo build --release`; the binary is `target/release/ldh`, and `cargo run -q --bin ldh -- VERB` works from the repo.
+`ldh` is a Rust program. Install it from a checkout into `~/.local/bin` (put that on your `PATH`):
+
+```
+cargo install --path crates/ldh --root ~/.local --locked
+```
+
+Run the same line to update; add `--force` if an `ldh` you copied there by hand is in the way. While working on the toolchain, `cargo run -q --bin ldh -- VERB` works from the repo.
 
 Checking, running and testing on the interpreter need nothing else. Building a ROM, `--shot`, `ldh measure` and `ldh test --on rom` need `gbcli` and [RGBDS](https://rgbds.gbdev.io/) (gbcli's installation steps are in its README). `ldh` runs the binary named by the `LDH_GBCLI` environment variable, or else `gbcli` on your `PATH`. The toolchain's own build fetches gbcli's protocol crate from GitHub over SSH, so it needs an SSH key GitHub accepts.
 

@@ -433,3 +433,7 @@ What: ldh-gb makes a `bool` from a button test with two jumps (calls.rs ▸ `set
 ## 2026-11-30 — Forwarding across blocks in units that wait (leaf `xIvSHR`)
 
 What: ldh-opt's across.rs reads a private copy in place across blocks only in a script or routine with no wait; a script with a `yield` or `wait` anywhere (scene mains, actor mains) is left whole, and state (fields, `var`s) is never forwarded across blocks. Why parked: entering a block from a resume needs every block reference enumerated across units (resumes, `race` joins, fork branches, `finally` and `when` blocks), and no measurement has shown copies on a hot tick of such a script; no temporary lives across a wait, so only the straight stretches between waits would gain. What would un-park it: `ldh measure` showing copies on a tick of a waiting script that across.rs would remove if its unit did not wait.
+
+## 2026-11-30 — Ship `ldh` through Homebrew
+
+What: add `ldh` to `../homebrew-cask/` and release it by that repo's procedure, using gbcli (also Rust) as the model. It would replace the checkout install in the README (`cargo install --path crates/ldh`). Why parked: Ben wants edition 1 fully dialed in first. Un-parks when Ben says it is. Open point to settle then: the build fetches gbcli's protocol crate from GitHub over SSH, which a release build cannot assume.
