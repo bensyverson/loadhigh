@@ -19,9 +19,10 @@ use crate::code::{Lower, Turn};
 /// leaves it names.
 pub(crate) type Binding = (u32, Origin, Vec<Operand>);
 
-/// What lowering one arm may change that the next arm must start without.
-struct ArmState {
-    turn: Turn,
+/// What lowering one branch (a `match`'s arm, an `if`'s side) may change
+/// that its sibling must start without.
+pub(crate) struct ArmState {
+    pub(crate) turn: Turn,
     locals: HashMap<u32, Operand>,
     local_parts: HashMap<u32, Vec<Operand>>,
     dead: Vec<u32>,
@@ -82,21 +83,9 @@ impl Lower<'_> {
                 self.finish(&arm.origin, Term::Goto(join));
             }
             turn = turn.join(self.turn);
-            ended |= before.locals.keys().any(|k| !self.locals.contains_key(k))
-                || before
-                    .local_parts
-                    .keys()
-                    .any(|k| !self.local_parts.contains_key(k))
-                || before.binders.iter().any(|b| !self.binders.contains(b));
+            ended |= self.ended_since(&before);
         }
-        self.restore(&before);
-        // An arm that waited ended every temporary local on its path, so
-        // past the join none is held (as `if` leaves them after a branch
-        // that waits).
-        if ended {
-            self.kill_locals();
-        }
-        self.turn = turn;
+        self.join_branches(&before, ended, turn);
         self.enter(join);
         Ok(())
     }
@@ -330,7 +319,29 @@ impl Lower<'_> {
         }
     }
 
-    fn arm_state(&self) -> ArmState {
+    /// Whether the branch just lowered ended, by waiting, a local or binder
+    /// `before` held.
+    pub(crate) fn ended_since(&self, before: &ArmState) -> bool {
+        before.locals.keys().any(|k| !self.locals.contains_key(k))
+            || before
+                .local_parts
+                .keys()
+                .any(|k| !self.local_parts.contains_key(k))
+            || before.binders.iter().any(|b| !self.binders.contains(b))
+    }
+
+    /// The state past the branches' join: `before`'s, at `turn`. A branch
+    /// that waited (`ended`) ended every temporary local on its path, so
+    /// past the join none is held.
+    pub(crate) fn join_branches(&mut self, before: &ArmState, ended: bool, turn: Turn) {
+        self.restore(before);
+        if ended {
+            self.kill_locals();
+        }
+        self.turn = turn;
+    }
+
+    pub(crate) fn arm_state(&self) -> ArmState {
         ArmState {
             turn: self.turn,
             locals: self.locals.clone(),
@@ -342,7 +353,7 @@ impl Lower<'_> {
         }
     }
 
-    fn restore(&mut self, s: &ArmState) {
+    pub(crate) fn restore(&mut self, s: &ArmState) {
         self.turn = s.turn;
         self.locals.clone_from(&s.locals);
         self.local_parts.clone_from(&s.local_parts);

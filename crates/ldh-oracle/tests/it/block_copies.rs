@@ -254,6 +254,70 @@ fn a_read_the_loop_does_not_store_still_runs() {
     must_agree("block-unstored", UNSTORED_READS, &ticks(4));
 }
 
+/// Leaf hLp7oz: a constant the lowering cannot fold is kept in a work RAM
+/// cell power-on computes (power_on.rs), not a ROM table, so a loop copying
+/// it is lowered element by element. Taken for a table, it stopped the
+/// build with "a table it cannot fold": numbers and enums from a `fn` with
+/// a loop, and an array of `none` references.
+const FROM_CELLS: &str = r"game BlockCells { target: dmg, edition: 1 }
+enum E { a, b, c }
+fn upto(x: u8) -> u8 {
+  var t: u8 = x
+  for i in 0..4 { t +%= i }
+  return t
+}
+fn kind(x: u8) -> E {
+  var e: E = .a
+  for i in 0..x { e = if i % 2 == 0 { .b } else { .c } }
+  return e
+}
+let NUMS: u8[4] = [upto(1), upto(2), 3, upto(200)]
+let WIDE: u16[4] = [upto(5) as u16 * 300, 2, upto(9) as u16, 40000]
+let KINDS: E[4] = [kind(0), kind(1), kind(2), .c]
+actor C 8x8 {
+  hp: u8 = 1
+  loop { yield }
+}
+pool ps: C[4]
+let NOBODY: C?[3] = [none, none, none]
+var rs: C?[3] = [none, none, none]
+var nums: u8[6]
+var wide: u16[6]
+var kinds: E[4]
+var seen: u16 = 0
+var k: u8 = 0
+proc own(from: u8) {
+  var buf: u8[4] = [9, 9, 9, 9]
+  for i in 0..3 { buf[i] = NUMS[i + from] }
+  seen +%= buf[0] as u16 +% buf[2] as u16 *% 3 +% buf[3] as u16
+}
+scene S {
+  spawn C(hp: 10) in ps
+  yield
+  every frame {
+    for i in 0..4 { nums[i + k % 3] = NUMS[i] }
+    for (i, x) in WIDE { wide[(i as u8) + 1] = x }
+    for i in 0..4 { kinds[i] = KINDS[i] }
+    rs[0] = ps[0]
+    rs[2] = ps[0]
+    for i in 0..2 { rs[i] = NOBODY[i] }
+    if let c = rs[0] { seen +%= c.hp as u16 } else { seen +%= 1 }
+    if let c = rs[2] { seen +%= c.hp as u16 *% 7 }
+    own(k % 2)
+    seen = seen *% 31 +% nums[k % 6] as u16 +% wide[k % 6]
+    if kinds[k % 4] == .b { seen +%= 5 }
+    k +%= 1
+  }
+  loop { yield }
+}
+start S
+";
+
+#[test]
+fn block_copies_from_constants_kept_in_cells_agree() {
+    must_agree("block-cells", FROM_CELLS, &ticks(10));
+}
+
 /// An unbanked game copies in line, with no routine and no switch.
 #[test]
 fn an_unbanked_block_copy_calls_nothing() {

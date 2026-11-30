@@ -10,9 +10,10 @@
 //! Which locals: a forward walk of each trail's code (not its tasks' or
 //! callees', which keep their own), marking every bound local at each
 //! statement that can wait, and at the head of a loop whose body can
-//! wait; a use of a marked local claims it storage. A range `for` whose
-//! body waits keeps its binder (the counter, read at the foot) whatever
-//! the walk finds. S7's hand-lowering keeps the same values the same way,
+//! wait; a use of a marked local claims it storage. A `race`'s or `par`'s
+//! later branches start with every local marked. A range `for` whose body
+//! waits keeps its binder (the counter, read at the foot) whatever the
+//! walk finds. S7's hand-lowering keeps the same values the same way,
 //! as fields of the actor's slot (fixtures/roms/s7/include/platformer.inc).
 //! A use the walk misses meets the lowering's own refusal of a local
 //! whose temporary a wait ended, never wrong code.
@@ -212,6 +213,21 @@ impl Walk<'_> {
         self.bound = merged;
     }
 
+    /// A `race`'s or `par`'s branches: as [`Self::branches`], but a later
+    /// one first runs at its own record's turn, which no temporary
+    /// survives to (races.rs).
+    fn concurrent(&mut self, bs: &[ast::Block]) {
+        let before = self.bound.clone();
+        let mut later = before.clone();
+        later.values_mut().for_each(|v| v.2 = true);
+        let mut merged = before.clone();
+        for (i, b) in bs.iter().enumerate() {
+            let from = if i == 0 { &before } else { &later };
+            self.branch(from, b, &mut merged);
+        }
+        self.bound = merged;
+    }
+
     fn clauses(&mut self, clauses: &[Clause]) {
         for c in clauses {
             match c {
@@ -344,7 +360,7 @@ impl Walk<'_> {
                 self.bound = merged;
             }
             StmtKind::Race { branches, finally } | StmtKind::Par { branches, finally } => {
-                self.branches(branches);
+                self.concurrent(branches);
                 if self.can_wait(s) {
                     self.waited();
                 }

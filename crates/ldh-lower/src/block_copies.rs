@@ -8,16 +8,15 @@
 //! `dst[a + i] = SRC[b + i]`, `a` and `b` sums the loop cannot change
 //! (`i` and each cast of it only widened; `for (i, x) in SRC { dst[i] = x }`
 //! is the same loop once for_arrays.rs rewrites it). Any other loop is
-//! lowered as it stands. The source is a constant, so the copy can never
-//! read a byte it wrote. The ROM checks no index, which the interpreter
+//! lowered as it stands. The source is a table in ROM, so the copy can
+//! never read a byte it wrote. The ROM checks no index, which the interpreter
 //! does: a program it stops partway through is one whose copy nothing
 //! compares.
 
 use std::collections::{HashMap, HashSet};
 
 use ldh_ir::ast::{
-    self, BinaryOp, Cast, Conversion, Expr, ExprKind, Mutability, Name, Origin, PlaceBase,
-    PlaceSeg, StmtKind,
+    self, BinaryOp, Cast, Conversion, Expr, ExprKind, Name, Origin, PlaceBase, PlaceSeg, StmtKind,
 };
 use ldh_ir::lir::{Arith, Op, Operand};
 use ldh_tables::{BinOp, Scalar};
@@ -223,7 +222,7 @@ impl Lower<'_> {
             _ if names.items.is_empty() => value,
             _ => return Ok(false),
         };
-        // The source: a constant array of scalars.
+        // The source: a constant array of scalars, in ROM.
         let ExprKind::Index {
             base,
             index: src_index,
@@ -234,8 +233,8 @@ impl Lower<'_> {
         let ExprKind::Name(Name::Global(source)) = base.kind else {
             return Ok(false);
         };
-        let constant = self.m.p.globals[source.index()].mutability != Mutability::Var;
-        let Some((element, source_len)) = array_of(&base.ty).filter(|_| constant) else {
+        let Some((element, source_len)) = array_of(&base.ty).filter(|_| self.is_rom_table(source))
+        else {
             return Ok(false);
         };
         // The destination: a `var` array, or a frame's own.

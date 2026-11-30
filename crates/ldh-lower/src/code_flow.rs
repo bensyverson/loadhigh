@@ -74,29 +74,35 @@ impl Lower<'_> {
             }
             self.enter(next);
         }
-        let before = self.turn;
-        let mut after_then = before;
+        // Each side starts from the state the clauses left, so one side's
+        // wait does not end what the other reads (as a `match`'s arms).
+        let before = self.arm_state();
+        let mut after_then = before.turn;
+        let mut ended = false;
         // With no `else`, its path is the join itself.
         let mut reaches = otherwise.is_none();
         if holds {
             self.enter(t);
             self.block(then)?;
             after_then = self.turn;
+            ended = self.ended_since(&before);
             if self.reached() {
                 self.finish(o, Term::Goto(join));
                 reaches = true;
             }
         }
-        self.turn = before;
+        self.restore(&before);
         if let Some(other) = otherwise {
             self.enter(f);
             self.block(other)?;
+            ended |= self.ended_since(&before);
             if self.reached() {
                 self.finish(o, Term::Goto(join));
                 reaches = true;
             }
         }
-        self.turn = self.turn.join(after_then);
+        let turn = self.turn.join(after_then);
+        self.join_branches(&before, ended, turn);
         // An `if` whose every branch has ended enters no join: nothing
         // reaches what follows it (Revision 1368). A `guard let`'s `else`
         // that leaves in every branch is then closed, as the interpreter

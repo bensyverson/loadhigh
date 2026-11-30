@@ -149,6 +149,16 @@ impl Lower<'_> {
         if let (ExprKind::Name(n), true) = (&e.kind, is_array(&e.ty)) {
             return self.name_parts(n, &e.ty, o);
         }
+        // A field holding an array (another actor's, the actor's own or a
+        // record's) and a `fn`'s array, as a record's leaves are.
+        if is_array(&e.ty) {
+            if let ExprKind::Field { base, field } = &e.kind {
+                return self.field_parts(base, *field, o);
+            }
+            if let Some(c) = crate::calls::user_call(e) {
+                return self.call_parts(o, c);
+            }
+        }
         if !is_composite(&e.ty) {
             return Ok(vec![self.expr(e)?]);
         }

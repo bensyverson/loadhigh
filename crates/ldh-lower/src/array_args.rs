@@ -29,11 +29,13 @@ pub(crate) enum Indexed {
 
 impl Lower<'_> {
     /// The leaves of `e`, an array-typed argument: a named array's (a
-    /// constant's as constants), a literal's elements, or a `fn`'s value.
+    /// constant's as constants), a field's or a nested array's element's, a
+    /// literal's elements, or a `fn`'s value.
     pub(crate) fn array_arg_parts(&mut self, e: &ast::Expr) -> Result<Vec<Operand>, LowerError> {
         let o = &e.origin;
         match &e.kind {
             ExprKind::Name(n) => self.name_parts(n, &e.ty, o),
+            ExprKind::Field { .. } | ExprKind::Index { .. } => self.parts(e),
             ExprKind::Array(items) => items.iter().map(|i| self.expr(i)).collect(),
             ExprKind::ArrayRule { .. } => self.rule_parts(e),
             ExprKind::Default(d) => {

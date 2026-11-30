@@ -54,12 +54,23 @@ impl Lower<'_> {
         if let Some(slot) = self.statics.vars.get(&g.0) {
             return Ok(ArrayAt::Ram(slot.offset));
         }
-        let d = &self.m.p.globals[g.index()];
-        d.value
-            .as_ref()
-            .and_then(|v| crate::composite::fold_leaves_in(self.m.p, v, self.m.refs))
-            .map(|_| ArrayAt::Rom(g.index()))
-            .ok_or_else(|| self.unsupported("a top-level `let` it cannot fold", o))
+        if self.is_rom_table(g) {
+            Ok(ArrayAt::Rom(g.index()))
+        } else {
+            Err(self.unsupported("a top-level `let` it cannot fold", o))
+        }
+    }
+
+    /// Whether global `g` is a constant whose bytes are a table in ROM: not
+    /// a `var`, nor a `let` that does not fold, which power-on computes into
+    /// a work RAM cell (power_on.rs).
+    pub(crate) fn is_rom_table(&self, g: ast::GlobalId) -> bool {
+        !self.statics.vars.contains_key(&g.0)
+            && self.m.p.globals[g.index()]
+                .value
+                .as_ref()
+                .and_then(|v| crate::composite::fold_leaves_in(self.m.p, v, self.m.refs))
+                .is_some()
     }
 
     /// The one-byte index operand.
@@ -181,9 +192,9 @@ impl Lower<'_> {
 
     /// Whether `base[index]` is an element of an array of checked references,
     /// which is two leaves (its address and generation; refs.rs). A
-    /// top-level `let` at a computed index is not read so: no constant names
-    /// an actor, so each element is `none` and the one-leaf `LoadAt` of its
-    /// table is right.
+    /// top-level `let` at a computed index is not read so: it has no layout
+    /// with generations, so it takes the one-leaf path, which refuses it as
+    /// a constant it cannot fold.
     pub(crate) fn holds_ref_elements(&self, base: &ast::Expr, index: &ast::Expr) -> bool {
         let constant_table = matches!(base.kind, ExprKind::Name(Name::Global(g))
             if !self.statics.vars.contains_key(&g.0))
