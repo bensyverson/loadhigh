@@ -57,7 +57,16 @@ fn prerelease_the_music_app_dresses_a_row_while_a_wobbling_creature_sings() {
     let out = Command::new(env!("CARGO_BIN_EXE_ldh"))
         .arg("test")
         .arg(&app)
-        .args(["--on", "both", "--only", "ZS1", "--json"])
+        // Host time, not the game: a busy machine passes gbcli's 60 s guard.
+        .args([
+            "--on",
+            "both",
+            "--only",
+            "ZS1",
+            "--json",
+            "--wall-guard",
+            "3600",
+        ])
         .env("LDH_GBCLI", &bin)
         .output()
         .unwrap();
