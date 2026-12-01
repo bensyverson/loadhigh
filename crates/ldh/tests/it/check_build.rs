@@ -197,6 +197,38 @@ fn a_file_that_stands_alone_is_not_warned_for_a_sibling() {
     build_refuses(&dir, "game", 5, "game/saves.ldh:1:");
 }
 
+/// A file path spelled another way is still one of its folder's files, not
+/// a file beside itself.
+#[test]
+fn a_file_spelled_another_way_is_read_once() {
+    let dir = scratch(
+        "spelled",
+        &[
+            ("game/main.ldh", REFUSED),
+            ("game/a.ldh", "fn one() -> u8 {\n  return 1\n}\n"),
+        ],
+    );
+    for spelled in ["game//main.ldh", "game/./main.ldh", "./game//main.ldh"] {
+        let name = spelled.trim_start_matches("./");
+        let (code, out, err) = ldh(&dir, &["check", spelled]);
+        assert_eq!(code, 0, "{spelled}: {out}{err}");
+        assert!(!out.contains("D-MEMBER-TWICE"), "{spelled}: {out}");
+        let revs: Vec<&str> = out.lines().filter(|l| l.starts_with("rev ")).collect();
+        assert_eq!(revs.len(), 2, "{spelled}: {out}");
+        let w = warnings(&out);
+        assert_eq!(w.len(), 1, "{spelled}: {out}");
+        assert!(w[0].starts_with(&format!("{name}:2:1: ")), "{out}");
+        build_refuses(&dir, spelled, 5, &format!("{name}:2:"));
+        // `lint` and `fix` read the file's folder too: as the plain path.
+        for verb in ["lint", "fix"] {
+            let plain = ldh(&dir, &[verb, "game/main.ldh"]).0;
+            let (code, out, err) = ldh(&dir, &[verb, spelled]);
+            assert_eq!(code, plain, "{verb} {spelled}: {out}{err}");
+            assert!(!out.contains("D-MEMBER-TWICE"), "{verb} {spelled}: {out}");
+        }
+    }
+}
+
 /// A file that checks alone and is itself refused is warned at its own
 /// line, whatever its siblings hold, promoted by `--deny-warnings`.
 #[test]

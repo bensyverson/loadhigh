@@ -1,5 +1,6 @@
 //! Review rvfour's probes of commits 3ac62574, 1e3c9f2a and 3fdca4a3: the
-//! forms that agree, and the red probe of a finding older than them.
+//! forms that agree, and the probe of a finding older than them (leaf
+//! MEpsbB).
 
 use crate::rv114_probes::{must_agree, ticks};
 use crate::streamer::{every, streams_as_the_interpreter};
@@ -307,7 +308,6 @@ start S
 /// A `par` whose first branch ends first, in a handler fired again while the
 /// later branch runs: scene `on E`, `on press`, `on every`.
 #[test]
-#[ignore = "red: leaf MEpsbB, a handler re-fired while a par's later branch runs"]
 fn a_handler_stays_busy_while_a_pars_later_branch_runs() {
     let scene = |head: &str, fire: &str| {
         format!(

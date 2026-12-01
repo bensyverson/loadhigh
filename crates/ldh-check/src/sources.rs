@@ -125,21 +125,22 @@ pub fn source_siblings<L: Listing>(
         dir: file_name(root),
         error,
     })?;
-    let mut files = Vec::new();
-    for entry in entries {
-        if entry.kind == EntryKind::File && is_source_name(&entry.name) {
-            let name = name_under(root, &entry.name);
-            if !entry.name.starts_with('.') || name == requested {
-                files.push(name);
-            }
-        }
-    }
-    if !files.contains(&requested) {
-        files.push(requested);
-    }
+    // `root` holds the named file, so its entry is the one of its last
+    // part's name, however the rest of the PATH was spelled.
+    let own = requested.rsplit('/').next().unwrap_or(&requested);
+    let mut files: Vec<(String, String)> = entries
+        .into_iter()
+        .filter(|e| e.kind == EntryKind::File && is_source_name(&e.name))
+        .filter(|e| e.name != own && !e.name.starts_with('.'))
+        .map(|e| {
+            let name = name_under(root, &e.name);
+            (e.name, name)
+        })
+        .collect();
+    files.push((own.to_owned(), requested.clone()));
+    // By name in the folder, so a spelling does not reorder the program.
     files.sort();
-    files.dedup();
-    Ok(files)
+    Ok(files.into_iter().map(|(_, name)| name).collect())
 }
 
 struct Walk<'a, L> {
@@ -283,6 +284,34 @@ mod tests {
                 "game/src/.hidden.ldh".into(),
                 "game/src/a.ldh".into(),
                 "game/src/b.ldh".into()
+            ])
+        );
+    }
+
+    #[test]
+    fn a_file_is_read_once_however_the_path_to_it_is_spelled() {
+        let mut t = tree(&[(
+            "game",
+            vec![file("b.ldh"), file("a.ldh"), file(".hidden.ldh")],
+        )]);
+        for spelled in ["game//a.ldh", "game/./a.ldh", "game///a.ldh"] {
+            assert_eq!(
+                source_siblings(spelled, "game", &mut t),
+                Ok(vec![spelled.to_owned(), "game/b.ldh".into()]),
+                "{spelled}"
+            );
+        }
+        // The files keep their order, whichever of them was spelled out.
+        assert_eq!(
+            source_siblings("game//b.ldh", "game", &mut t),
+            Ok(vec!["game/a.ldh".into(), "game//b.ldh".into()])
+        );
+        assert_eq!(
+            source_siblings("game//.hidden.ldh", "game", &mut t),
+            Ok(vec![
+                "game//.hidden.ldh".into(),
+                "game/a.ldh".into(),
+                "game/b.ldh".into()
             ])
         );
     }

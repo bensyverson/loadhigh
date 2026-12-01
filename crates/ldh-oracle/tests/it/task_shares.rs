@@ -19,7 +19,7 @@ fn keys(ticks: u32, keys: &str) -> String {
 /// Lowers `source` with every pair shared, checks each `(task, frames)`
 /// in `shared` has that many frames, and compares the ROM with the
 /// interpreter over `input`.
-fn shared_agrees(name: &str, source: &str, input: &str, shared: &[(&str, usize)]) {
+pub(crate) fn shared_agrees(name: &str, source: &str, input: &str, shared: &[(&str, usize)]) {
     let Some(bin) = gbcli() else {
         eprintln!("skipped {name}: no gbcli");
         return;

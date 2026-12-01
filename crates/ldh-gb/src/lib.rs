@@ -93,6 +93,7 @@ mod tilesets;
 mod track;
 mod var_waits;
 mod walk;
+mod walk_track;
 mod wide;
 mod wram;
 

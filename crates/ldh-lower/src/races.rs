@@ -192,6 +192,23 @@ impl<'a> Model<'a> {
 }
 
 impl Lower<'_> {
+    /// A `par` branch's end with others left: its record ends. Where an
+    /// `emit` or phase 4 takes a null record for an idle handler, the
+    /// handler's own record is parked instead, at a block that only
+    /// returns: the handler is busy until all its trails have ended (04 ▸
+    /// 3; leaf MEpsbB).
+    fn end_with_others_left(&mut self, o: &Origin) {
+        let end = if self.null_is_idle && self.cur_trail == self.own_trail {
+            let parked = self.new_block(o);
+            // The record names it; no terminator does.
+            self.reach(parked);
+            EndAction::Idle(parked)
+        } else {
+            EndAction::Null
+        };
+        self.finish(o, Term::End(end));
+    }
+
     /// T12, the branches, and T13 at each branch's end; a `par`'s count
     /// and a `finally` (finals.rs).
     pub(crate) fn race_stmt(&mut self, s: &ast::Stmt, all: bool) -> Result<(), LowerError> {
@@ -313,7 +330,7 @@ impl Lower<'_> {
                     },
                 );
                 l.enter(more);
-                l.finish(o, Term::End(EndAction::Null));
+                l.end_with_others_left(o);
                 l.enter(last);
             }
             l.op(

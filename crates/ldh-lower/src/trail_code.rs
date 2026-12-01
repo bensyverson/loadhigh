@@ -172,6 +172,7 @@ pub(crate) fn lower_trail(
     let mut l = Lower::new(m, statics, owner, end, site_count, site_pooled, literals);
     l.keeps_locals = true;
     l.own_trail = trail;
+    l.null_is_idle = idle == Idle::Null;
     l.cur_trail = trail;
     l.binders = t.binders.iter().map(|b| b.0).collect();
     if let Trigger::Hit(k) = t.trigger {

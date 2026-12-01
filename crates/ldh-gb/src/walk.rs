@@ -9,6 +9,7 @@ use ldh_ir::lir::{Idle, KindStep, Program, Scene, Shape, SiteIx, Trail, Trigger,
 use crate::EmitError;
 use crate::asm::{Asm, hex};
 use crate::code::{a1, button_mask};
+use crate::walk_track;
 
 /// `wSuspend`'s bits for `sites`, by byte: `(byte, mask)`.
 pub fn site_bytes(p: &Program, sites: &[SiteIx]) -> Vec<(u8, u8)> {
@@ -78,9 +79,19 @@ fn rejoin_test(a: &mut Asm, to: Option<&str>, next: &str) {
 }
 
 /// One trail's turn: CW_D (by its trigger), CW_R or CW_T; for a `race`
-/// branch, the return to its parent's step `rejoin` when it won.
-fn shape(a: &mut Asm, p: &Program, t: &Trail, rejoin: Option<&str>) -> Result<(), EmitError> {
-    if let (Some(track), Idle::Block(idle), Some(at)) = (t.track, t.idle, crate::code::resume_at(t))
+/// branch, the return to its parent's step `rejoin` when it won. A
+/// tracked handler with branches of its own is `late`: its track block is
+/// called after their steps (walk_track.rs).
+fn shape(
+    a: &mut Asm,
+    p: &Program,
+    t: &Trail,
+    rejoin: Option<&str>,
+    late: bool,
+) -> Result<(), EmitError> {
+    if !late
+        && let (Some(track), Idle::Block(idle), Some(at)) =
+            (t.track, t.idle, crate::code::resume_at(t))
     {
         // A `when` handler (patterns.md Errata 181): idle, its entry tests
         // and keeps the edge; busy, the resume runs and then the track
@@ -198,15 +209,9 @@ pub fn raise_take(a: &mut Asm, k: u16) {
     a.label(done);
 }
 
-/// A trail's turn in a second walk: the CW_SUSP guard on the bits that
-/// freeze it, the CW_SUSP owner test, then its shape; the skip path takes
-/// back this tick's raise of a raisable record.
-fn guarded(a: &mut Asm, p: &Program, t: &Trail, rejoin: Option<&str>) -> Result<(), EmitError> {
-    let guards = !t.frozen_by.is_empty() || !t.owner_test.is_empty();
-    if !guards {
-        return shape(a, p, t, rejoin);
-    }
-    let (skip, after) = (a.fresh(), a.fresh());
+/// The CW_SUSP guard on the bits that freeze a trail, then the CW_SUSP
+/// owner test: to `skip` when its turn is frozen.
+pub(crate) fn frozen_test(a: &mut Asm, p: &Program, t: &Trail, skip: &str) {
     bits_test(a, p, &t.frozen_by, &format!("jp nz, {skip}"));
     if !t.owner_test.is_empty() {
         // The owner test applies while any of the trail's own sites is
@@ -228,7 +233,24 @@ fn guarded(a: &mut Asm, p: &Program, t: &Trail, rejoin: Option<&str>) -> Result<
         a.op(format!("jp nz, {skip}"));
         a.label(run);
     }
-    shape(a, p, t, rejoin)?;
+}
+
+/// A trail's turn in a second walk: its shape under [`frozen_test`]; the
+/// skip path takes back this tick's raise of a raisable record.
+fn guarded(
+    a: &mut Asm,
+    p: &Program,
+    t: &Trail,
+    rejoin: Option<&str>,
+    late: bool,
+) -> Result<(), EmitError> {
+    let guards = !t.frozen_by.is_empty() || !t.owner_test.is_empty();
+    if !guards {
+        return shape(a, p, t, rejoin, late);
+    }
+    let (skip, after) = (a.fresh(), a.fresh());
+    frozen_test(a, p, t, &skip);
+    shape(a, p, t, rejoin, late)?;
     a.op(format!("jp {after}"));
     a.label(skip);
     if t.link {
@@ -250,8 +272,13 @@ pub fn kind_walk(a: &mut Asm, p: &Program, k: usize) -> Result<(), EmitError> {
         match step {
             KindStep::Trail(i) => {
                 let t = &kind.trails[*i];
+                let late = walk_track::is_late(&kind.trails, *i);
+                if late {
+                    walk_track::turn_start(a, p, t, false);
+                }
                 r.mark(a, *i);
-                shape(a, p, t, r.target(t).as_deref())?;
+                shape(a, p, t, r.target(t).as_deref(), late)?;
+                walk_track::turn_end(a, &kind.trails, *i);
             }
             KindStep::KillTest => kill_test(a),
             KindStep::FreezeTest { sites, into_second } => {
@@ -282,8 +309,13 @@ pub fn kind_walk_second(a: &mut Asm, p: &Program, k: usize) -> Result<(), EmitEr
         match step {
             KindStep::Trail(i) => {
                 let t = &kind.trails[*i];
+                let late = walk_track::is_late(&kind.trails, *i);
+                if late {
+                    walk_track::turn_start(a, p, t, true);
+                }
                 r.mark(a, *i);
-                guarded(a, p, t, r.target(t).as_deref())?;
+                guarded(a, p, t, r.target(t).as_deref(), late)?;
+                walk_track::turn_end(a, &kind.trails, *i);
             }
             KindStep::KillTest => kill_test(a),
             KindStep::FreezeTest { .. } => a.label(format!("K{k}_walkS_{j}")),
@@ -349,9 +381,15 @@ pub fn scene_walks(a: &mut Asm, p: &Program, si: usize) -> Result<(), EmitError>
         match step {
             WalkStep::SceneTrail(i) => {
                 let t = &s.trails[*i];
+                let late = walk_track::is_late(&s.trails, *i);
+                if late {
+                    a.op(format!("ld de, {}", hex(s.record)));
+                    walk_track::turn_start(a, p, t, false);
+                }
                 r.mark(a, *i);
                 a.op(format!("ld de, {}", hex(s.record)));
-                shape(a, p, t, r.target(t).as_deref())?;
+                shape(a, p, t, r.target(t).as_deref(), late)?;
+                walk_track::turn_end(a, &s.trails, *i);
                 test(a, format!("P3S_{si}_{j}"));
             }
             WalkStep::Slots(g) => {
@@ -380,9 +418,15 @@ pub fn scene_walks(a: &mut Asm, p: &Program, si: usize) -> Result<(), EmitError>
         match step {
             WalkStep::SceneTrail(i) => {
                 let t = &s.trails[*i];
+                let late = walk_track::is_late(&s.trails, *i);
+                if late {
+                    a.op(format!("ld de, {}", hex(s.record)));
+                    walk_track::turn_start(a, p, t, true);
+                }
                 r.mark(a, *i);
                 a.op(format!("ld de, {}", hex(s.record)));
-                guarded(a, p, t, r.target(t).as_deref())?;
+                guarded(a, p, t, r.target(t).as_deref(), late)?;
+                walk_track::turn_end(a, &s.trails, *i);
                 if point {
                     a.label(format!("P3S_{si}_{j}"));
                 }

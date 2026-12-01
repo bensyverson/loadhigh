@@ -10102,3 +10102,17 @@
 {"v":1,"rep":"TExM6F","seq":10102,"ts":1796091437761,"actor":"claude","type":"found_in_set","task":"MEpsbB","data":{"task_id":"MEpsbB","source_id":"56aLhQ"}}
 {"v":1,"rep":"TExM6F","seq":10103,"ts":1796091437787,"actor":"claude","type":"created","task":"qy73fn","data":{"short_id":"qy73fn","parent_id":"hIJqr3","title":"ldh check of a path with a double slash loads the file twice","description":"Review rvfour F3, older: ldh check game//main.ldh with a sibling .ldh loads the file twice and reports a false D-MEMBER-TWICE (exit 1), where ldh build gives the real refusal (exit 5).","sort_key":"V0000i"}}
 {"v":1,"rep":"TExM6F","seq":10104,"ts":1796091437798,"actor":"claude","type":"found_in_set","task":"qy73fn","data":{"task_id":"qy73fn","source_id":"KbZMqS"}}
+{"v":1,"rep":"TExM6F","seq":10105,"ts":1796091495492,"actor":"claude","type":"labeled","task":"56aLhQ","data":{"names":["reviewed"],"existing":[]}}
+{"v":1,"rep":"TExM6F","seq":10106,"ts":1796091495493,"actor":"claude","type":"labeled","task":"cPfWXB","data":{"names":["reviewed"],"existing":[]}}
+{"v":1,"rep":"TExM6F","seq":10107,"ts":1796091495494,"actor":"claude","type":"labeled","task":"p6hTlR","data":{"names":["reviewed"],"existing":[]}}
+{"v":1,"rep":"TExM6F","seq":10108,"ts":1796091495495,"actor":"claude","type":"labeled","task":"IbYuX4","data":{"names":["reviewed"],"existing":[]}}
+{"v":1,"rep":"TExM6F","seq":10109,"ts":1796091495496,"actor":"claude","type":"labeled","task":"6Ek7xz","data":{"names":["reviewed"],"existing":[]}}
+{"v":1,"rep":"TExM6F","seq":10110,"ts":1796091495497,"actor":"claude","type":"labeled","task":"KbZMqS","data":{"names":["reviewed"],"existing":[]}}
+{"v":1,"rep":"TExM6F","seq":10111,"ts":1796091495498,"actor":"claude","type":"labeled","task":"0n5YB6","data":{"names":["reviewed"],"existing":[]}}
+{"v":1,"rep":"TExM6F","seq":10112,"ts":1796091495499,"actor":"claude","type":"labeled","task":"4p9wjj","data":{"names":["reviewed"],"existing":[]}}
+{"v":1,"rep":"TExM6F","seq":10113,"ts":1796091515724,"actor":"bbusy","type":"claimed","task":"MEpsbB","data":{"duration":"3h","expires_at":1796102315}}
+{"v":1,"rep":"TExM6F","seq":10114,"ts":1796092382690,"actor":"bbusy","type":"noted","task":"MEpsbB","data":{"text":"Confirmed 2 faults. (1) par first-branch End(Null) of an on E/on hit handler's record makes dispatch/phase4 see idle: fixed in ldh-lower races.rs (park on a ret block). (2) Found: every N (waiting body) and when handlers with race/par branches call the track block wrongly on Rejoin/early: fixed in ldh-gb walk_track.rs (hTrack). Mains/tasks/walked handlers have no re-fire fault."}}
+{"v":1,"rep":"TExM6F","seq":10115,"ts":1796092382739,"actor":"bbusy","type":"claimed","task":"qy73fn","data":{"duration":"2h","expires_at":1796099582}}
+{"v":1,"rep":"TExM6F","seq":10116,"ts":1796093016138,"actor":"bbusy","type":"noted","task":"qy73fn","data":{"text":"Fixed in ldh-check source_siblings (match the named file's entry by its last part). Left: on a case-insensitive filesystem, ldh check game/Main.ldh for main.ldh still reads it twice (same false D-MEMBER-TWICE); needs host file identity, not filed."}}
+{"v":1,"rep":"TExM6F","seq":10117,"ts":1796093016222,"actor":"bbusy","type":"released","task":"MEpsbB","data":{"was_claimed_by":"bbusy","was_expires_at":1796102315}}
+{"v":1,"rep":"TExM6F","seq":10118,"ts":1796093016295,"actor":"bbusy","type":"released","task":"qy73fn","data":{"was_claimed_by":"bbusy","was_expires_at":1796099582}}

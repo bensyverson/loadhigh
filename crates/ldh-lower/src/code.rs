@@ -143,6 +143,10 @@ pub(crate) struct Lower<'a> {
     pub(crate) suspends: Vec<(usize, usize)>,
     /// The trail this script lowers, as an index in its owner's trails.
     pub own_trail: usize,
+    /// Whether an `emit` or phase 4 takes a null record of this trail for
+    /// idle: an `on E` or `on hit` handler's (races.rs ▸
+    /// end_with_others_left).
+    pub null_is_idle: bool,
     /// The trail whose record the code being lowered stores to: a `race`
     /// branch's after the first (races.rs).
     pub cur_trail: usize,
@@ -304,6 +308,7 @@ impl<'a> Lower<'a> {
             walk_breaks: Vec::new(),
             suspends: Vec::new(),
             own_trail: 0,
+            null_is_idle: false,
             cur_trail: 0,
             in_race: Vec::new(),
             final_scopes: HashMap::new(),
