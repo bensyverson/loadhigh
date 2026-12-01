@@ -10051,3 +10051,5 @@
 {"v":1,"rep":"TExM6F","seq":10051,"ts":1796082153544,"actor":"claude","type":"labeled","task":"zbUPYQ","data":{"names":["reviewed"],"existing":[]}}
 {"v":1,"rep":"TExM6F","seq":10052,"ts":1796082153545,"actor":"claude","type":"labeled","task":"25doa9","data":{"names":["reviewed"],"existing":[]}}
 {"v":1,"rep":"TExM6F","seq":10053,"ts":1796083615744,"actor":"claude","type":"created","task":"la7YwG","data":{"short_id":"la7YwG","parent_id":"MpVDjT","title":"Bring the warm test suite back under 30 s","description":"","sort_key":"V0000a"}}
+{"v":1,"rep":"TExM6F","seq":10054,"ts":1796083713197,"actor":"bsuite","type":"claimed","task":"la7YwG","data":{"duration":"4h","expires_at":1796098113}}
+{"v":1,"rep":"TExM6F","seq":10055,"ts":1796083713255,"actor":"bsuite","type":"claimed","task":"AWPVOP","data":{"duration":"4h","expires_at":1796098113}}
