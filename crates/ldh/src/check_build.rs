@@ -3,19 +3,24 @@
 //! with no art and no gbcli, and a refusal is W-BUILD-REFUSES. What only
 //! the art, the emitter or the link would refuse is still the build's alone.
 
-use ldh_check::{Checked, SourceFile, SourcesReport};
+use std::path::Path;
+
+use ldh_check::{CheckOptions, Checked, GameCheck, SourceFile, SourcesReport};
 use ldh_diag::{Code, Diagnostic, Severity, Span};
 use ldh_lower::LowerError;
+use ldh_target::Target;
 
 use crate::check_fonts::finish;
 use crate::error::CliError;
 use crate::game::Game;
 
-/// Adds the build's refusal of the game at `path` to `report`, when
-/// `report` holds no error of its own (a warning `--deny-warnings` promoted
-/// is none), promoted to an error under `deny_warnings`.
+/// Adds the build's refusal of what `ldh build path` takes to `report`,
+/// when `report` holds no error of its own (a warning `--deny-warnings`
+/// promoted is none), promoted to an error under `deny_warnings`.
+/// `sources`, `game` and `checked` are what `ldh check path` checked.
 pub fn add_build_refusal(
     path: &str,
+    target: Option<Target>,
     sources: &[SourceFile],
     game: &Game,
     checked: Option<&Checked<'_>>,
@@ -29,10 +34,34 @@ pub fn add_build_refusal(
     let Some(checked) = checked.filter(|_| !errors) else {
         return Ok(());
     };
-    let Err(refusal) = ldh_lower::lower(checked) else {
-        return Ok(());
+    // A file with siblings was checked with them, but `ldh build FILE`
+    // takes it alone.
+    let file = if sources.len() > 1 && !Path::new(path).is_dir() {
+        let alone = crate::sources::load(path)?;
+        let options = CheckOptions {
+            target,
+            deny_warnings: false,
+        };
+        let parsed = crate::game::parse(&alone, &options)?;
+        Some((alone, parsed))
+    } else {
+        None
     };
-    let Some(mut d) = diagnostic(path, sources, game, checked, refusal) else {
+    // A file that does not check alone is one build takes only as its
+    // folder, so what was checked is what builds.
+    let alone = file.as_ref().and_then(|(sources, game)| {
+        let GameCheck { report, checked } = game.check();
+        let errors = report
+            .diagnostics
+            .iter()
+            .any(|d| d.severity == Severity::Error);
+        Some((&sources[..], game, checked.filter(|_| !errors)?))
+    });
+    let found = match &alone {
+        Some((sources, game, checked)) => refusal(path, sources, game, checked),
+        None => refusal(path, sources, game, checked),
+    };
+    let Some(mut d) = found else {
         return Ok(());
     };
     if deny_warnings {
@@ -41,15 +70,16 @@ pub fn add_build_refusal(
     finish(sources, report, vec![d])
 }
 
-/// The warning for `refusal`: a construct the backend has yet to lower says
-/// so, and anything else is the build's own message and remedy.
-fn diagnostic(
+/// The warning for the lowering's refusal of `checked`, if it refuses: a
+/// construct the backend has yet to lower says so, and anything else is the
+/// build's own message and remedy.
+fn refusal(
     path: &str,
     sources: &[SourceFile],
     game: &Game,
     checked: &Checked<'_>,
-    refusal: LowerError,
 ) -> Option<Diagnostic> {
+    let refusal = ldh_lower::lower(checked).err()?;
     let (at, what) = match &refusal {
         // The checker's verdict, already reported.
         LowerError::NotRunnable => return None,

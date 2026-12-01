@@ -227,7 +227,8 @@ pub(crate) fn lower_trail(
         l.branch(when, body, ret)?;
         l.enter(body);
     }
-    l.final_scopes = crate::finals::scopes(t.block);
+    let payload = crate::payloads::handler_binders(m.p, o).map_or(&[][..], |(_, b)| b);
+    l.final_scopes = crate::finals::scopes(t.block, payload);
     l.block(t.block)?;
     if l.reached() {
         l.finish(o, Term::End(end));

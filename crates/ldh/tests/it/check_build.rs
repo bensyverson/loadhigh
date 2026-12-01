@@ -151,7 +151,8 @@ fn another_denied_warning_does_not_hide_it() {
     assert_eq!(warnings(&out).len(), 1, "{out}");
 }
 
-/// A file is checked as its folder's program, and the warning names the
+/// A file that does not check without its siblings is one `ldh build` takes
+/// only as its folder, so the folder is lowered, and the warning names the
 /// sibling the refused line is in.
 #[test]
 fn a_siblings_line_is_named() {
@@ -161,7 +162,7 @@ fn a_siblings_line_is_named() {
             (
                 "game/main.ldh",
                 "game P { target: dmg, edition: 1, sram: 8192 }\n\
-                 scene S {\n  loop { yield }\n}\nstart S\n",
+                 scene S {\n  names[0] = \"A\"\n  loop { yield }\n}\nstart S\n",
             ),
             ("game/saves.ldh", "var names: text[2] saved\n"),
         ],
@@ -171,7 +172,48 @@ fn a_siblings_line_is_named() {
     let w = warnings(&out);
     assert_eq!(w.len(), 1, "{out}");
     assert!(w[0].starts_with("game/saves.ldh:1:1: "), "{out}");
+    build_refuses(&dir, "game/main.ldh", 4, "does not check");
     build_refuses(&dir, "game", 5, "game/saves.ldh:1:");
+}
+
+/// A file that checks alone is lowered alone, as `ldh build FILE` lowers
+/// it: a sibling's refusal is the folder's, and is said of the folder.
+#[test]
+fn a_file_that_stands_alone_is_not_warned_for_a_sibling() {
+    let main = REFUSED.replace("var names: text[2] saved\n", "");
+    let dir = scratch(
+        "alone",
+        &[
+            ("game/main.ldh", &main),
+            ("game/saves.ldh", "var names: text[2] saved\n"),
+        ],
+    );
+    let (code, out, err) = ldh(&dir, &["check", "game/main.ldh"]);
+    assert_eq!(code, 0, "{out}{err}");
+    assert_eq!(warnings(&out), Vec::<&str>::new(), "{out}");
+    assert!(out.contains("rev game/saves.ldh"), "still checked: {out}");
+    let (_, out, _) = ldh(&dir, &["check", "game"]);
+    assert_eq!(warnings(&out).len(), 1, "{out}");
+    build_refuses(&dir, "game", 5, "game/saves.ldh:1:");
+}
+
+/// A file that checks alone and is itself refused is warned at its own
+/// line, whatever its siblings hold, promoted by `--deny-warnings`.
+#[test]
+fn a_file_that_stands_alone_is_warned_at_its_own_line() {
+    let dir = scratch(
+        "alone-refused",
+        &[
+            ("game/a.ldh", "fn one() -> u8 {\n  return 1\n}\n"),
+            ("game/main.ldh", REFUSED),
+        ],
+    );
+    let (code, out, _) = ldh(&dir, &["check", "game/main.ldh", "--deny-warnings"]);
+    assert_eq!(code, 1, "{out}");
+    let w = warnings(&out);
+    assert_eq!(w.len(), 1, "{out}");
+    assert!(w[0].starts_with("game/main.ldh:2:1: error"), "{out}");
+    build_refuses(&dir, "game/main.ldh", 5, "game/main.ldh:2:");
 }
 
 /// A file with no `start` is lowered as `ldh build` lowers it.
@@ -251,6 +293,45 @@ fn lint_and_fix_do_not_say_it() {
         assert!(!out.contains("W-BUILD-REFUSES"), "{out}");
         assert!(!err.contains("W-BUILD-REFUSES"), "{err}");
     }
+}
+
+/// An actor's record fits a page: one past it is warned, whatever walks
+/// its pool, and one of exactly a page is not.
+#[test]
+fn an_actor_record_past_a_page_is_warned() {
+    let record = |cells: u16| {
+        format!(
+            "game P {{ target: dmg, edition: 1 }}
+var n: u8 = 0
+actor T 8x8 {{
+  cells: u8[{cells}]
+  loop {{ yield }}
+}}
+pool ts: T[2]
+scene S {{
+  spawn T(pos: (0, 0)) in ts
+  loop {{
+    if let t = ts.first {{ n = t.cells[0] }}
+    yield
+  }}
+}}
+start S
+"
+        )
+    };
+    let (fits, past) = (record(240), record(241));
+    let dir = scratch(
+        "record-page",
+        &[("fits/g.ldh", &fits), ("past/g.ldh", &past)],
+    );
+    let (_, out, _) = ldh(&dir, &["check", "fits/g.ldh"]);
+    assert_eq!(warnings(&out), Vec::<&str>::new(), "{out}");
+    let (code, out, _) = ldh(&dir, &["check", "past/g.ldh"]);
+    assert_eq!(code, 0, "{out}");
+    let w = warnings(&out);
+    assert_eq!(w.len(), 1, "{out}");
+    assert!(w[0].contains("record of 257 bytes, past a page"), "{out}");
+    build_refuses(&dir, "past/g.ldh", 5, "past a page");
 }
 
 /// A std module's line has no file to open: the program's call of it is

@@ -2,11 +2,11 @@
 //! b)` and `on E(x, y)`. Each event with a payload has its words,
 //! `wPay_<E>`, its values' leaves one after another; the emitter stores
 //! its arguments there before K8's call, and each handler's entry copies
-//! them into temporaries its binders name, so a binder read after a wait
-//! meets the refusal of a local whose temporary a wait ended, never a
-//! later emit's value. No handler of `E` is running when `E` is emitted
-//! (D-EVENT-CYCLE), so no emit overwrites the words a handler has yet to
-//! copy.
+//! them into temporaries its binders name, or, for a binder read after a
+//! wait, into its owner's storage (trail_frames.rs), so it never reads a
+//! later emit's value. A busy handler is not entered, and no handler of
+//! `E` is running when `E` is emitted before a wait (D-EVENT-CYCLE), so no
+//! emit overwrites the words a handler has yet to copy.
 
 use ldh_ir::ast::{self, Origin};
 use ldh_ir::lir::Operand;

@@ -96,15 +96,38 @@ pub(crate) fn holds_ref_across(p: &ast::Program) -> bool {
 }
 
 /// The binders of `block`'s locals some wait separates from a later use,
-/// with their types, in the order the walk meets the uses.
+/// with their types, in the order the walk meets the uses. A handler's
+/// body starts with its `on E(…)`'s binders bound.
 pub(crate) fn live_across(p: &ast::Program, block: &ast::Block) -> Vec<(Origin, ast::Type)> {
     let mut w = Walk {
         p,
         bound: HashMap::new(),
         out: Vec::new(),
     };
+    if let Some((e, binders)) = event_binders(p, block) {
+        for (b, ty) in binders.iter().zip(&p.events[e.index()].payload) {
+            w.bind(b, ty);
+        }
+    }
     w.block(block);
     w.out
+}
+
+/// The event and payload binders of the `on E(…)` handler whose body is
+/// `block` itself.
+fn event_binders<'p>(
+    p: &'p ast::Program,
+    block: &ast::Block,
+) -> Option<(ast::EventId, &'p [ast::Binder])> {
+    p.kinds
+        .iter()
+        .flat_map(|k| &k.handlers)
+        .chain(p.scenes.iter().flat_map(|s| &s.handlers))
+        .find(|h| std::ptr::eq(&h.body.block, block))
+        .and_then(|h| match &h.trigger {
+            ast::Trigger::Event { event, binders } => Some((*event, binders.as_slice())),
+            _ => None,
+        })
 }
 
 /// A bound local: its binder's origin, its type, and whether a wait has

@@ -113,6 +113,7 @@ fn check_verb(a: &CheckArgs) -> Result<Output, CliError> {
     check_fonts::add_missing_glyphs(path, &sources, a.target, &mut report)?;
     check_build::add_build_refusal(
         path,
+        a.target,
         &sources,
         &parsed,
         checked.as_ref(),

@@ -9,6 +9,10 @@ use crate::asm::{Asm, hex};
 use crate::code::{ScriptCx, a1};
 use crate::{EmitError, label};
 
+/// The widest stride: a record fits one page, so the next power of two
+/// past one is at most the page (patterns.md §9).
+const PAGE: u16 = 256;
+
 /// Slot group `group`'s first slot, count and stride.
 fn slots(cx: &ScriptCx<'_>, group: usize) -> Result<(u16, usize, u16), EmitError> {
     let slots = &cx.p.groups[group].slots;
@@ -17,7 +21,7 @@ fn slots(cx: &ScriptCx<'_>, group: usize) -> Result<(u16, usize, u16), EmitError
         [s0, s1, ..] => s1 - s0,
         [] => return Err(EmitError::Lir("an empty slot group".into())),
     };
-    if slots.windows(2).any(|w| w[1] - w[0] != stride) || stride > 255 {
+    if slots.windows(2).any(|w| w[1] - w[0] != stride) || stride > PAGE {
         return Err(EmitError::Lir(format!(
             "group {group}: slots not one stride"
         )));
@@ -91,13 +95,17 @@ pub(crate) fn for_pool(
         }
     }
     a.label(format!("{me}_step"));
-    a.op("ld a, e");
-    a.op(format!("add {stride}"));
-    a.op("ld e, a");
-    let nc = a.fresh();
-    a.op(format!("jr nc, {nc}"));
-    a.op("inc d");
-    a.label(nc);
+    if stride == PAGE {
+        a.op("inc d");
+    } else {
+        a.op("ld a, e");
+        a.op(format!("add {stride}"));
+        a.op("ld e, a");
+        let nc = a.fresh();
+        a.op(format!("jr nc, {nc}"));
+        a.op("inc d");
+        a.label(nc);
+    }
     a.op(format!("ld hl, {count}"));
     a.op("dec [hl]");
     a.op(format!("jp nz, {me}_test"));

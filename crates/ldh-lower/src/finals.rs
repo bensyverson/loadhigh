@@ -95,10 +95,14 @@ impl Bound {
 
 /// The locals each `race` or `par` with a `finally` in `block` sees, by
 /// the statement's origin: every binder in scope at it, the later of two
-/// of one slot last.
-pub(crate) fn scopes(block: &ast::Block) -> HashMap<Origin, Vec<Bound>> {
+/// of one slot last; `outer` are those bound before `block`, an
+/// `on E(…)`'s.
+pub(crate) fn scopes(block: &ast::Block, outer: &[ast::Binder]) -> HashMap<Origin, Vec<Bound>> {
     let mut out = HashMap::new();
-    let mut scope = Vec::new();
+    let mut scope = outer
+        .iter()
+        .map(|b| Bound::plain(b.slot.0, b.origin))
+        .collect();
     scope_block(block, &mut scope, &mut out);
     out
 }
@@ -348,7 +352,7 @@ impl Lower<'_> {
                     let body = &self.m.p.callables[id.index()].body.block;
                     let was = std::mem::replace(&mut self.task_path, path);
                     self.tasks.push(frame.clone());
-                    let scopes = scopes(body);
+                    let scopes = scopes(body, &[]);
                     let r = self.walk_finals(body, Some(&scopes), out);
                     self.tasks.pop();
                     self.task_path = was;
