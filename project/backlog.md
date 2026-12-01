@@ -460,3 +460,11 @@ What the ROM step does and needs at release time:
 - `gbcli-protocol` can come from cargo's cache: a build from a clean copy of the tree worked with `CARGO_NET_OFFLINE=true`. On a machine without that rev cached, cargo must fetch it over SSH, which needs a loaded key.
 - An example that does not build stops the release before any ROM is uploaded and before the Homebrew check, with the tag and formula already pushed; a fix to the game or compiler then needs a new version. All 14 built on 2026-11-30 (`python3 -I scripts/build_examples.py`).
 - The ROMs upload after the bottle, so a bottle build that fails (say on the SSH fetch inside Homebrew's build) holds them back too.
+
+## 2026-11-30: a ceiling or wall contact in `std.platformer`'s `Hit`
+
+**What:** `Hit` reports `ground` but not that a jump met a ceiling or a walk met a wall; Cat Climb's author saw only `vel.y` become 0.
+
+**Why parked:** one game asking is not enough to grow the std library, and `ldh help std.platformer` now says what a `solid` tile does.
+
+**Un-park when:** a second game needs the contact, or an author again loses time to a silent stop.
