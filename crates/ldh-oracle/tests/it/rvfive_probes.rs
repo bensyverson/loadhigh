@@ -326,7 +326,7 @@ start S
 /// whose `race` or `par` branches never wait is accepted by the checker
 /// and stops the backend with "malformed LIR".
 #[test]
-#[ignore = "red: review rvfive, to file"]
+#[ignore = "red: leaf y7Frhh"]
 fn rvfive_branches_that_never_wait() {
     let scene = |head: &str, body: &str| {
         format!(
