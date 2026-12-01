@@ -60,7 +60,9 @@
 //! Values, so a pass that stores the wrong value, or moves a store across
 //! the read of it in a callee with no effect of its own, is not caught: that
 //! is the oracle's, with the ROM against the interpreter. Sums of constants
-//! on one place are the one value it adds up. Its other blind spots:
+//! on one place are the one value it adds up, and only where every sum of
+//! the run is of a constant: after `x += v`, the total is not known. Its
+//! other blind spots:
 //!
 //! - an `x = x + v` stored twice where one was (the after code may have
 //!   more stores of a place than the before, as `live` adds them, and

@@ -50,7 +50,13 @@ fn tileset(name: &str, kinds: usize, show: &[usize]) -> String {
     )
 }
 
-fn game(name: &str, source: &str, files: &[(&str, Vec<u8>)], ticks: &[u32]) -> PathBuf {
+fn game(
+    name: &str,
+    source: &str,
+    files: &[(&str, Vec<u8>)],
+    ticks: &[u32],
+    check: &str,
+) -> PathBuf {
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
         .join("rv-tiles-probes")
         .join(name);
@@ -63,18 +69,24 @@ fn game(name: &str, source: &str, files: &[(&str, Vec<u8>)], ticks: &[u32]) -> P
     let mut text = format!("game G {{ target: dmg, edition: 1 }}\n{source}");
     for n in ticks {
         text.push_str(&format!(
-            "test T{n} \"after {n} ticks\" {{\n  tick {n}\n}}\n"
+            "test T{n} \"after {n} ticks\" {{\n  tick {n}\n{check}}}\n"
         ));
     }
     std::fs::write(dir.join("g.ldh"), text).unwrap();
     dir
 }
 
-fn on_both(name: &str, source: &str, files: &[(&str, Vec<u8>)], ticks: &[u32]) -> String {
+fn on_both(
+    name: &str,
+    source: &str,
+    files: &[(&str, Vec<u8>)],
+    ticks: &[u32],
+    check: &str,
+) -> String {
     let Some(bin) = gbcli() else {
         return "skipped".into();
     };
-    let dir = game(name, source, files, ticks);
+    let dir = game(name, source, files, ticks, check);
     let o = Command::new(env!("CARGO_BIN_EXE_ldh"))
         // Host time, not the game: a busy machine passes gbcli's 60 s guard.
         .args(["test", "g.ldh", "--on", "both", "--wall-guard", "3600"])
@@ -91,7 +103,7 @@ fn on_both(name: &str, source: &str, files: &[(&str, Vec<u8>)], ticks: &[u32]) -
 
 #[track_caller]
 fn agree(name: &str, source: &str, files: &[(&str, Vec<u8>)], ticks: &[u32]) {
-    let out = on_both(name, source, files, ticks);
+    let out = on_both(name, source, files, ticks, "");
     if out == "skipped" {
         return;
     }
@@ -108,32 +120,37 @@ fn agree(name: &str, source: &str, files: &[(&str, Vec<u8>)], ticks: &[u32]) {
 /// An animated base on a streamed tileset: the stream wrote the base's
 /// art (frame 0) after the animation's step wrote frame 1, so the ROM
 /// showed a stale frame until the next step where the interpreter shows
-/// the scheduled one (leaf kpsrRq; `every 17` diverged at ticks 38 to
-/// 40). The stream now writes the frame the base shows (tile_scopes.asm
-/// ▸ TileShown). The finding's period stays warm, at the ticks around the
-/// divergence (each tick is a test, and a ROM boot); every period over the
-/// whole schedule is
-/// [`prerelease_an_animated_base_on_a_streamed_tileset_at_every_period`].
+/// the scheduled one (leaf kpsrRq). The stream now writes the frame the
+/// base shows (tile_scopes.asm ▸ TileShown).
+///
+/// The ROM is only held to the art once `loading` ends, so a period
+/// catches this only if the base shows another frame than 0 when the
+/// stream writes it (about tick 33 of scene B, for tile 126 of 200) and
+/// does not step again before `loading` ends (53 ticks): 27 to 34 did,
+/// every 17 no longer does (leaf 0n5YB6). `expect n == 53` fails if the
+/// stream's rate moves, in which case the periods and ticks of this
+/// file's animated-base probes need choosing again, each seen to diverge
+/// with `call TileShown` removed.
 #[test]
 fn an_animated_base_on_a_streamed_tileset_shows_the_scheduled_frame_once_landed() {
-    one_base(&[17], 36..42);
+    one_base(&[31], 59..65, "  expect n == 53\n");
 }
 
 #[test]
 #[ignore = "pre-release: builds ROMs"]
 fn prerelease_an_animated_base_on_a_streamed_tileset_at_every_period() {
-    one_base(&[2, 5, 9, 13, 17, 23], 20..80);
+    one_base(&[2, 5, 9, 13, 17, 23, 27, 29, 31, 33], 20..90, "");
 }
 
-fn one_base(everys: &[u32], ticks: std::ops::Range<u32>) {
+fn one_base(everys: &[u32], ticks: std::ops::Range<u32>, check: &str) {
     sweep(
         "anim-stream",
         everys,
         |every| {
             format!(
-                "{}{}animtiles flick (tb_126, tb_127) every {every}\n\
+                "var n: u8 = 0\n{}{}animtiles flick (tb_126, tb_127) every {every}\n\
                  scene A {{\n  map m_ta\n  wait 3\n  goto B seamless fade 2\n}}\n\
-                 scene B {{\n  map m_tb\n  loop {{ yield }}\n}}\nstart A\n",
+                 scene B {{\n  map m_tb\n  loop {{\n    if loading {{ n += 1 }}\n    yield\n  }}\n}}\nstart A\n",
                 tileset("ta", 200, &[0, 199]),
                 tileset("tb", 200, &[126, 127, 0]),
             )
@@ -143,6 +160,7 @@ fn one_base(everys: &[u32], ticks: std::ops::Range<u32>) {
             ("assets/tiles/tb.png", strip(200, 2)),
         ],
         ticks,
+        check,
     );
 }
 
@@ -184,12 +202,19 @@ fn sweep(
     src: impl Fn(u32) -> String,
     files: &[(&str, Vec<u8>)],
     ticks: std::ops::Range<u32>,
+    check: &str,
 ) {
     let n = ticks.len();
     let ticks: Vec<u32> = ticks.collect();
     let mut bad = Vec::new();
     for &every in everys {
-        let out = on_both(&format!("{name}-{every}"), &src(every), files, &ticks);
+        let out = on_both(
+            &format!("{name}-{every}"),
+            &src(every),
+            files,
+            &ticks,
+            check,
+        );
         if out == "skipped" {
             return;
         }
@@ -213,11 +238,11 @@ fn prerelease_several_animated_bases_on_a_streamed_tileset_show_their_frames() {
     ];
     sweep(
         "anim-several",
-        &[7, 11, 17, 19],
+        &[29, 31, 33],
         |every| {
             format!(
                 "{}{}animtiles flick (tb_126, tb_127) every {every}\n\
-                 animtiles glow (tb_150, tb_151, tb_152) (tb_160, tb_161, tb_162) every 3\n\
+                 animtiles glow (tb_150, tb_151, tb_152) (tb_160, tb_161, tb_162) every 37\n\
                  scene A {{\n  map m_ta\n  wait 3\n  goto B seamless fade 2\n}}\n\
                  scene B {{\n  map m_tb\n  loop {{ yield }}\n}}\nstart A\n",
                 tileset("ta", 200, &[0, 199]),
@@ -225,7 +250,8 @@ fn prerelease_several_animated_bases_on_a_streamed_tileset_show_their_frames() {
             )
         },
         &files,
-        20..80,
+        20..90,
+        "",
     );
 }
 
@@ -240,7 +266,7 @@ fn prerelease_a_cell_16_animated_base_on_a_streamed_tileset_shows_its_frame() {
     ];
     sweep(
         "anim-cell16",
-        &[5, 11, 17],
+        &[27, 29, 31],
         |every| {
             format!(
                 "{}{}animtiles flick (tq_30, tq_31, tq_32) every {every}\n\
@@ -251,7 +277,8 @@ fn prerelease_a_cell_16_animated_base_on_a_streamed_tileset_shows_its_frame() {
             )
         },
         &files,
-        20..80,
+        20..90,
+        "",
     );
 }
 
@@ -272,21 +299,22 @@ fn prerelease_animated_bases_through_two_seamless_changes_show_their_frames() {
     ] {
         sweep(
             &format!("anim-two-{how}"),
-            &[9, 17],
+            &[29, 31],
             |every| {
                 format!(
                     "{}{}{}animtiles flick (tb_126, tb_127) every {every}\n\
-                     animtiles spark (tc_100, tc_101, tc_102) every 13\n\
+                     animtiles spark (tc_126, tc_127, tc_128) every 31\n\
                      scene A {{\n  map m_ta\n  wait 3\n  goto B seamless fade 2\n}}\n\
                      scene B {{\n  map m_tb\n  {wait}\n  goto C seamless fade 2\n}}\n\
                      scene C {{\n  map m_tc\n  loop {{ yield }}\n}}\nstart A\n",
                     tileset("ta", 200, &[0, 199]),
                     tileset("tb", 200, &[126, 127, 0]),
-                    tileset("tc", 200, &[100, 101, 0]),
+                    tileset("tc", 200, &[126, 127, 0]),
                 )
             },
             &files,
-            20..120,
+            20..140,
+            "",
         );
     }
 }
@@ -305,7 +333,7 @@ fn prerelease_a_banked_animated_base_on_a_streamed_tileset_shows_its_frame() {
     ];
     sweep(
         "anim-banked",
-        &[17],
+        &[31],
         |every| {
             format!(
                 "var x: u8 = 0\n{}{}animtiles flick (tb_126, tb_127) every {every}\n\
@@ -316,7 +344,8 @@ fn prerelease_a_banked_animated_base_on_a_streamed_tileset_shows_its_frame() {
             )
         },
         &files,
-        20..80,
+        20..90,
+        "",
     );
 }
 

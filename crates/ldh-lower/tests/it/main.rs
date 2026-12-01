@@ -35,6 +35,7 @@ mod opt_absolute;
 mod opt_across;
 mod opt_effects;
 mod opt_effects_review;
+mod opt_effects_sums;
 mod opt_fold;
 mod opt_fold_chains;
 mod opt_forward;

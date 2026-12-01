@@ -344,13 +344,18 @@ impl Graph {
     }
 
     /// `ent` takes on what the store `old` it overwrites was: fold's sums
-    /// add, and a sum on a constant is a constant.
+    /// add, a sum on a constant is a constant, and a sum on any other
+    /// store (`x += v`) leaves a total the check does not know.
     fn absorb(old: &Ent, ent: &mut Ent) {
-        if let (Some((a, ty)), Some((b, _))) = (old.delta, ent.delta) {
-            ent.delta = Some((ty.wrap(i128::from(a) + i128::from(b)), ty));
-        } else if old.konst && ent.delta.is_some() {
-            ent.delta = None;
-            ent.konst = true;
+        let Some((b, _)) = ent.delta else {
+            return;
+        };
+        match old.delta {
+            Some((a, ty)) => ent.delta = Some((ty.wrap(i128::from(a) + i128::from(b)), ty)),
+            None => {
+                ent.delta = None;
+                ent.konst = old.konst;
+            }
         }
     }
 
