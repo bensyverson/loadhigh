@@ -67,6 +67,10 @@
 //! Review rvguard re-froze pong.ldh's three forms and the pong and rogue
 //! examples: past a `guard let`, only its binder's temporaries are held,
 //! and a spawn's holds none.
+//! Leaf 56aLhQ re-froze the programs with maps (plat.ldh's three forms and
+//! eight examples): maps.asm's text gained two `IF DEF(MAP_HIDE)` blocks,
+//! 216 bytes of it, which none of them defines; with HEAD's maps.asm every
+//! hash was the one before.
 
 use crate::asm_corpus::{example_games, fixture_programs, root};
 

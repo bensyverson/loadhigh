@@ -3,6 +3,11 @@
 An actor holds a `State` and a velocity; each frame `control` turns the held
 buttons into velocity and `step` moves the actor against a `cell 8` map.
 
+The map's `tileprops` say what each tile does. `solid` blocks from every side,
+so a `solid` tile overhead stops a jump dead. `oneway` is a ledge: jump up
+through it and land on it from above. `step` reports `hazard`, `exit` and
+`pickup` tiles in its `Hit` and does not block on them.
+
 ```ldh
 game Jump { target: dmg, edition: 1 }
 use std.platformer

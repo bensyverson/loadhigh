@@ -2,8 +2,8 @@
 //! maps; patterns.md Errata 20, 36): the map it shows, named or chosen at
 //! the scene's start from a top-level array of maps by a `var`
 //! (`map LEVELS[level_no]`), the `ram` map's shadow on a page of its
-//! scene's arm, or with the `var`s where several scenes show the map or a
-//! power-on start reads it, and the legend's spawns, each a slot taken as
+//! scene's arm, or with the `var`s where several scenes name or choose the
+//! map or a power-on start reads it, and the legend's spawns, each a slot taken as
 //! a spawn statement takes one, live at once, its `pos` the cell's top
 //! left pixel, a std.grid `cell: Cell` its column and row, and its
 //! arguments constants; in a map larger than the screen each is a spawn
@@ -11,7 +11,10 @@
 //! interpreter's twin is ldh-interp assets.rs ▸ start_settings, legend.rs
 //! and stream.rs.
 
-use ldh_ir::ast::{self, AssetData, AssetId, ExprKind, MapCells, Name, RootField, SceneSetting};
+use ldh_ir::ast::{
+    self, AssetData, AssetId, Builtin, Callee, ExprKind, MapCells, Name, RootField, SceneSetting,
+    StmtKind,
+};
 use ldh_ir::lir::{LegendSpawn, Operand, SceneMap, ShownMap};
 use ldh_tables::Scalar;
 use ldh_target::Profile;
@@ -100,25 +103,28 @@ pub(crate) fn shown<'a>(
         if let Some(what) = crate::points::refused(profile, map) {
             return Err(refuse(&what));
         }
-        if pick.is_some() && map.storage.cells == MapCells::Ram && ram_shown(m, a) {
-            // Its shadow is the naming scene's memory, which its row table
-            // points at (Errata 36: a chosen map is read from ROM).
-            return Err(refuse(
-                "a scene's `map` choosing a `ram` map another scene names (its shadow)",
-            ));
-        }
-    }
-    if pick.is_none()
-        && let Some(&a) = maps.first()
-        && data(m, a).is_some_and(|d| d.storage.cells == MapCells::Ram)
-        && (0..m.scenes.len())
-            .any(|o| options(m, o).is_some_and(|(maps, pick)| pick.is_some() && maps.contains(&a)))
-    {
-        return Err(refuse(
-            "a `ram` map one scene names and another chooses (its shadow)",
-        ));
     }
     Ok(Some(Shown { maps, pick }))
+}
+
+/// Whether a field default's code can write a map: a scene's, whose run no
+/// map is shown in, or a kind's, whose actor such a default may spawn
+/// (ldh-gb maps.rs ▸ hide). A power-on start calls no `proc`, so none.
+pub(crate) fn default_writes(m: &Model<'_>) -> bool {
+    let kinds = (m.p.kinds.iter()).flat_map(|k| k.fields.iter().map(|f| &f.decl));
+    let scenes = m.p.scenes.iter().flat_map(|s| &s.fields);
+    let once = |_: &ast::CallableDecl| false;
+    let mut reach = ldh_ir::reach::Reach::new(m.p, &once);
+    let mut writes = false;
+    for e in kinds.chain(scenes).filter_map(|f| f.default.as_ref()) {
+        reach.walk_expr(e, &mut |s| {
+            writes |= matches!(&s.kind, StmtKind::Call(c) if matches!(
+                c.callee,
+                Callee::Builtin(Builtin::Settile | Builtin::Repaint | Builtin::ClearEdits)
+            ));
+        });
+    }
+    writes
 }
 
 /// A `ram` map's shadow's bytes, one a cell; None for any other map.
@@ -128,24 +134,36 @@ fn ram_bytes(m: &Model<'_>, a: AssetId) -> Option<u16> {
     Some(u16::try_from(d.rows.len() * d.rows.first().map_or(0, Vec::len)).unwrap_or(u16::MAX))
 }
 
+/// The maps scene `si` chooses among at its start, if its `map` setting
+/// chooses.
+pub(crate) fn choices(m: &Model<'_>, si: usize) -> Option<Vec<AssetId>> {
+    options(m, si).and_then(|(maps, pick)| pick.map(|_| maps))
+}
+
 /// Whether `ram` map `a`'s shadow is a place with the `var`s, outside
-/// every scene's memory: more than one scene names it (06 ▸ Memory layout,
-/// review F14), each of whose starts loads it; or one does and a power-on
-/// start reads it (`power`), so power-on loads it too, beside any other
-/// such, where scenes' arms would overlap.
+/// every scene's memory: some scene names it, and more than one names or
+/// chooses it (06 ▸ Memory layout, review F14), each of whose starts loads
+/// it; or one names it and a power-on start reads it (`power`), so
+/// power-on loads it too, beside any other such, where scenes' arms would
+/// overlap. A map only chosen has no shadow.
 fn with_vars(m: &Model<'_>, power: &PowerOn, a: AssetId) -> bool {
+    let named_by = |si: usize| named(m, si).is_some_and(|(x, _)| x == a);
+    if !ram_shown(m, a) {
+        return false;
+    }
     let showing = (0..m.scenes.len())
-        .filter(|&si| named(m, si).is_some_and(|(x, _)| x == a))
+        .filter(|&si| named_by(si) || choices(m, si).is_some_and(|c| c.contains(&a)))
         .take(2)
         .count();
-    showing > 1 || (showing == 1 && power.maps.contains(&a))
+    showing > 1 || power.maps.contains(&a)
 }
 
 /// Each scene's `ram` map shadow's bytes in its arm of the union, if it
-/// has one: a `ram` map it alone names and no power-on start reads. A map chosen at the scene's start
-/// is read from ROM: no `settile` reaches it (maps.rs ▸ settile refuses a
-/// map no scene names), so its cells are always its data, as the
-/// interpreter's shadow is.
+/// has one: a `ram` map it alone names, none chooses and no power-on start
+/// reads. A map only chosen is read from ROM: no `settile` reaches it
+/// (maps.rs ▸ settile refuses a map no scene names, run_scenes.rs ▸
+/// no_shadow_reach a handle that can be it), so its cells are always its
+/// data, as the interpreter's shadow is.
 pub(crate) fn shadow_bytes(m: &Model<'_>, power: &PowerOn) -> Vec<Option<u16>> {
     (0..m.scenes.len())
         .map(|si| {

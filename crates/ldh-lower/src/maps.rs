@@ -12,6 +12,7 @@ use ldh_tables::Scalar;
 
 use crate::LowerError;
 use crate::code::Lower;
+use crate::run_scenes::Access;
 
 fn unsupported(what: String) -> LowerError {
     LowerError::Unsupported {
@@ -298,12 +299,13 @@ impl Lower<'_> {
         &mut self,
         args: &[Arg],
         what: &str,
+        access: Access,
         o: &Origin,
     ) -> Result<[Operand; 3], LowerError> {
         let [Arg::Value(m), Arg::Value(cx), Arg::Value(cy)] = args else {
             return Err(LowerError::Internal("a map read of other arguments".into()));
         };
-        self.ram_map_reach(m, what, o)?;
+        self.ram_map_reach(m, what, access, o)?;
         let map = self.expr(m)?;
         let mut xy = Vec::new();
         for v in [cx, cy] {
@@ -337,7 +339,7 @@ impl Lower<'_> {
         c: &ast::Call,
         o: &Origin,
     ) -> Result<Vec<Operand>, LowerError> {
-        let [map, cx, cy] = self.cell_args(&c.args, "props_at", o)?;
+        let [map, cx, cy] = self.cell_args(&c.args, "props_at", Access::Read, o)?;
         let flags = self.temp(&ast::Type::Scalar(Scalar::U8), o)?;
         self.op(
             o,
@@ -365,7 +367,7 @@ impl Lower<'_> {
         f: ast::FieldIx,
         o: &Origin,
     ) -> Result<Operand, LowerError> {
-        let [map, cx, cy] = self.cell_args(&c.args, "props_at", o)?;
+        let [map, cx, cy] = self.cell_args(&c.args, "props_at", Access::Read, o)?;
         let flags = self.temp(&ast::Type::Scalar(Scalar::U8), o)?;
         self.op(
             o,
@@ -472,7 +474,7 @@ impl Lower<'_> {
         }
         self.settile_in_hardware(m, &args[1..3], o)?;
         let allow_tear = self.allow_tear(&format!("`{what}`"), o)?;
-        let [map, cx, cy] = self.cell_args(&args[..3], what, o)?;
+        let [map, cx, cy] = self.cell_args(&args[..3], what, Access::Write, o)?;
         let tile = match tile {
             Some(t) => self.expr(t)?,
             None => {
@@ -594,7 +596,7 @@ impl Lower<'_> {
         dst: Operand,
         o: &Origin,
     ) -> Result<(), LowerError> {
-        let [map, cx, cy] = self.cell_args(&c.args, "tile_at", o)?;
+        let [map, cx, cy] = self.cell_args(&c.args, "tile_at", Access::Read, o)?;
         self.op(o, Op::TileAt { dst, map, cx, cy });
         Ok(())
     }

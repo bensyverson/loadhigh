@@ -406,10 +406,9 @@ fn a_field_defaults_settile_is_gone_when_the_scenes_map_shows() {
     must_agree("shared-default-write", DEFAULT_WRITE, &ticks(6));
 }
 
-/// The same program's screen: the default's queued write lands over the
-/// picture on the ROM, where the interpreter shows the map's data.
+/// The same program's screen: the default's write is held back from the
+/// ROM's write queue, as the interpreter queues none (default_settile.rs).
 #[test]
-#[ignore = "red probe: a field default's queued settile reaches the ROM's screen (leaf 56aLhQ, older than maiLfa)"]
 fn a_field_defaults_settile_is_not_on_the_screen_either() {
     streams_as_the_interpreter("shared-default-screen", DEFAULT_WRITE, 6, &[1, 3, 6]);
 }
@@ -524,6 +523,60 @@ start S
 #[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
 fn prerelease_power_on_starts_read_ram_maps_as_their_data() {
     must_agree("shared-power", POWER_ON, &ticks(30));
+}
+
+/// A start's read through `map` parameters loads only what the callers
+/// pass: `two`, which no start reads, keeps its scene's arm, and both
+/// agree.
+#[test]
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_power_on_reads_through_map_parameters_agree() {
+    must_agree(
+        "shared-power-params",
+        r#"game PowerParams { target: dmg, edition: 1 }
+tiles t (empty, coin, wall)
+map one cell 8 ram legend { '.': empty, 'o': coin, '#': wall } """
+o#.o
+"""
+map two cell 8 ram legend { '.': empty, 'o': coin, '#': wall } """
+.oo#
+"""
+map three cell 8 ram legend { '.': empty, 'o': coin, '#': wall } """
+##o.
+"""
+fn peek(m: map, x: i16) -> t.Tile {
+  return tile_at(m, x, 0)
+}
+fn via(m: map = three) -> t.Tile {
+  return peek(m, 2)
+}
+var a: t.Tile = peek(one, 1)
+var b: t.Tile = via()
+var c: t.Tile = t.empty
+scene S {
+  map one
+  settile(one, 1, 0, t.coin)
+  every frame { c = peek(one, 1) }
+  wait 3
+  goto T
+}
+scene T {
+  map two
+  every frame { c = tile_at(two, 3, 0) }
+  wait 3
+  goto U
+}
+scene U {
+  map three
+  settile(three, 2, 0, t.wall)
+  every frame { c = peek(three, 2) }
+  wait 3
+  goto S
+}
+start S
+"#,
+        &ticks(20),
+    );
 }
 
 /// The same with the power-on routine in one switchable bank and the maps

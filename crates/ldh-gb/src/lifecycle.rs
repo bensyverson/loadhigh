@@ -397,9 +397,11 @@ pub fn scene_start(a: &mut Asm, p: &Program, si: usize) -> Result<(), EmitError>
     if let Some(r) = p.defaults_of(ScriptOwner::Scene(si)) {
         crate::maps::shadow_before_defaults(a, p, si)?;
         a.op("push de");
+        crate::maps::hide(a, p, true);
         a.op(format!("ld de, {}", hex(s.record)));
         a.op(format!("call {}", crate::banks::routine_target(a, p, r)));
         a.op("pop de");
+        crate::maps::hide(a, p, false);
     }
     crate::recycle::scene_start(a, p, si);
     crate::maps::scene_start(a, p, si)?;

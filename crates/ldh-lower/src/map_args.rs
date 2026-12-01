@@ -33,12 +33,32 @@ pub(crate) struct MapCall {
     pub args: Vec<(usize, MapArg)>,
 }
 
-/// What one map parameter can name, by scene (walk order): a map, or any
-/// of its tileset (None).
-pub(crate) type Names = BTreeMap<usize, BTreeSet<Option<AssetId>>>;
+/// What a map value can name in one scene.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum MapName {
+    /// Any map of its tileset.
+    Any,
+    /// This map.
+    Map(AssetId),
+    /// The scene's own `map`, the one it chose at its start.
+    Chosen,
+}
+
+/// What one map parameter can name, by scene (walk order).
+pub(crate) type Names = BTreeMap<usize, BTreeSet<MapName>>;
+
+/// What scene `s`'s own `map` names there: the map its setting names, the
+/// one it chose, or, with no map (which the interpreter stops), any.
+pub(crate) fn own_map(m: &Model<'_>, s: usize) -> MapName {
+    match crate::scene_maps::named(m, s) {
+        Some((a, _)) => MapName::Map(a),
+        None if crate::scene_maps::choices(m, s).is_some() => MapName::Chosen,
+        None => MapName::Any,
+    }
+}
 
 /// Whether a value of type `t` is a map.
-fn is_map(t: &ast::Type) -> bool {
+pub(crate) fn is_map(t: &ast::Type) -> bool {
     matches!(t, ast::Type::Map(_) | ast::Type::Asset(ast::AssetKind::Map))
 }
 
@@ -113,7 +133,7 @@ impl Lower<'_> {
 
     /// What map parameter `i` of the routine being lowered can name in
     /// scene `s`: None where it is not known (any map of its tileset).
-    pub(crate) fn param_names(&self, i: usize, s: usize) -> Option<&BTreeSet<Option<AssetId>>> {
+    pub(crate) fn param_names(&self, i: usize, s: usize) -> Option<&BTreeSet<MapName>> {
         self.param_maps.as_ref()?.get(&i)?.get(&s)
     }
 }
@@ -166,19 +186,17 @@ pub(crate) fn routine_maps(
             for call in &c.map_calls {
                 for &s in &from {
                     for &(pi, arg) in &call.args {
-                        let names: Vec<Option<AssetId>> = match arg {
-                            MapArg::Named(a) => vec![Some(a)],
-                            MapArg::Shown => {
-                                vec![crate::scene_maps::named(m, s).map(|(a, _)| a)]
-                            }
-                            MapArg::Any => vec![None],
+                        let names: Vec<MapName> = match arg {
+                            MapArg::Named(a) => vec![MapName::Map(a)],
+                            MapArg::Shown => vec![own_map(m, s)],
+                            MapArg::Any => vec![MapName::Any],
                             MapArg::Param(j) => match caller
                                 .and_then(|r| maps.get(&(r, j)))
                                 .and_then(|n| n.get(&s))
                             {
                                 Some(n) => n.iter().copied().collect(),
                                 None if caller.is_some() => Vec::new(),
-                                None => vec![None],
+                                None => vec![MapName::Any],
                             },
                         };
                         let set = maps

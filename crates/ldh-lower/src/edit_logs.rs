@@ -65,6 +65,9 @@ pub(crate) fn map_words(m: &Model<'_>) -> Result<Vec<(String, u16)>, LowerError>
     if crate::scene_maps::any_chosen(m) || !edits.is_empty() {
         out.push((crate::statics::MAP_SHOWN.to_owned(), 1));
     }
+    if crate::scene_maps::default_writes(m) {
+        out.push((crate::statics::MAP_HIDDEN.to_owned(), 1));
+    }
     for (a, capacity) in edits {
         let name = format!("{}{}", crate::statics::EDIT_LOG, m.p.assets[a.index()].name);
         out.push((name, ldh_ir::lir::EditLog::bytes(capacity)));

@@ -23,10 +23,7 @@
 
 use std::collections::HashMap;
 
-use ldh_ir::ast::{
-    self, Arg, AssetData, AssetId, Builtin, Callee, ExprKind, GlobalId, MapCells, Name, PlaceBase,
-    PlaceSeg, StmtKind,
-};
+use ldh_ir::ast::{self, AssetId, ExprKind, GlobalId, Name, PlaceBase, PlaceSeg, StmtKind};
 use ldh_ir::lir::{EndAction, ScriptOwner, Term};
 
 use crate::LowerError;
@@ -44,8 +41,8 @@ pub(crate) struct PowerOn {
     pub lets: Vec<GlobalId>,
     /// The `var`s whose start is code, in start order.
     pub vars: Vec<GlobalId>,
-    /// The `ram` maps a computed `var`'s start can read: one it names,
-    /// or, through any other map value, every one of that value's tileset.
+    /// The `ram` maps a computed `var`'s start can read
+    /// (power_on_maps.rs).
     pub maps: Vec<AssetId>,
 }
 
@@ -168,61 +165,10 @@ impl PowerOn {
                 }
             }
         }
-        let maps = ram_maps_read(m, &vars);
+        let starts: ast::Block = vars.iter().map(|&g| assign(p, g)).collect();
+        let maps = crate::power_on_maps::ram_maps_read(m, &starts);
         PowerOn { lets, vars, maps }
     }
-}
-
-/// [`PowerOn::maps`] for the computed starts `vars`.
-fn ram_maps_read(m: &Model<'_>, vars: &[GlobalId]) -> Vec<AssetId> {
-    let p = m.p;
-    // Each map value read: a named map, or a tileset's (None: any).
-    let mut named: Vec<AssetId> = Vec::new();
-    let mut handles: Vec<Option<AssetId>> = Vec::new();
-    for &g in vars {
-        visit_reach(m, &vec![assign(p, g)], &mut |s| {
-            let mut stack: Vec<&ast::Expr> = stmt_roots(s).into_iter().collect();
-            if let StmtKind::Assign { place, .. } = &s.kind {
-                stack.extend(place.segs.iter().filter_map(|seg| match seg {
-                    PlaceSeg::Index { index, .. } => Some(&**index),
-                    _ => None,
-                }));
-            }
-            let mut seen: Vec<ast::DefaultOf> = Vec::new();
-            while let Some(e) = stack.pop() {
-                if let ExprKind::Default(d) = &e.kind {
-                    if !seen.contains(d) {
-                        seen.push(*d);
-                        stack.extend(crate::composite::default_of(p, d));
-                    }
-                    continue;
-                }
-                if let ExprKind::Call(c) = &e.kind
-                    && matches!(
-                        c.callee,
-                        Callee::Builtin(Builtin::TileAt | Builtin::PropsAt)
-                    )
-                    && let Some(Arg::Value(map)) = c.args.first()
-                {
-                    match (&map.kind, &map.ty) {
-                        (ExprKind::Name(Name::Asset(a)), _) => named.push(*a),
-                        (_, ast::Type::Map(tileset)) => handles.push(Some(*tileset)),
-                        _ => handles.push(None),
-                    }
-                }
-                stack.extend(expr_children(e));
-            }
-        });
-    }
-    (0..p.assets.len() as u32)
-        .map(AssetId)
-        .filter(|a| match &p.assets[a.index()].data {
-            AssetData::Map(d) if d.storage.cells == MapCells::Ram => {
-                named.contains(a) || handles.iter().any(|t| t.is_none_or(|t| t == d.tileset))
-            }
-            _ => false,
-        })
-        .collect()
 }
 
 /// Whether `e`, a start of type `t`, folds to its leaves' numbers.

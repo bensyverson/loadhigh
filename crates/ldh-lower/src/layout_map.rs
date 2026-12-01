@@ -164,10 +164,19 @@ pub fn layout_map(p: &lir::Program) -> Layout {
                 items.push(field(path, at, FieldType::Scalar(Scalar::U8)));
             }
         }
-        // Out of the scenes showing it, the shadow is another scene's
+        // Out of the scenes naming it, the shadow is another scene's
         // memory, or holds what the last showing scene left where the
-        // interpreter reads the map's data.
-        let names: Vec<String> = shown_in(p, h).map(|s| p.scenes[s].name.clone()).collect();
+        // interpreter reads the map's data. A choosing scene loads it, but
+        // the interpreter's record lists only the map it chose, so it is
+        // not compared there.
+        let names: Vec<String> = (p.scenes.iter())
+            .filter(|s| {
+                s.map.as_ref().is_some_and(|m| {
+                    m.pick.is_none() && m.options.iter().any(|o| usize::from(o.map) == h)
+                })
+            })
+            .map(|s| s.name.clone())
+            .collect();
         let scenes = match names.as_slice() {
             [] => continue,
             [one] => ScopedScenes::One(one.clone()),
@@ -357,7 +366,7 @@ pub fn path_in_scene(p: &lir::Program, path: &str, scene: usize) -> bool {
     true
 }
 
-/// The scenes showing map `h`, whose starts load its shadow.
+/// The scenes naming or choosing map `h`, whose starts load its shadow.
 fn shown_in(p: &lir::Program, h: usize) -> impl Iterator<Item = usize> + '_ {
     p.scenes.iter().enumerate().filter_map(move |(si, s)| {
         let m = s.map.as_ref()?;

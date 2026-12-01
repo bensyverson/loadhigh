@@ -4,16 +4,16 @@
 //! callers run in (routines.rs). A `text` with no layer takes the running
 //! scene's default (ldh-interp draw.rs ▸ text), a write opts its group in
 //! to tearing by the running scene's `allow tear`, and a `ram` map's
-//! shadow is loaded by the scenes showing it (patterns.md Errata 23): what
-//! differs between those scenes, the ROM cannot follow, so it is refused by
+//! shadow is loaded by the scenes naming or choosing it (patterns.md
+//! Errata 23): what differs between those scenes, the ROM cannot follow, so it is refused by
 //! name.
 
-use ldh_ir::ast::{self, AssetData, AssetId, ExprKind, Layer, Name, Origin};
+use ldh_ir::ast::{self, AssetData, AssetId, BuiltinValue, ExprKind, Layer, Name, Origin};
 use ldh_ir::lir::ScriptOwner;
 
 use crate::LowerError;
 use crate::code::Lower;
-use crate::map_args::MapArg;
+use crate::map_args::{MapArg, MapName, own_map};
 use crate::model::Model;
 use crate::statics::Statics;
 
@@ -40,6 +40,13 @@ fn shown_by_scene(m: &Model<'_>, si: usize) -> Option<AssetId> {
     crate::scene_maps::named(m, si).map(|(a, _)| a)
 }
 
+/// How code reaches a map's cells.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Access {
+    Read,
+    Write,
+}
+
 /// What a map value in a read or write can name, by where it comes from
 /// (at most one is set; none: a handle held in a place).
 #[derive(Default)]
@@ -50,6 +57,8 @@ struct Handle {
     param: Option<usize>,
     /// A task's parameter: what its call sites pass.
     task: Option<Vec<MapArg>>,
+    /// A scene's own map: `map` (None) or `Level.map` (that scene).
+    own: Option<Option<usize>>,
 }
 
 impl Lower<'_> {
@@ -133,28 +142,31 @@ impl Lower<'_> {
             ExprKind::Name(Name::Param(i)) if !self.tasks.is_empty() => {
                 h.task = Some(self.task_param_names(i.index()));
             }
+            ExprKind::Name(Name::Builtin(BuiltinValue::Map)) => h.own = Some(None),
+            ExprKind::SceneMap(s) => h.own = Some(Some(self.m.scene_ix(s))),
             _ => {}
         }
         h
     }
 
-    /// The maps a handle can name in scene `s` (None: any of its type),
-    /// given [`Self::handle_origin`]'s answer.
-    fn names_in(&self, h: &Handle, s: usize) -> Vec<Option<AssetId>> {
+    /// The maps a handle can name in scene `s`, given
+    /// [`Self::handle_origin`]'s answer.
+    fn names_in(&self, h: &Handle, s: usize) -> Vec<MapName> {
         match h {
-            Handle { named: Some(n), .. } => vec![Some(*n)],
+            Handle { named: Some(n), .. } => vec![MapName::Map(*n)],
+            Handle { own: Some(of), .. } if of.is_none_or(|of| of == s) => vec![own_map(self.m, s)],
             Handle { param: Some(i), .. } => self
                 .param_names(*i, s)
-                .map_or_else(|| vec![None], |n| n.iter().copied().collect()),
+                .map_or_else(|| vec![MapName::Any], |n| n.iter().copied().collect()),
             Handle {
                 task: Some(names), ..
             } => {
-                let mut out: Vec<Option<AssetId>> = Vec::new();
+                let mut out: Vec<MapName> = Vec::new();
                 for n in names {
                     let one = match n {
-                        MapArg::Named(a) => Some(*a),
-                        MapArg::Shown => shown_by_scene(self.m, s),
-                        MapArg::Any | MapArg::Param(_) => None,
+                        MapArg::Named(a) => MapName::Map(*a),
+                        MapArg::Shown => own_map(self.m, s),
+                        MapArg::Any | MapArg::Param(_) => MapName::Any,
                     };
                     if !out.contains(&one) {
                         out.push(one);
@@ -162,12 +174,12 @@ impl Lower<'_> {
                 }
                 out
             }
-            _ => vec![None],
+            _ => vec![MapName::Any],
         }
     }
 
     /// Refuses a `what` (`settile`, `repaint`) of a map handle that can
-    /// name a `ram` map no scene shows: such a map has no shadow in the
+    /// name a `ram` map no scene names: such a map has no shadow in the
     /// ROM (maps.rs ▸ `maps`), and the routine for a handle would write
     /// its ROM cells, where the interpreter writes its grid. A named map
     /// is refused as it always was (maps.rs ▸ `set_tile`).
@@ -191,15 +203,22 @@ impl Lower<'_> {
                     let Some(ts) = tileset(a) else { return false };
                     !crate::scene_maps::ram_shown(self.m, a)
                         && match (name, &map.ty) {
-                            (Some(n), _) => a == n,
-                            (None, ast::Type::Map(t)) => ts == *t,
-                            (None, _) => true,
+                            (MapName::Map(n), _) => a == n,
+                            (MapName::Chosen, _) => crate::scene_maps::choices(self.m, s)
+                                .is_some_and(|c| c.contains(&a)),
+                            (MapName::Any, ast::Type::Map(t)) => ts == *t,
+                            (MapName::Any, _) => true,
                         }
                 });
                 if let Some(a) = reach {
+                    // A scene may choose it and still give it no shadow.
+                    let chosen = (0..self.m.scenes.len()).any(|s| {
+                        crate::scene_maps::choices(self.m, s).is_some_and(|c| c.contains(&a))
+                    });
+                    let none = if chosen { "names" } else { "shows" };
                     return Err(self.unsupported(
                         &format!(
-                            "a `{what}` of a map handle that can name `ram` map `{}`, which no scene shows (it has no shadow)",
+                            "a `{what}` of a map handle that can name `ram` map `{}`, which no scene {none} (it has no shadow)",
                             self.m.p.assets[a.index()].name
                         ),
                         o,
@@ -213,18 +232,22 @@ impl Lower<'_> {
     /// Refuses a `what` (`props_at`, `tile_at`, `settile`) of map `map`
     /// from code that can run in a scene that does not show a `ram` map
     /// the handle can name there: the ROM's rows of a `ram` map are its
-    /// shadow, which only a showing scene's start loads. A map one scene
-    /// shows has it in that scene's arm of the union, which another scene's
-    /// memory overlays (review rv126 F1); a shared one's holds what the
-    /// last showing scene wrote, where the interpreter reads the data. A
-    /// routine's map parameter names, in each scene, the maps its callers pass there
-    /// (map_args.rs; question 725 (b)); any other handle held in a place
-    /// can name any shadowed map of its tileset (any at all for a bare
-    /// `map`).
+    /// shadow, which only a scene naming or choosing it loads. A map one
+    /// scene shows has it in that scene's arm of the union, which another
+    /// scene's memory overlays (review rv126 F1); a shared one's holds what
+    /// the last showing scene wrote, where the interpreter reads the data. A
+    /// choosing scene loads every option's, so it reads any of them, but
+    /// writes only the one it chose, through its own `map`: a write of
+    /// another would be queued to the screen, where the interpreter queues
+    /// none. A routine's map parameter names, in each scene, the maps its
+    /// callers pass there (map_args.rs; question 725 (b)); any other handle
+    /// held in a place can name any shadowed map of its tileset (any at all
+    /// for a bare `map`).
     pub(crate) fn ram_map_reach(
         &self,
         map: &ast::Expr,
         what: &str,
+        access: Access,
         o: &Origin,
     ) -> Result<(), LowerError> {
         let Some(scenes) = self.run_scenes.as_ref() else {
@@ -235,24 +258,27 @@ impl Lower<'_> {
             _ => None,
         };
         let handle = self.handle_origin(map);
-        // The shown `ram` maps a handle that can name `n` (None: any) may
-        // be, in one scene.
-        let candidates = |n: Option<AssetId>| {
+        // The shown `ram` maps a handle that can name `n` may be, in one
+        // scene; the chosen one is loaded, so none that need be asked.
+        let candidates = |n: MapName| {
             (0..self.m.p.assets.len() as u32)
                 .map(AssetId)
                 .filter(|&a| crate::scene_maps::ram_shown(self.m, a))
                 .filter(move |&a| match (n, &map.ty) {
-                    (Some(n), _) => a == n,
-                    (None, ast::Type::Map(ts)) => tileset(a) == Some(*ts),
-                    (None, _) => true,
+                    (MapName::Map(n), _) => a == n,
+                    (MapName::Chosen, _) => false,
+                    (MapName::Any, ast::Type::Map(ts)) => tileset(a) == Some(*ts),
+                    (MapName::Any, _) => true,
                 })
         };
         for &s in scenes {
             let names = self.names_in(&handle, s);
-            let away = names
-                .into_iter()
-                .flat_map(candidates)
-                .find(|&a| shown_by_scene(self.m, s) != Some(a));
+            let choices = crate::scene_maps::choices(self.m, s).unwrap_or_default();
+            let away = names.into_iter().flat_map(candidates).find(|&a| {
+                let loaded = shown_by_scene(self.m, s) == Some(a)
+                    || (access == Access::Read && choices.contains(&a));
+                !loaded
+            });
             let Some(a) = away else { continue };
             let name = &self.m.p.assets[a.index()].name;
             let through = if handle.named.is_some() {
@@ -260,9 +286,14 @@ impl Lower<'_> {
             } else {
                 " (through a map value that can name it)".to_owned()
             };
+            let why = if choices.contains(&a) {
+                "which may have chosen another map (a choosing scene writes only through its `map`)"
+            } else {
+                "which does not show it (only a scene showing it loads its shadow)"
+            };
             return Err(self.unsupported(
                 &format!(
-                    "a `{what}` of `ram` map `{name}`{through} from code that can run in scene `{}`, which does not show it (only a scene showing it loads its shadow)",
+                    "a `{what}` of `ram` map `{name}`{through} from code that can run in scene `{}`, {why}",
                     self.scene_name(s)
                 ),
                 o,

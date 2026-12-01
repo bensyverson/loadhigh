@@ -86,6 +86,7 @@ mod places;
 mod played;
 mod points;
 mod power_on;
+mod power_on_maps;
 
 mod pool_params;
 mod pool_values;

@@ -398,6 +398,11 @@ IF DEF(QUEUE)
 ; queues it; a cell the ring does not hold is drawn from the log when its
 ; line comes in. A, BC, DE and HL clobbered.
 MapEditQueue:
+IF DEF(MAP_HIDE)
+	ld a, [wMapHidden]
+	and a
+	ret nz                  ; no map is shown: nothing queued
+ENDC
 	ld a, [wMapShown]
 	ld e, a
 	ldh a, [hMapH]
@@ -759,6 +764,11 @@ MACRO MAP_SET_SHADOW
 	adc h
 	sub l
 	ld h, a                 ; its first tile
+IF DEF(MAP_HIDE)
+	ld a, [wMapHidden]
+	and a
+	jp nz, \2               ; no map is shown: nothing queued
+ENDC
 ENDM
 
 MapSetTile::

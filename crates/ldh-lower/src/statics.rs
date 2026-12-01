@@ -16,6 +16,10 @@ use crate::model::Model;
 /// The word holding a chosen scene map's handle.
 pub(crate) const MAP_SHOWN: &str = "wMapShown";
 
+/// The byte set while a scene's field defaults run, so that no map write
+/// of theirs is queued (scene_maps.rs ▸ default_writes).
+pub(crate) const MAP_HIDDEN: &str = "wMapHidden";
+
 /// The prefix of an `edits` map's log's word, before the map's name.
 pub(crate) const EDIT_LOG: &str = "wEdits_";
 
