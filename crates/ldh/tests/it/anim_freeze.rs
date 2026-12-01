@@ -4,7 +4,8 @@
 //! the scene, by a named `suspend`, or by its own handler. Each case runs
 //! `ldh test --on both` and must report 0 diverged
 //! (haiku_divergences.rs ▸ `on_both`); the animation steps at ticks 9, 17
-//! and 25, and `over` is set at tick 22.
+//! and 25, and `over` is set at tick 22. Two shapes stay warm, beside the finding's
+//! own case (haiku_divergences.rs); the rest are pre-release.
 
 use crate::haiku_divergences::{AGREE, on_both};
 
@@ -62,12 +63,14 @@ fn a_scene_suspend_freezes_the_animation_of_an_actor_with_no_script() {
 }
 
 #[test]
-fn a_cut_freezes_a_pooled_actor_with_no_script() {
+#[ignore = "pre-release: builds a ROM; the reach of haiku_divergences' finding, two of whose shapes stay warm"]
+fn prerelease_a_cut_freezes_a_pooled_actor_with_no_script() {
     agrees("cut-pooled", &game("", SPAWN_POOL, POOL_H, &Freezer::Cut));
 }
 
 #[test]
-fn a_scene_suspend_freezes_a_pooled_actor_with_no_script() {
+#[ignore = "pre-release: builds a ROM; the reach of haiku_divergences' finding, two of whose shapes stay warm"]
+fn prerelease_a_scene_suspend_freezes_a_pooled_actor_with_no_script() {
     agrees(
         "susp-pooled",
         &game("", SPAWN_POOL, POOL_H, &Freezer::SuspendOthers),
@@ -75,7 +78,8 @@ fn a_scene_suspend_freezes_a_pooled_actor_with_no_script() {
 }
 
 #[test]
-fn a_cut_freezes_an_actor_with_several_handlers_and_no_script() {
+#[ignore = "pre-release: builds a ROM; the reach of haiku_divergences' finding, two of whose shapes stay warm"]
+fn prerelease_a_cut_freezes_an_actor_with_several_handlers_and_no_script() {
     let handlers = "  every 3 {\n    anim step\n  }\n  when over {\n    anim step\n  }\n";
     agrees(
         "cut-many-handlers",
@@ -84,7 +88,8 @@ fn a_cut_freezes_an_actor_with_several_handlers_and_no_script() {
 }
 
 #[test]
-fn a_named_suspend_freezes_the_named_kind_with_no_script() {
+#[ignore = "pre-release: builds a ROM; the reach of haiku_divergences' finding, two of whose shapes stay warm"]
+fn prerelease_a_named_suspend_freezes_the_named_kind_with_no_script() {
     agrees(
         "named-h",
         &game("", SPAWN_H, "", &Freezer::SuspendNamed("H")),
@@ -92,7 +97,8 @@ fn a_named_suspend_freezes_the_named_kind_with_no_script() {
 }
 
 #[test]
-fn a_named_suspend_leaves_an_unnamed_kind_animating() {
+#[ignore = "pre-release: builds a ROM; the reach of haiku_divergences' finding, two of whose shapes stay warm"]
+fn prerelease_a_named_suspend_leaves_an_unnamed_kind_animating() {
     agrees(
         "named-k",
         &game("", SPAWN_H, "", &Freezer::SuspendNamed("K")),
@@ -100,7 +106,8 @@ fn a_named_suspend_leaves_an_unnamed_kind_animating() {
 }
 
 #[test]
-fn a_scene_suspend_freezes_a_pooled_actor_with_a_script() {
+#[ignore = "pre-release: builds a ROM; the reach of haiku_divergences' finding, two of whose shapes stay warm"]
+fn prerelease_a_scene_suspend_freezes_a_pooled_actor_with_a_script() {
     agrees(
         "susp-pooled-script",
         &game(
@@ -113,7 +120,8 @@ fn a_scene_suspend_freezes_a_pooled_actor_with_a_script() {
 }
 
 #[test]
-fn a_cut_freezes_an_actor_with_a_script_and_a_handler() {
+#[ignore = "pre-release: builds a ROM; the reach of haiku_divergences' finding, two of whose shapes stay warm"]
+fn prerelease_a_cut_freezes_an_actor_with_a_script_and_a_handler() {
     agrees(
         "cut-script-handler",
         &game(
@@ -144,7 +152,8 @@ const TWO_SLOTS: &str =
     "spawn H(pos: (40, 40), id: 0) in hs\n  spawn H(pos: (60, 40), id: 1) in hs";
 
 #[test]
-fn a_handler_that_issues_a_suspend_freezes_its_own_animation_with_no_script() {
+#[ignore = "pre-release: builds a ROM; the reach of haiku_divergences' finding, two of whose shapes stay warm"]
+fn prerelease_a_handler_that_issues_a_suspend_freezes_its_own_animation_with_no_script() {
     let body = "  when over {\n    suspend others { wait 12 }\n  }\n";
     agrees(
         "self-handler-only",
@@ -153,7 +162,8 @@ fn a_handler_that_issues_a_suspend_freezes_its_own_animation_with_no_script() {
 }
 
 #[test]
-fn a_handler_that_issues_a_suspend_freezes_its_own_animation_with_a_script() {
+#[ignore = "pre-release: builds a ROM; the reach of haiku_divergences' finding, two of whose shapes stay warm"]
+fn prerelease_a_handler_that_issues_a_suspend_freezes_its_own_animation_with_a_script() {
     let body = "  when over {\n    suspend others { wait 12 }\n  }\n  wait 1000\n";
     agrees(
         "self-handler-script",
@@ -162,7 +172,8 @@ fn a_handler_that_issues_a_suspend_freezes_its_own_animation_with_a_script() {
 }
 
 #[test]
-fn a_script_that_issues_a_suspend_keeps_its_own_animation() {
+#[ignore = "pre-release: builds a ROM; the reach of haiku_divergences' finding, two of whose shapes stay warm"]
+fn prerelease_a_script_that_issues_a_suspend_keeps_its_own_animation() {
     let body = "  wait until over\n  suspend others { wait 12 }\n";
     agrees(
         "self-script",
@@ -171,7 +182,8 @@ fn a_script_that_issues_a_suspend_keeps_its_own_animation() {
 }
 
 #[test]
-fn a_pooled_script_that_issues_a_suspend_freezes_the_other_slots_animation() {
+#[ignore = "pre-release: builds a ROM; the reach of haiku_divergences' finding, two of whose shapes stay warm"]
+fn prerelease_a_pooled_script_that_issues_a_suspend_freezes_the_other_slots_animation() {
     let body = "  wait until over && id == 0\n  suspend others { wait 12 }\n";
     agrees(
         "self-pooled-script",

@@ -1,0 +1,27 @@
+diff --git a/Cargo.toml b/Cargo.toml
+index 993c74bd..b60e9a92 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -60,6 +60,22 @@ serde_json = "1.0.154"
+ # crates/ldh-check/tests/it/protocol_pin.rs.
+ gbcli-protocol = { git = "https://github.com/bensyverson/gbcli.git", rev = "14a3702acbea568c806188b35ece4b8e1e3d55ed" }
+ 
++# The warm suite's hot loops live in these crates, and unoptimized they put it
++# well past its time limit. Only crates whose own test binaries are small are
++# listed, because the setting covers those too: a cold build costs about the
++# same, where optimizing every crate more than doubled it. Debug assertions and
++# overflow checks stay on.
++[profile.dev.package]
++ldh-assets.opt-level = 1
++ldh-diag.opt-level = 1
++ldh-gb.opt-level = 1
++ldh-ir.opt-level = 1
++ldh-opt.opt-level = 1
++ldh-std.opt-level = 1
++ldh-syntax.opt-level = 1
++ldh-tables.opt-level = 1
++ldh-target.opt-level = 1
++
+ [workspace.lints.rust]
+ unsafe_code = "forbid"
+ 

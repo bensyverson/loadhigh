@@ -5,8 +5,10 @@
 //! animated tiles after every tick: each step, and each tick that must not
 //! step. A base the ROM stepped a tick early or late, or to another frame
 //! or tile, diverges at its cell. Each case needs gbcli for the art:
-//! without one it says so and passes.
+//! without one it says so and passes. Warm: the first case, and the
+//! held-frame finding's ticks; the rest are pre-release.
 
+use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -45,8 +47,13 @@ fn strip(side: usize, looks: &[usize]) -> Vec<u8> {
 }
 
 /// A game folder of `source` (without its tests) and the strips, with a
-/// test `tick n` for each n in 1 to `ticks`.
-fn game(name: &str, source: &str, files: &[(&str, Vec<u8>)], ticks: u32) -> PathBuf {
+/// test `tick n` for each n in `ticks`.
+fn game(
+    name: &str,
+    source: &str,
+    files: &[(&str, Vec<u8>)],
+    ticks: RangeInclusive<u32>,
+) -> PathBuf {
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
         .join("animtiles-on-both")
         .join(name);
@@ -57,7 +64,7 @@ fn game(name: &str, source: &str, files: &[(&str, Vec<u8>)], ticks: u32) -> Path
         std::fs::write(dir.join(file), bytes).unwrap();
     }
     let mut text = format!("game G {{ target: dmg, edition: 1 }}\n{source}");
-    for n in 1..=ticks {
+    for n in ticks {
         text.push_str(&format!(
             "test T{n} \"after {n} ticks\" {{\n  tick {n}\n}}\n"
         ));
@@ -66,13 +73,21 @@ fn game(name: &str, source: &str, files: &[(&str, Vec<u8>)], ticks: u32) -> Path
     dir
 }
 
-/// Runs the game's tests on both machines and asserts all `ticks` agree.
+/// [`agree_at`] every tick from 1 to `ticks`.
 #[track_caller]
 fn agree(name: &str, source: &str, files: &[(&str, Vec<u8>)], ticks: u32) {
+    agree_at(name, source, files, 1..=ticks);
+}
+
+/// Runs the game's tests on both machines and asserts the one for each of
+/// `ticks` agrees.
+#[track_caller]
+fn agree_at(name: &str, source: &str, files: &[(&str, Vec<u8>)], ticks: RangeInclusive<u32>) {
     let Some(bin) = gbcli() else {
         eprintln!("skipped: no gbcli (set LDH_GBCLI)");
         return;
     };
+    let n = ticks.clone().count();
     let dir = game(name, source, files, ticks);
     let o = Command::new(env!("CARGO_BIN_EXE_ldh"))
         .args(["test", "g.ldh", "--on", "both"])
@@ -87,7 +102,7 @@ fn agree(name: &str, source: &str, files: &[(&str, Vec<u8>)], ticks: u32) {
     );
     assert!(
         out.contains(&format!(
-            "{ticks} tests on both: {ticks} pass, 0 fail, 0 diverged, 0 skipped, 0 rom-only, 0 error"
+            "{n} tests on both: {n} pass, 0 fail, 0 diverged, 0 skipped, 0 rom-only, 0 error"
         )),
         "{name}:\n{out}"
     );
@@ -115,7 +130,8 @@ fn a_cell_8_declaration_steps_on_the_interpreters_ticks() {
 /// every 6, offsets 0 and 1), one of them two bases in lockstep: a step
 /// is four tiles, one entry.
 #[test]
-fn cell_16_declarations_stagger_as_the_interpreters_do() {
+#[ignore = "pre-release: builds a ROM and boots it once per tick"]
+fn prerelease_cell_16_declarations_stagger_as_the_interpreters_do() {
     let source = "tiles ts (grass, t1, t2, f1, f2, g1, g2)\n\
          animtiles torch (t1, t2) every 4\n\
          animtiles flags (f1, f2) (g1, g2) every 6\n\
@@ -132,7 +148,8 @@ fn cell_16_declarations_stagger_as_the_interpreters_do() {
 
 /// A frame held for two steps writes nothing on the held one.
 #[test]
-fn a_repeated_frame_holds_on_the_cartridge() {
+#[ignore = "pre-release: builds a ROM and boots it once per tick"]
+fn prerelease_a_repeated_frame_holds_on_the_cartridge() {
     let source = "tiles ts (grass, f1, f2)\n\
          animtiles fire (f1, f1, f2) every 2\n\
          map m cell 8 legend { '.': grass, 'f': f1 } \"\"\"\n\
@@ -154,20 +171,32 @@ fn a_repeated_frame_holds_on_the_cartridge() {
 /// ROM that queued the held step too would charge 215 and tear, where the
 /// interpreter does not, so the tile data at the end of tick 35 differs.
 /// Tile data alone cannot see a held step that queues the same pixels
-/// again, which is why this meets a second step on one tick.
+/// again, which is why this meets a second step on one tick. Warm, the
+/// tests end around that tick; the whole run is
+/// [`prerelease_a_held_frame_agrees_after_every_tick`].
 #[test]
 fn a_held_frame_queues_nothing_beside_a_step_that_fills_the_budget() {
+    held_frame(34..=36);
+}
+
+#[test]
+#[ignore = "pre-release: builds a ROM and boots it once per tick"]
+fn prerelease_a_held_frame_agrees_after_every_tick() {
+    held_frame(1..=40);
+}
+
+fn held_frame(ticks: RangeInclusive<u32>) {
     let source = "tiles ts (grass, a0, a1, b0, b1, r0, r1)\n\
          animtiles hot (a0, a0, a1) (b0, b0, b1) every 5\n\
          animtiles cold (r0, r1) every 7\n\
          map m cell 16 legend { '.': grass, 'a': a0, 'b': b0, 'r': r0 } \"\"\"\n\
          .a.b.r.\n\"\"\"\n\
          scene S {\n  map m\n  loop { yield }\n}\nstart S\n";
-    agree(
-        "held-budget",
+    agree_at(
+        &format!("held-budget-{}", ticks.start()),
         source,
         &[("assets/tiles/ts.png", strip(16, &[0, 1, 2, 3, 4, 5, 6]))],
-        40,
+        ticks,
     );
 }
 
@@ -175,7 +204,8 @@ fn a_held_frame_queues_nothing_beside_a_step_that_fills_the_budget() {
 /// old scene's tick that started it steps, the new scene's first tick
 /// writes frame 0 again.
 #[test]
-fn a_goto_restarts_the_animation_in_the_new_scene() {
+#[ignore = "pre-release: builds a ROM and boots it once per tick"]
+fn prerelease_a_goto_restarts_the_animation_in_the_new_scene() {
     let source = "tiles ts (grass, w1, w2, w3)\n\
          animtiles water (w1, w2, w3) every 2\n\
          map m cell 8 legend { '.': grass, 'w': w1 } \"\"\"\n\
@@ -194,7 +224,8 @@ fn a_goto_restarts_the_animation_in_the_new_scene() {
 /// A scene whose map has another tileset runs none of the declarations,
 /// and one that comes back to the animated tileset starts it over.
 #[test]
-fn a_scene_of_another_tileset_runs_none_and_a_return_starts_over() {
+#[ignore = "pre-release: builds a ROM and boots it once per tick"]
+fn prerelease_a_scene_of_another_tileset_runs_none_and_a_return_starts_over() {
     let source = "tiles ts (grass, w1, w2)\ntiles other (rock, ore)\n\
          animtiles water (w1, w2) every 2\n\
          map m cell 8 legend { '.': grass, 'w': w1 } \"\"\"\n\
@@ -219,7 +250,8 @@ fn a_scene_of_another_tileset_runs_none_and_a_return_starts_over() {
 /// Each scene waits two ticks and goes to the next, so every scene's
 /// steps are compared.
 #[test]
-fn a_banked_games_frames_are_read_from_their_bank() {
+#[ignore = "pre-release: builds a ROM and boots it once per tick"]
+fn prerelease_a_banked_games_frames_are_read_from_their_bank() {
     let steps: String = (0..300)
         .map(|i| format!("    x += {}\n    wait 1\n", i % 7 + 1))
         .collect();

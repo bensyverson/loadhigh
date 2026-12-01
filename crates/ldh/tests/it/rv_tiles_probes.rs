@@ -76,7 +76,8 @@ fn on_both(name: &str, source: &str, files: &[(&str, Vec<u8>)], ticks: &[u32]) -
     };
     let dir = game(name, source, files, ticks);
     let o = Command::new(env!("CARGO_BIN_EXE_ldh"))
-        .args(["test", "g.ldh", "--on", "both"])
+        // Host time, not the game: a busy machine passes gbcli's 60 s guard.
+        .args(["test", "g.ldh", "--on", "both", "--wall-guard", "3600"])
         .current_dir(&dir)
         .env("LDH_GBCLI", bin)
         .output()
@@ -109,20 +110,22 @@ fn agree(name: &str, source: &str, files: &[(&str, Vec<u8>)], ticks: &[u32]) {
 /// showed a stale frame until the next step where the interpreter shows
 /// the scheduled one (leaf kpsrRq; `every 17` diverged at ticks 38 to
 /// 40). The stream now writes the frame the base shows (tile_scopes.asm
-/// ▸ TileShown). The finding's period stays warm; the others are
-/// [`prerelease_an_animated_base_on_a_streamed_tileset_at_other_periods`].
+/// ▸ TileShown). The finding's period stays warm, at the ticks around the
+/// divergence (each tick is a test, and a ROM boot); every period over the
+/// whole schedule is
+/// [`prerelease_an_animated_base_on_a_streamed_tileset_at_every_period`].
 #[test]
 fn an_animated_base_on_a_streamed_tileset_shows_the_scheduled_frame_once_landed() {
-    one_base(&[17]);
+    one_base(&[17], 36..42);
 }
 
 #[test]
 #[ignore = "pre-release: builds ROMs"]
-fn prerelease_an_animated_base_on_a_streamed_tileset_at_other_periods() {
-    one_base(&[2, 5, 9, 13, 23]);
+fn prerelease_an_animated_base_on_a_streamed_tileset_at_every_period() {
+    one_base(&[2, 5, 9, 13, 17, 23], 20..80);
 }
 
-fn one_base(everys: &[u32]) {
+fn one_base(everys: &[u32], ticks: std::ops::Range<u32>) {
     sweep(
         "anim-stream",
         everys,
@@ -139,7 +142,7 @@ fn one_base(everys: &[u32]) {
             ("assets/tiles/ta.png", strip(200, 1)),
             ("assets/tiles/tb.png", strip(200, 2)),
         ],
-        20..80,
+        ticks,
     );
 }
 

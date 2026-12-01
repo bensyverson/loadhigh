@@ -115,7 +115,8 @@ fn a_bigsprite_that_strides_builds_and_agrees_on_both() {
 
 /// The module's own cells: 16 pixels, over an `edits` log (leaf DDhKVq).
 #[test]
-fn a_bigsprite_over_an_edits_map_of_16_pixel_cells_builds_and_agrees() {
+#[ignore = "pre-release: builds a ROM; the ram map's case of leaf DDhKVq stays warm"]
+fn prerelease_a_bigsprite_over_an_edits_map_of_16_pixel_cells_builds_and_agrees() {
     agrees_on_both("cell16-edits", "cell 16 edits 16");
 }
 

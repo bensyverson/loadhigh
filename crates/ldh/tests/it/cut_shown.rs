@@ -7,7 +7,8 @@
 //!
 //! Each case reads `shown` of the old and the new scene's text after
 //! every tick from the cut's on, and `--on both` reports the first tick
-//! they differ at.
+//! they differ at. The first case stays warm, beside the finding's own
+//! (haiku_divergences.rs); the rest are pre-release.
 
 use crate::haiku_divergences::{AGREE, on_both};
 
@@ -48,12 +49,14 @@ fn a_cut_fade_blanks_the_old_text_at_its_last_fade_out_tick() {
 }
 
 #[test]
-fn a_cut_fade_hides_the_new_text_until_the_fade_in_lightens() {
+#[ignore = "pre-release: builds ROMs; the reach of haiku_divergences' finding, one case of which stays warm"]
+fn prerelease_a_cut_fade_hides_the_new_text_until_the_fade_in_lightens() {
     agrees("in-16", &game("cut fade 16 { goto S2 }", NEW, 50));
 }
 
 #[test]
-fn a_short_fade_agrees_tick_by_tick() {
+#[ignore = "pre-release: builds ROMs; the reach of haiku_divergences' finding, one case of which stays warm"]
+fn prerelease_a_short_fade_agrees_tick_by_tick() {
     for n in [1u32, 2, 3, 4, 5, 6] {
         agrees(
             &format!("short-{n}"),
@@ -63,7 +66,8 @@ fn a_short_fade_agrees_tick_by_tick() {
 }
 
 #[test]
-fn a_fade_of_a_cut_without_a_goto_blanks_and_lightens_the_same_scene() {
+#[ignore = "pre-release: builds ROMs; the reach of haiku_divergences' finding, one case of which stays warm"]
+fn prerelease_a_fade_of_a_cut_without_a_goto_blanks_and_lightens_the_same_scene() {
     agrees(
         "no-goto",
         &game("cut fade 8 { center(\"NEW\", 9) }", "", 30),
@@ -71,12 +75,14 @@ fn a_fade_of_a_cut_without_a_goto_blanks_and_lightens_the_same_scene() {
 }
 
 #[test]
-fn a_cut_without_a_fade_never_blanks() {
+#[ignore = "pre-release: builds ROMs; the reach of haiku_divergences' finding, one case of which stays warm"]
+fn prerelease_a_cut_without_a_fade_never_blanks() {
     agrees("bare", &game("cut { goto S2 }", NEW, 12));
 }
 
 #[test]
-fn a_cut_issued_in_the_first_tick_after_a_cut_agrees() {
+#[ignore = "pre-release: builds ROMs; the reach of haiku_divergences' finding, one case of which stays warm"]
+fn prerelease_a_cut_issued_in_the_first_tick_after_a_cut_agrees() {
     // S2's first tick is S's fade-in freeze, in which S2's own cut stands
     // still (04 §7); its fade steps the palette after the first fade-in.
     agrees(
