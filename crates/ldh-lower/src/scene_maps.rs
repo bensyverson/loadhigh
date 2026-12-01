@@ -11,6 +11,8 @@
 //! interpreter's twin is ldh-interp assets.rs ▸ start_settings, legend.rs
 //! and stream.rs.
 
+use std::cell::Cell;
+
 use ldh_ir::ast::{
     self, AssetData, AssetId, Builtin, Callee, ExprKind, MapCells, Name, RootField, SceneSetting,
     StmtKind,
@@ -109,22 +111,36 @@ pub(crate) fn shown<'a>(
 
 /// Whether a field default's code can write a map: a scene's, whose run no
 /// map is shown in, or a kind's, whose actor such a default may spawn
-/// (ldh-gb maps.rs ▸ hide). A power-on start calls no `proc`, so none.
+/// (ldh-gb maps.rs ▸ hide). One that emits runs handlers at once, so any
+/// handler's write counts then. A power-on start calls no `proc`, so none.
 pub(crate) fn default_writes(m: &Model<'_>) -> bool {
     let kinds = (m.p.kinds.iter()).flat_map(|k| k.fields.iter().map(|f| &f.decl));
     let scenes = m.p.scenes.iter().flat_map(|s| &s.fields);
     let once = |_: &ast::CallableDecl| false;
     let mut reach = ldh_ir::reach::Reach::new(m.p, &once);
-    let mut writes = false;
+    let (writes, emits) = (Cell::new(false), Cell::new(false));
+    let mut see = |s: &ast::Stmt| match &s.kind {
+        StmtKind::Call(c) => writes.set(
+            writes.get()
+                || matches!(
+                    c.callee,
+                    Callee::Builtin(Builtin::Settile | Builtin::Repaint | Builtin::ClearEdits)
+                ),
+        ),
+        StmtKind::Emit { .. } => emits.set(true),
+        _ => {}
+    };
     for e in kinds.chain(scenes).filter_map(|f| f.default.as_ref()) {
-        reach.walk_expr(e, &mut |s| {
-            writes |= matches!(&s.kind, StmtKind::Call(c) if matches!(
-                c.callee,
-                Callee::Builtin(Builtin::Settile | Builtin::Repaint | Builtin::ClearEdits)
-            ));
-        });
+        reach.walk_expr(e, &mut see);
     }
-    writes
+    if emits.get() {
+        let handlers = (m.p.kinds.iter().flat_map(|k| &k.handlers))
+            .chain(m.p.scenes.iter().flat_map(|s| &s.handlers));
+        for h in handlers {
+            reach.walk(&h.body.block, &mut see);
+        }
+    }
+    writes.get()
 }
 
 /// A `ram` map's shadow's bytes, one a cell; None for any other map.

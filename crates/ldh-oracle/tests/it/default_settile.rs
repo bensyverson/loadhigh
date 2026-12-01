@@ -197,6 +197,37 @@ start S
     streams_as_the_interpreter("default-spawn", src, 12, &every(2, 12, &[1, 3]));
 }
 
+/// A default's `emit` runs its handlers at once, so a write one of them
+/// makes, here through a second `emit`, is the default's own.
+#[test]
+#[ignore = "pre-release: oracle sample, one full-path smoke per module stays warm"]
+fn prerelease_a_write_by_a_handler_a_default_emits_to_reaches_no_screen() {
+    let src = format!(
+        r#"{HEAD}event Poke
+event Again
+proc put(x: u8) -> u8 {{
+  emit Poke
+  return x
+}}
+scene A {{
+  map ed
+  wait 2
+  goto B
+}}
+scene B {{
+  mark: Mark = Mark()
+  on Poke {{ emit Again }}
+  on Again {{ settile(ed, 2, 1, t.wall) }}
+  every frame {{ n +%= 1 }}
+  wait 3
+  goto A
+}}
+start A
+"#
+    );
+    streams_as_the_interpreter("default-emit", &src, 20, &every(2, 20, &[1, 3, 4]));
+}
+
 /// A program no default of which writes a map builds with no gate.
 #[test]
 fn a_ram_map_no_default_writes_agrees() {
