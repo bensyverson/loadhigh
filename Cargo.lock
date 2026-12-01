@@ -33,7 +33,7 @@ checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
 
 [[package]]
 name = "ldh"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "gbcli-protocol",
  "ldh-assets",
@@ -61,7 +61,7 @@ dependencies = [
 
 [[package]]
 name = "ldh-assets"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "gbcli-protocol",
  "ldh-gbcli",
@@ -71,7 +71,7 @@ dependencies = [
 
 [[package]]
 name = "ldh-check"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "gbcli-protocol",
  "ldh-diag",
@@ -85,7 +85,7 @@ dependencies = [
 
 [[package]]
 name = "ldh-diag"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -93,7 +93,7 @@ dependencies = [
 
 [[package]]
 name = "ldh-fix"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "ldh-check",
  "ldh-diag",
@@ -105,7 +105,7 @@ dependencies = [
 
 [[package]]
 name = "ldh-fmt"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "ldh-diag",
  "ldh-syntax",
@@ -113,7 +113,7 @@ dependencies = [
 
 [[package]]
 name = "ldh-fuzz"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "ldh-check",
  "ldh-diag",
@@ -125,7 +125,7 @@ dependencies = [
 
 [[package]]
 name = "ldh-gb"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "ldh-ir",
  "ldh-tables",
@@ -133,7 +133,7 @@ dependencies = [
 
 [[package]]
 name = "ldh-gbcli"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "gbcli-protocol",
  "ldh-ir",
@@ -143,7 +143,7 @@ dependencies = [
 
 [[package]]
 name = "ldh-help"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "ldh-check",
  "ldh-diag",
@@ -156,7 +156,7 @@ dependencies = [
 
 [[package]]
 name = "ldh-interp"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "gbcli-protocol",
  "ldh-check",
@@ -171,7 +171,7 @@ dependencies = [
 
 [[package]]
 name = "ldh-ir"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "ldh-std",
  "ldh-tables",
@@ -182,7 +182,7 @@ dependencies = [
 
 [[package]]
 name = "ldh-lint"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "ldh-check",
  "ldh-diag",
@@ -195,7 +195,7 @@ dependencies = [
 
 [[package]]
 name = "ldh-lower"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "ldh-check",
  "ldh-diag",
@@ -210,7 +210,7 @@ dependencies = [
 
 [[package]]
 name = "ldh-opt"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "ldh-ir",
  "ldh-tables",
@@ -218,7 +218,7 @@ dependencies = [
 
 [[package]]
 name = "ldh-oracle"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "gbcli-protocol",
  "ldh-assets",
@@ -237,7 +237,7 @@ dependencies = [
 
 [[package]]
 name = "ldh-std"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "ldh-check",
  "ldh-syntax",
@@ -245,7 +245,7 @@ dependencies = [
 
 [[package]]
 name = "ldh-syntax"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "ldh-diag",
  "serde_json",
@@ -253,14 +253,14 @@ dependencies = [
 
 [[package]]
 name = "ldh-tables"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "ldh-target"
-version = "0.1.0"
+version = "0.1.1"
 
 [[package]]
 name = "memchr"
