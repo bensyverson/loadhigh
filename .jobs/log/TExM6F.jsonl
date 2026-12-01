@@ -10041,3 +10041,13 @@
 {"v":1,"rep":"TExM6F","seq":10041,"ts":1796082062878,"actor":"claude","type":"created","task":"56aLhQ","data":{"short_id":"56aLhQ","parent_id":"MpVDjT","title":"A scene field default's settile still lands on the ROM's screen, though the interpreter reloads the map (older than maiLfa; red probe ignored in shared_ram_maps.rs)","description":"","sort_key":"V0000X"}}
 {"v":1,"rep":"TExM6F","seq":10042,"ts":1796082062914,"actor":"claude","type":"created","task":"p6hTlR","data":{"short_id":"p6hTlR","parent_id":"MpVDjT","title":"A var start reading a map through a parameter moves every ram map of its tileset out of the scene union, which can overrun WRAM (rvthree F3)","description":"","sort_key":"V0000Y"}}
 {"v":1,"rep":"TExM6F","seq":10043,"ts":1796082062943,"actor":"claude","type":"created","task":"4p9wjj","data":{"short_id":"4p9wjj","parent_id":"MpVDjT","title":"optimize_checked alarms at forward round 1 on bank_callers.rs's Callers source though both executors agree (suspected false alarm, rvthree)","description":"","sort_key":"V0000Z"}}
+{"v":1,"rep":"TExM6F","seq":10044,"ts":1796082153537,"actor":"claude","type":"labeled","task":"maiLfa","data":{"names":["reviewed"],"existing":[]}}
+{"v":1,"rep":"TExM6F","seq":10045,"ts":1796082153538,"actor":"claude","type":"labeled","task":"HoDzlT","data":{"names":["reviewed"],"existing":[]}}
+{"v":1,"rep":"TExM6F","seq":10046,"ts":1796082153539,"actor":"claude","type":"labeled","task":"sB5wwj","data":{"names":["reviewed"],"existing":[]}}
+{"v":1,"rep":"TExM6F","seq":10047,"ts":1796082153540,"actor":"claude","type":"labeled","task":"2xbnTc","data":{"names":["reviewed"],"existing":[]}}
+{"v":1,"rep":"TExM6F","seq":10048,"ts":1796082153541,"actor":"claude","type":"labeled","task":"THvi54","data":{"names":["reviewed"],"existing":[]}}
+{"v":1,"rep":"TExM6F","seq":10049,"ts":1796082153542,"actor":"claude","type":"labeled","task":"SKeBRI","data":{"names":["reviewed"],"existing":[]}}
+{"v":1,"rep":"TExM6F","seq":10050,"ts":1796082153543,"actor":"claude","type":"labeled","task":"Og3Iei","data":{"names":["reviewed"],"existing":[]}}
+{"v":1,"rep":"TExM6F","seq":10051,"ts":1796082153544,"actor":"claude","type":"labeled","task":"zbUPYQ","data":{"names":["reviewed"],"existing":[]}}
+{"v":1,"rep":"TExM6F","seq":10052,"ts":1796082153545,"actor":"claude","type":"labeled","task":"25doa9","data":{"names":["reviewed"],"existing":[]}}
+{"v":1,"rep":"TExM6F","seq":10053,"ts":1796083615744,"actor":"claude","type":"created","task":"la7YwG","data":{"short_id":"la7YwG","parent_id":"MpVDjT","title":"Bring the warm test suite back under 30 s","description":"","sort_key":"V0000a"}}
