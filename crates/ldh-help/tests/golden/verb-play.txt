@@ -1,0 +1,53 @@
+ldh play: play a game on the interpreter in a window
+
+USAGE
+  ldh play [PATH] [--scale N] [--fps] [--scene S] [--rand-seed N] [--step-budget N] [--target T] [--]
+
+PATH is a game directory (default .) or a .ldh file. The game is checked
+first, and one with an error does not open a window. It starts at power-on
+and runs at the Game Boy's frame rate, 59.7 ticks a second, until the
+window closes or Escape is pressed. The picture is the interpreter's: it
+shows what the game draws, not the cartridge's timing, so a tick that
+would lag on hardware does not lag here (ldh measure and ldh budget say
+how the ROM fares). A game's art is converted by gbcli (LDH_GBCLI, else
+gbcli on PATH); a game with no art needs no gbcli. There is no sound yet.
+
+Keys: Up, Down, Left, Right are the D-pad.
+X is A, Z is B, Enter is Start, Backspace is Select.
+Escape quits. A D-pad cannot press opposite directions together, so when
+two are down the one pressed last counts, and the other counts again when
+it comes up.
+
+If the game stops (a debug check, or a tick past --step-budget), the last
+frame stays in the window with the reason in its title; closing the window
+prints the reason on stderr and exits with the code ldh run gives it.
+--fps puts the tick rate and the slowest recent tick in the title, so a
+game that takes longer than a frame to run shows it.
+
+CLASS
+  act: runs the game in memory and opens a window; changes no file
+
+FLAGS
+  --scale N        draw each Game Boy pixel N by N screen pixels, 1 to 8 (default 4)
+  --fps            show ticks a second and the slowest recent tick in the window title
+  --scene S        start in scene S instead of the game's start scene
+  --rand-seed N    the default random stream's state at power-on, 1 to 65535
+  --step-budget N  the steps one tick may run before it stops (default 4194304)
+  --target T       the machine to run for (default: the game's target:); this ldh builds dmg
+
+EXIT
+  0  the window was closed, or Escape was pressed
+  1  a debug check stopped the game
+  2  an unknown flag, or a bad value (--scale 0, --rand-seed 0, a scene the game
+     does not declare)
+  3  budget_exhausted: a tick ran past --step-budget
+  4  PATH is missing or unreadable or holds no .ldh file, or the game has errors
+     (check_failed; ldh check lists them), or gbcli refused its art
+     (build_failed)
+  5  the game uses a construct the interpreter does not run yet (unsupported);
+     gbcli is missing or failed (toolchain_missing); no window could be opened
+     (io_failed)
+
+EXAMPLE
+  ldh play examples/pong --scale 3
+    opens Pong in a window three times the Game Boy's screen; Enter starts it

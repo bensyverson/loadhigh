@@ -79,6 +79,7 @@ verbs! {
     Fmt = "fmt", Act;
     Fix = "fix", Act;
     Run = "run", Act;
+    Play = "play", Act;
     Test = "test", Act;
     Build = "build", Act;
     Trace = "trace", Act;
@@ -104,6 +105,7 @@ impl Verb {
                 | Verb::Version
                 | Verb::Check
                 | Verb::Run
+                | Verb::Play
                 | Verb::Test
                 | Verb::Trace
                 | Verb::Ir
@@ -152,6 +154,7 @@ impl Verb {
             Verb::Help => Some(help_page()),
             Verb::Version => Some(crate::version_page::version_page()),
             Verb::Run => Some(crate::interp_pages::run_page()),
+            Verb::Play => Some(crate::play_page::play_page()),
             Verb::Trace => Some(crate::interp_pages::trace_page()),
             Verb::Test => Some(crate::interp_pages::test_page()),
             Verb::Ir => Some(crate::backend_pages::ir_page()),

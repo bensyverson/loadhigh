@@ -29,6 +29,7 @@ pub mod fmt;
 pub mod game;
 pub mod ir;
 pub mod lint;
+pub mod live;
 pub mod measure;
 pub mod play;
 pub mod rev;
@@ -42,6 +43,7 @@ pub mod test_rom_look;
 mod test_rom_reads;
 pub mod test_verb;
 pub mod version;
+mod window;
 
 use std::ffi::OsString;
 
@@ -71,6 +73,7 @@ pub fn run(args: &[OsString]) -> Output {
         Ok(Command::Run(a)) if a.on == args_interp::On::Rom => rom_shot::run_on_rom(&a),
         Ok(Command::Run(a)) => play::run_verb(&a),
         Ok(Command::Trace(a)) => play::trace_verb(&a),
+        Ok(Command::Play(a)) => window::play_verb(&a),
         Ok(Command::Test(a)) => test_verb::test_verb(&a),
         Ok(Command::Ir(a)) => ir::ir_verb(&a),
         Ok(Command::Build(a)) => build::build_verb(&a),

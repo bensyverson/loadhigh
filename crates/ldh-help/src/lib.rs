@@ -37,6 +37,7 @@ mod interp_pages;
 mod lint_page;
 mod near;
 mod page;
+mod play_page;
 mod primer;
 mod recipe;
 mod render;

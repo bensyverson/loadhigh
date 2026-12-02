@@ -194,7 +194,7 @@ fn an_unknown_verb_is_exit_2_with_the_verb_list() {
         stderr(&o),
         "ldh: bad_request: unknown verb `frob`\n\
          remedy: `ldh` lists the verbs: help, doctor, version, check, lint, budget, ir, \
-         assets, new, fmt, fix, run, test, build, trace, oracle, measure\n"
+         assets, new, fmt, fix, run, play, test, build, trace, oracle, measure\n"
     );
 }
 

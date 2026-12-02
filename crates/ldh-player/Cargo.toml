@@ -1,0 +1,23 @@
+[package]
+name = "ldh-player"
+description = "The player's loop for a host: buttons in, frames out, the key map and DMG-rate pacing"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# No doc examples (workspace-wide); test in tests/it/.
+[lib]
+doctest = false
+test = false
+
+[dependencies]
+ldh-interp.workspace = true
+ldh-ir.workspace = true
+
+[dev-dependencies]
+ldh-check.workspace = true
+ldh-syntax.workspace = true
+
+[lints]
+workspace = true

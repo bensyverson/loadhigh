@@ -8,7 +8,7 @@ use std::ffi::OsString;
 use ldh_help::Verb;
 use ldh_target::Target;
 
-pub use crate::args_interp::{PlayArgs, TestArgs};
+pub use crate::args_interp::{LiveArgs, PlayArgs, TestArgs};
 
 /// What an `ldh` invocation asks for.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -28,6 +28,8 @@ pub enum Command {
     Check(CheckArgs),
     Run(PlayArgs),
     Trace(PlayArgs),
+    /// `ldh play`: the game in a window.
+    Play(LiveArgs),
     Test(TestArgs),
     Ir(IrArgs),
     Build(crate::build::BuildArgs),
@@ -175,6 +177,7 @@ pub fn parse(args: &[OsString]) -> Result<Command, UsageError> {
         Verb::Check => check(rest),
         Verb::Run => crate::args_interp::play(verb, rest).map(Command::Run),
         Verb::Trace => crate::args_interp::play(verb, rest).map(Command::Trace),
+        Verb::Play => crate::args_interp::live(rest).map(Command::Play),
         Verb::Test => crate::args_interp::test(rest).map(Command::Test),
         Verb::Ir => ir(rest),
         Verb::Build => crate::build::parse(rest).map(Command::Build),

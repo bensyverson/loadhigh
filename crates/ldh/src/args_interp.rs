@@ -342,3 +342,52 @@ pub fn test(rest: &[String]) -> Result<TestArgs, UsageError> {
     }
     Ok(out)
 }
+
+/// `ldh play`: what to play and how to show it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LiveArgs {
+    pub path: Option<String>,
+    pub target: Option<Target>,
+    /// Screen pixels to a Game Boy pixel (the verb's default when absent).
+    pub scale: Option<u32>,
+    /// Show the tick rate and the slowest recent tick in the title.
+    pub fps: bool,
+    pub scene: Option<String>,
+    pub rand_seed: Option<NonZeroU16>,
+    pub step_budget: Option<u32>,
+}
+
+fn window_scale(value: &str) -> Result<u32, UsageError> {
+    match value.parse::<u32>() {
+        Ok(n) if (1..=8).contains(&n) => Ok(n),
+        _ => Err(bad(
+            "--scale",
+            format!("--scale takes 1 to 8, not `{value}`"),
+        )),
+    }
+}
+
+/// `ldh play …`.
+pub fn live(rest: &[String]) -> Result<LiveArgs, UsageError> {
+    let mut out = LiveArgs::default();
+    let mut args = Args::new(Verb::Play, rest);
+    while let Some(arg) = args.next() {
+        let flag = match arg {
+            Arg::Path(p) => {
+                args.path(&mut out.path, p)?;
+                continue;
+            }
+            Arg::Flag(f) => f,
+        };
+        match flag {
+            "--fps" => out.fps = true,
+            "--target" => out.target = Some(target(args.value(flag)?)?),
+            "--scale" => out.scale = Some(window_scale(args.value(flag)?)?),
+            "--scene" => out.scene = Some(args.value(flag)?.to_owned()),
+            "--rand-seed" => out.rand_seed = Some(rand_seed(args.value(flag)?)?),
+            "--step-budget" => out.step_budget = Some(step_budget(args.value(flag)?)?),
+            _ => return Err(args.unknown(flag)),
+        }
+    }
+    Ok(out)
+}

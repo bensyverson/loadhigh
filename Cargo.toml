@@ -22,6 +22,7 @@ members = [
     "crates/ldh-gbcli",
     "crates/ldh-oracle",
     "crates/ldh-fuzz",
+    "crates/ldh-player",
     "crates/ldh",
 ]
 
@@ -53,6 +54,9 @@ ldh-assets = { path = "crates/ldh-assets" }
 ldh-gbcli = { path = "crates/ldh-gbcli" }
 ldh-oracle = { path = "crates/ldh-oracle" }
 ldh-fuzz = { path = "crates/ldh-fuzz" }
+ldh-player = { path = "crates/ldh-player" }
+# The native player's window (Ben, 2026-12-01; project/2026-12-01-interpreter-player-plan.md).
+minifb = "0.29.0"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 # Pinned by rev (rulings ▸ Fortieth round 1), over HTTPS so a build needs no

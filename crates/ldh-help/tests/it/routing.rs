@@ -410,6 +410,54 @@ fn run_trace_and_test_have_pages_with_one_worked_example() {
     }
 }
 
+/// `ldh play --help` (leaf UtnZJv): the live window, and the key map.
+#[test]
+fn play_has_a_page_with_the_key_map_and_one_worked_example() {
+    assert!(Verb::Play.is_built());
+    assert!(Verb::Play.flags_not_built().is_empty());
+    assert_eq!(page(&["play"]).text(), golden("verb-play.txt"));
+    let v = serde_json::to_value(page(&["play"])).unwrap();
+    assert_eq!(v["class"], "act");
+    assert_eq!(v["verb"], "play");
+    assert!(
+        v["example"]["command"]
+            .as_str()
+            .unwrap()
+            .starts_with("ldh play ")
+    );
+    // Every button's key is named, and the quit key.
+    let text = page(&["play"]).text();
+    for needle in [
+        "Up, Down, Left, Right",
+        "X is A",
+        "Z is B",
+        "Enter is Start",
+        "Backspace is Select",
+        "Escape",
+        "--scale N",
+        "--fps",
+    ] {
+        assert!(text.contains(needle), "{needle}: {text}");
+    }
+}
+
+/// `ldh help` lists the verb, in the act class and among those built.
+#[test]
+fn the_primer_lists_play_as_a_built_act_verb() {
+    let text = primer();
+    let built = text
+        .lines()
+        .find(|l| l.starts_with("Built so far:"))
+        .unwrap();
+    assert!(built.contains("play"), "{built}");
+    let act = text
+        .lines()
+        .find(|l| l.trim_start().starts_with("act"))
+        .unwrap();
+    assert!(act.contains("play"), "{act}");
+    assert!(!text.contains("play (not built)"), "{text}");
+}
+
 /// `ldh ir --help`: the compiler's one Read verb so far.
 #[test]
 fn ir_has_a_page_with_one_worked_example() {

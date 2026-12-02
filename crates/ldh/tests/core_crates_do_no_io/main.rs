@@ -89,7 +89,7 @@ fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
 #[test]
 fn core_crates_name_no_forbidden_std_module() {
     let crates = core_crates();
-    assert_eq!(crates.len(), 16, "the 16 core crates of design part 07");
+    assert_eq!(crates.len(), 17, "the 17 core crates of design part 07");
     let mut problems = Vec::new();
     for krate in crates {
         let mut files = Vec::new();
@@ -125,7 +125,7 @@ fn core_crates_depend_on_no_host_crate() {
         .iter()
         .filter(|p| !HOST_CRATES.contains(&p.name.as_str()))
         .count();
-    assert_eq!(core, 16, "the 16 core crates of design part 07");
+    assert_eq!(core, 17, "the 17 core crates of design part 07");
     let problems = host_dependencies(&metadata);
     assert!(
         problems.is_empty(),
@@ -153,7 +153,7 @@ fn ldh_assets_reaches_gbcli_through_the_driver_crate_not_the_oracle() {
 #[test]
 fn every_core_lib_forbids_the_io_lints() {
     let crates = core_crates();
-    assert_eq!(crates.len(), 16, "the 16 core crates of design part 07");
+    assert_eq!(crates.len(), 17, "the 17 core crates of design part 07");
     let mut problems = Vec::new();
     for krate in crates {
         let lib = krate.join("src/lib.rs");

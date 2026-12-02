@@ -67,6 +67,7 @@ mod palette_builtin_names;
 mod palette_pin_merges;
 mod part_shifts_build;
 mod picture_tiles_banked;
+mod play_live;
 mod ram_stream_both;
 mod raster_build;
 mod review_probes;
