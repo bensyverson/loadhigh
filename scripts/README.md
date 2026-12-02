@@ -64,6 +64,7 @@ Analysis and prototype tooling, in Python and shell. It is not the toolchain, wh
 ## Sound
 
 - `sound_periods.py` and `sound_periods_compare.py`: std.sound's period table, and its differences from hUGEDriver's.
+- `apu_fixtures.py`: records `fixtures/apu/` (each program's ROM register log and SameBoy's WAV) through `ldh build` and `gbcli run --audio-log --wav`; `--ldh` and `--gbcli` name the binaries.
 
 ## Art
 

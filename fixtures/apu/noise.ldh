@@ -1,0 +1,18 @@
+game Noise { target: dmg, edition: 1 }
+use std.sound
+var n: u8 = 0
+scene N {
+  voices all
+  every frame {
+    n +%= 1
+    if n == 2 { sound.noise(.long, sound.Env(level: 15, way: .down, pace: 2), 40) }
+    if n == 22 { sound.noise(.short, sound.Env(level: 12), 20) }
+    if n == 38 { sound.noise(.long, sound.Env(level: 8, way: .up, pace: 4), 50, 30) }
+    if n == 58 { sound.noise(.short, sound.Env(level: 15, way: .down, pace: 1), 58) }
+    if n == 72 { sound.stop(.noise) }
+    if n == 75 { sound.pan(.noise, .right) }
+    if n == 76 { sound.noise(.long, sound.Env(level: 15), 30, 20) }
+  }
+  loop { yield }
+}
+start N

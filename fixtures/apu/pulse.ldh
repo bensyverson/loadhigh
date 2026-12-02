@@ -1,0 +1,24 @@
+game Pulse { target: dmg, edition: 1 }
+use std.sound
+var n: u8 = 0
+scene P {
+  voices all
+  every frame {
+    n +%= 1
+    if n == 2 { sound.pulse(.two, sound.Tone(duty: .quarter, env: sound.Env(level: 12, way: .down, pace: 3)), sound.pitch(48)) }
+    if n == 12 { sound.tune(.pulse2, sound.pitch(55)) }
+    if n == 14 { sound.pulse(.one, sound.Tone(duty: .eighth, env: sound.Env(level: 2, way: .up, pace: 2)), sound.pitch(40)) }
+    if n == 28 { sound.pulse(.two, sound.Tone(duty: .wide, env: sound.Env(level: 15), length: 20), sound.pitch(52)) }
+    if n == 40 { sound.sweep(sound.Sweep(pace: 3, way: .up, shift: 2)) }
+    if n == 41 { sound.pulse(.one, sound.Tone(duty: .half, env: sound.Env(level: 14)), sound.pitch(36)) }
+    if n == 56 { sound.stop(.pulse1) }
+    if n == 58 { sound.sweep(sound.Sweep(pace: 2, way: .down, shift: 3)) }
+    if n == 59 { sound.pulse(.one, sound.Tone(duty: .half, env: sound.Env(level: 14), length: 40), sound.pitch(55)) }
+    if n == 72 { sound.master(3, 6) }
+    if n == 73 { sound.pan(.pulse2, .left) }
+    if n == 74 { sound.pulse(.two, sound.Tone(duty: .half, env: sound.Env(level: 10)), sound.pitch(45)) }
+    if n == 86 { sound.stop(.pulse2) }
+  }
+  loop { yield }
+}
+start P

@@ -96,8 +96,8 @@ fn core_crates_name_no_forbidden_std_module() {
     let crates = core_crates();
     assert_eq!(
         crates.len(),
-        19,
-        "the 16 core crates of design part 07, and ldh-player, ldh-art and ldh-plan"
+        20,
+        "the 16 core crates of design part 07, and ldh-player, ldh-art, ldh-plan and ldh-apu"
     );
     let mut problems = Vec::new();
     for krate in crates {
@@ -135,8 +135,8 @@ fn core_crates_depend_on_no_host_crate() {
         .filter(|p| !HOST_CRATES.contains(&p.name.as_str()))
         .count();
     assert_eq!(
-        core, 19,
-        "the 16 core crates of design part 07, and ldh-player, ldh-art and ldh-plan"
+        core, 20,
+        "the 16 core crates of design part 07, and ldh-player, ldh-art, ldh-plan and ldh-apu"
     );
     let problems = host_dependencies(&metadata);
     assert!(
@@ -167,8 +167,8 @@ fn every_core_lib_forbids_the_io_lints() {
     let crates = core_crates();
     assert_eq!(
         crates.len(),
-        19,
-        "the 16 core crates of design part 07, and ldh-player, ldh-art and ldh-plan"
+        20,
+        "the 16 core crates of design part 07, and ldh-player, ldh-art, ldh-plan and ldh-apu"
     );
     let mut problems = Vec::new();
     for krate in crates {

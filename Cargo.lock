@@ -329,6 +329,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "ldh-apu"
+version = "0.1.1"
+dependencies = [
+ "ldh-check",
+ "ldh-interp",
+ "ldh-ir",
+ "ldh-syntax",
+]
+
+[[package]]
 name = "ldh-art"
 version = "0.1.1"
 dependencies = [

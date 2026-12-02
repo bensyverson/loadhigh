@@ -1,0 +1,23 @@
+[package]
+name = "ldh-apu"
+description = "A DMG sound model: APU register writes in, 16-bit stereo samples out, held to SameBoy"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# No doc examples (workspace-wide); its tests are in tests/it/.
+# `test = false`: no unit tests here, so no harness to link and scan.
+[lib]
+doctest = false
+test = false
+
+# Tests hold the interpreter's published writes to the ROM's.
+[dev-dependencies]
+ldh-check.workspace = true
+ldh-interp.workspace = true
+ldh-ir.workspace = true
+ldh-syntax.workspace = true
+
+[lints]
+workspace = true

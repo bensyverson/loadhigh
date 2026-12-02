@@ -1,0 +1,28 @@
+game Wave { target: dmg, edition: 1 }
+use std.sound
+let SAW: u8[32] = [0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13, 14, 14, 15, 15]
+let TRI: u8[32] = [0, 2, 4, 6, 8, 10, 12, 14, 15, 13, 11, 9, 7, 5, 3, 1, 0, 2, 4, 6, 8, 10, 12, 14, 15, 13, 11, 9, 7, 5, 3, 1]
+var n: u8 = 0
+scene W {
+  voices all
+  every frame {
+    n +%= 1
+    if n == 2 { sound.shape(SAW) }
+    if n == 3 { sound.wave(.full, sound.pitch(36)) }
+    if n == 12 { sound.tune(.wave, sound.pitch(40)) }
+    if n == 18 { sound.volume(.half) }
+    if n == 24 { sound.volume(.quarter) }
+    if n == 30 { sound.stop(.wave) }
+    if n == 33 {
+      sound.shape(TRI)
+      sound.wave(.full, sound.pitch(35))
+    }
+    if n == 50 { sound.wave(.half, sound.pitch(30), 40) }
+    if n == 70 { sound.pan(.wave, .left) }
+    if n == 71 { sound.master(5, 2) }
+    if n == 72 { sound.wave(.full, sound.pitch(45)) }
+    if n == 84 { sound.stop(.wave) }
+  }
+  loop { yield }
+}
+start W
