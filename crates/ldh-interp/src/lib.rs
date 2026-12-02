@@ -116,6 +116,7 @@ pub use error::{
 };
 pub use exec::STEPS_PER_TICK;
 pub use frame::Framebuffer;
+pub use music::MusicEvent;
 pub use oam::Object;
 pub use raster::Bands;
 pub use rom_reads::rom_refusal;
@@ -255,6 +256,7 @@ impl<'a> Interp<'a> {
         self.world.steps = 0;
         self.world.wlog.clear();
         self.world.played.clear();
+        self.world.music_events.clear();
         self.world.cur = None;
         // A cut's body runs between ticks; its suspension lifts in phase 3
         // (cut.rs).
@@ -327,6 +329,16 @@ impl<'a> Interp<'a> {
     /// record. Empty before the first tick and on a tick that wrote none.
     pub fn sound_writes(&self) -> &[(u16, u8)] {
         &self.world.sound
+    }
+
+    /// The `music` statements the last tick ran, in order.
+    pub fn music_events(&self) -> &[MusicEvent] {
+        &self.world.music_events
+    }
+
+    /// The voices the song may not touch at the last tick's end.
+    pub fn voice_mask(&self) -> u8 {
+        music::voice_mask(&self.model, &self.world)
     }
 
     /// The ticks run so far: the next tick's number.
@@ -486,6 +498,7 @@ pub(crate) fn blank_world<'a>(
         sound_step: Default::default(),
         sound: Vec::new(),
         music: crate::music::Current::default(),
+        music_events: Vec::new(),
         effect: None,
         change: None,
         stream_left: 0,

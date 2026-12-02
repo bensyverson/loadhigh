@@ -61,6 +61,7 @@ mod measure_display_off;
 mod measure_report;
 mod measure_s7;
 mod measure_top;
+mod music_events;
 mod music_port;
 mod music_rom;
 mod music_sound_rom;

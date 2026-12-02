@@ -244,6 +244,8 @@ pub struct World<'a> {
     pub sound: Vec<(u16, u8)>,
     /// The current song and its state (music.rs).
     pub music: crate::music::Current,
+    /// The `music` statements the tick running or just run made, in order.
+    pub music_events: Vec<crate::music::MusicEvent>,
     /// The inline tone sounding, if one is (effects.rs).
     pub effect: Option<crate::effects::Playing>,
     /// The seamless change in progress, if one is (change.rs).

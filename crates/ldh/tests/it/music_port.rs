@@ -13,10 +13,10 @@ use std::path::{Path, PathBuf};
 
 use gbcli_protocol::SongArgs;
 use ldh_gbcli::Serve;
-use ldh_ir::Address;
+use ldh_ir::{Address, Input};
 use ldh_music::{Fault, Runtime, Song, Write};
 
-use crate::music_rom::{Rom, build, driver_writes, game, ran, writer};
+use crate::music_rom::{Rom, build, driver_writes_input, game, input, ran_input, writer};
 use crate::rv102_probes::gbcli;
 
 const PULSE1: u8 = 1;
@@ -30,7 +30,7 @@ const TAIL: u32 = 150;
 
 /// What the `music` statements of a scripted game do, at a program tick.
 #[derive(Clone, Copy, Debug)]
-enum Stmt {
+pub(crate) enum Stmt {
     Play(usize),
     Pause,
     Rewind,
@@ -38,7 +38,7 @@ enum Stmt {
 }
 
 impl Stmt {
-    fn source(self, names: &[&str]) -> String {
+    pub(crate) fn source(self, names: &[&str]) -> String {
         match self {
             Stmt::Play(i) => format!("music {}", names[i - 1]),
             Stmt::Pause => "music pause".into(),
@@ -80,7 +80,7 @@ fn voices_line(mask: u8) -> String {
 /// A game that plays `names` (songs `assets/song/NAME.EXT`) as `script` says,
 /// each statement on the program tick `n` it names (the first tick is 1),
 /// with a scene that owns `mask`'s voices.
-fn source(names: &[&str], script: &[(u32, Stmt)], mask: u8) -> String {
+pub(crate) fn source(names: &[&str], script: &[(u32, Stmt)], mask: u8) -> String {
     // `use std.sound` makes the ROM write the init NR50/NR51 (ROM_INIT_WRITES)
     // that the driver's register shadow starts from; a game with none leaves
     // the boot ROM's NR51, 0xF3, and a host observes that instead.
@@ -99,7 +99,7 @@ fn source(names: &[&str], script: &[(u32, Stmt)], mask: u8) -> String {
 }
 
 /// The address of `name` in the ROM's `.sym`.
-fn symbol(rom: &Rom, name: &str) -> u16 {
+pub(crate) fn symbol(rom: &Rom, name: &str) -> u16 {
     rom.sym
         .lines()
         .find_map(|l| {
@@ -112,10 +112,15 @@ fn symbol(rom: &Rom, name: &str) -> u16 {
 /// Each tick's music writes on the ROM: the runtime's silence (MusicSilence),
 /// then the driver's, as the frame makes them.
 fn rom_writes(bin: &Path, rom: &Rom, ticks: u32) -> Vec<Vec<Write>> {
-    let driver = driver_writes(bin, rom, "mp-driver", ticks);
+    rom_writes_input(bin, rom, &input(ticks))
+}
+
+/// [`rom_writes`] under a key script.
+pub(crate) fn rom_writes_input(bin: &Path, rom: &Rom, input: &Input) -> Vec<Vec<Write>> {
+    let driver = driver_writes_input(bin, rom, "mp-driver", input);
     let (from, to) = (symbol(rom, "MusicSilence"), symbol(rom, "MusicSongs"));
     let layout = writer(&rom.layout, Address::absolute(from), Address::absolute(to));
-    let silence = ran(bin, rom, &layout, "mp-silence", ticks);
+    let silence = ran_input(bin, rom, &layout, "mp-silence", input);
     silence
         .into_iter()
         .zip(driver)
@@ -124,7 +129,7 @@ fn rom_writes(bin: &Path, rom: &Rom, ticks: u32) -> Vec<Vec<Write>> {
 }
 
 /// The bytes after the note table in the ROM, `Driver::set_table_tail`'s.
-fn table_tail(rom: &Rom) -> Vec<u8> {
+pub(crate) fn table_tail(rom: &Rom) -> Vec<u8> {
     let bytes = std::fs::read(&rom.rom).unwrap();
     let line = rom
         .sym
@@ -176,7 +181,7 @@ fn port_writes(
 }
 
 /// Every tick's writes equal, or the first tick that differs, with both.
-fn assert_same(what: &str, port: &[Vec<Write>], rom: &[Vec<Write>]) {
+pub(crate) fn assert_same(what: &str, port: &[Vec<Write>], rom: &[Vec<Write>]) {
     assert_eq!(port.len(), rom.len(), "{what}: ticks run");
     for (tick, (p, r)) in port.iter().zip(rom).enumerate() {
         assert_eq!(
@@ -210,17 +215,17 @@ fn whole(blob: &[u8]) -> u32 {
 }
 
 /// One scripted game, built and run on the ROM.
-struct Played {
-    blobs: Vec<Vec<u8>>,
-    rom: Vec<Vec<Write>>,
-    tail: Vec<u8>,
-    ticks: u32,
+pub(crate) struct Played {
+    pub(crate) blobs: Vec<Vec<u8>>,
+    pub(crate) rom: Vec<Vec<Write>>,
+    pub(crate) tail: Vec<u8>,
+    pub(crate) ticks: u32,
 }
 
 /// Plays `songs` (name, file) as `script` says with scene voices `mask`:
 /// for `ticks`, or the first song's whole length. None when a song asks for
 /// the timer, which ldh refuses.
-fn play(
+pub(crate) fn play(
     bin: &Path,
     test: &str,
     songs: &[(&str, &Path)],
@@ -229,7 +234,19 @@ fn play(
     ticks: Option<u32>,
 ) -> Option<Played> {
     let names: Vec<&str> = songs.iter().map(|(n, _)| *n).collect();
-    let dir = game(test, &[("g.ldh", &source(&names, script, mask))]);
+    play_game(bin, test, songs, &source(&names, script, mask), ticks)
+}
+
+/// [`play`] of a game whose source the caller wrote, declaring `songs` in
+/// order.
+pub(crate) fn play_game(
+    bin: &Path,
+    test: &str,
+    songs: &[(&str, &Path)],
+    game_source: &str,
+    ticks: Option<u32>,
+) -> Option<Played> {
+    let dir = game(test, &[("g.ldh", game_source)]);
     std::fs::create_dir_all(dir.join("assets/song")).unwrap();
     let mut blobs = Vec::new();
     for (name, file) in songs {
@@ -311,7 +328,7 @@ fn corpus() -> Option<PathBuf> {
         .find(|p| p.is_dir())
 }
 
-fn repo() -> PathBuf {
+pub(crate) fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
@@ -453,7 +470,7 @@ fn prerelease_port_the_shmup_games_own_title_music_is_what_its_rom_writes() {
 /// Every statement in turn on two songs, as music_rom.rs's STEPS has them,
 /// and then the combinations a trace cannot show: a stop and a play in one
 /// tick (a restart), a rewind while paused, a replace while paused.
-fn statements() -> Vec<(u32, Stmt)> {
+pub(crate) fn statements() -> Vec<(u32, Stmt)> {
     vec![
         (2, Stmt::Play(1)),
         (30, Stmt::Pause),
@@ -477,7 +494,7 @@ fn statements() -> Vec<(u32, Stmt)> {
     ]
 }
 
-fn tests_songs() -> [(&'static str, PathBuf); 2] {
+pub(crate) fn tests_songs() -> [(&'static str, PathBuf); 2] {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/it/song");
     [
         ("tune", dir.join("tune.song")),

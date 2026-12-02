@@ -232,7 +232,7 @@ impl<'a> Exec<'_, 'a> {
             },
             _ => None,
         };
-        crate::music::statement(self.world, m, song);
+        crate::music::statement(self.model, self.world, m, song);
         Ok(crate::exec::Flow::Next)
     }
 

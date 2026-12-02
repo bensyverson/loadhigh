@@ -87,10 +87,21 @@ pub(crate) fn ran(
     session: &str,
     ticks: u32,
 ) -> Vec<TraceRecord> {
+    ran_input(bin, rom, layout, session, &input(ticks))
+}
+
+/// [`ran`] under a key script.
+pub(crate) fn ran_input(
+    bin: &Path,
+    rom: &Rom,
+    layout: &Layout,
+    session: &str,
+    input: &Input,
+) -> Vec<TraceRecord> {
     let plan = Plan::new(layout, &Symbols::parse(&rom.sym)).unwrap();
     let work = rom.rom.parent().unwrap();
     let mut serve = Serve::start(bin, work, Some((session, &rom.rom))).unwrap();
-    run_rom(&mut serve, &plan, &input(ticks)).unwrap()
+    run_rom(&mut serve, &plan, input).unwrap()
 }
 
 /// The layout with its `$sound` writer the code from symbol `from` to
@@ -128,9 +139,19 @@ pub(crate) fn driver_writes(
     session: &str,
     ticks: u32,
 ) -> Vec<Vec<(u16, u8)>> {
+    driver_writes_input(bin, rom, session, &input(ticks))
+}
+
+/// [`driver_writes`] under a key script.
+pub(crate) fn driver_writes_input(
+    bin: &Path,
+    rom: &Rom,
+    session: &str,
+    input: &Input,
+) -> Vec<Vec<(u16, u8)>> {
     let (from, to) = section(rom, "Sound Driver");
     let layout = writer(&rom.layout, Address::absolute(from), Address::absolute(to));
-    ran(bin, rom, &layout, session, ticks)
+    ran_input(bin, rom, &layout, session, input)
         .into_iter()
         .map(|r| r.sound.unwrap_or_default())
         .collect()

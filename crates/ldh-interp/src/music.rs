@@ -5,11 +5,20 @@
 //! start keeps it; the trace carries it only in a program that declares a
 //! `song` (ldh-ir `MusicRecord`).
 
-use ldh_ir::ast::{AssetId, AssetKind, Music};
+use ldh_ir::ast::{AssetId, AssetKind, Music, SceneSetting};
 use ldh_ir::{MusicRecord, MusicState};
 
 use crate::memory::World;
 use crate::model::Model;
+
+/// A `music` statement that ran.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MusicEvent {
+    Play(usize),
+    Pause,
+    Rewind,
+    Stop,
+}
 
 /// The current song and its state.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -24,7 +33,19 @@ pub struct Current {
 /// place; `rewind` restarts the current song in its state, which the state
 /// does not show; `stop` ends the song. With no current song, `pause` and
 /// `rewind` do nothing.
-pub(crate) fn statement(world: &mut World<'_>, m: &Music, song: Option<AssetId>) {
+pub(crate) fn statement(
+    model: &Model<'_>,
+    world: &mut World<'_>,
+    m: &Music,
+    song: Option<AssetId>,
+) {
+    world.music_events.push(match (m, song) {
+        (Music::Play(_), Some(id)) => MusicEvent::Play(handle(model, id)),
+        (Music::Play(_), None) => return,
+        (Music::Pause, _) => MusicEvent::Pause,
+        (Music::Rewind, _) => MusicEvent::Rewind,
+        (Music::Stop, _) => MusicEvent::Stop,
+    });
     let c = &mut world.music;
     match (m, song) {
         (Music::Play(_), Some(id)) => {
@@ -34,6 +55,38 @@ pub(crate) fn statement(world: &mut World<'_>, m: &Music, song: Option<AssetId>)
         (Music::Pause, _) if c.song.is_some() => c.state = MusicState::Paused,
         (Music::Stop, _) => *c = Current::default(),
         _ => {}
+    }
+}
+
+/// A song's handle as the ROM numbers it: its place among the program's
+/// songs in source order (file, then position; the asset table is by name),
+/// from 1 (ldh-lower songs.rs ▸ `number`).
+fn handle(model: &Model<'_>, id: AssetId) -> usize {
+    let key = |a: &ldh_ir::ast::AssetDecl| (a.origin.file, a.origin.span.start);
+    let mine = key(&model.typed.assets[id.index()]);
+    let before = model
+        .typed
+        .assets
+        .iter()
+        .filter(|a| a.kind == AssetKind::Song && key(a) < mine);
+    before.count() + 1
+}
+
+/// The voices the song may not touch as the tick ends: the scene's, and
+/// pulse two while an inline tone sounds (ldh-gb music.rs ▸ `MusicPublish`).
+pub(crate) fn voice_mask(model: &Model<'_>, world: &World<'_>) -> u8 {
+    const PULSE2: u8 = 1 << 1;
+    let owned = model.typed.scenes.get(world.scene_index).map_or(0, |s| {
+        s.settings.iter().fold(0, |m, setting| match setting {
+            SceneSetting::Voices(None) => 0xF,
+            SceneSetting::Voices(Some(vs)) => vs.iter().fold(m, |m, v| m | 1 << *v as u8),
+            _ => m,
+        })
+    });
+    if world.effect.is_some() {
+        owned | PULSE2
+    } else {
+        owned
     }
 }
 
