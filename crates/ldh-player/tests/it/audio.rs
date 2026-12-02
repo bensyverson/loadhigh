@@ -49,7 +49,7 @@ fn config(rate: u32) -> Config {
     Config {
         sample_rate: rate,
         sequencer_phase: 5_632,
-        write_offset: 65_764,
+        write_offset: 65_664,
     }
 }
 

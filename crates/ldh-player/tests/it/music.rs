@@ -132,7 +132,7 @@ fn by_hand(checked: &ldh_check::Checked<'_>, songs: &[SongArt], ticks: usize) ->
     let mut apu = Apu::new(Config {
         sample_rate: RATE,
         sequencer_phase: 5_632,
-        write_offset: 65_764,
+        write_offset: 65_664,
     });
     (0..ticks)
         .map(|tick| {

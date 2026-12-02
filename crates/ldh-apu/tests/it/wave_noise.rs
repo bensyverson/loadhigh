@@ -114,8 +114,10 @@ fn noise_seq(width7: bool, beats: u32) -> Vec<u8> {
 
 #[test]
 fn a_noise_strike_is_silent_for_its_first_fifteen_beats() {
-    // Beats of 8 cycles: the register holds all ones, which read as silence,
-    // until the 15th clock shifts a zero down to bit 0.
+    // Beats of 8 cycles: the register starts at zero, which is silence,
+    // until the 15th clock shifts a one down to bit 0. A strike waits up to
+    // 12 cycles for the divider's alignment, the counter's first edge comes
+    // 12 later, and the output sees the register 116 cycles late.
     let mut apu = fresh();
     apu.write(NR42, 0xF0);
     apu.write(NR43, 0x00);
@@ -129,7 +131,7 @@ fn a_noise_strike_is_silent_for_its_first_fifteen_beats() {
     }
     let first = first.expect("it sounds");
     assert!(
-        (14 * 8..=14 * 8 + 120).contains(&first),
+        (14 * 8..=14 * 8 + 160).contains(&first),
         "sounds at cycle {first}"
     );
 }
