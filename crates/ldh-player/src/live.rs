@@ -4,6 +4,7 @@ use core::time::Duration;
 
 use ldh_interp::{Framebuffer, RunError};
 use ldh_ir::Button;
+use ldh_ir::lir::SongArt;
 
 use crate::keys::Key;
 use crate::pacing::Pacer;
@@ -37,6 +38,31 @@ impl<'a> Live<'a> {
     pub fn with_audio(mut self, sample_rate: u32) -> Self {
         self.player = self.player.with_audio(sample_rate);
         self
+    }
+
+    /// The same loop playing `songs` (the program's, in declaration order)
+    /// beside the effects; call it after [`Live::with_audio`] and before the
+    /// first update.
+    pub fn with_songs(mut self, songs: &[SongArt]) -> Self {
+        self.player = self.player.with_songs(songs);
+        self
+    }
+
+    /// Everything the last tick wrote to the sound registers, in the order
+    /// the APU took it: the effects' writes, then the song's.
+    pub fn tick_writes(&self) -> &[(u16, u8)] {
+        self.player.tick_writes()
+    }
+
+    /// The song driver's share of [`Live::tick_writes`].
+    pub fn song_writes(&self) -> &[(u16, u8)] {
+        self.player.song_writes()
+    }
+
+    /// Why the songs are not playing, if they are not: a song that cannot be
+    /// played, or the driver's fault, which stopped them. The game plays on.
+    pub fn music_error(&self) -> Option<&str> {
+        self.player.music_error()
     }
 
     /// The samples the last update rendered, interleaved left and right at

@@ -93,6 +93,7 @@
 
   <pre id="diagnostics" hidden></pre>
   <pre id="error" class="err" hidden></pre>
+  <p id="music-note" class="muted" hidden></p>
 
   <div id="screen-wrap" hidden>
     <canvas id="screen" width="160" height="144" tabindex="0" aria-label="Game screen"></canvas>
@@ -101,7 +102,7 @@
 
   <div class="notes">
     <p><strong>Keys.</strong> <kbd>Arrows</kbd> D-pad, <kbd>X</kbd> A, <kbd>Z</kbd> B, <kbd>Enter</kbd> Start, <kbd>Backspace</kbd> Select, <kbd>M</kbd> mute. Click the screen first so it gets the keys.</p>
-    <p><strong>What this shows.</strong> The game's logic and drawing, as the interpreter runs them. It does not show hardware timing: lag frames and cycle budgets come from <code>ldh build</code> and <code>ldh measure</code>, not from here. Sound effects from <code>std.sound</code> play once you press <strong>Enable sound</strong>; <kbd>M</kbd> mutes. Music (songs) is not played yet. Games that use a font are not supported yet.</p>
+    <p><strong>What this shows.</strong> The game's logic and drawing, as the interpreter runs them. It does not show hardware timing: lag frames and cycle budgets come from <code>ldh build</code> and <code>ldh measure</code>, not from here. Sound plays once you press <strong>Enable sound</strong>; <kbd>M</kbd> mutes. That is the game's <code>std.sound</code> effects and its songs (a <code>.song</code> or <code>.uge</code> file, converted here in your browser), played by a model of the Game Boy's sound chip, so it is close to the hardware but not identical to it. A song may run a few frames out of step with the ROM's after a scene starts (the ROM keeps its music going while the screen is off, which this does not), and a song that cannot be played, or a note the ROM leaves undefined, stops the music with a message under the game while the game plays on. Songs that ask for the timer are not supported. Games that use a font are not supported yet.</p>
   </div>
 </main>
 <script type="module" src="app.js"></script>

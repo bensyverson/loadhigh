@@ -2,7 +2,9 @@
 
 The browser player: pick a LoadHigh game folder and play it in a tab, on the interpreter. No server, no RGBDS, no emulator, nothing uploaded.
 
-It shows the game's logic and drawing. It does not show hardware timing (lag frames and cycle budgets come from `ldh build`, `ldh measure` and gbcli), music (songs) is not played yet (sound effects from `std.sound` are, after you press Enable sound), and a game with a font is not supported yet (the pure art converter refuses it by name).
+It shows the game's logic and drawing. It does not show hardware timing (lag frames and cycle budgets come from `ldh build`, `ldh measure` and gbcli), and a game with a font is not supported yet (the pure art converter refuses it by name).
+
+Sound plays after you press Enable sound: the game's `std.sound` effects and its songs (`.song` and `.uge` files, converted in the page), through a model of the sound chip. A song may run a few frames ahead of the ROM's after a scene starts, a song the player cannot play stops the music with a note under the game, and a song that asks for the timer is refused (project/2026-12-02-music-wire.md).
 
 ## Build and serve
 

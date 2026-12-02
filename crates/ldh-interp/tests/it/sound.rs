@@ -291,6 +291,26 @@ fn the_last_ticks_writes_are_readable_without_building_a_record() {
     assert!(seen >= 3, "the program writes on at least three ticks");
 }
 
+/// Whether the program reaches std.sound is a fact of the program: the ROM
+/// writes the mix at start-up only then, and a song driver reads that mix
+/// back (project/2026-12-01-music-port.md).
+#[test]
+fn a_program_says_whether_it_uses_std_sound() {
+    let with = parse_clean(
+        "t.ldh",
+        &format!("{GAME}scene Room {{\n  loop {{ yield }}\n}}\nstart Room\n"),
+    );
+    let checked = crate::support::check(&with);
+    assert!(ldh_interp::Interp::new(&checked).unwrap().has_sound());
+
+    let without = parse_clean(
+        "t.ldh",
+        "game G { target: dmg, edition: 1 }\nscene Room {\n  loop { yield }\n}\nstart Room\n",
+    );
+    let checked = crate::support::check(&without);
+    assert!(!ldh_interp::Interp::new(&checked).unwrap().has_sound());
+}
+
 #[test]
 fn a_mix_change_writes_the_master_volume_and_the_pan() {
     let w = writes(

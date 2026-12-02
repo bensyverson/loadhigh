@@ -10,12 +10,20 @@
 //! shmup and rpg examples under a key script, so the statements are the
 //! program's own, not a script the test hands both sides. These need gbcli;
 //! without it they say so and pass.
+//!
+//! Leaf vL2uEg holds the player's own loop to the same oracle: the writes a
+//! `Player` (the one `Live` and the browser's `Game` run) makes for the song
+//! in each tick are the ROM's, with its own wiring of the statements, mask,
+//! effect writes and the program's sound-init fact.
 
 use std::path::{Path, PathBuf};
 
+use ldh_interp::Art;
 use ldh_interp::{Interp, MusicEvent};
+use ldh_ir::lir::SongArt;
 use ldh_ir::{Button, Input, KeyChange, Layout};
 use ldh_music::{Fault, Runtime, Song, Write};
+use ldh_player::Player;
 
 use crate::music_port::{
     assert_same, play_game, repo, rom_writes_input, statements, table_tail, tests_songs,
@@ -89,6 +97,39 @@ fn port_writes(
     Ok((writes, seen))
 }
 
+/// The song writes of each tick of the game at `path` run by a `Player`
+/// with audio and `blobs` as its songs, under `keys`, and what it says
+/// about its music at the end.
+fn player_writes(
+    path: &str,
+    blobs: &[Vec<u8>],
+    keys: &[KeyChange],
+    ticks: u32,
+) -> (Vec<Vec<Write>>, Option<String>) {
+    let g = ldh::game::load(path, None).unwrap();
+    let checked = ldh::game::check(path, &g).unwrap();
+    let songs: Vec<SongArt> = blobs
+        .iter()
+        .enumerate()
+        .map(|(i, blob)| SongArt {
+            name: format!("song{i}"),
+            asm: String::new(),
+            blob: blob.clone(),
+        })
+        .collect();
+    let interp = Interp::new(&checked).unwrap_or_else(|e| panic!("{e:?}"));
+    let mut player = Player::new(interp, Art::default())
+        .with_audio(48_000)
+        .with_songs(&songs);
+    let writes = (0..ticks)
+        .map(|tick| {
+            player.step(1, &held(keys, tick)).unwrap();
+            player.song_writes().to_vec()
+        })
+        .collect();
+    (writes, player.music_error().map(str::to_owned))
+}
+
 /// The port driven by the interpreter equals the ROM: a note past the table
 /// reads the ROM's own bytes there, which the port refuses and is then given.
 fn check(
@@ -109,6 +150,11 @@ fn check(
     let (writes, seen) =
         on_port.unwrap_or_else(|(tick, fault)| panic!("{what}: tick {tick}: {fault}"));
     assert_same(what, &writes, rom);
+    // The player's own wiring makes the same writes. A fault would have
+    // stopped its song, so it is checked first.
+    let (on_player, said) = player_writes(path, blobs, keys, ticks);
+    assert_eq!(said, None, "{what}: the player's music");
+    assert_same(&format!("{what}, in the player"), &on_player, rom);
     seen
 }
 

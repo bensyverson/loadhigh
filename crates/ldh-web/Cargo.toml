@@ -32,6 +32,7 @@ ldh-player.workspace = true
 # The tests feed ldh-apu by hand from the interpreter's trace.
 [dev-dependencies]
 ldh-apu.workspace = true
+ldh-music.workspace = true
 ldh-syntax.workspace = true
 
 # This crate's own table, not `workspace = true`: the C-ABI exports must be

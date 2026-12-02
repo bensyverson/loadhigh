@@ -76,6 +76,7 @@ async function start(files, label) {
   stop();
   show("diagnostics", "");
   show("error", "");
+  show("music-note", "");
   $("screen-wrap").hidden = true;
   $("status").textContent = `Loading ${label}...`;
   try {
@@ -87,6 +88,7 @@ async function start(files, label) {
     return;
   }
   show("diagnostics", game.diagnostics);
+  show("music-note", game.musicError);
   if (sound && game.running) game.setSoundRate(sound.rate);
   if (!game.running) {
     $("status").textContent = `${label} did not start.`;
@@ -124,6 +126,7 @@ function loop(now) {
     $("status").textContent = "The game stopped.";
     return;
   }
+  if (stats.updates % 30 === 0) show("music-note", game.musicError);
   if (stats.updates % 30 === 0 && stats.ticks > 0) {
     $("stats").textContent =
       `${(stats.ms / stats.ticks).toFixed(2)} ms per tick in this browser ` +

@@ -129,6 +129,42 @@ fn pong_played_live_is_pong_run_with_a_shot() {
     assert_ne!(got.shades, idle.shades, "Down moves a paddle");
 }
 
+fn shmup() -> String {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples/shmup")
+        .to_str()
+        .unwrap()
+        .to_owned()
+}
+
+/// The shmup's title plays its theme with no key pressed: a native `Live`
+/// carries it in `pcm()`, the songs converted by gbcli, so a later native
+/// audio output has only to play it.
+#[test]
+fn a_game_with_a_song_played_live_carries_its_music_in_the_pcm() {
+    let Some(gbcli) = gbcli() else {
+        eprintln!("skipped: no gbcli (set LDH_GBCLI)");
+        return;
+    };
+    let args = LiveArgs {
+        path: Some(shmup()),
+        ..LiveArgs::default()
+    };
+    let (loud, song_ticks, error) = live::open(&gbcli, &args, |live| {
+        let (mut loud, mut song_ticks) = (0, 0);
+        for _ in 0..120 {
+            live.update(PERIOD).expect("the shmup runs");
+            loud += usize::from(live.pcm().iter().any(|s| *s != 0));
+            song_ticks += usize::from(!live.song_writes().is_empty());
+        }
+        Ok((loud, song_ticks, live.music_error().map(str::to_owned)))
+    })
+    .unwrap();
+    assert!(song_ticks > 0, "the driver wrote registers");
+    assert!(loud > 20, "the theme is audible: {loud} loud ticks");
+    assert_eq!(error, None);
+}
+
 #[test]
 fn a_game_that_does_not_check_does_not_open_a_window() {
     let dir = scratch("bad");

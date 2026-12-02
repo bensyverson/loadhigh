@@ -37,7 +37,11 @@ pub fn play_verb(a: &LiveArgs) -> Result<Output, CliError> {
         Ok(match end {
             None => Output {
                 stdout: String::new(),
-                stderr: String::new(),
+                // The window plays no sound yet; a song the player could
+                // not play, or stopped, is told here rather than silently.
+                stderr: live
+                    .music_error()
+                    .map_or_else(String::new, |e| format!("ldh: {e}\n")),
                 exit: ExitCode::Success,
             },
             Some(RunError::Debug { tick, check }) => Output {

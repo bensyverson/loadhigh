@@ -19,6 +19,9 @@ pub struct Game {
     songs: Vec<SongArt>,
     diagnostics: String,
     error: String,
+    /// Why the music is not playing (a song the player cannot play, or the
+    /// driver's fault); empty while it is. The game plays on without it.
+    music_error: String,
     /// The last completed frame as RGBA, empty before the first.
     frame: Vec<u8>,
 }
@@ -45,6 +48,7 @@ impl Game {
         let mut files = files.clone();
         match setup::start(&mut files) {
             Ok(started) => Game {
+                music_error: started.live.music_error().unwrap_or_default().to_owned(),
                 live: Some(started.live),
                 songs: started.songs,
                 diagnostics: started.diagnostics,
@@ -56,6 +60,7 @@ impl Game {
                 songs: Vec::new(),
                 diagnostics: refusal.diagnostics,
                 error: refusal.error,
+                music_error: String::new(),
                 frame: Vec::new(),
             },
         }
@@ -65,6 +70,13 @@ impl Game {
     /// ldh-music reads, converted in the browser's own wasm.
     pub fn songs(&self) -> &[SongArt] {
         &self.songs
+    }
+
+    /// Why the music is not playing, or empty while it is: a song the
+    /// player cannot play, or the driver's fault, which stopped the songs.
+    /// The game and its sound effects play on.
+    pub fn music_error(&self) -> &str {
+        &self.music_error
     }
 
     pub fn running(&self) -> bool {
@@ -99,7 +111,13 @@ impl Game {
         let Ok(elapsed) = Duration::try_from_secs_f64(ms / 1000.0) else {
             return false;
         };
-        match live.update(elapsed) {
+        let result = live.update(elapsed);
+        if let Some(why) = live.music_error()
+            && why != self.music_error
+        {
+            self.music_error = why.to_owned();
+        }
+        match result {
             Ok(Some(fb)) => {
                 self.frame = rgba(&fb);
                 true

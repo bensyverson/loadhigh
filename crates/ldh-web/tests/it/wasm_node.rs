@@ -143,12 +143,19 @@ fn pcm_in_wasm(ticks: u32, rate: u32) -> Vec<u8> {
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("wasm-node-pulse");
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("pulse.ldh"), PULSE).unwrap();
-    let rgba = dir.join("last.rgba");
-    let pcm = dir.join("pcm.i16");
+    pcm_of_folder(&dir, ticks, rate)
+}
+
+/// The wasm's PCM for the game in `dir`, as [`pcm_in_wasm`] reads it.
+fn pcm_of_folder(dir: &Path, ticks: u32, rate: u32) -> Vec<u8> {
+    let out = Path::new(env!("CARGO_TARGET_TMPDIR")).join("wasm-node-pcm");
+    std::fs::create_dir_all(&out).unwrap();
+    let rgba = out.join("last.rgba");
+    let pcm = out.join("pcm.i16");
     let o = Command::new("node")
         .arg(root().join("crates/ldh-web/tests/node/run.mjs"))
         .arg(wasm())
-        .arg(&dir)
+        .arg(dir)
         .arg(ticks.to_string())
         .arg("[]")
         .arg(&rgba)
@@ -199,6 +206,36 @@ fn prerelease_wasm_pcm_equals_native() {
         "the sound effects are audible, not silence"
     );
     assert!(wasm_pcm == native_pcm, "wasm PCM != native PCM");
+}
+
+/// A game with a song, as wasm: the shmup's title plays its theme with no
+/// key, converted in the wasm itself (no gbcli) and driven by the Rust song
+/// driver beside the effects. The PCM is not silence and is the native
+/// build's, byte for byte.
+#[test]
+#[ignore = "pre-release: builds the release wasm and runs Node"]
+fn prerelease_wasm_music_is_audible_and_equals_native() {
+    if !node() {
+        eprintln!("skipped: no node on PATH");
+        return;
+    }
+    let (ticks, rate) = (150, 44_100);
+    let wasm_pcm = pcm_of_folder(&example("shmup"), ticks, rate);
+    let mut game = Game::open(&read_folder(&example("shmup")));
+    assert!(game.running(), "{}{}", game.diagnostics(), game.error());
+    assert_eq!(game.songs().len(), 1, "the shmup has a song");
+    assert!(game.set_sound_rate(rate));
+    let mut native_pcm = Vec::new();
+    for _ in 0..ticks {
+        assert!(game.update_ms(FRAME_MS));
+        native_pcm.extend(game.pcm().iter().flat_map(|s| s.to_le_bytes()));
+    }
+    assert!(
+        wasm_pcm.chunks(2).any(|s| s != [0, 0]),
+        "the theme is audible in the wasm, not silence"
+    );
+    assert!(wasm_pcm == native_pcm, "wasm PCM != native PCM");
+    assert_eq!(game.music_error(), "");
 }
 
 /// The page's jitter buffer (web/ring.js) under Node; needs no wasm.

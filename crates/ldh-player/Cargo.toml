@@ -15,6 +15,7 @@ test = false
 ldh-apu.workspace = true
 ldh-interp.workspace = true
 ldh-ir.workspace = true
+ldh-music.workspace = true
 
 [dev-dependencies]
 ldh-check.workspace = true

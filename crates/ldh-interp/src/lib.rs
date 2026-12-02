@@ -331,6 +331,12 @@ impl<'a> Interp<'a> {
         &self.world.sound
     }
 
+    /// Whether the program reaches std.sound. The ROM writes the mix (master
+    /// volume and pan) at start-up only then, which a song driver reads back.
+    pub fn has_sound(&self) -> bool {
+        self.model.sound.is_some()
+    }
+
     /// The `music` statements the last tick ran, in order.
     pub fn music_events(&self) -> &[MusicEvent] {
         &self.world.music_events

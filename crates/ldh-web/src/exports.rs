@@ -129,6 +129,24 @@ pub unsafe extern "C" fn ldh_game_error_len(game: *const Game) -> usize {
     unsafe { &*game }.error().len()
 }
 
+/// Why the music is not playing (UTF-8), empty while it is: its address.
+///
+/// # Safety
+/// `game` is a live handle; the bytes last until the next call on it.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ldh_game_music_error_ptr(game: *const Game) -> *const u8 {
+    unsafe { &*game }.music_error().as_ptr()
+}
+
+/// The music error's length in bytes.
+///
+/// # Safety
+/// `game` is a live handle.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ldh_game_music_error_len(game: *const Game) -> usize {
+    unsafe { &*game }.music_error().len()
+}
+
 /// A key goes down (`down` 1) or up (0); `code` is the key map's index.
 ///
 /// # Safety

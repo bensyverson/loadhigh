@@ -8,7 +8,7 @@
 use std::path::Path;
 
 use ldh_interp::{Interp, RunOptions, STEPS_PER_TICK};
-use ldh_player::{Live, Player};
+use ldh_player::{DEFAULT_SAMPLE_RATE, Live, Player};
 
 use crate::error::CliError;
 use crate::game;
@@ -38,6 +38,7 @@ pub fn open<R>(
     // Converted before the first tick, so a gbcli that is missing or
     // refuses the art stops the verb before a window opens.
     let art = shot::art_for(gbcli, path, &checked, PURPOSE)?;
+    let songs = shot::songs_for(gbcli, path, checked.runnable(), PURPOSE)?;
     let placement = shot::placement_for(path, &checked, Some(&art))?;
     let options = RunOptions {
         scene: args.scene.clone(),
@@ -49,6 +50,11 @@ pub fn open<R>(
     };
     let mut interp = Interp::start(&checked, &options).map_err(|e| game::run_error(&e))?;
     interp.set_placement(placement);
-    let mut live = Live::new(Player::new(interp, art));
+    // The sound is rendered, effects and songs, so a host that plays it has
+    // only to take `Live::pcm`; the window does not yet (a decision leaf is
+    // open), and the render costs a few percent of a core.
+    let mut live = Live::new(Player::new(interp, art))
+        .with_audio(DEFAULT_SAMPLE_RATE)
+        .with_songs(&songs);
     f(&mut live)
 }

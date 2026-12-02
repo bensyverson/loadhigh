@@ -555,6 +555,7 @@ dependencies = [
  "ldh-check",
  "ldh-interp",
  "ldh-ir",
+ "ldh-music",
  "ldh-syntax",
 ]
 
@@ -598,6 +599,7 @@ dependencies = [
  "ldh-interp",
  "ldh-ir",
  "ldh-lower",
+ "ldh-music",
  "ldh-plan",
  "ldh-player",
  "ldh-syntax",

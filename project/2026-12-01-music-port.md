@@ -35,6 +35,8 @@ The warm suite was mutation-checked: fifteen deliberate one-line breaks of the p
 
 ## What the port does not do
 
+> **2026-12-02:** the display-off offset is accepted, not modeled, and the player's wiring is built: [2026-12-02-music-wire.md](2026-12-02-music-wire.md).
+
 - **Timer-ticked songs and display-off ticks.** `ldh-assets` refuses `timer on`; the ROM also ticks the driver from the timer while the display is off (startup, a cut), which a player's frame loop does not mirror. The test harness strips the `timer on` line of a `.song` before building (the line changes how often the driver is called, not what it does).
 - **A lag frame.** A VBlank with no new tick takes only `MusicTick`, not `MusicTake`; `Runtime::frame` is take-and-tick together, which is every frame when no tick lags.
 - **Reads past the blob's end** are 0; a corpus song that reads past a table reads the next table, which the blob keeps in the asm's order. Only a pointer read there differs (offsets, not addresses), and none of the 19 songs does.

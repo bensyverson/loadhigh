@@ -141,7 +141,7 @@ pub struct Started {
     pub live: Live<'static>,
     pub diagnostics: String,
     /// The game's songs in declaration order, each with the packed blob the
-    /// player will play it from (nothing plays them yet).
+    /// live player plays it from.
     pub songs: Vec<SongArt>,
 }
 
@@ -207,7 +207,9 @@ pub fn start(files: &mut Files) -> Result<Started, Refusal> {
     Ok(Started {
         // Sound is on from the first tick, at the default rate, so that a
         // page that learns its device's rate later can still replay to it.
-        live: Live::new(Player::new(interp, art)).with_audio(DEFAULT_SAMPLE_RATE),
+        live: Live::new(Player::new(interp, art))
+            .with_audio(DEFAULT_SAMPLE_RATE)
+            .with_songs(&songs),
         diagnostics,
         songs,
     })

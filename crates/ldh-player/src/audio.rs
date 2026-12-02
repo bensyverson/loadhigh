@@ -33,6 +33,9 @@ fn config(sample_rate: u32) -> Config {
 pub struct Audio {
     sample_rate: u32,
     apu: Apu,
+    /// Whether tick 0 carries the writes a ROM's own start-up makes (the mix
+    /// std.sound's image starts), which only a program that uses std.sound has.
+    rom_init: bool,
     /// The ticks run, and the writes of those that made any: enough to
     /// replay the run into a model at another rate.
     ticks: u32,
@@ -48,10 +51,19 @@ impl Audio {
         Audio {
             sample_rate,
             apu: Apu::new(config(sample_rate)),
+            rom_init: true,
             ticks: 0,
             log: Vec::new(),
             pcm: Vec::new(),
         }
+    }
+
+    /// Without the ROM's start-up writes, for a program that never reaches
+    /// std.sound: its ROM writes no mix, so the APU keeps the handoff's.
+    /// Call it before the first tick.
+    pub fn without_rom_init(mut self) -> Self {
+        self.rom_init = false;
+        self
     }
 
     /// One tick ran and published `writes`: renders its frame of audio and
@@ -61,7 +73,12 @@ impl Audio {
         if !writes.is_empty() {
             self.log.push((self.ticks, writes.to_vec()));
         }
-        frame(&mut self.apu, self.ticks, writes, &mut self.pcm);
+        frame(
+            &mut self.apu,
+            self.rom_init && self.ticks == 0,
+            writes,
+            &mut self.pcm,
+        );
         self.ticks += 1;
     }
 
@@ -92,7 +109,7 @@ impl Audio {
                 None => &[],
             };
             scratch.clear();
-            frame(&mut apu, tick, writes, &mut scratch);
+            frame(&mut apu, self.rom_init && tick == 0, writes, &mut scratch);
         }
         self.sample_rate = sample_rate;
         self.apu = apu;
@@ -105,9 +122,10 @@ impl Audio {
     }
 }
 
-/// One frame of `apu`, with the ROM's init writes ahead of tick 0's.
-fn frame(apu: &mut Apu, tick: u32, writes: &[(u16, u8)], out: &mut Vec<i16>) {
-    if tick == 0 {
+/// One frame of `apu`, with the ROM's init writes ahead of `writes` when
+/// `init`.
+fn frame(apu: &mut Apu, init: bool, writes: &[(u16, u8)], out: &mut Vec<i16>) {
+    if init {
         let all: Vec<(u16, u8)> = ROM_INIT_WRITES.iter().chain(writes).copied().collect();
         apu.frame(&all, out);
     } else {

@@ -84,6 +84,12 @@ export class Game {
     return this.rt.text(x.ldh_game_error_ptr(this.h), x.ldh_game_error_len(this.h));
   }
 
+  // Why the music is not playing, "" while it is; the game plays on without it.
+  get musicError() {
+    const x = this.rt.x;
+    return this.rt.text(x.ldh_game_music_error_ptr(this.h), x.ldh_game_music_error_len(this.h));
+  }
+
   get ticks() {
     return this.rt.x.ldh_game_ticks(this.h);
   }
