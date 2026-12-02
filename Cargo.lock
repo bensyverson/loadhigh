@@ -173,21 +173,21 @@ dependencies = [
 
 [[package]]
 name = "gbcli-core"
-version = "0.1.0"
-source = "git+https://github.com/bensyverson/gbcli.git?rev=14a3702acbea568c806188b35ece4b8e1e3d55ed#14a3702acbea568c806188b35ece4b8e1e3d55ed"
+version = "0.2.0"
+source = "git+https://github.com/bensyverson/gbcli.git?rev=84e3db8e11c45a7219f7e43368cd6eaa794f8410#84e3db8e11c45a7219f7e43368cd6eaa794f8410"
 dependencies = [
  "gbcli-flash",
 ]
 
 [[package]]
 name = "gbcli-flash"
-version = "0.1.0"
-source = "git+https://github.com/bensyverson/gbcli.git?rev=14a3702acbea568c806188b35ece4b8e1e3d55ed#14a3702acbea568c806188b35ece4b8e1e3d55ed"
+version = "0.2.0"
+source = "git+https://github.com/bensyverson/gbcli.git?rev=84e3db8e11c45a7219f7e43368cd6eaa794f8410#84e3db8e11c45a7219f7e43368cd6eaa794f8410"
 
 [[package]]
 name = "gbcli-protocol"
-version = "0.1.0"
-source = "git+https://github.com/bensyverson/gbcli.git?rev=14a3702acbea568c806188b35ece4b8e1e3d55ed#14a3702acbea568c806188b35ece4b8e1e3d55ed"
+version = "0.2.0"
+source = "git+https://github.com/bensyverson/gbcli.git?rev=84e3db8e11c45a7219f7e43368cd6eaa794f8410#84e3db8e11c45a7219f7e43368cd6eaa794f8410"
 dependencies = [
  "gbcli-core",
  "serde",
