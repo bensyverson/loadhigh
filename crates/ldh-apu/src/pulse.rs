@@ -191,14 +191,21 @@ impl Pulse {
             return;
         }
         let target = Self::sweep_target(sweep);
-        if target > 2047 {
-            self.on = false;
-        } else if sweep.register & 7 != 0 {
-            sweep.shadow = target;
-            self.frequency = target;
+        if sweep.register & 7 != 0 {
+            // The new period applies even past 2047, where it wraps to 11
+            // bits, and the sweep goes on over a note the overflow has
+            // already ended: the duty clock keeps running on that period
+            // (DMG), which decides where the next strike finds its step.
+            if target > 2047 {
+                self.on = false;
+            }
+            sweep.shadow = target & 0x7FF;
+            self.frequency = sweep.shadow;
             if Self::sweep_target(sweep) > 2047 {
                 self.on = false;
             }
+        } else if target > 2047 {
+            self.on = false;
         }
     }
 

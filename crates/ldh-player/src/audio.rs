@@ -17,9 +17,9 @@ pub const DEFAULT_SAMPLE_RATE: u32 = 48_000;
 const SEQUENCER_PHASE: u32 = 5_632;
 
 /// The T-cycle of a frame at which a tick's writes land: the ROM's sound
-/// step runs in vblank, and 65,864 is the offset with the lowest worst-case
+/// step runs in vblank, and 65,764 is the offset with the lowest worst-case
 /// error against the ROM's audio (same doc ▸ Two facts a host needs).
-const WRITE_OFFSET: u32 = 65_864;
+const WRITE_OFFSET: u32 = 65_764;
 
 fn config(sample_rate: u32) -> Config {
     Config {

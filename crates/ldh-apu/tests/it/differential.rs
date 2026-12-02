@@ -19,7 +19,7 @@ const QUIET_SAMPLES: usize = 6_900;
 /// A frame of the program's sound step lands at this cycle of the video
 /// frame: line 144 (vblank) plus the step's own run time, the value that
 /// matched best (project/2026-12-01-apu-model.md).
-const SOUND_STEP_OFFSET: u32 = 65_864;
+const SOUND_STEP_OFFSET: u32 = 65_764;
 /// Line 144 of the frame holding the first logged write, in the run's cycles.
 const FIRST_VBLANK: i64 = 816_124 - 28;
 
@@ -76,14 +76,14 @@ fn the_wave_channel_follows_sameboy_to_a_third_of_a_percent_rms() {
 }
 
 #[test]
-fn the_pulse_channels_follow_sameboy_except_where_their_sweep_timing_differs() {
-    // 88% of the windows are within 0.5% of the RMS; the rest are the
-    // pulse-one note with a downward sweep, whose duty edges land a few
-    // samples from SameBoy's (see the doc).
+fn the_pulse_channels_follow_sameboy_to_under_two_percent_rms() {
+    // The swept pulse-one note was 10% off while the sweep clock ran with
+    // the length clock; SameBoy's runs 1,792 cycles ahead of it
+    // (project/2026-12-01-apu-model.md).
     let (model, wav) = exact("pulse");
     let d = distance(&model, &wav);
-    assert!(d.rms < 0.12 * d.reference_rms, "{d:?}");
-    assert!(windows_within(&model, &wav, 0.02) > 0.85);
+    assert!(d.rms < 0.02 * d.reference_rms, "{d:?}");
+    assert!(windows_within(&model, &wav, 0.02) > 0.97);
 }
 
 #[test]

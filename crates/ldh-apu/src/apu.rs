@@ -8,6 +8,12 @@ use crate::{CLOCK_HZ, Channel, ChannelState, Config, FRAME_CYCLES};
 
 /// T-cycles between frame-sequencer steps (512 Hz).
 const STEP_CYCLES: u32 = 8192;
+/// T-cycles by which the sweep clock runs ahead of the sequencer step it
+/// belongs to (2 and 6). Read from SameBoy's own sweep events against the
+/// model's: its sweep ticks land 1,787 to 1,823 cycles earlier than a clock
+/// shared with length; any lead from about 1,700 to 1,900 fits the fixtures
+/// equally (the whole-file error is flat across it), and this is the middle.
+const SWEEP_LEAD: u32 = 1792;
 
 pub struct Apu {
     config: Config,
@@ -169,9 +175,6 @@ impl Apu {
             self.wave.clock_length();
             self.noise.clock_length();
         }
-        if step == 2 || step == 6 {
-            self.pulse1.clock_sweep();
-        }
         if step == 7 {
             self.pulse1.clock_envelope();
             self.pulse2.clock_envelope();
@@ -220,6 +223,9 @@ impl Apu {
     pub fn run(&mut self, cycles: u32, out: &mut Vec<i16>) {
         for _ in 0..cycles {
             self.phase += 1;
+            if (self.step == 2 || self.step == 6) && self.phase == STEP_CYCLES - SWEEP_LEAD {
+                self.pulse1.clock_sweep();
+            }
             if self.phase == STEP_CYCLES {
                 self.phase = 0;
                 self.run_step();

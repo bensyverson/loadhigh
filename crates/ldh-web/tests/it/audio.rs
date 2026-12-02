@@ -39,7 +39,7 @@ fn by_hand(rate: u32) -> Vec<Vec<i16>> {
     let mut apu = Apu::new(Config {
         sample_rate: rate,
         sequencer_phase: 5_632,
-        write_offset: 65_864,
+        write_offset: 65_764,
     });
     records
         .iter()

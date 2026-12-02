@@ -50,7 +50,7 @@ fn by_hand(game: &Game, ticks: usize) -> Vec<Vec<i16>> {
     let mut apu = Apu::new(Config {
         sample_rate: RATE,
         sequencer_phase: 5_632,
-        write_offset: 65_864,
+        write_offset: 65_764,
     });
     (0..ticks)
         .map(|tick| {

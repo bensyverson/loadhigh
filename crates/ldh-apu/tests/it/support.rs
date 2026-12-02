@@ -29,6 +29,8 @@ pub const NR52: u16 = 0xFF26;
 pub const WAVE_RAM: u16 = 0xFF30;
 
 pub const STEP: u32 = 8192;
+/// T-cycles the sweep clock runs ahead of sequencer steps 2 and 6.
+pub const SWEEP_LEAD: u32 = 1792;
 
 pub fn config(sequencer_phase: u32) -> Config {
     Config {
