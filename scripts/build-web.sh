@@ -16,6 +16,13 @@ export CARGO_PROFILE_RELEASE_LTO=true
 export CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1
 export CARGO_PROFILE_RELEASE_PANIC=abort
 
+libdir=$(rustc --print target-libdir --target wasm32-unknown-unknown 2>/dev/null || true)
+if [ -z "$libdir" ] || [ ! -d "$libdir" ]; then
+    echo "build-web: the wasm32-unknown-unknown target is not installed for $(command -v rustc)." >&2
+    echo "  run: rustup target add wasm32-unknown-unknown" >&2
+    exit 1
+fi
+
 cargo build --release --target wasm32-unknown-unknown -p ldh-web
 cp target/wasm32-unknown-unknown/release/ldh_web.wasm web/ldh_web.wasm
 ls -l web/ldh_web.wasm
