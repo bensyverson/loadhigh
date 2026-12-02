@@ -14,10 +14,11 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use gbcli_protocol::{AssetManifest, ManifestImage, ObjectSize};
+use gbcli_protocol::{AssetManifest, GbcPalette, ManifestImage, NamedPalette, ObjectSize, Rgb555};
 use ldh_art::ArtError;
-use ldh_assets::{AssetError, Pad, Plan, PlannedImage};
+use ldh_assets::{AssetError, Pad, Plan, PlannedImage, PlannedPalette};
 use ldh_interp::Art;
+use ldh_ir::ast::PaletteColor;
 
 use crate::rv102_probes::gbcli;
 
@@ -118,6 +119,157 @@ fn pong_converts_as_gbcli_does() {
     assert!(matches!(compare("pong", &binary, &plan), Compared::Same));
 }
 
+/// A 16x16 pixel text image: `legend` lines, then the grid of `blank` with
+/// each `(x, y, symbol)` of `dots` set (`.` is clear).
+fn text_image(legend: &str, blank: char, dots: &[(usize, usize, char)]) -> String {
+    let mut grid = vec![vec![blank; 16]; 16];
+    for &(x, y, c) in dots {
+        grid[y][x] = c;
+    }
+    let rows: Vec<String> = grid.iter().map(|r| r.iter().collect()).collect();
+    format!(
+        "format gbcli-pixels 1\nsize 16 16\ncolor . clear\n{legend}\nrows 0 0\n{}\n",
+        rows.join("\n")
+    )
+}
+
+/// A plan of one image `image` read from `file` (and `dmg`), under a
+/// palette `p` that pixel text may name.
+fn text_plan(image: &str, file: &Path, dmg: Option<&Path>, pad: Option<Pad>) -> Plan {
+    let mut plan = one_image(file, image.into(), "hero", pad);
+    plan.manifest.images[0].dmg =
+        dmg.map(|d| std::path::absolute(d).unwrap().display().to_string());
+    let gray = |g: u8| Rgb555::from_rgb888(g, g, g);
+    plan.manifest.palettes.palettes.push(NamedPalette {
+        name: "p".into(),
+        colors: GbcPalette([
+            gray(255),
+            Rgb555::from_rgb888(0xFF, 0xEE, 0xCC),
+            Rgb555::from_rgb888(0xAA, 0x44, 0x11),
+            gray(0),
+        ]),
+    });
+    plan.palettes.push(PlannedPalette {
+        name: "p".into(),
+        colors: [
+            PaletteColor::Gray(0),
+            PaletteColor::Rgb([0xFF, 0xEE, 0xCC]),
+            PaletteColor::Rgb([0xAA, 0x44, 0x11]),
+            PaletteColor::Gray(3),
+        ],
+    });
+    plan
+}
+
+/// Pixel text and `dmg` override sheets, one gbcli session each: art the
+/// examples do not hold (no example declares a `dmg` sheet), so the
+/// override rules are held to gbcli here, and a refusal must be the same.
+#[test]
+fn pixel_text_and_dmg_overrides_convert_as_gbcli_does() {
+    let Some(binary) = gbcli() else {
+        eprintln!("skipped: no gbcli (set LDH_GBCLI)");
+        return;
+    };
+    let dir = scratch("dmg-sheets");
+    let write = |name: &str, text: String| {
+        let path = dir.join(name);
+        fs::write(&path, text).unwrap();
+        path
+    };
+    // Color art: red (a palette's entry) and blue; the DMG version draws
+    // black and dark gray in the same places.
+    let color = write(
+        "hero.pixels",
+        text_image(
+            "color r p 2\ncolor b #2030c0",
+            '.',
+            &[(0, 0, 'r'), (9, 0, 'b'), (3, 9, 'r')],
+        ),
+    );
+    let over = write(
+        "hero.dmg.pixels",
+        text_image(
+            "color k #000000\ncolor d #303030",
+            '.',
+            &[(0, 0, 'k'), (9, 0, 'd'), (3, 9, 'k')],
+        ),
+    );
+    let shifted = write(
+        "shifted.dmg.pixels",
+        text_image(
+            "color k #000000",
+            '.',
+            &[(1, 0, 'k'), (9, 0, 'k'), (3, 9, 'k')],
+        ),
+    );
+    // The same art as an opaque background, which has no clear to leave.
+    let color_bg = write(
+        "bg.pixels",
+        text_image(
+            "color w #ffffff\ncolor r p 2\ncolor b #2030c0",
+            'w',
+            &[(0, 0, 'r'), (9, 0, 'b'), (3, 9, 'r')],
+        ),
+    );
+    let over_bg = write(
+        "bg.dmg.pixels",
+        text_image(
+            "color w #ffffff\ncolor k #000000\ncolor d #303030",
+            'w',
+            &[(0, 0, 'k'), (9, 0, 'd'), (3, 9, 'k')],
+        ),
+    );
+    let derived = text_plan("bg/hero.png", &color_bg, None, None);
+    let overridden = text_plan("sprites/hero.16x16.png", &color, Some(&over), None);
+    let pad = Pad {
+        width: 16,
+        height: 8,
+        padded: 16,
+    };
+    // Padding goes through gbcli's `pixels` op, which knows no palettes, so
+    // the padded sheets name only hex colors.
+    let plain = write(
+        "plain.pixels",
+        text_image(
+            "color r #aa4411\ncolor b #2030c0",
+            '.',
+            &[(0, 0, 'r'), (9, 0, 'b'), (3, 9, 'r')],
+        ),
+    );
+    let padded = text_plan("sprites/hero.16x16.png", &plain, Some(&over), Some(pad));
+    // A padded sheet that names a palette entry: ldh-assets' gbcli path
+    // cannot pad it (finding, reported; not changed here), ldh-art can.
+    let padded_palette = text_plan("sprites/hero.16x16.png", &color, Some(&over), Some(pad));
+    let background = text_plan("bg/hero.png", &color_bg, Some(&over_bg), None);
+    // A sheet's clear pixels in a background are refused.
+    let clear_background = text_plan("bg/hero.png", &color, Some(&over), None);
+    // A sheet and its override clear in different places: gbcli refuses.
+    let mismatched = text_plan("sprites/hero.16x16.png", &color, Some(&shifted), None);
+    let refused = ldh_assets::convert(&binary, &padded_palette, &scratch("dmg-padded-palette"));
+    assert!(
+        matches!(&refused, Err(AssetError::Gbcli(_))),
+        "gbcli's padding reads no palette: {refused:?}"
+    );
+    assert!(
+        ldh_assets::convert_pure(&padded_palette).is_ok(),
+        "ldh-art reads it"
+    );
+    for (case, plan, want) in [
+        ("derived", &derived, true),
+        ("overridden", &overridden, true),
+        ("padded", &padded, true),
+        ("background", &background, true),
+        ("clear-background", &clear_background, false),
+        ("mismatched", &mismatched, false),
+    ] {
+        let got = compare(&format!("dmg-{case}"), &binary, plan);
+        match (got, want) {
+            (Compared::Same, true) | (Compared::BothRefuse, false) => {}
+            (got, _) => panic!("{case}: {got:?}"),
+        }
+    }
+}
+
 /// Every game under examples/ and fixtures/: a folder, or a loose program
 /// of fixtures/programs, with the art it names.
 fn games() -> Vec<PathBuf> {
@@ -145,52 +297,64 @@ fn prerelease_every_game_converts_as_gbcli_does() {
         return;
     };
     let mut same = Vec::new();
-    let mut unsupported = Vec::new();
+    let mut refused = Vec::new();
     for path in games() {
         let case = path.file_stem().unwrap().to_string_lossy().into_owned();
-        let plan = fontless(game_plan(&path));
+        let whole = game_plan(&path);
+        // A font is the one thing the pure converter refuses, by name; the
+        // game's images are held to gbcli all the same, fonts left out of
+        // both sides.
+        if let Some(font) = whole.manifest.fonts.first() {
+            match ldh_assets::convert_pure(&whole) {
+                Err(AssetError::Art(ArtError::Unsupported { file, .. })) => {
+                    assert_eq!(&file, &font.file, "{case}: the refusal names the font");
+                }
+                other => panic!("{case}: a font game is refused by name: {other:?}"),
+            }
+            refused.push(case.clone());
+        }
+        let plan = fontless(whole);
         if plan.is_empty() {
             continue;
         }
         match compare(&case, &binary, &plan) {
             Compared::Same => same.push(case),
             Compared::BothRefuse => panic!("{case}: gbcli refuses a game that builds"),
-            Compared::Unsupported(e) => unsupported.push(format!("{case}: {e}")),
+            Compared::Unsupported(e) => panic!("{case}: the pure converter refuses: {e}"),
         }
     }
-    eprintln!("same as gbcli: {same:?}; pixel text, not read: {unsupported:?}");
-    // Every game whose art is all PNG converts the same.
-    for want in ["pong", "platformer", "scroller", "sokoban", "rpg"] {
+    eprintln!("same as gbcli: {same:?}; refused for a font: {refused:?}");
+    // Every game whose art the converter reads converts the same: PNG, pixel
+    // text and `dmg` sheets alike.
+    for want in [
+        "pong",
+        "platformer",
+        "scroller",
+        "sokoban",
+        "rpg",
+        "haiku-platformer",
+        "haiku-rogue",
+        "haiku-shmup",
+        "paint",
+        "racer",
+        "rogue",
+        "shmup",
+        "band",
+    ] {
         assert!(
             same.iter().any(|c| c == want),
             "{want} not converted: {same:?}"
         );
     }
-    // The gap is pixel text (.pixels), which ldh-art does not read: the
-    // games that draw any of their art in it are the converter's open
-    // work (project/ ▸ the leaf's report).
-    for u in &unsupported {
-        assert!(u.contains("pixel text"), "an unexpected refusal: {u}");
-    }
-    let mut gap: Vec<&str> = unsupported
-        .iter()
-        .map(|u| u.split(':').next().unwrap())
-        .collect();
-    gap.sort();
-    assert_eq!(
-        gap,
-        [
-            "band",
-            "haiku-platformer",
-            "haiku-rogue",
-            "haiku-shmup",
-            "paint",
-            "racer",
-            "rogue",
-            "shmup"
-        ]
-    );
+    // The games the sweep refuses are the games that use a font, which the
+    // converter does not read (filed separately), and no other.
+    refused.sort();
+    assert_eq!(refused, FONT_GAMES);
 }
+
+/// The games under examples/ and fixtures/ that use a font, and so are
+/// refused by name.
+const FONT_GAMES: [&str; 2] = ["adventure", "shmup"];
 
 /// Every PNG under examples/ and fixtures/.
 fn pngs() -> Vec<PathBuf> {

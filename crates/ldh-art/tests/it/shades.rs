@@ -197,21 +197,6 @@ fn a_png_the_decoder_refuses_names_its_file_and_feature() {
 }
 
 #[test]
-fn pixel_text_is_refused_by_name_not_called_a_bad_png() {
-    // gbcli reads pixel text by its content; the converter reads PNGs only.
-    let text = b"format gbcli-pixels 1\nsize 8 8\n".to_vec();
-    let e = convert(&one("tiles/t.pixels", text)).unwrap_err();
-    assert!(matches!(e, ArtError::Unsupported { .. }), "{e:?}");
-    assert!(e.to_string().contains("pixel text"), "{e}");
-    assert!(e.to_string().contains("assets/tiles/t.pixels"), "{e}");
-    // A byte-order mark does not hide it.
-    let mut marked = "\u{FEFF}".as_bytes().to_vec();
-    marked.extend(b"format gbcli-pixels 1\n");
-    let e = convert(&one("tiles/t.pixels", marked)).unwrap_err();
-    assert!(matches!(e, ArtError::Unsupported { .. }), "{e:?}");
-}
-
-#[test]
 fn bytes_that_are_no_png_name_their_file() {
     let r = one("tiles/t.png", b"not a png".to_vec());
     let e = convert(&r).unwrap_err();

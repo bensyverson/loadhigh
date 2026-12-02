@@ -14,7 +14,7 @@ use gbcli_protocol::{ColorShade, Rgb555};
 use ldh_ir::ast::PaletteColor;
 
 use crate::convert::AssetError;
-use crate::plan::PlannedPalette;
+use ldh_plan::PlannedPalette;
 
 /// gbcli's answers by color, refusing two shades for one color: the
 /// answer covers every art color and every named palette's, each color

@@ -14,7 +14,17 @@ pub struct FramePad {
     pub padded: u32,
 }
 
-/// One image: where it came from and its PNG's bytes.
+/// A `dmg` override sheet: the DMG version a project draws by hand beside
+/// color art, which replaces it on the DMG.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Override {
+    /// The file, as errors name it.
+    pub file: String,
+    /// Its bytes, a PNG or pixel text.
+    pub bytes: Vec<u8>,
+}
+
+/// One image: where it came from and its bytes.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ImageIn {
     /// The declaration's name, which the art is keyed by.
@@ -27,15 +37,15 @@ pub struct ImageIn {
     pub image: String,
     /// The file, as errors name it.
     pub file: String,
-    /// The PNG's bytes.
-    pub png: Vec<u8>,
+    /// The file's bytes: a PNG, or pixel text (told apart by content, as
+    /// gbcli does).
+    pub bytes: Vec<u8>,
     /// How the sheet's frames are padded, if they are.
     pub pad: Option<FramePad>,
     /// Whether the sheet loads whole into VRAM (a parted sprite's does not).
     pub resident: bool,
-    /// The file of a `dmg` override sheet, which the converter does not
-    /// handle; named so the refusal names it.
-    pub dmg: Option<String>,
+    /// The `dmg` override sheet, the DMG version of this color art.
+    pub dmg: Option<Override>,
 }
 
 /// One entry of a palette as its declaration wrote it.

@@ -10,7 +10,7 @@ use std::path::Path;
 use ldh_ir::ast::{AssetData, AssetKind, Program};
 use ldh_ir::lir::StripSize;
 
-use crate::plan::plan;
+use ldh_plan::plan;
 
 /// The eight bytes every PNG starts with.
 const SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];

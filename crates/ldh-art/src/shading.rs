@@ -128,6 +128,9 @@ pub struct Shading {
     by_key: BTreeMap<Key, u8>,
     /// The pinned colors' shades, which `by_key` already holds for the art.
     pins: BTreeMap<Key, u8>,
+    /// The colors the DMG art draws: every project color, less those only a
+    /// discarded color sheet carries ([`Shading::drawing`]).
+    drawn: BTreeSet<Key>,
     mapping: Mapping,
 }
 
@@ -138,6 +141,7 @@ impl Shading {
             rule,
             by_key: colors.iter().map(|&c| (key(c), mapping.shade(c))).collect(),
             pins: BTreeMap::new(),
+            drawn: colors.iter().map(|&c| key(c)).collect(),
             mapping,
         };
         // Without colors no palette holds them: the plain nearest rule,
@@ -164,6 +168,15 @@ impl Shading {
             ShadeRule::Stretched,
             Mapping::Stretched { lightest, darkest },
         )
+    }
+
+    /// This shading with `colors` the ones the target's art draws: the rule
+    /// still chose over every color, so no shade moves, but a color only a
+    /// discarded color sheet carries (a `dmg` override replaces it) is no
+    /// longer art (gbcli's `Shading::drawing`).
+    pub fn drawing(mut self, colors: &[Rgba]) -> Shading {
+        self.drawn = colors.iter().map(|&c| key(c)).collect();
+        self
     }
 
     /// This shading with `pins` applied: each pinned color takes its pin's
@@ -208,13 +221,12 @@ impl Shading {
             .filter_map(|&[r, g, b]| Rgb555::new(r, g, b));
         let named = palettes.iter().flat_map(|p| p.colors.0);
         let colors: BTreeMap<u16, Rgb555> = art.chain(named).map(|c| (c.word(), c)).collect();
-        let drawn: BTreeSet<Key> = self.by_key.keys().copied().collect();
         colors
             .into_values()
             .map(|color| ColorShade {
                 color,
                 shade: self.any(color),
-                art: drawn.contains(&color.channels()),
+                art: self.drawn.contains(&color.channels()),
                 rule: if self.pins.contains_key(&color.channels()) {
                     ShadeSource::Pinned
                 } else {

@@ -8,7 +8,7 @@
 
 use std::collections::BTreeSet;
 
-use crate::plan::Pad;
+use ldh_plan::Pad;
 
 /// The first line of pixel text.
 const FORMAT_LINE: &str = "format gbcli-pixels 1";

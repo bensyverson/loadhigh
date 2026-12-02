@@ -20,6 +20,7 @@ members = [
     "crates/ldh-help",
     "crates/ldh-assets",
     "crates/ldh-art",
+    "crates/ldh-plan",
     "crates/ldh-gbcli",
     "crates/ldh-oracle",
     "crates/ldh-fuzz",
@@ -53,6 +54,7 @@ ldh-fmt = { path = "crates/ldh-fmt" }
 ldh-help = { path = "crates/ldh-help" }
 ldh-assets = { path = "crates/ldh-assets" }
 ldh-art = { path = "crates/ldh-art" }
+ldh-plan = { path = "crates/ldh-plan" }
 ldh-gbcli = { path = "crates/ldh-gbcli" }
 ldh-oracle = { path = "crates/ldh-oracle" }
 ldh-fuzz = { path = "crates/ldh-fuzz" }
@@ -65,6 +67,9 @@ serde_json = "1.0.154"
 # SSH key; bump it deliberately, with the protocol pin in
 # crates/ldh-check/tests/it/protocol_pin.rs.
 gbcli-protocol = { git = "https://github.com/bensyverson/gbcli.git", rev = "84e3db8e11c45a7219f7e43368cd6eaa794f8410" }
+# Pixel text's parser, std only so it builds for wasm32; the same rev as the
+# protocol pin (leaf 808MKM; Ben approved the dependency, 2026-12-01).
+gbcli-pixeltext = { git = "https://github.com/bensyverson/gbcli.git", rev = "84e3db8e11c45a7219f7e43368cd6eaa794f8410" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

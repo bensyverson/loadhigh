@@ -14,8 +14,7 @@ doctest = false
 test = false
 
 [dependencies]
-# The declarations are read from the typed AST alone (plan.rs; question
-# 541).
+# The typed AST and the art types ldh-assets hands the lowering.
 ldh-ir.workspace = true
 # The converted art's type is the interpreter's input.
 ldh-interp.workspace = true
@@ -24,6 +23,8 @@ ldh-interp.workspace = true
 ldh-gbcli.workspace = true
 # The converter that needs no gbcli (pure.rs).
 ldh-art.workspace = true
+# The plan and the request it makes (a wasm host builds one with no gbcli).
+ldh-plan.workspace = true
 # The manifest and the answer are gbcli's own types (07 ▸ Shared types).
 gbcli-protocol.workspace = true
 

@@ -1,0 +1,25 @@
+[package]
+name = "ldh-plan"
+description = "A game's asset declarations as the manifest and request a converter takes, with no gbcli and no files"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# No doc examples (workspace-wide); its tests are in tests/it/.
+# `test = false`: no unit tests here, so no harness to link and scan.
+[lib]
+doctest = false
+test = false
+
+[dependencies]
+# The declarations are read from the typed AST alone (plan.rs; question
+# 541).
+ldh-ir.workspace = true
+# The request a pure converter takes, and its refusals.
+ldh-art.workspace = true
+# The manifest is gbcli's own type (07 ▸ Shared types).
+gbcli-protocol.workspace = true
+
+[lints]
+workspace = true

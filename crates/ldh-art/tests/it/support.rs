@@ -111,7 +111,7 @@ pub fn one(image: &str, png: Vec<u8>) -> Request {
             stem,
             image: image.to_owned(),
             file: format!("assets/{image}"),
-            png,
+            bytes: png,
             pad: None,
             resident: true,
             dmg: None,
@@ -120,6 +120,14 @@ pub fn one(image: &str, png: Vec<u8>) -> Request {
         pins: Vec::new(),
         objects: ObjectSize::Tall,
     }
+}
+
+/// `request` with its only image read from `file`, whose content is
+/// `bytes` (pixel text or a PNG), the manifest name unchanged.
+pub fn from_file(mut request: Request, file: &str, bytes: &[u8]) -> Request {
+    request.images[0].file = file.to_owned();
+    request.images[0].bytes = bytes.to_vec();
+    request
 }
 
 pub const WHITE: [u8; 4] = [255, 255, 255, 255];

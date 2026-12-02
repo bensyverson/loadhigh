@@ -194,13 +194,3 @@ fn a_size_word_that_is_no_size_is_refused() {
     assert!(matches!(e, ArtError::Limit { .. }), "{e:?}");
     assert!(e.to_string().contains("assets/sprites/s.wide.png"), "{e}");
 }
-
-#[test]
-fn a_dmg_override_sheet_is_refused_by_the_file_that_asks() {
-    let mut r = one("sprites/s.png", sheet(8, 16, &[(0, 0, L)]));
-    r.images[0].dmg = Some("assets/sprites/s.dmg.png".to_owned());
-    let e = convert(&r).unwrap_err();
-    assert!(matches!(e, ArtError::Unsupported { .. }), "{e:?}");
-    assert!(e.to_string().contains("assets/sprites/s.dmg.png"), "{e}");
-    assert!(e.to_string().contains("override"), "{e}");
-}

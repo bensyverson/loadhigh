@@ -18,6 +18,8 @@ ldh-interp.workspace = true
 # The image results, palettes and shade rule are gbcli's own types (07 ▸
 # Shared types).
 gbcli-protocol.workspace = true
+# Pixel text (.pixels) is read by gbcli's own parser, not a port: std only.
+gbcli-pixeltext.workspace = true
 
 [lints]
 workspace = true

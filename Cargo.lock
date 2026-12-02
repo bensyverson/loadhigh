@@ -185,6 +185,11 @@ version = "0.2.0"
 source = "git+https://github.com/bensyverson/gbcli.git?rev=84e3db8e11c45a7219f7e43368cd6eaa794f8410#84e3db8e11c45a7219f7e43368cd6eaa794f8410"
 
 [[package]]
+name = "gbcli-pixeltext"
+version = "0.2.0"
+source = "git+https://github.com/bensyverson/gbcli.git?rev=84e3db8e11c45a7219f7e43368cd6eaa794f8410#84e3db8e11c45a7219f7e43368cd6eaa794f8410"
+
+[[package]]
 name = "gbcli-protocol"
 version = "0.2.0"
 source = "git+https://github.com/bensyverson/gbcli.git?rev=84e3db8e11c45a7219f7e43368cd6eaa794f8410#84e3db8e11c45a7219f7e43368cd6eaa794f8410"
@@ -263,6 +268,7 @@ dependencies = [
 name = "ldh-art"
 version = "0.1.1"
 dependencies = [
+ "gbcli-pixeltext",
  "gbcli-protocol",
  "ldh-interp",
 ]
@@ -276,6 +282,7 @@ dependencies = [
  "ldh-gbcli",
  "ldh-interp",
  "ldh-ir",
+ "ldh-plan",
 ]
 
 [[package]]
@@ -442,6 +449,15 @@ dependencies = [
  "ldh-syntax",
  "ldh-tables",
  "serde_json",
+]
+
+[[package]]
+name = "ldh-plan"
+version = "0.1.1"
+dependencies = [
+ "gbcli-protocol",
+ "ldh-art",
+ "ldh-ir",
 ]
 
 [[package]]

@@ -15,9 +15,9 @@ use ldh_gbcli::{HarnessError, Serve};
 use ldh_interp::{Art, ConvertedImage};
 
 use crate::pad::pad_text;
-use crate::plan::{Pad, Plan};
 use crate::shade::{Unshaded, to_shades};
 use crate::shade_table;
+use ldh_plan::{Pad, Plan};
 
 /// What stopped a conversion.
 #[derive(Debug)]

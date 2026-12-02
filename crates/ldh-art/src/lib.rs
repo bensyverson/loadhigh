@@ -1,9 +1,9 @@
-//! A pure converter from PNG bytes to the interpreter's art.
+//! A pure converter from image bytes (PNG or pixel text) to the interpreter's art.
 //!
 //! gbcli's `assets` op turns a game's images into tile data, tile maps and
 //! shades; ldh-assets asks it to, which needs a process a browser cannot
 //! spawn. [`convert`] makes the same [`ldh_interp::Art`] from the PNG
-//! bytes alone, for exactly the shapes LoadHigh asks gbcli for (the `dmg`
+//! bytes alone (and a `dmg` override's), for exactly the shapes LoadHigh asks gbcli for (the `dmg`
 //! target, every sheet cut in 8x16 objects, color art shaded by the
 //! project's rule), and is held to gbcli's output byte for byte
 //! (crates/ldh/tests/it/art_differential.rs). What it does not handle it
@@ -31,6 +31,7 @@ pub mod inflate;
 mod pad;
 pub mod png;
 mod raster;
+mod read;
 mod request;
 mod shading;
 mod sheet;
@@ -39,4 +40,4 @@ mod tiles;
 pub use convert::convert;
 pub use error::ArtError;
 pub use raster::Raster;
-pub use request::{FramePad, ImageIn, PaletteEntry, PaletteIn, Request};
+pub use request::{FramePad, ImageIn, Override, PaletteEntry, PaletteIn, Request};

@@ -9,19 +9,21 @@ use ldh_interp::{Art, ConvertedImage};
 
 use crate::error::ArtError;
 use crate::pad::pad;
-use crate::png::{self, PngError};
 use crate::raster::Raster;
-use crate::request::{ImageIn, PaletteEntry, PaletteIn, Request};
+use crate::read;
+use crate::request::{ImageIn, Override, PaletteEntry, PaletteIn, Request};
 use crate::shading::{Shading, project_colors};
 use crate::sheet::{self, Cut};
 use crate::tiles::{self, Parts, limit};
 
-/// One image decoded: what its manifest name says it is, and its pixels.
+/// One image read: what its manifest name says it is, its pixels, and its
+/// `dmg` override's when it has one.
 struct Read<'a> {
     image: &'a ImageIn,
     kind: ImageKind,
     frame: Option<(u32, u32)>,
     raster: Raster,
+    over: Option<(&'a Override, Raster)>,
 }
 
 /// The art of `request`: every image converted, and every palette's byte,
@@ -31,63 +33,72 @@ pub fn convert(request: &Request) -> Result<Art, ArtError> {
     if request.images.is_empty() && request.palettes.is_empty() {
         return Ok(Art::default());
     }
-    let mut read: Vec<Read> = Vec::new();
+    let resolve = read::palettes(&request.palettes.iter().map(|p| &p.wire).collect::<Vec<_>>());
+    let mut images: Vec<Read> = Vec::new();
     for image in &request.images {
-        if let Some(dmg) = &image.dmg {
-            return Err(ArtError::Unsupported {
-                file: dmg.clone(),
-                feature: "a `dmg` override sheet".into(),
-            });
-        }
         let (kind, frame) = kind_and_frame(image)?;
-        // gbcli reads pixel text by its content, a byte-order mark allowed.
-        let text = image
-            .png
-            .strip_prefix("\u{FEFF}".as_bytes())
-            .unwrap_or(&image.png);
-        if text.starts_with(b"format ") {
-            return Err(ArtError::Unsupported {
-                file: image.file.clone(),
-                feature: "gbcli pixel text (a .pixels file); only PNG is read".into(),
-            });
-        }
-        let mut raster = png::decode(&image.png).map_err(|e| match e {
-            PngError::Unsupported(feature) => ArtError::Unsupported {
-                file: image.file.clone(),
-                feature,
-            },
-            PngError::Corrupt(why) => ArtError::Undecodable {
-                file: image.file.clone(),
-                why,
-            },
-        })?;
-        if let (Some(p), ImageKind::Sprites) = (image.pad, kind) {
-            raster = pad(&raster, p).map_err(|why| ArtError::Unpadded {
-                file: image.file.clone(),
-                why,
-            })?;
-        }
-        read.push(Read {
+        let load = |file: &str, bytes: &[u8]| -> Result<Raster, ArtError> {
+            let raster = read::read(file, bytes, &resolve)?;
+            match (image.pad, kind) {
+                (Some(p), ImageKind::Sprites) => {
+                    pad(&raster, p).map_err(|why| ArtError::Unpadded {
+                        file: file.to_owned(),
+                        why,
+                    })
+                }
+                _ => Ok(raster),
+            }
+        };
+        let raster = load(&image.file, &image.bytes)?;
+        let over = match &image.dmg {
+            Some(o) => Some((o, load(&o.file, &o.bytes)?)),
+            None => None,
+        };
+        images.push(Read {
             image,
             kind,
             frame,
             raster,
+            over,
         });
     }
-    let colors = project_colors(read.iter().map(|r| &r.raster));
-    let shading = Shading::choose(&colors).pinned(&request.pins);
+    // One color, one shade, in every image, overrides included; the DMG
+    // draws an override, not the color sheet it replaces (which still shaped
+    // the choice).
+    let colors = project_colors(
+        images
+            .iter()
+            .flat_map(|r| std::iter::once(&r.raster).chain(r.over.iter().map(|(_, o)| o))),
+    );
+    let drawn = project_colors(
+        images
+            .iter()
+            .map(|r| r.over.as_ref().map_or(&r.raster, |(_, o)| o)),
+    );
+    let shading = Shading::choose(&colors)
+        .drawing(&drawn)
+        .pinned(&request.pins);
     let mut art = Art::default();
     for Read {
         image,
         kind,
         frame,
         raster,
-    } in &read
+        over,
+    } in &images
     {
+        // What the DMG draws, and the file an error about it names.
+        let (file, raster) = match over {
+            Some((o, over)) => {
+                overridden(&image.file, &o.file, *kind, raster, over)?;
+                (&o.file, over)
+            }
+            None => (&image.file, raster),
+        };
         let parts = match kind {
-            ImageKind::Bg | ImageKind::Tiles => tiles::build(&image.file, raster, &shading)?,
+            ImageKind::Bg | ImageKind::Tiles => tiles::build(file, raster, &shading)?,
             ImageKind::Sprites => sheet::build(
-                &image.file,
+                file,
                 &image.name,
                 raster,
                 &Cut {
@@ -115,6 +126,65 @@ pub fn convert(request: &Request) -> Result<Art, ArtError> {
     }
     art.shades = shades;
     Ok(art)
+}
+
+/// The checks that make `over` (in `dmg`) a DMG version `color` (in
+/// `file`) can stand beside (gbcli's `derive::override_size` and
+/// `override_alpha`): the same size pixel for pixel; the color image's own
+/// transparency (a background has none, a sheet's pixels are drawn or
+/// not); and, for a sheet, clear exactly where the override is clear, since
+/// one frame list serves both machines.
+fn overridden(
+    file: &str,
+    dmg: &str,
+    kind: ImageKind,
+    color: &Raster,
+    over: &Raster,
+) -> Result<(), ArtError> {
+    if (color.width, color.height) != (over.width, over.height) {
+        return Err(limit(
+            dmg,
+            format!(
+                "it is {}x{} pixels; as the DMG version of {file}, which is {}x{}, it must be \
+                 the same size, pixel for pixel",
+                over.width, over.height, color.width, color.height
+            ),
+        ));
+    }
+    let sheet = kind == ImageKind::Sprites;
+    let bad = color
+        .rgba
+        .iter()
+        .filter(|p| p[3] != 0xFF && !(sheet && p[3] == 0))
+        .count();
+    if bad > 0 {
+        return Err(limit(
+            file,
+            format!(
+                "it has {bad} pixel(s) that are not {}, beside its DMG version {dmg}",
+                if sheet { "opaque or clear" } else { "opaque" }
+            ),
+        ));
+    }
+    if sheet {
+        let differ = color
+            .rgba
+            .iter()
+            .zip(&over.rgba)
+            .filter(|(c, o)| (c[3] == 0) != (o[3] == 0))
+            .count();
+        if differ > 0 {
+            return Err(limit(
+                dmg,
+                format!(
+                    "{file} and its DMG version are transparent in different places ({differ} \
+                     pixel(s)); one frame list serves both machines, so an object exists on \
+                     both or on neither"
+                ),
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// The kind a manifest image's directory gives, and a sheet's frame size

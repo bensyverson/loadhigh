@@ -2,8 +2,8 @@
 //! gbcli for conversion.
 //!
 //! A host crate: one of the four that may touch files, gbcli and the clock
-//! (design part 07 ▸ Portability). [`plan`] reads a game's declarations
-//! into gbcli's manifest; [`convert`] runs gbcli's `assets` op on it and
+//! (design part 07 ▸ Portability). [`plan`] (ldh-plan's, re-exported) reads a
+//! game's declarations into gbcli's manifest; [`convert`] runs gbcli's `assets` op on it and
 //! hands the interpreter its [`ldh_interp::Art`], each sheet's short
 //! frames padded first by [`pad`] and each sprite sheet's color indices
 //! made its shades after (`shade`, question 886 (a)); [`parts`] composes each parted
@@ -25,7 +25,6 @@ mod palettes;
 mod part_shift;
 pub mod parts;
 mod pictures;
-mod plan;
 pub mod png;
 mod pure;
 mod shade;
@@ -37,9 +36,9 @@ mod tilesets;
 
 pub use convert::{AssetError, convert};
 pub use fonts::{fonts, variable_fonts};
+pub use ldh_plan::{Pad, Plan, PlannedImage, PlannedPalette, plan};
 pub use palettes::palettes;
 pub use pictures::pictures;
-pub use plan::{Pad, Plan, PlannedImage, plan};
 pub use pure::convert_pure;
 pub use shade_table::color_hex;
 pub use sheets::sheets;

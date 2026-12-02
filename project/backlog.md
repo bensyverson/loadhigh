@@ -479,6 +479,8 @@ What the ROM step does and needs at release time:
 
 ## 2026-12-01: pixel text, fonts and `dmg` sheets in the pure art converter (leaf `DTSe8g`)
 
+> **Partly done 2026-12-01 (leaf `808MKM`):** pixel text and `dmg` sheets are read (gbcli-pixeltext, pinned beside gbcli-protocol) and the plan moved to `ldh-plan`, which a wasm host reaches. Only fonts (`.yaff`) remain: `shmup` and `adventure` are refused by name for theirs. The text below is the state before.
+
 **What:** `ldh-art` reads PNGs only. A game with a `.pixels` image, a `.yaff` font or a `dmg` override sheet is refused by file and feature, so the browser player cannot show 8 of the 15 art-bearing examples (haiku-platformer, haiku-rogue, haiku-shmup, paint, racer, rogue, shmup, the band fixture) or any game with a font. The plan code (`ldh-assets` `plan`) also stays in a host crate that touches gbcli, so a wasm host cannot yet build a `Request` from a program.
 
 **Why parked:** the leaf's scope was PNG assets, and a reader for gbcli's pixel text (its `gbcli-pixels` crate, about 800 lines, which also pulls the `png` crate) is a dependency or a port decision, which is Ben's.
