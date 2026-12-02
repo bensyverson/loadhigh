@@ -66,10 +66,10 @@ serde_json = "1.0.154"
 # Pinned by rev (rulings ▸ Fortieth round 1), over HTTPS so a build needs no
 # SSH key; bump it deliberately, with the protocol pin in
 # crates/ldh-check/tests/it/protocol_pin.rs.
-gbcli-protocol = { git = "https://github.com/bensyverson/gbcli.git", rev = "84e3db8e11c45a7219f7e43368cd6eaa794f8410" }
+gbcli-protocol = { git = "https://github.com/bensyverson/gbcli.git", rev = "f9f536229b7994aab47142abfe7c93301a2dae9d" }
 # Pixel text's parser, std only so it builds for wasm32; the same rev as the
 # protocol pin (leaf 808MKM; Ben approved the dependency, 2026-12-01).
-gbcli-pixeltext = { git = "https://github.com/bensyverson/gbcli.git", rev = "84e3db8e11c45a7219f7e43368cd6eaa794f8410" }
+gbcli-pixeltext = { git = "https://github.com/bensyverson/gbcli.git", rev = "f9f536229b7994aab47142abfe7c93301a2dae9d" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
