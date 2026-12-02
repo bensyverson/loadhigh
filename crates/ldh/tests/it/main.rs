@@ -122,6 +122,7 @@ mod sm83_blocks;
 mod sm83_corpus;
 mod sm83_dataflow;
 mod sm83_table;
+mod song_differential;
 mod song_seam;
 mod track_hold;
 mod track_hold_bytes;

@@ -22,6 +22,17 @@ pub enum ArtError {
     /// A sprite sheet paints an opaque pixel whose shade is white, which no
     /// color index shows under OBP `$E4`, index 0 being clear.
     OpaqueWhite { sheet: String, file: String },
+    /// A song file gbcli's reader does not read: the problem as gbcli's
+    /// `song` op words it, with its remedy.
+    Song {
+        song: String,
+        file: String,
+        why: String,
+        remedy: String,
+    },
+    /// A song that asks to be ticked by the timer (`timer on`); edition 1
+    /// ticks the driver once a frame.
+    SongTimer { song: String, file: String },
 }
 
 impl ArtError {
@@ -33,7 +44,9 @@ impl ArtError {
             | ArtError::Font { file, .. }
             | ArtError::Limit { file, .. }
             | ArtError::Unpadded { file, .. }
-            | ArtError::OpaqueWhite { file, .. } => file,
+            | ArtError::OpaqueWhite { file, .. }
+            | ArtError::Song { file, .. }
+            | ArtError::SongTimer { file, .. } => file,
         }
     }
 }
@@ -56,6 +69,20 @@ impl fmt::Display for ArtError {
                 f,
                 "{file}: the sheet `{sheet}` paints a color the shade rule makes white \
                  (shade 0), which no sprite can show, its color 0 being clear"
+            ),
+            ArtError::Song {
+                song,
+                file,
+                why,
+                remedy,
+            } => write!(
+                f,
+                "song {song}: {file} is neither a hUGETracker .uge nor song text: {why} ({remedy})"
+            ),
+            ArtError::SongTimer { song, file } => write!(
+                f,
+                "song {song}: {file} asks to be played by the timer (timer on), and the \
+                 player ticks a song once a frame"
             ),
         }
     }

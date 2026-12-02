@@ -23,5 +23,7 @@
 mod plan;
 mod request;
 
-pub use plan::{Pad, Plan, PlannedImage, PlannedPalette, plan};
+pub use plan::{
+    Pad, Plan, PlannedImage, PlannedPalette, PlannedSong, SONG_EXTENSIONS, SongFile, plan,
+};
 pub use request::{RequestError, request};

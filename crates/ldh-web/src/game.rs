@@ -4,6 +4,7 @@
 
 use core::time::Duration;
 
+use ldh_ir::lir::SongArt;
 use ldh_player::{KEY_MAP, Key, Live, rgba};
 
 use crate::files::Files;
@@ -13,6 +14,9 @@ use crate::setup;
 pub struct Game {
     /// `None` until a start succeeds, and again once the run ends.
     live: Option<Live<'static>>,
+    /// The game's songs with their packed blobs, in declaration order, for
+    /// the player that will play them; empty for a game that did not start.
+    songs: Vec<SongArt>,
     diagnostics: String,
     error: String,
     /// The last completed frame as RGBA, empty before the first.
@@ -42,17 +46,25 @@ impl Game {
         match setup::start(&mut files) {
             Ok(started) => Game {
                 live: Some(started.live),
+                songs: started.songs,
                 diagnostics: started.diagnostics,
                 error: String::new(),
                 frame: Vec::new(),
             },
             Err(refusal) => Game {
                 live: None,
+                songs: Vec::new(),
                 diagnostics: refusal.diagnostics,
                 error: refusal.error,
                 frame: Vec::new(),
             },
         }
+    }
+
+    /// The game's songs in declaration order, each with the packed blob
+    /// ldh-music reads, converted in the browser's own wasm.
+    pub fn songs(&self) -> &[SongArt] {
+        &self.songs
     }
 
     pub fn running(&self) -> bool {

@@ -36,12 +36,14 @@ mod tilesets;
 
 pub use convert::{AssetError, convert};
 pub use fonts::{fonts, variable_fonts};
-pub use ldh_plan::{Pad, Plan, PlannedImage, PlannedPalette, plan};
+pub use ldh_plan::{
+    Pad, Plan, PlannedImage, PlannedPalette, PlannedSong, SONG_EXTENSIONS, SongFile, plan,
+};
 pub use palettes::palettes;
 pub use pictures::pictures;
-pub use pure::convert_pure;
+pub use pure::{convert_pure, convert_songs_pure};
 pub use shade_table::color_hex;
 pub use sheets::sheets;
-pub use songs::{SONG_EXTENSIONS, songs};
+pub use songs::songs;
 pub use strips::strip_sizes;
 pub use tilesets::tilesets;

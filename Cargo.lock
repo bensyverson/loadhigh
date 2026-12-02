@@ -209,7 +209,7 @@ dependencies = [
 [[package]]
 name = "gbcli-core"
 version = "0.2.0"
-source = "git+https://github.com/bensyverson/gbcli.git?rev=8429efb9ba23bd33a3144f45eaa42e53eaacd5a1#8429efb9ba23bd33a3144f45eaa42e53eaacd5a1"
+source = "git+https://github.com/bensyverson/gbcli.git?rev=9a3a31fc6b182ae320d34cf165d0e4def78392ac#9a3a31fc6b182ae320d34cf165d0e4def78392ac"
 dependencies = [
  "gbcli-flash",
 ]
@@ -217,12 +217,12 @@ dependencies = [
 [[package]]
 name = "gbcli-flash"
 version = "0.2.0"
-source = "git+https://github.com/bensyverson/gbcli.git?rev=8429efb9ba23bd33a3144f45eaa42e53eaacd5a1#8429efb9ba23bd33a3144f45eaa42e53eaacd5a1"
+source = "git+https://github.com/bensyverson/gbcli.git?rev=9a3a31fc6b182ae320d34cf165d0e4def78392ac#9a3a31fc6b182ae320d34cf165d0e4def78392ac"
 
 [[package]]
 name = "gbcli-font"
 version = "0.2.0"
-source = "git+https://github.com/bensyverson/gbcli.git?rev=8429efb9ba23bd33a3144f45eaa42e53eaacd5a1#8429efb9ba23bd33a3144f45eaa42e53eaacd5a1"
+source = "git+https://github.com/bensyverson/gbcli.git?rev=9a3a31fc6b182ae320d34cf165d0e4def78392ac#9a3a31fc6b182ae320d34cf165d0e4def78392ac"
 dependencies = [
  "gbcli-image",
  "gbcli-pixels",
@@ -232,15 +232,20 @@ dependencies = [
 [[package]]
 name = "gbcli-image"
 version = "0.2.0"
-source = "git+https://github.com/bensyverson/gbcli.git?rev=8429efb9ba23bd33a3144f45eaa42e53eaacd5a1#8429efb9ba23bd33a3144f45eaa42e53eaacd5a1"
+source = "git+https://github.com/bensyverson/gbcli.git?rev=9a3a31fc6b182ae320d34cf165d0e4def78392ac#9a3a31fc6b182ae320d34cf165d0e4def78392ac"
 dependencies = [
  "png",
 ]
 
 [[package]]
+name = "gbcli-music"
+version = "0.2.0"
+source = "git+https://github.com/bensyverson/gbcli.git?rev=9a3a31fc6b182ae320d34cf165d0e4def78392ac#9a3a31fc6b182ae320d34cf165d0e4def78392ac"
+
+[[package]]
 name = "gbcli-pixels"
 version = "0.2.0"
-source = "git+https://github.com/bensyverson/gbcli.git?rev=8429efb9ba23bd33a3144f45eaa42e53eaacd5a1#8429efb9ba23bd33a3144f45eaa42e53eaacd5a1"
+source = "git+https://github.com/bensyverson/gbcli.git?rev=9a3a31fc6b182ae320d34cf165d0e4def78392ac#9a3a31fc6b182ae320d34cf165d0e4def78392ac"
 dependencies = [
  "gbcli-image",
  "gbcli-pixeltext",
@@ -250,12 +255,12 @@ dependencies = [
 [[package]]
 name = "gbcli-pixeltext"
 version = "0.2.0"
-source = "git+https://github.com/bensyverson/gbcli.git?rev=8429efb9ba23bd33a3144f45eaa42e53eaacd5a1#8429efb9ba23bd33a3144f45eaa42e53eaacd5a1"
+source = "git+https://github.com/bensyverson/gbcli.git?rev=9a3a31fc6b182ae320d34cf165d0e4def78392ac#9a3a31fc6b182ae320d34cf165d0e4def78392ac"
 
 [[package]]
 name = "gbcli-protocol"
 version = "0.2.0"
-source = "git+https://github.com/bensyverson/gbcli.git?rev=8429efb9ba23bd33a3144f45eaa42e53eaacd5a1#8429efb9ba23bd33a3144f45eaa42e53eaacd5a1"
+source = "git+https://github.com/bensyverson/gbcli.git?rev=9a3a31fc6b182ae320d34cf165d0e4def78392ac#9a3a31fc6b182ae320d34cf165d0e4def78392ac"
 dependencies = [
  "gbcli-core",
  "serde",
@@ -344,9 +349,11 @@ name = "ldh-art"
 version = "0.1.1"
 dependencies = [
  "gbcli-font",
+ "gbcli-music",
  "gbcli-pixeltext",
  "gbcli-protocol",
  "ldh-interp",
+ "ldh-ir",
 ]
 
 [[package]]

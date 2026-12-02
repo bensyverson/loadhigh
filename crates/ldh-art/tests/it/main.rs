@@ -5,5 +5,6 @@ mod pixels;
 mod png;
 mod shades;
 mod sheets;
+mod songs;
 mod support;
 mod tilesets;

@@ -53,6 +53,33 @@ fn pong_opens_from_memory_and_draws_a_non_blank_frame() {
 }
 
 #[test]
+fn a_games_songs_are_converted_in_declaration_order_with_no_gbcli() {
+    let g = Game::open(&read_folder(&example("shmup")));
+    assert!(g.running(), "{}{}", g.diagnostics(), g.error());
+    let songs = g.songs();
+    assert_eq!(songs.len(), 1, "the shmup's one song");
+    assert_eq!(songs[0].name, "theme");
+    assert!(!songs[0].blob.is_empty(), "the blob the player reads");
+    let rpg = Game::open(&read_folder(&example("rpg")));
+    assert!(rpg.running(), "{}{}", rpg.diagnostics(), rpg.error());
+    let names: Vec<_> = rpg.songs().iter().map(|s| s.name.as_str()).collect();
+    assert_eq!(names.len(), 2);
+    assert!(rpg.songs().iter().all(|s| !s.blob.is_empty()));
+    // A game without songs has none.
+    let pong = Game::open(&read_folder(&example("pong")));
+    assert!(pong.songs().is_empty());
+}
+
+#[test]
+fn a_song_without_its_file_stops_the_game_by_name() {
+    let src =
+        "game G { target: dmg, edition: 1 }\nsong tune\nscene S {\n  loop { yield }\n}\nstart S\n";
+    let g = Game::open(&single("main.ldh", src));
+    assert!(!g.running());
+    assert!(g.error().contains("song tune"), "{}", g.error());
+}
+
+#[test]
 fn an_update_shorter_than_a_frame_draws_nothing_new() {
     let mut g = Game::open(&read_folder(&example("pong")));
     assert!(!g.update_ms(1.0));

@@ -75,6 +75,30 @@ pub struct PlannedPalette {
     pub colors: [PaletteColor; 4],
 }
 
+/// The file extensions a song's file has by convention, in the order a
+/// declaration without `from` looks for them: hUGETracker's, then gbcli's
+/// song text.
+pub const SONG_EXTENSIONS: [&str; 2] = ["uge", "song"];
+
+/// Where a `song`'s file is: the declaration names it, or it is one of two
+/// by convention.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SongFile {
+    /// `song NAME from "path"`, against the game's folder.
+    Named(String),
+    /// `assets/song/NAME.uge` or `NAME.song` (in [`SONG_EXTENSIONS`]'s
+    /// order): exactly one of them must exist.
+    Conventional([String; 2]),
+}
+
+/// One `song` declaration and where its file is. Songs are no manifest
+/// entry: gbcli's `assets` op converts none of them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PlannedSong {
+    pub name: String,
+    pub file: SongFile,
+}
+
 /// The manifest, and which declaration each of its entries is.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Plan {
@@ -85,10 +109,13 @@ pub struct Plan {
     pub fonts: Vec<String>,
     /// Each manifest palette's declaration, in the manifest's order.
     pub palettes: Vec<PlannedPalette>,
+    /// Each `song`, in declaration order.
+    pub songs: Vec<PlannedSong>,
 }
 
 impl Plan {
-    /// Whether there is nothing to convert.
+    /// Whether there is no art to convert (songs are converted apart from
+    /// it, so they do not count).
     pub fn is_empty(&self) -> bool {
         self.images.is_empty()
             && self.fonts.is_empty()
@@ -228,6 +255,19 @@ pub fn plan(program: &Program, root: &Path) -> Plan {
                     colors: *colors,
                 });
             }
+            // A song's file is its `from`, else by convention one of two
+            // (the build's own rule, ldh-assets' songs.rs).
+            (AssetKind::Song, _) => plan.songs.push(PlannedSong {
+                name: a.name.clone(),
+                file: match &a.path {
+                    Some(path) => SongFile::Named(root.join(path).display().to_string()),
+                    None => SongFile::Conventional(SONG_EXTENSIONS.map(|ext| {
+                        root.join(format!("assets/song/{}.{ext}", a.name))
+                            .display()
+                            .to_string()
+                    })),
+                },
+            }),
             // Each `shade` item's pin, which gbcli holds ahead of every
             // automatic rule (the shade table ▸ 1): the color truncated
             // to RGB555 — gbcli's identity rule for a color, so `#f80`

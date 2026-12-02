@@ -4,16 +4,23 @@
 use std::fmt;
 
 use gbcli_protocol::ObjectSize;
-use ldh_art::{ArtError, FontIn, FramePad, ImageIn, Override, PaletteEntry, PaletteIn, Request};
+use ldh_art::{
+    ArtError, FontIn, FramePad, ImageIn, Override, PaletteEntry, PaletteIn, Request, SongIn,
+};
 use ldh_ir::ast::PaletteColor;
 
-use crate::plan::Plan;
+use crate::plan::{Plan, SongFile};
 
 /// Why a request could not be made.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RequestError {
     /// A file the plan names, which the host could not read.
     Unread { file: String, why: String },
+    /// A `song` with no file by convention: neither `assets/song/NAME.uge`
+    /// nor `NAME.song` could be read; `file` is the first.
+    SongMissing { song: String, file: String },
+    /// A `song` with both conventional files, either of which could be it.
+    SongAmbiguous { song: String, files: [String; 2] },
     /// A game the converter does not handle. Kept for hosts that match on
     /// it; the request itself no longer refuses anything.
     Art(ArtError),
@@ -23,6 +30,15 @@ impl fmt::Display for RequestError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             RequestError::Unread { file, why } => write!(f, "{file}: {why}"),
+            RequestError::SongMissing { song, file } => write!(
+                f,
+                "song {song} has no file: {file} (or its .song) is not among the chosen files"
+            ),
+            RequestError::SongAmbiguous { song, files } => write!(
+                f,
+                "song {song}: both {} and {} are there, and either could be the song",
+                files[0], files[1]
+            ),
             RequestError::Art(e) => e.fmt(f),
         }
     }
@@ -76,6 +92,36 @@ pub fn request(
             bytes: load(&entry.file)?,
         });
     }
+    let mut songs = Vec::with_capacity(plan.songs.len());
+    for planned in &plan.songs {
+        let (file, bytes) = match &planned.file {
+            SongFile::Named(file) => (file.clone(), load(file)?),
+            // Exactly one of the two conventional files may be there, as
+            // the build finds it (ldh-assets' songs.rs); a host that cannot
+            // read one cannot tell it from an absent one.
+            SongFile::Conventional([first, second]) => match (load(first), load(second)) {
+                (Ok(_), Ok(_)) => {
+                    return Err(RequestError::SongAmbiguous {
+                        song: planned.name.clone(),
+                        files: [first.clone(), second.clone()],
+                    });
+                }
+                (Ok(bytes), Err(_)) => (first.clone(), bytes),
+                (Err(_), Ok(bytes)) => (second.clone(), bytes),
+                (Err(_), Err(_)) => {
+                    return Err(RequestError::SongMissing {
+                        song: planned.name.clone(),
+                        file: first.clone(),
+                    });
+                }
+            },
+        };
+        songs.push(SongIn {
+            name: planned.name.clone(),
+            file,
+            bytes,
+        });
+    }
     let palettes = plan
         .palettes
         .iter()
@@ -93,6 +139,7 @@ pub fn request(
         images,
         fonts,
         palettes,
+        songs,
         pins: plan.manifest.palettes.pins.clone(),
         objects: plan.manifest.objects.unwrap_or(ObjectSize::Tall),
     })

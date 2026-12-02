@@ -9,7 +9,9 @@ use gbcli_protocol::{
 };
 use ldh_art::{FramePad, PaletteEntry};
 use ldh_ir::ast::PaletteColor;
-use ldh_plan::{Pad, Plan, PlannedImage, PlannedPalette, RequestError, request};
+use ldh_plan::{
+    Pad, Plan, PlannedImage, PlannedPalette, PlannedSong, RequestError, SongFile, request,
+};
 
 fn image(name: &str, file: &str, dmg: Option<&str>) -> (PlannedImage, ManifestImage) {
     (
@@ -39,6 +41,7 @@ fn plan_of(images: Vec<(PlannedImage, ManifestImage)>) -> Plan {
         images: planned,
         fonts: Vec::new(),
         palettes: Vec::new(),
+        songs: Vec::new(),
     }
 }
 
@@ -185,4 +188,91 @@ fn palettes_and_pins_go_with_their_declarations() {
         ]
     );
     assert_eq!(r.pins, plan.manifest.palettes.pins);
+}
+
+fn named_song(name: &str, file: &str) -> PlannedSong {
+    PlannedSong {
+        name: name.into(),
+        file: SongFile::Named(file.into()),
+    }
+}
+
+fn conventional_song(name: &str) -> PlannedSong {
+    PlannedSong {
+        name: name.into(),
+        file: SongFile::Conventional([
+            format!("/g/assets/song/{name}.uge"),
+            format!("/g/assets/song/{name}.song"),
+        ]),
+    }
+}
+
+#[test]
+fn songs_are_read_in_declaration_order_by_from_or_by_convention() {
+    let mut plan = plan_of(Vec::new());
+    plan.songs = vec![
+        conventional_song("zed"),
+        named_song("amp", "/g/music/amp.txt"),
+        conventional_song("mid"),
+    ];
+    let r = request(
+        &plan,
+        files(&[
+            ("/g/assets/song/zed.song", b"Z"),
+            ("/g/music/amp.txt", b"A"),
+            ("/g/assets/song/mid.uge", b"M"),
+        ]),
+    )
+    .unwrap();
+    let got: Vec<_> = r
+        .songs
+        .iter()
+        .map(|s| (s.name.as_str(), s.file.as_str(), s.bytes.as_slice()))
+        .collect();
+    assert_eq!(
+        got,
+        [
+            ("zed", "/g/assets/song/zed.song", &b"Z"[..]),
+            ("amp", "/g/music/amp.txt", &b"A"[..]),
+            ("mid", "/g/assets/song/mid.uge", &b"M"[..]),
+        ]
+    );
+}
+
+#[test]
+fn a_song_with_no_file_or_two_is_refused_by_name() {
+    let mut plan = plan_of(Vec::new());
+    plan.songs = vec![conventional_song("tune")];
+    let e = request(&plan, files(&[])).unwrap_err();
+    assert_eq!(
+        e,
+        RequestError::SongMissing {
+            song: "tune".into(),
+            file: "/g/assets/song/tune.uge".into()
+        }
+    );
+    let e = request(
+        &plan,
+        files(&[
+            ("/g/assets/song/tune.uge", b"U"),
+            ("/g/assets/song/tune.song", b"S"),
+        ]),
+    )
+    .unwrap_err();
+    assert_eq!(
+        e,
+        RequestError::SongAmbiguous {
+            song: "tune".into(),
+            files: [
+                "/g/assets/song/tune.uge".into(),
+                "/g/assets/song/tune.song".into()
+            ]
+        }
+    );
+    plan.songs = vec![named_song("tune", "/g/music/tune.uge")];
+    let e = request(&plan, files(&[])).unwrap_err();
+    assert!(
+        matches!(e, RequestError::Unread { ref file, .. } if file == "/g/music/tune.uge"),
+        "{e:?}"
+    );
 }

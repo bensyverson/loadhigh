@@ -226,6 +226,34 @@ fn a_fixed_font_and_a_variable_one_are_manifest_fonts() {
 }
 
 #[test]
+fn songs_are_planned_in_declaration_order_by_from_or_by_convention() {
+    let src = "game G { target: dmg, edition: 1 }
+song zed
+song amp from \"music/amp.txt\"
+song mid
+scene S {
+  wait 1
+}
+start S
+";
+    let p = plan_of(src, "game");
+    let got: Vec<_> = p.songs.iter().map(|s| (s.name.as_str(), &s.file)).collect();
+    let conventional = |name: &str| {
+        ldh_assets::SongFile::Conventional([
+            format!("game/assets/song/{name}.uge"),
+            format!("game/assets/song/{name}.song"),
+        ])
+    };
+    let amp = ldh_assets::SongFile::Named("game/music/amp.txt".into());
+    let (zed, mid) = (conventional("zed"), conventional("mid"));
+    assert_eq!(got, [("zed", &zed), ("amp", &amp), ("mid", &mid)]);
+    assert!(
+        p.is_empty(),
+        "songs are no art: nothing for gbcli's `assets`"
+    );
+}
+
+#[test]
 fn a_game_without_assets_plans_nothing() {
     let src = "game G { target: dmg, edition: 1 }\nscene S {\n  wait 1\n}\nstart S\n";
     assert!(plan_of(src, ".").is_empty());

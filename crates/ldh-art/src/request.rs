@@ -62,6 +62,19 @@ pub struct FontIn {
     pub bytes: Vec<u8>,
 }
 
+/// One song: where it came from and its bytes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SongIn {
+    /// The declaration's name, which the song's labels are scoped by.
+    pub name: String,
+    /// The file, as errors name it (and as gbcli's `song` op would be
+    /// handed it).
+    pub file: String,
+    /// Its bytes: a hUGETracker `.uge` or gbcli song text, told apart by
+    /// content.
+    pub bytes: Vec<u8>,
+}
+
 /// One entry of a palette as its declaration wrote it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PaletteEntry {
@@ -90,6 +103,9 @@ pub struct Request {
     /// that names none), apart from the shade rule.
     pub fonts: Vec<FontIn>,
     pub palettes: Vec<PaletteIn>,
+    /// The game's songs in declaration order, which [`convert_songs`]
+    /// (crate::convert_songs) converts apart from the art.
+    pub songs: Vec<SongIn>,
     pub pins: Vec<ShadePin>,
     /// Every sheet's object size: ldh sends 8x16 (R14).
     pub objects: ObjectSize,
@@ -101,6 +117,7 @@ impl Default for Request {
             images: Vec::new(),
             fonts: Vec::new(),
             palettes: Vec::new(),
+            songs: Vec::new(),
             pins: Vec::new(),
             objects: ObjectSize::Tall,
         }

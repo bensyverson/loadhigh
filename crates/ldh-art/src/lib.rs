@@ -10,6 +10,11 @@
 //! refuses by naming the file and the feature ([`ArtError`]), never by
 //! falling back.
 //!
+//! Songs go through [`convert_songs`], which makes the packed blob
+//! `ldh-music` plays from a `.uge` or song text with gbcli's own reader
+//! (`gbcli-music`, no piano roll, so wasm32 builds), held to gbcli's `song`
+//! op in crates/ldh/tests/it/song_differential.rs.
+//!
 //! A core crate: it does no I/O, spawns no processes, and assumes no
 //! threads and no wall clock (design part 07 ▸ Portability), so it builds
 //! for `wasm32-unknown-unknown`. A host reads the files and passes their
@@ -36,9 +41,11 @@ mod read;
 mod request;
 mod shading;
 mod sheet;
+mod songs;
 mod tiles;
 
 pub use convert::convert;
 pub use error::ArtError;
 pub use raster::Raster;
-pub use request::{FontIn, FramePad, ImageIn, Override, PaletteEntry, PaletteIn, Request};
+pub use request::{FontIn, FramePad, ImageIn, Override, PaletteEntry, PaletteIn, Request, SongIn};
+pub use songs::convert_songs;

@@ -481,6 +481,7 @@ fn one_image(file: &Path, image: String, stem: &str, pad: Option<Pad>) -> Plan {
         }],
         fonts: Vec::new(),
         palettes: Vec::new(),
+        songs: Vec::new(),
     }
 }
 

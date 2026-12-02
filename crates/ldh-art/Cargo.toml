@@ -22,6 +22,11 @@ gbcli-protocol.workspace = true
 gbcli-pixeltext.workspace = true
 # Fonts (.yaff) are read by gbcli's own reader, not a port; it builds for wasm32.
 gbcli-font.workspace = true
+# Songs (.uge, song text) are read and packed by gbcli's own reader and blob
+# writer, no piano roll (std only; builds for wasm32).
+gbcli-music.workspace = true
+# A song's converted form is the lowering's `SongArt`.
+ldh-ir.workspace = true
 
 [lints]
 workspace = true

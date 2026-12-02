@@ -21,11 +21,7 @@ use ldh_ir::ast::{AssetDecl, AssetKind, Program};
 use ldh_ir::lir::{Song, SongArt};
 
 use crate::convert::AssetError;
-
-/// The file extensions a song's file has by convention, in the order a
-/// declaration without `from` looks for them: hUGETracker's, then gbcli's
-/// song text.
-pub const SONG_EXTENSIONS: [&str; 2] = ["uge", "song"];
+use ldh_plan::SONG_EXTENSIONS;
 
 /// Each `song` of `program`, a game in folder `root`, converted by the gbcli
 /// at `binary` (its session store under `work`), in declaration order. A

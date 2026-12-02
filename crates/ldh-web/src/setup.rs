@@ -12,6 +12,7 @@ use ldh_check::{CheckOptions, Checked, SourceFile, parse_game, source_files};
 use ldh_diag::{Diagnostic, Severity};
 use ldh_interp::{Art, Interp, Placement, RunOptions, STEPS_PER_TICK};
 use ldh_ir::ast::Program;
+use ldh_ir::lir::SongArt;
 use ldh_player::{DEFAULT_SAMPLE_RATE, Live, Player};
 
 use crate::files::Files;
@@ -85,11 +86,13 @@ pub fn render(diagnostics: &[Diagnostic]) -> String {
     out
 }
 
-/// The art of `typed`, converted by ldh-art from the map's files.
-fn art(typed: &Program, files: &Files) -> Result<Art, Refusal> {
+/// The art and the songs of `typed`, converted by ldh-art from the map's
+/// files: the songs as the packed blobs the player reads, in declaration
+/// order, with no gbcli.
+fn art(typed: &Program, files: &Files) -> Result<(Art, Vec<SongArt>), Refusal> {
     let plan = ldh_plan::plan(typed, Path::new(""));
-    if plan.is_empty() {
-        return Ok(Art::default());
+    if plan.is_empty() && plan.songs.is_empty() {
+        return Ok((Art::default(), Vec::new()));
     }
     let request = ldh_plan::request(&plan, |file| {
         files
@@ -98,8 +101,11 @@ fn art(typed: &Program, files: &Files) -> Result<Art, Refusal> {
             .ok_or_else(|| "not among the chosen files".to_owned())
     })
     .map_err(|e| Refusal::error(format!("cannot convert the game's art: {e}")))?;
-    ldh_art::convert(&request)
-        .map_err(|e| Refusal::error(format!("cannot convert the game's art: {e}")))
+    let art = ldh_art::convert(&request)
+        .map_err(|e| Refusal::error(format!("cannot convert the game's art: {e}")))?;
+    let songs = ldh_art::convert_songs(&request.songs)
+        .map_err(|e| Refusal::error(format!("cannot convert the game's songs: {e}")))?;
+    Ok((art, songs))
 }
 
 /// The interpreter's placement for a game converted from `art`, as
@@ -134,6 +140,9 @@ fn placement(checked: &Checked<'_>, typed: &Program, art: &Art) -> Result<Placem
 pub struct Started {
     pub live: Live<'static>,
     pub diagnostics: String,
+    /// The game's songs in declaration order, each with the packed blob the
+    /// player will play it from (nothing plays them yet).
+    pub songs: Vec<SongArt>,
 }
 
 /// Checks the game in `files` and starts it.
@@ -174,9 +183,9 @@ pub fn start(files: &mut Files) -> Result<Started, Refusal> {
         error: r.error,
     };
     let typed = checked.runnable();
-    let art = match typed {
+    let (art, songs) = match typed {
         Some(t) => art(t, files).map_err(refuse)?,
-        None => Art::default(),
+        None => (Art::default(), Vec::new()),
     };
     let placement = match typed {
         Some(t) => placement(checked, t, &art).map_err(refuse)?,
@@ -200,5 +209,6 @@ pub fn start(files: &mut Files) -> Result<Started, Refusal> {
         // page that learns its device's rate later can still replay to it.
         live: Live::new(Player::new(interp, art)).with_audio(DEFAULT_SAMPLE_RATE),
         diagnostics,
+        songs,
     })
 }
