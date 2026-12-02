@@ -1,0 +1,115 @@
+# The register writes the ROM's driver and runtime made, tick by tick, for this
+# script; regenerate with LDH_MUSIC_BLESS=1 (crates/ldh/tests/it/music_port.rs).
+mask 2
+ticks 210
+song statements-tune.blob
+song statements-duet.blob
+script 2 play 1
+script 30 pause
+script 40 play 1
+script 65 rewind
+script 70 play 2
+script 80 pause
+script 81 rewind
+script 90 play 2
+script 100 stop
+script 101 rewind
+script 102 pause
+script 110 play 1
+script 130 stop
+script 130 play 1
+script 150 pause
+script 152 play 2
+script 170 stop
+script 175 play 2
+script 190 rewind
+w 1 ff10 08
+w 1 ff11 80
+w 1 ff12 c3
+w 1 ff13 0a
+w 1 ff14 86
+w 59 ff10 08
+w 59 ff11 80
+w 59 ff12 c3
+w 59 ff13 72
+w 59 ff14 86
+w 64 ff12 08
+w 64 ff14 80
+w 64 ff1c 00
+w 64 ff21 08
+w 64 ff23 80
+w 64 ff10 08
+w 64 ff11 80
+w 64 ff12 c3
+w 64 ff13 0a
+w 64 ff14 86
+w 69 ff12 08
+w 69 ff14 80
+w 69 ff1c 00
+w 69 ff21 08
+w 69 ff23 80
+w 69 ff10 08
+w 69 ff11 80
+w 69 ff12 c3
+w 69 ff13 0a
+w 69 ff14 86
+w 80 ff12 08
+w 80 ff14 80
+w 80 ff1c 00
+w 80 ff21 08
+w 80 ff23 80
+w 89 ff10 08
+w 89 ff11 80
+w 89 ff12 c3
+w 89 ff13 0a
+w 89 ff14 86
+w 99 ff12 08
+w 99 ff14 80
+w 99 ff1c 00
+w 99 ff21 08
+w 99 ff23 80
+w 109 ff10 08
+w 109 ff11 80
+w 109 ff12 c3
+w 109 ff13 0a
+w 109 ff14 86
+w 129 ff12 08
+w 129 ff14 80
+w 129 ff1c 00
+w 129 ff21 08
+w 129 ff23 80
+w 129 ff10 08
+w 129 ff11 80
+w 129 ff12 c3
+w 129 ff13 0a
+w 129 ff14 86
+w 151 ff12 08
+w 151 ff14 80
+w 151 ff1c 00
+w 151 ff21 08
+w 151 ff23 80
+w 151 ff10 08
+w 151 ff11 80
+w 151 ff12 c3
+w 151 ff13 0a
+w 151 ff14 86
+w 169 ff12 08
+w 169 ff14 80
+w 169 ff1c 00
+w 169 ff21 08
+w 169 ff23 80
+w 174 ff10 08
+w 174 ff11 80
+w 174 ff12 c3
+w 174 ff13 0a
+w 174 ff14 86
+w 189 ff12 08
+w 189 ff14 80
+w 189 ff1c 00
+w 189 ff21 08
+w 189 ff23 80
+w 189 ff10 08
+w 189 ff11 80
+w 189 ff12 c3
+w 189 ff13 0a
+w 189 ff14 86

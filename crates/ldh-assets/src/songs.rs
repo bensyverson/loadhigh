@@ -63,6 +63,7 @@ pub fn songs(
             .song(SongArgs {
                 path: root.join(&file).display().to_string(),
                 descriptor: Song::descriptor_of(&a.name),
+                packed: true,
             })
             .map_err(|e| match e {
                 HarnessError::Gbcli { error, .. } if error.code == ErrorCode::SongUnreadable => {
@@ -84,6 +85,14 @@ pub fn songs(
         out.push(SongArt {
             name: a.name.clone(),
             asm: made.asm,
+            // Asked for as `packed`: a gbcli that answers none is a defect
+            // of the pin, caught here rather than as a silent song.
+            blob: made.blob.ok_or_else(|| {
+                AssetError::Gbcli(HarnessError::Pipe(format!(
+                    "gbcli's `song` answered no packed blob for {}",
+                    a.name
+                )))
+            })?,
         });
     }
     Ok(out)

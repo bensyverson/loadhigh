@@ -52,6 +52,8 @@ serde_json.workspace = true
 ldh-art.workspace = true
 # The browser player's Rust surface, held to `ldh run --shot` (tests/it/web_parity.rs).
 ldh-web.workspace = true
+# The Rust song driver, held to the ROM's in tests/it/music_port.rs.
+ldh-music.workspace = true
 # The fuzzer's tests live in tests/it/fuzz/ (ldh-fuzz has no harness).
 ldh-fuzz.workspace = true
 

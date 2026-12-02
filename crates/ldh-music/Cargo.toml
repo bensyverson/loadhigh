@@ -1,0 +1,16 @@
+[package]
+name = "ldh-music"
+description = "hUGEDriver's per-frame logic in Rust: a packed song in, the sound-register writes the ROM's driver makes out"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# No doc examples (workspace-wide); its tests are in tests/it/.
+# `test = false`: no unit tests here, so no harness to link and scan.
+[lib]
+doctest = false
+test = false
+
+[lints]
+workspace = true

@@ -88,6 +88,8 @@ Searched with `grep -rnE '^\s*song\b|music [a-z]' examples ../stuffieshuffle/gam
 
 Coverage a port gets from those three songs is thin: every played cell in them is `$000` (no effects at all) and none has a subpattern (counts from `gbcli song FILE --asm`, then `grep -hoE '^ dn [^,]+,[0-9]+,\$[0-9A-F]{3}'`: 512, 768 and 320 cells, all `$000`). They test notes, instruments, envelopes, speed and the order loop, but not the 15 effects, subpatterns, or `Bxx`/`Dxx`. The fixtures that do:
 
+> **Correction (2026-12-01, leaf `T1IPp5`):** the fetched corpus holds 15 `.uge` files, not 16 (`ls $GBCLI/tests/corpus/fetched/hugetracker-samples/*.uge | wc -l`; gbcli's own `music_equiv.rs` lists 15). The 16 here and in the leaf text was wrong (cause not found).
+
 - `$GBCLI/tests/corpus/fetched/hugetracker-samples/*.uge`: 16 real songs; their RGBDS exports in `.../hugetracker-exports/*.asm`. Effect histogram over the 16 exports (`cat *.asm | grep -hoE '^\s*dn ...' | sed ... | sort | uniq -c`): 0:20,256 (including the empty effect), 1:77, 2:1,062, 3:507, 4:1,965, 5:65, 7:19, 8:320, 9:367, A:384, B:22, C:5,002, D:9, E:772, F:1,077, and no `6`.
 - `$GBCLI/crates/build/tests/data/every_effect_but_6xx.song` (CC0), the effect-complete song; gbcli's own register comparison already runs the whole of it.
 

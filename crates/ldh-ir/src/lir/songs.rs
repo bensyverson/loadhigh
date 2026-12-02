@@ -56,11 +56,17 @@ impl Song {
 }
 
 /// A song as the host converted it: the declaration's name and the RGBDS
-/// source gbcli's `song` op answered under [`Song::descriptor_of`].
+/// source gbcli's `song` op answered under [`Song::descriptor_of`], and
+/// its packed blob.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SongArt {
     pub name: String,
     pub asm: String,
+    /// gbcli's packed blob of the same song: the bytes the driver reads,
+    /// every pointer an offset from the first, for the Rust driver
+    /// (ldh-music). The ROM build does not use it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub blob: Vec<u8>,
 }
 
 /// One more source file of a build, beside the program's own assembly:

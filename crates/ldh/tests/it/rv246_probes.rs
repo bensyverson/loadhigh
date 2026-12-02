@@ -99,6 +99,7 @@ start A
         .map(|n| SongArt {
             name: (*n).to_owned(),
             asm: String::new(),
+            blob: Vec::new(),
         })
         .collect();
     let sources = ldh_gb::hugedriver::sources(&lir, &art).unwrap();

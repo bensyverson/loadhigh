@@ -118,6 +118,24 @@ fn each_song_is_found_by_convention_or_from_and_converted_in_declaration_order()
     assert_eq!(ldh_ir::lir::Song::descriptor_of("tune"), "song_tune");
 }
 
+/// Leaf T1IPp5: beside each song's source, the packed blob the Rust driver
+/// (ldh-music) reads, for a player with no assembler: the song's speed first,
+/// then offsets into the blob, and a song with no routine code.
+#[test]
+fn each_song_carries_the_packed_blob_beside_its_source() {
+    let Some(bin) = gbcli() else {
+        eprintln!("skipped: no gbcli");
+        return;
+    };
+    let d = game("blob", &[("assets/song/tune.song", TUNE)]);
+    let songs = songs_of(&bin, &d, &src("song tune\n")).unwrap();
+    let blob = &songs[0].blob;
+    assert_eq!(blob[0], 6, "tune.song's ticks_per_row is the first byte");
+    let song = ldh_music::Song::from_blob(blob).expect("a blob the driver reads");
+    assert_eq!(song.ticks_per_row(), 6);
+    assert_eq!(song.len(), blob.len());
+}
+
 /// D-SONG-SYMBOL's set (ldh-ir `Song::symbols_of`) is every symbol the
 /// source gbcli writes exports: its `::` labels and its `EXPORT`s.
 #[test]

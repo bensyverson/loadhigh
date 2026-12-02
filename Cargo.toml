@@ -21,6 +21,7 @@ members = [
     "crates/ldh-assets",
     "crates/ldh-art",
     "crates/ldh-apu",
+    "crates/ldh-music",
     "crates/ldh-plan",
     "crates/ldh-gbcli",
     "crates/ldh-oracle",
@@ -57,6 +58,7 @@ ldh-help = { path = "crates/ldh-help" }
 ldh-assets = { path = "crates/ldh-assets" }
 ldh-art = { path = "crates/ldh-art" }
 ldh-apu = { path = "crates/ldh-apu" }
+ldh-music = { path = "crates/ldh-music" }
 ldh-plan = { path = "crates/ldh-plan" }
 ldh-gbcli = { path = "crates/ldh-gbcli" }
 ldh-oracle = { path = "crates/ldh-oracle" }
@@ -70,13 +72,13 @@ serde_json = "1.0.154"
 # Pinned by rev (rulings ▸ Fortieth round 1), over HTTPS so a build needs no
 # SSH key; bump it deliberately, with the protocol pin in
 # crates/ldh-check/tests/it/protocol_pin.rs.
-gbcli-protocol = { git = "https://github.com/bensyverson/gbcli.git", rev = "f9f536229b7994aab47142abfe7c93301a2dae9d" }
+gbcli-protocol = { git = "https://github.com/bensyverson/gbcli.git", rev = "8429efb9ba23bd33a3144f45eaa42e53eaacd5a1" }
 # Pixel text's parser, std only so it builds for wasm32; the same rev as the
 # protocol pin (leaf 808MKM; Ben approved the dependency, 2026-12-01).
-gbcli-pixeltext = { git = "https://github.com/bensyverson/gbcli.git", rev = "f9f536229b7994aab47142abfe7c93301a2dae9d" }
+gbcli-pixeltext = { git = "https://github.com/bensyverson/gbcli.git", rev = "8429efb9ba23bd33a3144f45eaa42e53eaacd5a1" }
 # The `.yaff` font reader, wasm-clean since gbcli's image split; the same rev
 # (leaf PpYKf3; Ben approved the dependency, 2026-12-01).
-gbcli-font = { git = "https://github.com/bensyverson/gbcli.git", rev = "f9f536229b7994aab47142abfe7c93301a2dae9d" }
+gbcli-font = { git = "https://github.com/bensyverson/gbcli.git", rev = "8429efb9ba23bd33a3144f45eaa42e53eaacd5a1" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

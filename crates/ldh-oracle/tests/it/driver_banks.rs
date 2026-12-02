@@ -114,6 +114,7 @@ fn art(name: &str) -> SongArt {
             Song::data_section_of(name),
             Song::descriptor_of(name)
         ),
+        blob: Vec::new(),
     }
 }
 

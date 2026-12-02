@@ -20,7 +20,7 @@ const TUNE: &str = include_str!("song/tune.song");
 const DUET: &str = include_str!("song/duet.song");
 
 /// A game folder of its own under `music_rom/NAME`, holding `files`.
-fn game(name: &str, files: &[(&str, &str)]) -> PathBuf {
+pub(crate) fn game(name: &str, files: &[(&str, &str)]) -> PathBuf {
     let d = Path::new(env!("CARGO_TARGET_TMPDIR"))
         .join("music_rom")
         .join(name);
@@ -36,13 +36,13 @@ fn game(name: &str, files: &[(&str, &str)]) -> PathBuf {
 
 /// A ROM built from `g.ldh` in `dir` as `ldh build` builds it, its
 /// assembly first rewritten by `mutate`; its layout and `.sym`.
-struct Rom {
-    rom: PathBuf,
-    layout: Layout,
-    sym: String,
+pub(crate) struct Rom {
+    pub(crate) rom: PathBuf,
+    pub(crate) layout: Layout,
+    pub(crate) sym: String,
 }
 
-fn build(bin: &Path, dir: &Path, mutate: impl Fn(String) -> String) -> Rom {
+pub(crate) fn build(bin: &Path, dir: &Path, mutate: impl Fn(String) -> String) -> Rom {
     let path = dir.join("g.ldh").display().to_string();
     let g = ldh::game::load(&path, None).unwrap();
     let checked = ldh::game::check(&path, &g).unwrap();
@@ -60,7 +60,7 @@ fn build(bin: &Path, dir: &Path, mutate: impl Fn(String) -> String) -> Rom {
     }
 }
 
-fn input(ticks: u32) -> Input {
+pub(crate) fn input(ticks: u32) -> Input {
     Input {
         ticks,
         keys: Vec::new(),
@@ -80,7 +80,13 @@ fn interpreted(dir: &Path, layout: &Layout, ticks: u32) -> Vec<TraceRecord> {
 }
 
 /// The ROM's records through `layout`, in session `session`.
-fn ran(bin: &Path, rom: &Rom, layout: &Layout, session: &str, ticks: u32) -> Vec<TraceRecord> {
+pub(crate) fn ran(
+    bin: &Path,
+    rom: &Rom,
+    layout: &Layout,
+    session: &str,
+    ticks: u32,
+) -> Vec<TraceRecord> {
     let plan = Plan::new(layout, &Symbols::parse(&rom.sym)).unwrap();
     let work = rom.rom.parent().unwrap();
     let mut serve = Serve::start(bin, work, Some((session, &rom.rom))).unwrap();
@@ -89,7 +95,7 @@ fn ran(bin: &Path, rom: &Rom, layout: &Layout, session: &str, ticks: u32) -> Vec
 
 /// The layout with its `$sound` writer the code from symbol `from` to
 /// `to`, so a record's `sound` is that code's register writes.
-fn writer(layout: &Layout, from: Address, to: Address) -> Layout {
+pub(crate) fn writer(layout: &Layout, from: Address, to: Address) -> Layout {
     let mut items: Vec<LayoutItem> = layout
         .items
         .iter()
@@ -101,7 +107,7 @@ fn writer(layout: &Layout, from: Address, to: Address) -> Layout {
 }
 
 /// The bounds of the ROM's section whose name ends `name`, from its `.map`.
-fn section(rom: &Rom, name: &str) -> (u16, u16) {
+pub(crate) fn section(rom: &Rom, name: &str) -> (u16, u16) {
     let map = std::fs::read_to_string(rom.rom.with_extension("map")).unwrap();
     let line = map
         .lines()
@@ -116,7 +122,12 @@ fn section(rom: &Rom, name: &str) -> (u16, u16) {
 
 /// Each record's register writes by the music: the driver's ("Sound
 /// Driver") and the runtime's silence (music.rs ▸ MusicSilence).
-fn driver_writes(bin: &Path, rom: &Rom, session: &str, ticks: u32) -> Vec<Vec<(u16, u8)>> {
+pub(crate) fn driver_writes(
+    bin: &Path,
+    rom: &Rom,
+    session: &str,
+    ticks: u32,
+) -> Vec<Vec<(u16, u8)>> {
     let (from, to) = section(rom, "Sound Driver");
     let layout = writer(&rom.layout, Address::absolute(from), Address::absolute(to));
     ran(bin, rom, &layout, session, ticks)

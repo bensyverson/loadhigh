@@ -279,6 +279,7 @@ fn a_song_programs_sources_are_the_driver_and_each_song_in_declaration_order() {
     let art = |name: &str| ldh_ir::lir::SongArt {
         name: name.into(),
         asm: format!("; {name}\n"),
+        blob: Vec::new(),
     };
     let sources = ldh_gb::hugedriver::sources(&lir, &[art("theme"), art("tune")]).unwrap();
     let paths: Vec<&str> = sources.iter().map(|s| s.path.as_str()).collect();
@@ -342,6 +343,7 @@ fn empty_art(name: &str) -> ldh_ir::lir::SongArt {
     ldh_ir::lir::SongArt {
         name: name.into(),
         asm: format!("; {name}\n"),
+        blob: Vec::new(),
     }
 }
 
