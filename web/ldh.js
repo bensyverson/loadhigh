@@ -105,6 +105,23 @@ export class Game {
     return this.rt.bytes().slice(ptr, ptr + len);
   }
 
+  /**
+   * The sound the last update rendered, as interleaved 16-bit left/right
+   * samples (a copy): every tick that update ran, empty when none was due.
+   */
+  pcm() {
+    const x = this.rt.x;
+    const len = x.ldh_game_pcm_len(this.h);
+    if (len === 0) return new Int16Array(0);
+    const ptr = x.ldh_game_pcm_ptr(this.h);
+    return new Int16Array(x.memory.buffer.slice(ptr, ptr + len * 2));
+  }
+
+  /** Renders sound at the device's rate from now on; false when refused. */
+  setSoundRate(hz) {
+    return this.rt.x.ldh_game_set_sound_rate(this.h, hz) === 1;
+  }
+
   free() {
     this.rt.x.ldh_game_free(this.h);
   }

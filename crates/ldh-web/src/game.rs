@@ -106,6 +106,21 @@ impl Game {
         &self.frame
     }
 
+    /// The sound the last update rendered: interleaved left and right
+    /// 16-bit samples at the rate in force, one video frame's worth for
+    /// each tick that update ran (a late page's catch-up included), empty
+    /// when no tick was due or the game is not running.
+    pub fn pcm(&self) -> &[i16] {
+        self.live.as_ref().map_or(&[], Live::pcm)
+    }
+
+    /// Renders sound at the page's device rate from now on, whenever it
+    /// learns it. False for a game that is not running or a rate outside
+    /// `ldh_player::MIN_SAMPLE_RATE..=MAX_SAMPLE_RATE`.
+    pub fn set_sound_rate(&mut self, hz: u32) -> bool {
+        self.live.as_mut().is_some_and(|l| l.set_sound_rate(hz))
+    }
+
     /// The ticks run so far.
     pub fn ticks(&self) -> u32 {
         self.live.as_ref().map_or(0, Live::ticks)

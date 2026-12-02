@@ -322,6 +322,13 @@ impl<'a> Interp<'a> {
         trace::poke(&self.model, &mut self.world, p)
     }
 
+    /// The APU register writes the last tick published, as `(address,
+    /// value)` pairs in order: the record's `sound`, without building a
+    /// record. Empty before the first tick and on a tick that wrote none.
+    pub fn sound_writes(&self) -> &[(u16, u8)] {
+        &self.world.sound
+    }
+
     /// The ticks run so far: the next tick's number.
     pub fn ticks(&self) -> u32 {
         self.world.ticks

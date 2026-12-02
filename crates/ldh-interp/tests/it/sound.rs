@@ -271,6 +271,26 @@ start Room
     assert_eq!(w[4], None);
 }
 
+/// A player wants only the last tick's writes, not a whole record per tick:
+/// `Interp::sound_writes` is the record's `sound` field, empty where the
+/// record has none.
+#[test]
+fn the_last_ticks_writes_are_readable_without_building_a_record() {
+    let src = format!("{GAME}{EACH_VOICE}");
+    let files = parse_clean("t.ldh", &src);
+    let checked = crate::support::check(&files);
+    let mut interp = ldh_interp::Interp::new(&checked).unwrap();
+    assert!(interp.sound_writes().is_empty(), "before any tick");
+    let mut seen = 0;
+    for _ in 0..8 {
+        interp.tick(&[]).unwrap();
+        let expected = interp.record().sound.unwrap_or_default();
+        assert_eq!(interp.sound_writes(), expected.as_slice());
+        seen += usize::from(!expected.is_empty());
+    }
+    assert!(seen >= 3, "the program writes on at least three ticks");
+}
+
 #[test]
 fn a_mix_change_writes_the_master_volume_and_the_pan() {
     let w = writes(

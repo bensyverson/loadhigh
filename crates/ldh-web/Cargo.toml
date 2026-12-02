@@ -29,6 +29,11 @@ ldh-art.workspace = true
 ldh-assets.workspace = true
 ldh-player.workspace = true
 
+# The tests feed ldh-apu by hand from the interpreter's trace.
+[dev-dependencies]
+ldh-apu.workspace = true
+ldh-syntax.workspace = true
+
 # This crate's own table, not `workspace = true`: the C-ABI exports must be
 # `unsafe` (raw pointers across the wasm boundary), and the workspace forbids
 # `unsafe_code`, which no inner `allow` can override. So every workspace lint

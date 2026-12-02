@@ -12,6 +12,7 @@ doctest = false
 test = false
 
 [dependencies]
+ldh-apu.workspace = true
 ldh-interp.workspace = true
 ldh-ir.workspace = true
 

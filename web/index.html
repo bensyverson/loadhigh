@@ -86,6 +86,11 @@
     <p id="status" class="muted" role="status">No game loaded.</p>
   </div>
 
+  <p>
+    <button id="sound" type="button">Enable sound</button>
+    <span id="sound-how" class="muted">Browsers only allow sound after a click.</span>
+  </p>
+
   <pre id="diagnostics" hidden></pre>
   <pre id="error" class="err" hidden></pre>
 
@@ -95,8 +100,8 @@
   </div>
 
   <div class="notes">
-    <p><strong>Keys.</strong> <kbd>Arrows</kbd> D-pad, <kbd>X</kbd> A, <kbd>Z</kbd> B, <kbd>Enter</kbd> Start, <kbd>Backspace</kbd> Select. Click the screen first so it gets the keys.</p>
-    <p><strong>What this shows.</strong> The game's logic and drawing, as the interpreter runs them. It does not show hardware timing: lag frames and cycle budgets come from <code>ldh build</code> and <code>ldh measure</code>, not from here. Sound is not played yet. Games that use a font are not supported yet.</p>
+    <p><strong>Keys.</strong> <kbd>Arrows</kbd> D-pad, <kbd>X</kbd> A, <kbd>Z</kbd> B, <kbd>Enter</kbd> Start, <kbd>Backspace</kbd> Select, <kbd>M</kbd> mute. Click the screen first so it gets the keys.</p>
+    <p><strong>What this shows.</strong> The game's logic and drawing, as the interpreter runs them. It does not show hardware timing: lag frames and cycle budgets come from <code>ldh build</code> and <code>ldh measure</code>, not from here. Sound effects from <code>std.sound</code> play once you press <strong>Enable sound</strong>; <kbd>M</kbd> mutes. Music (songs) is not played yet. Games that use a font are not supported yet.</p>
   </div>
 </main>
 <script type="module" src="app.js"></script>

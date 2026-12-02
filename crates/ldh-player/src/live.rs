@@ -32,6 +32,26 @@ impl<'a> Live<'a> {
         }
     }
 
+    /// The same loop rendering each tick's sound at `sample_rate`; call it
+    /// before the first update.
+    pub fn with_audio(mut self, sample_rate: u32) -> Self {
+        self.player = self.player.with_audio(sample_rate);
+        self
+    }
+
+    /// The samples the last update rendered, interleaved left and right at
+    /// the audio rate: every tick that update ran, none when no tick was
+    /// due. Empty without audio.
+    pub fn pcm(&self) -> &[i16] {
+        self.player.pcm()
+    }
+
+    /// Renders at `sample_rate` from now on, in the state a run at that
+    /// rate would be in; false with no audio or a rate out of range.
+    pub fn set_sound_rate(&mut self, sample_rate: u32) -> bool {
+        self.player.set_sample_rate(sample_rate)
+    }
+
     /// A key goes down or comes up.
     pub fn key(&mut self, key: Key, down: bool) {
         let button = key.button();
@@ -53,6 +73,7 @@ impl<'a> Live<'a> {
     pub fn update(&mut self, elapsed: Duration) -> Result<Option<Framebuffer>, RunError> {
         let due = self.pacer.advance(elapsed);
         if due == 0 {
+            self.player.clear_pcm();
             return Ok(None);
         }
         self.player.step(due, &self.pad.held()).map(Some)

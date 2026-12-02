@@ -2,7 +2,7 @@
 
 The browser player: pick a LoadHigh game folder and play it in a tab, on the interpreter. No server, no RGBDS, no emulator, nothing uploaded.
 
-It shows the game's logic and drawing. It does not show hardware timing (lag frames and cycle budgets come from `ldh build`, `ldh measure` and gbcli), sound is not played yet, and a game with a font is not supported yet (the pure art converter refuses it by name).
+It shows the game's logic and drawing. It does not show hardware timing (lag frames and cycle budgets come from `ldh build`, `ldh measure` and gbcli), music (songs) is not played yet (sound effects from `std.sound` are, after you press Enable sound), and a game with a font is not supported yet (the pure art converter refuses it by name).
 
 ## Build and serve
 
@@ -14,13 +14,14 @@ python3 -m http.server 8000 --directory web
 
 Open <http://localhost:8000/>, choose a game folder (for example `examples/pong`) or drop it on the page, click the screen, and play. A game that does not check lists its diagnostics and does not start.
 
-Keys, the same as `ldh play`: arrows are the D-pad, `X` is A, `Z` is B, `Enter` is Start, `Backspace` is Select.
+Keys, the same as `ldh play`: arrows are the D-pad, `X` is A, `Z` is B, `Enter` is Start, `Backspace` is Select. Press the Enable sound button once (browsers allow sound only after a click) to hear `std.sound` effects; `M` mutes.
 
 ## How it is wired
 
 | File | What it is |
 |---|---|
 | `index.html`, `app.js` | The page: folder input and drop, the `requestAnimationFrame` loop, the keyboard, an integer-scaled `image-rendering: pixelated` canvas. |
+| `audio.js`, `audio-worklet.js`, `ring.js` | Sound out: a user-gesture `AudioContext`, an `AudioWorklet` (or a `ScriptProcessorNode` if the worklet will not load) pulling from `ring.js`, a small jitter buffer that primes before playing and fades instead of clicking when a frame is late. The samples themselves are Rust's (`ldh-player`'s `Audio` over `ldh-apu`); see [the web audio note](../project/2026-12-01-web-audio.md). |
 | `ldh.js` | A plain ES module over the wasm's C-ABI exports; copies bytes in and out of wasm memory and decides nothing. Also used by the Node test. |
 | `ldh_web.wasm` | Built by `scripts/build-web.sh` from `crates/ldh-web`; not committed. |
 
@@ -31,6 +32,9 @@ Keys, the same as `ldh play`: arrows are the D-pad, `X` is A, `Z` is B, `Enter` 
 - `cargo test -p ldh-web` drives the library and the exports natively.
 - `cargo test -p ldh --test it web_parity` compares the in-memory player's frame after scripted keys with `ldh run --shot` for Pong (PNG art) and haiku-platformer (pixel text); needs gbcli (`LDH_GBCLI`).
 - `cargo test -p ldh-web --test it -- --ignored prerelease_wasm` builds the release wasm and runs it under Node, comparing its frame byte for byte with native, and records ms per tick (`--nocapture`). Skips if `node` is not on PATH.
+
+- `cargo test -p ldh-web --test it -- --ignored prerelease_wasm_pcm prerelease_ring` runs the sound under Node: the wasm's PCM equals native's byte for byte, and `ring.js` holds a late frame without a step.
+- The speaker half (the worklet, the fallback, the mute) has never run in this repo's tests: no browser was reachable. A person checks it by pressing Enable sound, loading a `std.sound` game (for example `fixtures/apu/` has one-file programs to copy into a folder) and pressing its key.
 
 ## Traps
 

@@ -165,6 +165,35 @@ pub unsafe extern "C" fn ldh_game_frame_len(game: *const Game) -> usize {
     unsafe { &*game }.frame().len()
 }
 
+/// The last update's sound (interleaved left and right `i16`): its address.
+///
+/// # Safety
+/// `game` is a live handle; the samples last until the next update.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ldh_game_pcm_ptr(game: *const Game) -> *const i16 {
+    unsafe { &*game }.pcm().as_ptr()
+}
+
+/// The sound's length in `i16` values (twice the sample frames); 0 when no
+/// tick ran in the last update.
+///
+/// # Safety
+/// `game` is a live handle.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ldh_game_pcm_len(game: *const Game) -> usize {
+    unsafe { &*game }.pcm().len()
+}
+
+/// Renders sound at `hz` samples a second from now on: 1 when taken, 0
+/// when refused.
+///
+/// # Safety
+/// `game` is a live handle.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ldh_game_set_sound_rate(game: *mut Game, hz: u32) -> u32 {
+    u32::from(unsafe { &mut *game }.set_sound_rate(hz))
+}
+
 /// The ticks run so far.
 ///
 /// # Safety

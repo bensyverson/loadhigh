@@ -12,7 +12,7 @@ use ldh_check::{CheckOptions, Checked, SourceFile, parse_game, source_files};
 use ldh_diag::{Diagnostic, Severity};
 use ldh_interp::{Art, Interp, Placement, RunOptions, STEPS_PER_TICK};
 use ldh_ir::ast::Program;
-use ldh_player::{Live, Player};
+use ldh_player::{DEFAULT_SAMPLE_RATE, Live, Player};
 
 use crate::files::Files;
 
@@ -196,7 +196,9 @@ pub fn start(files: &mut Files) -> Result<Started, Refusal> {
     })?;
     interp.set_placement(placement);
     Ok(Started {
-        live: Live::new(Player::new(interp, art)),
+        // Sound is on from the first tick, at the default rate, so that a
+        // page that learns its device's rate later can still replay to it.
+        live: Live::new(Player::new(interp, art)).with_audio(DEFAULT_SAMPLE_RATE),
         diagnostics,
     })
 }

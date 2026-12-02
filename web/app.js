@@ -2,6 +2,7 @@
 // the loop with requestAnimationFrame and draws the RGBA frame to a canvas.
 // Rules (key map, pacing, pixels) are Rust's; this file wires the browser.
 import { KEYS, SCREEN_HEIGHT, SCREEN_WIDTH, load } from "./ldh.js";
+import { SoundOut } from "./audio.js";
 
 const $ = (id) => document.getElementById(id);
 const canvas = $("screen");
@@ -25,6 +26,28 @@ let game = null;
 let frameHandle = 0;
 let lastTime = 0;
 let stats = { ms: 0, updates: 0, ticks: 0 };
+let sound = null; // a SoundOut once the person has enabled sound.
+
+function soundLabel() {
+  $("sound").textContent = sound.muted ? "Sound muted (press M)" : "Sound on (press M to mute)";
+}
+
+// A click is the user gesture browsers require before any sound.
+$("sound").addEventListener("click", async () => {
+  if (sound) return;
+  const out = new SoundOut();
+  try {
+    await out.enable();
+  } catch (e) {
+    show("error", `Sound did not start: ${e}`);
+    return;
+  }
+  sound = out;
+  if (game) game.setSoundRate(sound.rate);
+  soundLabel();
+  $("sound-how").textContent = `Playing through ${sound.how} at ${sound.rate} Hz.`;
+  canvas.focus();
+});
 
 async function compiled() {
   if (!wasm) {
@@ -64,6 +87,7 @@ async function start(files, label) {
     return;
   }
   show("diagnostics", game.diagnostics);
+  if (sound && game.running) game.setSoundRate(sound.rate);
   if (!game.running) {
     $("status").textContent = `${label} did not start.`;
     show("error", game.error);
@@ -87,6 +111,10 @@ function loop(now) {
   stats.ticks += game.ticks - before;
   stats.updates += 1;
   lastTime = now;
+  if (sound) {
+    const pcm = game.pcm();
+    if (pcm.length > 0) sound.push(pcm);
+  }
   if (ready) {
     image.data.set(game.frame());
     ctx.putImageData(image, 0, 0);
@@ -115,6 +143,13 @@ window.addEventListener("resize", fit);
 
 for (const type of ["keydown", "keyup"]) {
   window.addEventListener(type, (event) => {
+    if (event.code === "KeyM" && sound) {
+      if (type === "keydown" && !event.repeat) {
+        sound.toggleMute();
+        soundLabel();
+      }
+      return;
+    }
     const name = KEY_FOR[event.code];
     if (!game || name === undefined) return;
     event.preventDefault();

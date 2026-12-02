@@ -16,6 +16,7 @@
     clippy::disallowed_types
 )]
 
+mod audio;
 mod keys;
 mod live;
 mod pacing;
@@ -23,6 +24,7 @@ mod pad;
 mod pixels;
 mod player;
 
+pub use audio::{Audio, DEFAULT_SAMPLE_RATE, MAX_SAMPLE_RATE, MIN_SAMPLE_RATE};
 pub use keys::{KEY_MAP, Key};
 pub use live::Live;
 pub use pacing::{CYCLES_PER_FRAME, CYCLES_PER_SECOND, MAX_CATCH_UP, Pacer};

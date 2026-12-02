@@ -1,3 +1,4 @@
+mod audio;
 mod keys;
 mod live;
 mod pacing;

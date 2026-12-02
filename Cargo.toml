@@ -56,6 +56,7 @@ ldh-fmt = { path = "crates/ldh-fmt" }
 ldh-help = { path = "crates/ldh-help" }
 ldh-assets = { path = "crates/ldh-assets" }
 ldh-art = { path = "crates/ldh-art" }
+ldh-apu = { path = "crates/ldh-apu" }
 ldh-plan = { path = "crates/ldh-plan" }
 ldh-gbcli = { path = "crates/ldh-gbcli" }
 ldh-oracle = { path = "crates/ldh-oracle" }

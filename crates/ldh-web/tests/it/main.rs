@@ -1,3 +1,4 @@
+mod audio;
 mod exports;
 mod files;
 mod game;

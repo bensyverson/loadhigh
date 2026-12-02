@@ -18,6 +18,9 @@ use crate::support::{example, read_folder};
 
 const FRAME_MS: f64 = 16.742_708;
 
+/// A std.sound program (the APU's own pulse fixture) as a one-file game.
+const PULSE: &str = include_str!("../../../../fixtures/apu/pulse.ldh");
+
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
@@ -130,6 +133,91 @@ fn prerelease_wasm_pixel_text_game_frame_equals_native() {
             (6, Key::Enter, false),
             (20, Key::Right, true),
         ],
+    );
+}
+
+/// The wasm's PCM for the APU fixture program `pulse`, after `ticks` ticks
+/// at `rate`, as the bytes Node wrote (little-endian 16-bit, every update's
+/// samples in order).
+fn pcm_in_wasm(ticks: u32, rate: u32) -> Vec<u8> {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("wasm-node-pulse");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("pulse.ldh"), PULSE).unwrap();
+    let rgba = dir.join("last.rgba");
+    let pcm = dir.join("pcm.i16");
+    let o = Command::new("node")
+        .arg(root().join("crates/ldh-web/tests/node/run.mjs"))
+        .arg(wasm())
+        .arg(&dir)
+        .arg(ticks.to_string())
+        .arg("[]")
+        .arg(&rgba)
+        .arg(&pcm)
+        .arg(rate.to_string())
+        .output()
+        .unwrap();
+    assert!(
+        o.status.success(),
+        "node failed: {}{}",
+        String::from_utf8_lossy(&o.stderr),
+        String::from_utf8_lossy(&o.stdout)
+    );
+    std::fs::read(&pcm).unwrap()
+}
+
+/// The same program's PCM on the native build, in the same byte layout.
+fn pcm_native(ticks: u32, rate: u32) -> Vec<u8> {
+    let mut files = ldh_web::Files::new();
+    files.add("pulse.ldh", PULSE.as_bytes().to_vec());
+    let mut game = Game::open(&files);
+    assert!(game.running(), "{}{}", game.diagnostics(), game.error());
+    assert!(game.set_sound_rate(rate));
+    let mut bytes = Vec::new();
+    for _ in 0..ticks {
+        assert!(game.update_ms(FRAME_MS));
+        bytes.extend(game.pcm().iter().flat_map(|s| s.to_le_bytes()));
+    }
+    bytes
+}
+
+/// The page's sound is the native sound, byte for byte: the same
+/// register writes through the same APU model, run as wasm.
+#[test]
+#[ignore = "pre-release: builds the release wasm and runs Node"]
+fn prerelease_wasm_pcm_equals_native() {
+    if !node() {
+        eprintln!("skipped: no node on PATH");
+        return;
+    }
+    // 90 ticks reach the program's strikes, a sweep, a stop and a master change.
+    let (ticks, rate) = (90, 44_100);
+    let wasm_pcm = pcm_in_wasm(ticks, rate);
+    let native_pcm = pcm_native(ticks, rate);
+    assert!(!wasm_pcm.is_empty());
+    assert!(
+        wasm_pcm.chunks(2).any(|s| s != [0, 0]),
+        "the sound effects are audible, not silence"
+    );
+    assert!(wasm_pcm == native_pcm, "wasm PCM != native PCM");
+}
+
+/// The page's jitter buffer (web/ring.js) under Node; needs no wasm.
+#[test]
+#[ignore = "pre-release: runs Node"]
+fn prerelease_ring_buffer_holds_a_late_frame_without_a_click() {
+    if !node() {
+        eprintln!("skipped: no node on PATH");
+        return;
+    }
+    let o = Command::new("node")
+        .arg(root().join("crates/ldh-web/tests/node/ring.mjs"))
+        .output()
+        .unwrap();
+    assert!(
+        o.status.success(),
+        "{}{}",
+        String::from_utf8_lossy(&o.stderr),
+        String::from_utf8_lossy(&o.stdout)
     );
 }
 
