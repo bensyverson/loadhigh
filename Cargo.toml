@@ -25,6 +25,7 @@ members = [
     "crates/ldh-oracle",
     "crates/ldh-fuzz",
     "crates/ldh-player",
+    "crates/ldh-web",
     "crates/ldh",
 ]
 
@@ -59,6 +60,7 @@ ldh-gbcli = { path = "crates/ldh-gbcli" }
 ldh-oracle = { path = "crates/ldh-oracle" }
 ldh-fuzz = { path = "crates/ldh-fuzz" }
 ldh-player = { path = "crates/ldh-player" }
+ldh-web = { path = "crates/ldh-web" }
 # The native player's window (Ben, 2026-12-01; project/2026-12-01-interpreter-player-plan.md).
 minifb = "0.29.0"
 serde = { version = "1.0.229", features = ["derive"] }

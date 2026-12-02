@@ -15,6 +15,10 @@ Analysis and prototype tooling, in Python and shell. It is not the toolchain, wh
 
 - `release [X.Y.Z] [--dry-run]`: publishes `ldh` to Homebrew with the tap's script (`../homebrew-tap`, `--help` for the steps), configured by `release.conf`; each release attaches the example ROMs.
 
+## Browser player
+
+- `build-web.sh`: builds `crates/ldh-web` for `wasm32-unknown-unknown` in release (size-leaning, LTO, abort on panic, set for this build only) and copies it to `web/ldh_web.wasm`; `LDH_WEB_OPT_LEVEL=3` trades size for speed. [web/README.md](../web/README.md) has the rest.
+
 ## Example games
 
 - `build_examples.py [--out DIR]`: every game under `examples/` (a folder holding `.ldh`) as `<folder>.gb` in one folder, `target/roms/` by default, with an `ldh` built from this checkout (`cargo build --release`) and the gbcli `ldh build` finds. The folder gets ROMs alone. A game that does not build is reported with its error, the rest still build, and the exit is 1. It is the command meant for a release's ROM assets ([project/backlog.md](../project/backlog.md) ▸ Ship `ldh` through Homebrew). ROMs are not committed.

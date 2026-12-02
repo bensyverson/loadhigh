@@ -21,3 +21,6 @@ spikes/**/build/
 project/mockups/*-png/
 
 .timetattle-project.json
+
+# The browser player's build output (scripts/build-web.sh)
+/web/ldh_web.wasm

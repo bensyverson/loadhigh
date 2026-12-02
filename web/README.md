@@ -1,0 +1,38 @@
+# web/
+
+The browser player: pick a LoadHigh game folder and play it in a tab, on the interpreter. No server, no RGBDS, no emulator, nothing uploaded.
+
+It shows the game's logic and drawing. It does not show hardware timing (lag frames and cycle budgets come from `ldh build`, `ldh measure` and gbcli), sound is not played yet, and a game with a font is not supported yet (the pure art converter refuses it by name).
+
+## Build and serve
+
+```
+rustup target add wasm32-unknown-unknown
+scripts/build-web.sh
+python3 -m http.server 8000 --directory web
+```
+
+Open <http://localhost:8000/>, choose a game folder (for example `examples/pong`) or drop it on the page, click the screen, and play. A game that does not check lists its diagnostics and does not start.
+
+Keys, the same as `ldh play`: arrows are the D-pad, `X` is A, `Z` is B, `Enter` is Start, `Backspace` is Select.
+
+## How it is wired
+
+| File | What it is |
+|---|---|
+| `index.html`, `app.js` | The page: folder input and drop, the `requestAnimationFrame` loop, the keyboard, an integer-scaled `image-rendering: pixelated` canvas. |
+| `ldh.js` | A plain ES module over the wasm's C-ABI exports; copies bytes in and out of wasm memory and decides nothing. Also used by the Node test. |
+| `ldh_web.wasm` | Built by `scripts/build-web.sh` from `crates/ldh-web`; not committed. |
+
+`crates/ldh-web` is `ldh-player`'s `Live` loop behind a hand-written `extern "C"` surface (no `wasm-bindgen`, no dependency added): files in as a path-to-bytes map, check diagnostics out as text, key down and up, `update(ms)` returning whether a new frame is ready, the frame as 160 by 144 RGBA. Its art comes from `ldh-plan` and `ldh-art`, so no gbcli. The key map, the opposing-direction rule and the DMG-rate pacing are `ldh-player`'s, shared with `ldh play`.
+
+## Held by tests
+
+- `cargo test -p ldh-web` drives the library and the exports natively.
+- `cargo test -p ldh --test it web_parity` compares the in-memory player's frame after scripted keys with `ldh run --shot` for Pong (PNG art) and haiku-platformer (pixel text); needs gbcli (`LDH_GBCLI`).
+- `cargo test -p ldh-web --test it -- --ignored prerelease_wasm` builds the release wasm and runs it under Node, comparing its frame byte for byte with native, and records ms per tick (`--nocapture`). Skips if `node` is not on PATH.
+
+## Traps
+
+- **A game reloaded in one tab keeps the old one's memory** → the interpreter borrows its checked program, so the binding leaks it per load; `app.js` makes a fresh wasm instance per game, which frees the heap. Do the same in any new host. (confirmed 2026-12-01)
+- **`std::time::Instant` panics at run time on wasm32-unknown-unknown** → pass elapsed time in from the page; use no `Instant` or `SystemTime` in the wasm path. (confirmed 2026-12-01)

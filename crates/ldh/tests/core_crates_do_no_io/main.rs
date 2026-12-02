@@ -52,7 +52,12 @@ use deps::{host_dependencies, metadata, normal_dependencies};
 use scan::{forbidden_uses, lint_forbids_missing};
 
 /// The crates allowed to touch files, gbcli and the clock.
-const HOST_CRATES: [&str; 4] = ["ldh", "ldh-assets", "ldh-gbcli", "ldh-oracle"];
+///
+/// `ldh-web` is the browser host's binding: it does no I/O itself and its
+/// lib.rs forbids the I/O lints, but it links `ldh-assets` for `parts` (the
+/// composition of a parted sprite's sheets), which a core crate may not do.
+/// Moving `parts` into a pure crate would make it core.
+const HOST_CRATES: [&str; 5] = ["ldh", "ldh-assets", "ldh-gbcli", "ldh-oracle", "ldh-web"];
 
 fn crates_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))

@@ -94,9 +94,12 @@ pub(crate) fn fill_stored_says(
                 for (pi, page) in lines.chunks(rows).enumerate() {
                     let mut ls = Vec::new();
                     for (i, line) in page.iter().enumerate() {
-                        let part = ((site + 1) << 40) | ((d + 1) << 20) | (pi << 10) | i;
+                        let part = ((site as u64 + 1) << 40)
+                            | ((d as u64 + 1) << 20)
+                            | ((pi as u64) << 10)
+                            | i as u64;
                         let outer = std::mem::replace(&mut lits.font, font);
-                        ls.push((cells[i], lits.index(origin, part, line.clone())));
+                        ls.push((cells[i], lits.index_wide(origin, part, line.clone())));
                         lits.font = outer;
                     }
                     laid.push(ls);

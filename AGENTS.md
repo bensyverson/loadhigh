@@ -19,6 +19,7 @@ The toolchain is the Cargo workspace at the repo root, one crate per job under `
 - [project/](project/): dated plans, findings and decisions
 - [scripts/README.md](scripts/README.md): the analysis tooling, script by script
 - [fixtures/README.md](fixtures/README.md): the spikes' outputs and the frozen music app, data the Rust crates are held to: format, provenance, and the command that regenerates what is not static
+- [web/README.md](web/README.md): the browser player, a page and a wasm binding that run a game folder on the interpreter: build, serve, what it shows
 
 Review baseline: 2026-11-09T00:00:00-06:00
 

@@ -322,6 +322,7 @@ dependencies = [
  "ldh-syntax",
  "ldh-tables",
  "ldh-target",
+ "ldh-web",
  "minifb",
  "serde",
  "serde_json",
@@ -560,6 +561,22 @@ dependencies = [
 [[package]]
 name = "ldh-target"
 version = "0.1.1"
+
+[[package]]
+name = "ldh-web"
+version = "0.1.1"
+dependencies = [
+ "gbcli-protocol",
+ "ldh-art",
+ "ldh-assets",
+ "ldh-check",
+ "ldh-diag",
+ "ldh-interp",
+ "ldh-ir",
+ "ldh-lower",
+ "ldh-plan",
+ "ldh-player",
+]
 
 [[package]]
 name = "libc"

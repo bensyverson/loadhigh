@@ -50,6 +50,8 @@ ldh-player.workspace = true
 serde_json.workspace = true
 # The pure converter, held to gbcli in tests/it/art_differential.rs.
 ldh-art.workspace = true
+# The browser player's Rust surface, held to `ldh run --shot` (tests/it/web_parity.rs).
+ldh-web.workspace = true
 # The fuzzer's tests live in tests/it/fuzz/ (ldh-fuzz has no harness).
 ldh-fuzz.workspace = true
 

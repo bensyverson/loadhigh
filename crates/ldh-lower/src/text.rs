@@ -51,7 +51,7 @@ pub(crate) struct Literals {
     /// The font the text being lowered draws in, as a font of
     /// [`Literals::piece_fonts`].
     pub font: usize,
-    at: HashMap<(Origin, usize, usize), usize>,
+    at: HashMap<(Origin, u64, usize), usize>,
     /// The value a dialog's or menu's texts are picked at while one of its
     /// cases is lowered (picked_waits.rs): its index's name and value; and
     /// that case's number from 1, which keeps its literals apart.
@@ -144,6 +144,12 @@ impl Literals {
     }
     /// Literal piece `part` written at `o`, in the current font.
     pub(crate) fn index(&mut self, o: Origin, part: usize, glyphs: Vec<char>) -> usize {
+        self.index_wide(o, part as u64, glyphs)
+    }
+
+    /// [`Literals::index`] for a `part` packed from several counters, which
+    /// does not fit a `usize` where that is 32 bits (the wasm build).
+    pub(crate) fn index_wide(&mut self, o: Origin, part: u64, glyphs: Vec<char>) -> usize {
         if let Some(&i) = self.at.get(&(o, part, self.case)) {
             return i;
         }

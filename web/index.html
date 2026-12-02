@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LoadHigh player</title>
+<style>
+  :root {
+    --bg: #f4f1ea;
+    --fg: #1d1d1b;
+    --muted: #6a675f;
+    --panel: #ffffff;
+    --line: #d8d3c6;
+    --err: #a3261b;
+    --accent: #2d5da8;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #17181a;
+      --fg: #ecebe6;
+      --muted: #9a978d;
+      --panel: #202225;
+      --line: #34373b;
+      --err: #ff8a7d;
+      --accent: #8fb4f0;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 24px 16px 48px;
+    background: var(--bg);
+    color: var(--fg);
+    font: 16px/1.5 system-ui, sans-serif;
+  }
+  main { max-width: 720px; margin: 0 auto; }
+  h1 { font-size: 1.4rem; margin: 0 0 4px; }
+  p { margin: 0 0 12px; }
+  .muted { color: var(--muted); font-size: 0.9rem; }
+  #drop {
+    border: 2px dashed var(--line);
+    border-radius: 8px;
+    padding: 16px;
+    margin: 16px 0;
+    background: var(--panel);
+  }
+  #drop.over { border-color: var(--accent); }
+  #screen-wrap { margin: 16px 0; }
+  canvas {
+    display: block;
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+    background: #fff;
+    border: 1px solid var(--line);
+  }
+  pre {
+    margin: 8px 0;
+    padding: 12px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font-size: 0.85rem;
+  }
+  pre.err { border-color: var(--err); color: var(--err); }
+  [hidden] { display: none !important; }
+  .notes { border-top: 1px solid var(--line); margin-top: 24px; padding-top: 12px; }
+  kbd {
+    font: 0.85em ui-monospace, monospace;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 3px;
+    padding: 0 4px;
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>LoadHigh player</h1>
+  <p class="muted">Plays a LoadHigh game in this tab with the interpreter. Nothing is uploaded; the files stay in your browser.</p>
+
+  <div id="drop">
+    <p><label for="folder"><strong>Choose a game folder</strong></label> (the folder that holds the <code>.ldh</code> files and its <code>assets/</code>), or drop it here.</p>
+    <input id="folder" type="file" webkitdirectory multiple>
+    <p id="status" class="muted" role="status">No game loaded.</p>
+  </div>
+
+  <pre id="diagnostics" hidden></pre>
+  <pre id="error" class="err" hidden></pre>
+
+  <div id="screen-wrap" hidden>
+    <canvas id="screen" width="160" height="144" tabindex="0" aria-label="Game screen"></canvas>
+    <p class="muted" id="stats"></p>
+  </div>
+
+  <div class="notes">
+    <p><strong>Keys.</strong> <kbd>Arrows</kbd> D-pad, <kbd>X</kbd> A, <kbd>Z</kbd> B, <kbd>Enter</kbd> Start, <kbd>Backspace</kbd> Select. Click the screen first so it gets the keys.</p>
+    <p><strong>What this shows.</strong> The game's logic and drawing, as the interpreter runs them. It does not show hardware timing: lag frames and cycle budgets come from <code>ldh build</code> and <code>ldh measure</code>, not from here. Sound is not played yet. Games that use a font are not supported yet.</p>
+  </div>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>
