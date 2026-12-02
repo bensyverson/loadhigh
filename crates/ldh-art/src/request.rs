@@ -48,6 +48,20 @@ pub struct ImageIn {
     pub dmg: Option<Override>,
 }
 
+/// One font: where it came from and its `.yaff` text.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FontIn {
+    /// The declaration's name, which the art's fonts are keyed by.
+    pub name: String,
+    /// The manifest's name for it under `assets/` (`fonts/main.yaff`), whose
+    /// stem sets the font's label.
+    pub font: String,
+    /// The file, as errors name it.
+    pub file: String,
+    /// Its bytes: UTF-8 YAFF text.
+    pub bytes: Vec<u8>,
+}
+
 /// One entry of a palette as its declaration wrote it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PaletteEntry {
@@ -67,11 +81,14 @@ pub struct PaletteIn {
     pub entries: [PaletteEntry; 4],
 }
 
-/// A game's images and palettes to convert together: the shade rule is
-/// chosen once over every color of every image.
+/// A game's images, fonts and palettes to convert together: the shade rule
+/// is chosen once over every color of every image.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Request {
     pub images: Vec<ImageIn>,
+    /// Fonts are read whole (every glyph, as `assets` answers a request
+    /// that names none), apart from the shade rule.
+    pub fonts: Vec<FontIn>,
     pub palettes: Vec<PaletteIn>,
     pub pins: Vec<ShadePin>,
     /// Every sheet's object size: ldh sends 8x16 (R14).
@@ -82,6 +99,7 @@ impl Default for Request {
     fn default() -> Self {
         Request {
             images: Vec::new(),
+            fonts: Vec::new(),
             palettes: Vec::new(),
             pins: Vec::new(),
             objects: ObjectSize::Tall,

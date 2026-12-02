@@ -10,9 +10,8 @@ use ldh_plan::{Plan, RequestError, request};
 
 use crate::convert::AssetError;
 
-/// `plan` converted by ldh-art, its images read from the files the plan
-/// names. A game with a font is refused naming it: ldh-art converts images
-/// and palettes only.
+/// `plan` converted by ldh-art, its images and fonts read from the files
+/// the plan names.
 pub fn convert_pure(plan: &Plan) -> Result<Art, AssetError> {
     let request =
         request(plan, |file| fs::read(file).map_err(|e| e.to_string())).map_err(|e| match e {

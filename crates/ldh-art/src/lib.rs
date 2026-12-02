@@ -27,6 +27,7 @@
 
 mod convert;
 mod error;
+mod fonts;
 pub mod inflate;
 mod pad;
 pub mod png;
@@ -40,4 +41,4 @@ mod tiles;
 pub use convert::convert;
 pub use error::ArtError;
 pub use raster::Raster;
-pub use request::{FramePad, ImageIn, Override, PaletteEntry, PaletteIn, Request};
+pub use request::{FontIn, FramePad, ImageIn, Override, PaletteEntry, PaletteIn, Request};

@@ -14,7 +14,9 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use gbcli_protocol::{AssetManifest, GbcPalette, ManifestImage, NamedPalette, ObjectSize, Rgb555};
+use gbcli_protocol::{
+    AssetManifest, GbcPalette, ManifestFont, ManifestImage, NamedPalette, ObjectSize, Rgb555,
+};
 use ldh_art::ArtError;
 use ldh_assets::{AssetError, Pad, Plan, PlannedImage, PlannedPalette};
 use ldh_interp::Art;
@@ -37,21 +39,16 @@ fn scratch(case: &str) -> PathBuf {
 }
 
 /// `art` without what the interpreter never reads: the preview gbcli
-/// draws and the source path it echoes.
+/// draws and the source path it echoes (a font's too).
 fn normalized(mut art: Art) -> Art {
     for image in art.images.values_mut() {
         image.asset.preview.clear();
         image.asset.source.clear();
     }
+    for font in art.fonts.values_mut() {
+        font.source.clear();
+    }
     art
-}
-
-/// `plan` without its fonts, which the pure path refuses and the sweep
-/// leaves out of both sides.
-fn fontless(mut plan: Plan) -> Plan {
-    plan.fonts.clear();
-    plan.manifest.fonts.clear();
-    plan
 }
 
 /// The plan of the game at `path`: a folder, or one file with its folder
@@ -78,6 +75,14 @@ fn assert_same(case: &str, gbcli_art: Art, pure: Art) {
         let got = &b.images[name];
         assert_eq!(want.asset, got.asset, "{case}: `{name}`'s account");
         assert_eq!(want.data, got.data, "{case}: `{name}`'s tile data");
+    }
+    assert_eq!(
+        a.fonts.keys().collect::<Vec<_>>(),
+        b.fonts.keys().collect::<Vec<_>>(),
+        "{case}: the fonts converted"
+    );
+    for (name, want) in &a.fonts {
+        assert_eq!(want, &b.fonts[name], "{case}: font `{name}`");
     }
     assert_eq!(a.palettes, b.palettes, "{case}: the palette bytes");
     assert_eq!(a.shades, b.shades, "{case}: the shade answer");
@@ -114,7 +119,7 @@ fn pong_converts_as_gbcli_does() {
         eprintln!("skipped: no gbcli (set LDH_GBCLI)");
         return;
     };
-    let plan = fontless(game_plan(&repo().join("examples/pong")));
+    let plan = game_plan(&repo().join("examples/pong"));
     assert_eq!(plan.images.len(), 2, "Pong's two sheets");
     assert!(matches!(compare("pong", &binary, &plan), Compared::Same));
 }
@@ -270,6 +275,103 @@ fn pixel_text_and_dmg_overrides_convert_as_gbcli_does() {
     }
 }
 
+/// A plan of one font, `text` written to a file named `stem.yaff` in a
+/// folder of its own, beside a tile image when `with_image` says.
+fn font_plan(case: &str, stem: &str, text: &[u8]) -> Plan {
+    let dir = scratch(&format!("{case}-files"));
+    let file = dir.join(format!("{stem}.yaff"));
+    fs::write(&file, text).unwrap();
+    let mut plan = Plan::default();
+    plan.manifest.fonts.push(ManifestFont {
+        font: format!("fonts/{stem}.yaff"),
+        file: file.display().to_string(),
+    });
+    plan.fonts.push(stem.replace('-', "_"));
+    plan
+}
+
+fn glyph(key: &str, rows: &[&str]) -> String {
+    let body: Vec<String> = rows.iter().map(|r| format!("    {r}")).collect();
+    format!("{key}:\n{}\n\n", body.join("\n"))
+}
+
+const EIGHT: [&str; 8] = ["@......@"; 8];
+const THREE: [&str; 8] = ["@@@....."; 8];
+
+/// A font of mixed widths, named and code-point keys, and a label from a
+/// stem with `-` and `_`: the smoke for fonts, one gbcli session.
+#[test]
+fn a_font_converts_as_gbcli_does() {
+    let Some(binary) = gbcli() else {
+        eprintln!("skipped: no gbcli (set LDH_GBCLI)");
+        return;
+    };
+    let three: Vec<&str> = THREE.iter().map(|r| &r[..3]).collect();
+    let text = [
+        glyph("'b'", &EIGHT),
+        glyph("u+0061", &three),
+        glyph("\"heart\"", &EIGHT),
+        glyph("'\u{3042}'", &EIGHT),
+    ]
+    .concat();
+    let plan = font_plan("font-smoke", "big-type_two", text.as_bytes());
+    assert!(matches!(
+        compare("font-smoke", &binary, &plan),
+        Compared::Same
+    ));
+}
+
+/// Fonts that gbcli refuses and fonts at its edges, one session each: the
+/// converter refuses what gbcli refuses and converts what it converts.
+#[test]
+#[ignore = "pre-release: a gbcli session for each font shape"]
+fn prerelease_font_edge_cases_convert_as_gbcli_does() {
+    let Some(binary) = gbcli() else {
+        eprintln!("skipped: no gbcli (set LDH_GBCLI)");
+        return;
+    };
+    let many: String = (0x100..0x100 + 300)
+        .map(|c| glyph(&format!("u+{c:04x}"), &EIGHT))
+        .collect();
+    let cases: Vec<(&str, Vec<u8>, bool)> = vec![
+        ("no-glyphs", Vec::new(), true),
+        ("only-a-comment", b"# nothing here\n".to_vec(), true),
+        ("past-254-glyphs", many.into_bytes(), true),
+        ("not-utf8", vec![0xFF, 0xFE, b'\n'], false),
+        (
+            "short-row",
+            glyph("'a'", &["@@@", "@@"]).into_bytes(),
+            false,
+        ),
+        (
+            "nine-wide",
+            glyph("'a'", &["@@@@@@@@@"; 8]).into_bytes(),
+            false,
+        ),
+        (
+            "seven-tall",
+            glyph("'a'", &["@@@@@@@@"; 7]).into_bytes(),
+            false,
+        ),
+        (
+            "repeated-key",
+            [glyph("'a'", &EIGHT), glyph("'a'", &EIGHT)]
+                .concat()
+                .into_bytes(),
+            false,
+        ),
+        ("bad-key", glyph("Q?", &EIGHT).into_bytes(), false),
+    ];
+    for (case, text, converts) in cases {
+        let plan = font_plan(&format!("font-{case}"), "main", &text);
+        match compare(&format!("font-{case}"), &binary, &plan) {
+            Compared::Same => assert!(converts, "{case}: converted where a refusal was expected"),
+            Compared::BothRefuse => assert!(!converts, "{case}: both refuse a font that reads"),
+            Compared::Unsupported(e) => panic!("{case}: the pure converter refuses: {e}"),
+        }
+    }
+}
+
 /// Every game under examples/ and fixtures/: a folder, or a loose program
 /// of fixtures/programs, with the art it names.
 fn games() -> Vec<PathBuf> {
@@ -297,23 +399,9 @@ fn prerelease_every_game_converts_as_gbcli_does() {
         return;
     };
     let mut same = Vec::new();
-    let mut refused = Vec::new();
     for path in games() {
         let case = path.file_stem().unwrap().to_string_lossy().into_owned();
-        let whole = game_plan(&path);
-        // A font is the one thing the pure converter refuses, by name; the
-        // game's images are held to gbcli all the same, fonts left out of
-        // both sides.
-        if let Some(font) = whole.manifest.fonts.first() {
-            match ldh_assets::convert_pure(&whole) {
-                Err(AssetError::Art(ArtError::Unsupported { file, .. })) => {
-                    assert_eq!(&file, &font.file, "{case}: the refusal names the font");
-                }
-                other => panic!("{case}: a font game is refused by name: {other:?}"),
-            }
-            refused.push(case.clone());
-        }
-        let plan = fontless(whole);
+        let plan = game_plan(&path);
         if plan.is_empty() {
             continue;
         }
@@ -323,9 +411,9 @@ fn prerelease_every_game_converts_as_gbcli_does() {
             Compared::Unsupported(e) => panic!("{case}: the pure converter refuses: {e}"),
         }
     }
-    eprintln!("same as gbcli: {same:?}; refused for a font: {refused:?}");
-    // Every game whose art the converter reads converts the same: PNG, pixel
-    // text and `dmg` sheets alike.
+    eprintln!("same as gbcli: {same:?}");
+    // Every game with art converts the same and none is refused: PNG, pixel
+    // text, `dmg` sheets and fonts alike.
     for want in [
         "pong",
         "platformer",
@@ -340,21 +428,14 @@ fn prerelease_every_game_converts_as_gbcli_does() {
         "rogue",
         "shmup",
         "band",
+        "adventure",
     ] {
         assert!(
             same.iter().any(|c| c == want),
             "{want} not converted: {same:?}"
         );
     }
-    // The games the sweep refuses are the games that use a font, which the
-    // converter does not read (filed separately), and no other.
-    refused.sort();
-    assert_eq!(refused, FONT_GAMES);
 }
-
-/// The games under examples/ and fixtures/ that use a font, and so are
-/// refused by name.
-const FONT_GAMES: [&str; 2] = ["adventure", "shmup"];
 
 /// Every PNG under examples/ and fixtures/.
 fn pngs() -> Vec<PathBuf> {

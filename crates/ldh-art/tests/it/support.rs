@@ -116,6 +116,7 @@ pub fn one(image: &str, png: Vec<u8>) -> Request {
             resident: true,
             dmg: None,
         }],
+        fonts: Vec::new(),
         palettes: Vec::new(),
         pins: Vec::new(),
         objects: ObjectSize::Tall,

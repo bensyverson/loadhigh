@@ -8,6 +8,7 @@ use gbcli_protocol::{ImageAsset, ImageKind};
 use ldh_interp::{Art, ConvertedImage};
 
 use crate::error::ArtError;
+use crate::fonts;
 use crate::pad::pad;
 use crate::raster::Raster;
 use crate::read;
@@ -27,11 +28,16 @@ struct Read<'a> {
 }
 
 /// The art of `request`: every image converted, and every palette's byte,
-/// under one shade rule chosen over all the colors. Fonts are not here (a
-/// host that has them refuses the game, naming the font).
+/// under one shade rule chosen over all the colors, and every font read.
 pub fn convert(request: &Request) -> Result<Art, ArtError> {
-    if request.images.is_empty() && request.palettes.is_empty() {
+    if request.images.is_empty() && request.palettes.is_empty() && request.fonts.is_empty() {
         return Ok(Art::default());
+    }
+    // gbcli reads the fonts before the images, so a font it refuses is the
+    // error a game with a bad image too is told of.
+    let mut fonts = Vec::with_capacity(request.fonts.len());
+    for font in &request.fonts {
+        fonts.push((font.name.clone(), fonts::convert(font)?));
     }
     let resolve = read::palettes(&request.palettes.iter().map(|p| &p.wire).collect::<Vec<_>>());
     let mut images: Vec<Read> = Vec::new();
@@ -79,6 +85,7 @@ pub fn convert(request: &Request) -> Result<Art, ArtError> {
         .drawing(&drawn)
         .pinned(&request.pins);
     let mut art = Art::default();
+    art.fonts.extend(fonts);
     for Read {
         image,
         kind,
@@ -247,7 +254,7 @@ fn made(image: &ImageIn, kind: ImageKind, parts: Parts) -> ConvertedImage {
 /// The labels' stem gbcli derives from a file stem: its words between `_`
 /// and `-`, each with its first letter upper-cased, joined (`hero_shot` is
 /// `HeroShot`).
-fn label(stem: &str) -> String {
+pub(crate) fn label(stem: &str) -> String {
     stem.split(['_', '-'])
         .filter(|w| !w.is_empty())
         .map(|w| {

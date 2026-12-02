@@ -20,6 +20,8 @@ ldh-interp.workspace = true
 gbcli-protocol.workspace = true
 # Pixel text (.pixels) is read by gbcli's own parser, not a port: std only.
 gbcli-pixeltext.workspace = true
+# Fonts (.yaff) are read by gbcli's own reader, not a port; it builds for wasm32.
+gbcli-font.workspace = true
 
 [lints]
 workspace = true

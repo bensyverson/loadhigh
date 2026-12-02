@@ -70,6 +70,9 @@ gbcli-protocol = { git = "https://github.com/bensyverson/gbcli.git", rev = "f9f5
 # Pixel text's parser, std only so it builds for wasm32; the same rev as the
 # protocol pin (leaf 808MKM; Ben approved the dependency, 2026-12-01).
 gbcli-pixeltext = { git = "https://github.com/bensyverson/gbcli.git", rev = "f9f536229b7994aab47142abfe7c93301a2dae9d" }
+# The `.yaff` font reader, wasm-clean since gbcli's image split; the same rev
+# (leaf PpYKf3; Ben approved the dependency, 2026-12-01).
+gbcli-font = { git = "https://github.com/bensyverson/gbcli.git", rev = "f9f536229b7994aab47142abfe7c93301a2dae9d" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

@@ -21,6 +21,8 @@ Color art in any 8-bit-or-lower PNG, derived to the DMG by the project's shade r
 - **Pixel text (`.pixels`)**: 8 of the 15 art-bearing games draw some art in it (haiku-platformer, haiku-rogue, haiku-shmup, paint, racer, rogue, shmup, fixtures/band). Only pong, platformer, scroller, sokoban, rpg and the two fixtures/programs sources convert. This is the largest gap for a browser player; see backlog.
 - **Fonts** (`.yaff`), **`dmg` override sheets**, interlaced PNGs.
 
+> **Corrected 2026-12-01 (leaf `PpYKf3`):** fonts are read too. `ldh-art` takes each `.yaff` through gbcli's `gbcli-font` (pinned at the same rev; wasm-clean since gbcli's `gbcli-image` split) and shapes it as `assets` answers a request that names no glyphs: every glyph in file order, drawn, label from the file stem, `fixed` from the font. `Request` gained `fonts: Vec<FontIn>` and `ArtError` a `Font` variant; `ldh_plan::request` no longer refuses a font. The game sweep refuses no game (adventure and shmup convert equal to gbcli), and `prerelease_font_edge_cases_convert_as_gbcli_does` holds empty, 300-glyph, non-UTF-8, short-row, over-wide, over-tall, repeated-key and bad-key fonts to gbcli's verdict. Only interlaced PNGs remain refused. `gbcli-font` brings `png` and `flate2` into the tree through `gbcli-image` (checked with `cargo tree -p ldh-art`); `cargo build --target wasm32-unknown-unknown -p ldh-art -p ldh-plan` still builds.
+
 ## Held to gbcli
 
 `crates/ldh/tests/it/art_differential.rs`: Pong through gbcli is warm; `prerelease_` tests sweep every game and every PNG in every cut (175 cuts equal, 102 refused by both) and compare a Pong shot's bytes. A mutation of the flip search is caught by the PNG sweep.

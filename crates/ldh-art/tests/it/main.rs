@@ -1,4 +1,5 @@
 mod dmg;
+mod fonts;
 mod inflate;
 mod pixels;
 mod png;

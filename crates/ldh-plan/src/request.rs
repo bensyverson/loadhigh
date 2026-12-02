@@ -4,7 +4,7 @@
 use std::fmt;
 
 use gbcli_protocol::ObjectSize;
-use ldh_art::{ArtError, FramePad, ImageIn, Override, PaletteEntry, PaletteIn, Request};
+use ldh_art::{ArtError, FontIn, FramePad, ImageIn, Override, PaletteEntry, PaletteIn, Request};
 use ldh_ir::ast::PaletteColor;
 
 use crate::plan::Plan;
@@ -14,7 +14,8 @@ use crate::plan::Plan;
 pub enum RequestError {
     /// A file the plan names, which the host could not read.
     Unread { file: String, why: String },
-    /// A game the converter does not handle: one with a font.
+    /// A game the converter does not handle. Kept for hosts that match on
+    /// it; the request itself no longer refuses anything.
     Art(ArtError),
 }
 
@@ -30,19 +31,11 @@ impl fmt::Display for RequestError {
 impl std::error::Error for RequestError {}
 
 /// The request for `plan`, each image's bytes (and its `dmg` sheet's) from
-/// `read`, which is handed the file as the plan names it. A game with a font
-/// is refused naming it, before any file is read: the converter reads
-/// images and palettes only.
+/// `read`, which is handed the file as the plan names it; so is each font's.
 pub fn request(
     plan: &Plan,
     mut read: impl FnMut(&str) -> Result<Vec<u8>, String>,
 ) -> Result<Request, RequestError> {
-    if let Some(font) = plan.manifest.fonts.first() {
-        return Err(RequestError::Art(ArtError::Unsupported {
-            file: font.file.clone(),
-            feature: "a font (the pure converter reads images and palettes)".into(),
-        }));
-    }
     let mut load = |file: &str| {
         read(file).map_err(|why| RequestError::Unread {
             file: file.to_owned(),
@@ -74,6 +67,15 @@ pub fn request(
             dmg,
         });
     }
+    let mut fonts = Vec::with_capacity(plan.fonts.len());
+    for (name, entry) in plan.fonts.iter().zip(&plan.manifest.fonts) {
+        fonts.push(FontIn {
+            name: name.clone(),
+            font: entry.font.clone(),
+            file: entry.file.clone(),
+            bytes: load(&entry.file)?,
+        });
+    }
     let palettes = plan
         .palettes
         .iter()
@@ -89,6 +91,7 @@ pub fn request(
         .collect();
     Ok(Request {
         images,
+        fonts,
         palettes,
         pins: plan.manifest.palettes.pins.clone(),
         objects: plan.manifest.objects.unwrap_or(ObjectSize::Tall),

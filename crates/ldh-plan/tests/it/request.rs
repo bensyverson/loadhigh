@@ -7,7 +7,7 @@ use gbcli_protocol::{
     AssetManifest, GbcPalette, ManifestFont, ManifestImage, NamedPalette, ObjectSize, Rgb555,
     ShadePin,
 };
-use ldh_art::{ArtError, FramePad, PaletteEntry};
+use ldh_art::{FramePad, PaletteEntry};
 use ldh_ir::ast::PaletteColor;
 use ldh_plan::{Pad, Plan, PlannedImage, PlannedPalette, RequestError, request};
 
@@ -123,24 +123,31 @@ fn a_file_the_host_cannot_read_is_named() {
 }
 
 #[test]
-fn a_font_is_refused_by_name_before_any_file_is_read() {
+fn a_font_is_read_with_its_bytes_beside_the_images() {
     let mut plan = plan_of(vec![image("hero", "/g/hero.png", None)]);
     plan.fonts.push("big".into());
     plan.manifest.fonts.push(ManifestFont {
         font: "fonts/big.yaff".into(),
         file: "/g/big.yaff".into(),
     });
-    let e = request(&plan, |_: &str| -> Result<Vec<u8>, String> {
-        panic!("a font game reads nothing")
-    })
-    .unwrap_err();
-    match e {
-        RequestError::Art(ArtError::Unsupported { file, feature }) => {
-            assert_eq!(file, "/g/big.yaff");
-            assert!(feature.contains("font"), "{feature}");
-        }
-        other => panic!("{other:?}"),
-    }
+    let r = request(
+        &plan,
+        files(&[("/g/hero.png", b"H"), ("/g/big.yaff", b"F")]),
+    )
+    .unwrap();
+    assert_eq!(r.fonts.len(), 1);
+    let font = &r.fonts[0];
+    assert_eq!(font.name, "big", "the declaration's name");
+    assert_eq!(font.font, "fonts/big.yaff");
+    assert_eq!(
+        (font.file.as_str(), font.bytes.as_slice()),
+        ("/g/big.yaff", &b"F"[..])
+    );
+    let e = request(&plan, files(&[("/g/hero.png", b"H")])).unwrap_err();
+    assert!(
+        matches!(e, RequestError::Unread { ref file, .. } if file == "/g/big.yaff"),
+        "{e:?}"
+    );
 }
 
 #[test]
