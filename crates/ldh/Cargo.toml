@@ -48,6 +48,8 @@ ldh-player.workspace = true
 
 [dev-dependencies]
 serde_json.workspace = true
+# The pure converter, held to gbcli in tests/it/art_differential.rs.
+ldh-art.workspace = true
 # The fuzzer's tests live in tests/it/fuzz/ (ldh-fuzz has no harness).
 ldh-fuzz.workspace = true
 

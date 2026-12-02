@@ -57,6 +57,9 @@ pub enum AssetError {
         why: String,
         remedy: String,
     },
+    /// The pure converter refused an image (ldh-art's, naming the file and
+    /// the feature): only [`convert_pure`](crate::convert_pure) gives it.
+    Art(ldh_art::ArtError),
     /// The song asks to be ticked by the timer (`timer on`), and edition 1
     /// ticks hUGEDriver once a frame.
     SongTimer { song: String, path: String },

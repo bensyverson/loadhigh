@@ -111,6 +111,20 @@ pub fn art_for(
     Ok(art)
 }
 
+/// [`art`] converted by ldh-art, with no gbcli: the interpreter's art for
+/// a host that cannot run it (a browser), and the pure converter's check
+/// against gbcli's (tests/it/art_differential.rs). No verb calls it yet:
+/// `ldh build` and `ldh run` keep gbcli, which stays the oracle. A game
+/// with a font, pixel text or a `dmg` sheet is refused by name.
+pub fn art_pure(path: &str, checked: &ldh_check::Checked<'_>) -> Result<Art, CliError> {
+    let Some(typed) = checked.runnable() else {
+        return Ok(Art::default());
+    };
+    let root = root(path);
+    let root = std::path::absolute(&root).unwrap_or(root);
+    ldh_assets::convert_pure(&ldh_assets::plan(typed, &root)).map_err(|e| error(e, "--shot"))
+}
+
 /// The art of the accepted program `typed` at `path`, converted by the
 /// gbcli at `binary` for `purpose`.
 fn converted(
@@ -336,6 +350,11 @@ pub(crate) fn error(e: AssetError, purpose: &str) -> CliError {
                 "the sheet `{sheet}` (`{file}`) paints a color gbcli's DMG shade rule makes white (shade 0), which no sprite can show on the DMG, its color 0 being clear; with no `palettes.dmg` given, the rule stretches the colors the project's art holds over the four shades, so where no art paints white the lightest color painted is shade 0"
             ),
             "paint the sprite in light gray (#aaaaaa), dark gray (#555555) and black, or give the project white art, and leave clear what should show the background",
+        ),
+        AssetError::Art(e) => CliError::new(
+            ErrorCode::BuildFailed,
+            format!("cannot convert the game's art for {purpose} without gbcli: {e}"),
+            "convert it with gbcli (the default), or draw the image as a PNG in a shape the converter reads",
         ),
         AssetError::SongMissing { song, path } => CliError::new(
             ErrorCode::BuildFailed,

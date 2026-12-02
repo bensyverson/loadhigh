@@ -15,6 +15,8 @@
 //! each palette's BGP byte a `bg.pal` write stores — built by
 //! [`shade_table`] from gbcli's per-color answer, a palette gray its
 //! shade whatever the rule (question 993).
+//! [`convert_pure`] makes the same art from the plan's files with no gbcli,
+//! by ldh-art.
 
 mod convert;
 mod fonts;
@@ -25,6 +27,7 @@ pub mod parts;
 mod pictures;
 mod plan;
 pub mod png;
+mod pure;
 mod shade;
 mod shade_table;
 mod sheets;
@@ -37,6 +40,7 @@ pub use fonts::{fonts, variable_fonts};
 pub use palettes::palettes;
 pub use pictures::pictures;
 pub use plan::{Pad, Plan, PlannedImage, plan};
+pub use pure::convert_pure;
 pub use shade_table::color_hex;
 pub use sheets::sheets;
 pub use songs::{SONG_EXTENSIONS, songs};

@@ -1,0 +1,23 @@
+[package]
+name = "ldh-art"
+description = "A pure converter from PNG bytes to the interpreter's art, held to gbcli's output"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# No doc examples (workspace-wide); its tests are in tests/it/.
+# `test = false`: no unit tests here, so no harness to link and scan.
+[lib]
+doctest = false
+test = false
+
+[dependencies]
+# The converted art's type is the interpreter's input.
+ldh-interp.workspace = true
+# The image results, palettes and shade rule are gbcli's own types (07 ▸
+# Shared types).
+gbcli-protocol.workspace = true
+
+[lints]
+workspace = true

@@ -476,3 +476,11 @@ What the ROM step does and needs at release time:
 **Why parked:** the art's data (`NAME-shifts.json` of the Stuffie Shuffle creatures) needs neither: its offsets depend on who is worn, the pose and which part, and a trick is either on the head or fixed. A middle-part key would put that part in the mask of every slot the shift touches, which the first part's key does not (04 §7 ▸ Sprite parts ▸ Shifts), so it costs index entries the data does not ask for.
 
 **Un-park when:** art needs an offset that depends on a part other than the first, or a trick whose offset differs from its siblings'. The override is `shift who.froggy (…) only (feather)` beside the general rule; the middle-part key needs the mask rule above first.
+
+## 2026-12-01: pixel text, fonts and `dmg` sheets in the pure art converter (leaf `DTSe8g`)
+
+**What:** `ldh-art` reads PNGs only. A game with a `.pixels` image, a `.yaff` font or a `dmg` override sheet is refused by file and feature, so the browser player cannot show 8 of the 15 art-bearing examples (haiku-platformer, haiku-rogue, haiku-shmup, paint, racer, rogue, shmup, the band fixture) or any game with a font. The plan code (`ldh-assets` `plan`) also stays in a host crate that touches gbcli, so a wasm host cannot yet build a `Request` from a program.
+
+**Why parked:** the leaf's scope was PNG assets, and a reader for gbcli's pixel text (its `gbcli-pixels` crate, about 800 lines, which also pulls the `png` crate) is a dependency or a port decision, which is Ben's.
+
+**Un-park when:** the browser player leaf starts, or a game people want in the browser uses pixel text or a font. Then: port or depend on the pixel-text reader, add a `.yaff` reader, move `plan` out of `ldh-assets` into a pure crate, and extend `art_differential.rs` (its game sweep already lists the gap by name).

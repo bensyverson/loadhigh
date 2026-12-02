@@ -22,6 +22,8 @@ ldh-interp.workspace = true
 # `gbcli serve`'s driver, shared with the harness (rulings ▸ Eighty-eighth
 # round 18).
 ldh-gbcli.workspace = true
+# The converter that needs no gbcli (pure.rs).
+ldh-art.workspace = true
 # The manifest and the answer are gbcli's own types (07 ▸ Shared types).
 gbcli-protocol.workspace = true
 
