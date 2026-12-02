@@ -73,6 +73,16 @@ fn a_code_page_renders_the_catalog_and_its_examples() {
     );
 }
 
+/// The page of a sprite part's `shift` code shows the shift syntax in its
+/// fixed example (04 §7 ▸ Sprite parts, shifts).
+#[test]
+fn the_part_shift_page_shows_the_syntax() {
+    assert_eq!(
+        page(&["D-PART-SHIFT"]).text(),
+        golden("code-D-PART-SHIFT.txt")
+    );
+}
+
 #[test]
 fn a_code_page_without_examples_renders_the_catalog_alone() {
     assert_eq!(

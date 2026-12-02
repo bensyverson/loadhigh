@@ -33,6 +33,11 @@ pub enum NodeKind {
     /// `part hat from "hats.png" (bare, wide)` (rulings ▸ Thirty-seventh
     /// round 2 and 3).
     SpritePart,
+    /// `shift who.froggy (sing: (0, -5)) except (shades)`, a later part's
+    /// pixel offsets per frame (04 §7 ▸ Sprite parts, shifts).
+    PartShift,
+    /// `sing: (0, -5)`, one frame's offset in a shift.
+    ShiftEntry,
     Anims,
     AnimDef,
     Tiles,

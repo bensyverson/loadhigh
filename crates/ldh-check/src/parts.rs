@@ -43,6 +43,8 @@ pub struct PartSig<'a> {
     /// Its sheet's file token's text, quotes included; None for the
     /// first part.
     pub file: Option<&'a str>,
+    /// Its shifts, resolved (part_shifts.rs); none that holds a refusal.
+    pub shifts: Vec<crate::part_shifts::ShiftSig>,
 }
 
 /// `lead.Hat` for part `hat` of sprite `lead`.
@@ -69,7 +71,9 @@ impl<'a> Symbols<'a> {
         }
         self.sprite_looks.insert(name, looks);
         let mut parts: Vec<PartSig<'a>> = Vec::new();
+        let mut read = crate::part_shifts::read(item).into_iter();
         for p in item.sprite_parts() {
+            let shifts = read.next().map(|r| r.shifts).unwrap_or_default();
             let Some(part) = p.name().map(|n| n.text) else {
                 continue;
             };
@@ -82,6 +86,7 @@ impl<'a> Symbols<'a> {
                 enum_name,
                 variants: p.variants().iter().map(|v| v.text).collect(),
                 file: p.file(),
+                shifts,
             });
         }
         if !parts.is_empty() {

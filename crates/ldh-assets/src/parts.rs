@@ -6,6 +6,15 @@
 //! object's); the slots the frames' cells share; and for each slot the
 //! index from the look to its unit.
 //!
+//! A later part's `shift` (04 §7 ▸ Sprite parts, shifts) moves its drawing by
+//! whole pixels in a frame, under one variant of the first part: the part's
+//! picture is moved before the frame's units are composed, and a pixel moved
+//! past the frame's edge is dropped ([`clips`] counts them for the build's
+//! warning). The part is then no longer drawn alike over every frame, so a
+//! cell's slot is shared by the frames that show the same unit there *and*
+//! the same later parts' drawing there; a frame that paints nothing at a
+//! position takes no slot there.
+//!
 //! The pixels are the converted sheets' color indices, index 0 clear (a
 //! part's clear pixel is its PNG's alpha 0, which gbcli converts to index
 //! 0, question 476 (a)), and each opaque index its shade: the conversion
@@ -19,7 +28,10 @@
 use std::collections::HashMap;
 
 use ldh_interp::{Art, ConvertedImage};
-use ldh_ir::ast::{AssetData, Program};
+use ldh_ir::ast::{AssetData, Program, ShiftDecl};
+
+use crate::part_shift::Drawn;
+pub use crate::part_shift::{Clip, clips};
 use ldh_ir::lir::{PartSlot, PartsArt, SlotObject, UNIT_BYTES};
 
 use crate::AssetError;
@@ -29,7 +41,7 @@ pub type Unit = [u8; 128];
 
 /// A unit's place in a frame's cells: `None` where the sheet leaves it
 /// clear.
-type Cell = Option<Unit>;
+pub(crate) type Cell = Option<Unit>;
 
 /// A parted sprite's sheets as cells: each frame's units in reading order.
 pub struct Sheets {
@@ -44,6 +56,9 @@ pub struct Sheets {
     /// Each later part's sheet: `later[part − 1][first-part variant]
     /// [its variant][unit]`, each cell the size of a frame.
     pub later: Vec<Vec<Vec<Vec<Cell>>>>,
+    /// Each later part's shift rules: `shifts[part − 1]`; a part past the
+    /// end, or with none, is never moved.
+    pub shifts: Vec<Vec<ShiftDecl>>,
 }
 
 /// The most parts a slot's mask holds.
@@ -90,38 +105,73 @@ pub fn compose(s: &Sheets) -> Result<PartsArt, String> {
     if cells.clone().any(|c| c.len() != positions) {
         return Err(fail(format!("a cell is not {positions} units")));
     }
+    for (p, rules) in s.shifts.iter().enumerate() {
+        if p >= s.later.len() && !rules.is_empty() {
+            return Err(fail(format!(
+                "a shift on part {}, which has no sheet",
+                p + 1
+            )));
+        }
+        for r in rules {
+            let own = usize::from(s.variants[p + 1]);
+            if usize::from(r.when) >= first
+                || r.except.iter().any(|&e| usize::from(e) >= own)
+                || r.frames.iter().any(|f| usize::from(f.frame) >= frames)
+            {
+                return Err(fail(format!(
+                    "a shift of part {} names a variant or a frame the sprite lacks",
+                    p + 1
+                )));
+            }
+        }
+    }
+    let drawn = Drawn::new(s, frames);
+    // A later part with shifts is drawn differently in different frames, so
+    // its cells at a position are part of a slot's identity.
+    let shifted: Vec<bool> = (0..s.later.len())
+        .map(|p| s.shifts.get(p).is_some_and(|r| !r.is_empty()))
+        .collect();
     let mut store = Store::default();
     let mut slots = Vec::new();
     let mut objects = vec![Vec::new(); frames];
     for pos in 0..positions {
-        // A later part draws here when any of its variants paints here.
-        let draws: Vec<bool> = s
-            .later
-            .iter()
-            .map(|sheet| sheet.iter().flatten().any(|c| painted(&c[pos])))
-            .collect();
-        let mask = draws
-            .iter()
-            .enumerate()
-            .fold(1u8, |m, (p, &d)| if d { m | 2 << p } else { m });
-        let mut taken: Vec<(Vec<Cell>, u16)> = Vec::new();
+        let mut taken: Vec<(u8, Vec<Cell>, Vec<Cell>, u16)> = Vec::new();
         for (f, frame_objects) in objects.iter_mut().enumerate() {
             let column: Vec<Cell> = (0..first)
                 .map(|v| s.base[v][f][pos].filter(|u| painted(&Some(*u))))
                 .collect();
+            // The later parts that paint here in this frame, under any look.
+            let mut mask = 1u8;
+            let mut key: Vec<Cell> = Vec::new();
+            for p in 0..s.later.len() {
+                if !drawn.paints(f, p, pos) {
+                    continue;
+                }
+                mask |= 2 << p;
+                if shifted[p] {
+                    for (v0, row) in s.later[p].iter().enumerate() {
+                        for v in 0..row.len() {
+                            key.push(drawn.of(f, p, v0, v)[pos].filter(|u| painted(&Some(*u))));
+                        }
+                    }
+                }
+            }
             if mask == 1 && column.iter().all(Option::is_none) {
                 continue;
             }
-            let slot = match taken.iter().find(|(c, _)| *c == column) {
-                Some(&(_, slot)) => slot,
+            let found = taken
+                .iter()
+                .find(|(m, c, k, _)| *m == mask && *c == column && *k == key);
+            let slot = match found {
+                Some(&(.., slot)) => slot,
                 None => {
                     let slot = u16::try_from(slots.len())
                         .map_err(|_| fail("more than 65,535 slots".into()))?;
                     slots.push(PartSlot {
                         mask,
-                        entries: entries(s, &column, mask, pos, &mut store)?,
+                        entries: entries(s, &drawn, &column, mask, pos, f, &mut store)?,
                     });
-                    taken.push((column, slot));
+                    taken.push((mask, column, key, slot));
                     slot
                 }
             };
@@ -143,14 +193,17 @@ pub fn compose(s: &Sheets) -> Result<PartsArt, String> {
     })
 }
 
-/// The entries of a slot whose frames' own units at `pos` are `column`:
+/// The entries of a slot whose frames' own units at `pos` are `column`, drawn
+/// as frame `f` shows the later parts:
 /// one for each combination of the variants of the parts in `mask`, mixed
 /// radix in declaration order, the first part the most significant digit.
 fn entries(
     s: &Sheets,
+    drawn: &Drawn<'_>,
     column: &[Cell],
     mask: u8,
     pos: usize,
+    f: usize,
     store: &mut Store,
 ) -> Result<Vec<Option<u16>>, String> {
     let parts: Vec<usize> = (0..s.variants.len())
@@ -167,11 +220,11 @@ fn entries(
             rest /= n;
         }
         let mut unit = column[look[0]].unwrap_or([0; 128]);
-        for (p, sheet) in s.later.iter().enumerate() {
+        for p in 0..s.later.len() {
             if mask & (2 << p) == 0 {
                 continue;
             }
-            if let Some(over) = &sheet[look[0]][look[p + 1]][pos] {
+            if let Some(over) = &drawn.of(f, p, look[0], look[p + 1])[pos] {
                 for (px, &c) in unit.iter_mut().zip(over) {
                     if c != 0 {
                         *px = c;
@@ -193,7 +246,7 @@ fn entries(
 }
 
 /// Whether a cell paints any pixel.
-fn painted(c: &Cell) -> bool {
+pub(crate) fn painted(c: &Cell) -> bool {
     c.is_some_and(|u| u.iter().any(|&p| p != 0))
 }
 
@@ -235,6 +288,29 @@ fn encode(unit: &Unit) -> [u8; UNIT_BYTES] {
 /// draws nothing and is left out, as the interpreter draws nothing for an
 /// image it was not given.
 pub fn parts(program: &Program, art: &Art) -> Result<Vec<PartsArt>, AssetError> {
+    gather(program, art)?
+        .iter()
+        .map(|s| {
+            compose(s).map_err(|why| AssetError::Parts {
+                sprite: s.name.clone(),
+                why,
+            })
+        })
+        .collect()
+}
+
+/// What each parted sprite's shifts drop past its frame's edge, as
+/// `(sprite, clip)`, in declaration order (04 §7 ▸ Sprite parts, shifts).
+pub fn part_clips(program: &Program, art: &Art) -> Result<Vec<(String, Clip)>, AssetError> {
+    Ok(gather(program, art)?
+        .iter()
+        .flat_map(|s| clips(s).into_iter().map(|c| (s.name.clone(), c)))
+        .collect())
+}
+
+/// Each parted sprite of `program` whose sheets `art` holds, as cells, in
+/// declaration order.
+fn gather(program: &Program, art: &Art) -> Result<Vec<Sheets>, AssetError> {
     let mut assets: Vec<_> = program
         .assets
         .iter()
@@ -285,15 +361,15 @@ pub fn parts(program: &Program, art: &Art) -> Result<Vec<PartsArt>, AssetError> 
                 .ok_or_else(|| fail(format!("part `{}` has no converted sheet", p.name)))?;
             later.push(grid(image));
         }
-        let sheets = Sheets {
+        out.push(Sheets {
             name: a.name.clone(),
             width,
             height,
             variants,
             base: grid(base),
             later,
-        };
-        out.push(compose(&sheets).map_err(fail)?);
+            shifts: a.parts.iter().skip(1).map(|p| p.shifts.clone()).collect(),
+        });
     }
     Ok(out)
 }

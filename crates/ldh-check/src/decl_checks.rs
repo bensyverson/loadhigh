@@ -157,6 +157,7 @@ impl<'a> Decls<'a, '_> {
             ItemKind::Sprite => {
                 self.label = format!("sprite {name}");
                 self.part_names(item, name);
+                self.part_shifts(item, name);
                 for d in crate::looks::anim_frames(self.syms, self.parse, item, name) {
                     self.push(d);
                 }

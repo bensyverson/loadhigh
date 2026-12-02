@@ -38,3 +38,49 @@ pub(crate) fn warnings(g: &Game, checked: &Checked<'_>) -> Vec<String> {
         })
         .collect()
 }
+
+/// W-PART-CLIPPED, one for each variant, frame and first-part variant of a
+/// part whose shift drops pixels, as printed, in declaration order. A game
+/// the checker refused, or art the build did not convert, has none.
+pub(crate) fn clip_warnings(g: &Game, checked: &Checked<'_>, art: &ldh_interp::Art) -> Vec<String> {
+    let Some(typed) = checked.runnable() else {
+        return Vec::new();
+    };
+    let Ok(clips) = ldh_assets::parts::part_clips(typed, art) else {
+        return Vec::new();
+    };
+    clips
+        .into_iter()
+        .filter_map(|(sprite, c)| {
+            let a = typed.assets.iter().find(|a| a.name == sprite)?;
+            let ldh_ir::ast::AssetData::Sprite { size, .. } = &a.data else {
+                return None;
+            };
+            let member = |part: usize, at: usize| {
+                let ty = a.parts.get(part)?.ty;
+                typed.enums.get(ty.index())?.members.get(at).cloned()
+            };
+            let part = a.parts.get(c.part)?;
+            let variant = member(c.part, c.variant)?;
+            let look = format!("{}.{}", a.parts.first()?.name, member(0, c.first)?);
+            let frame = a.members.get(c.frame)?;
+            let parse = g.parses.get(a.origin.file.0 as usize)?;
+            let span = parse.span(a.origin.span.start as usize, a.origin.span.end as usize);
+            let d = Diagnostic::from_catalog(
+                Code::PartClipped,
+                span,
+                &[
+                    ("part", &part.name),
+                    ("sprite", &sprite),
+                    ("pixels", &c.pixels.to_string()),
+                    ("variant", &variant),
+                    ("size", &format!("{}x{}", size.width, size.height)),
+                    ("frame", frame),
+                    ("look", &look),
+                ],
+            )
+            .ok()?;
+            Some(render(&d, Color::Never).trim_end().to_owned())
+        })
+        .collect()
+}

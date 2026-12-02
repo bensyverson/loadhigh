@@ -65,7 +65,7 @@ pub(crate) fn hat() -> String {
     )
 }
 
-const SOURCE: &str = "game P { target: dmg, edition: 1 }
+pub(crate) const SOURCE: &str = "game P { target: dmg, edition: 1 }
 sprite lead 8x32 from \"lead.pixels\" (rest, sing)
   part who (a, b)
   part hat from \"hat.pixels\" (cap, bare)
@@ -84,14 +84,26 @@ start S
 /// interpreter after `ticks` ticks, as `(x, y, interpreter, rom)`, and
 /// how many of the interpreter's pixels are not shade 0.
 /// A pixel that differs: `(x, y, interpreter, rom)`.
-type Diff = (u32, u32, u8, u8);
+pub(crate) type Diff = (u32, u32, u8, u8);
 
 fn differences(ticks: u32, frames: u64) -> Option<(Vec<Diff>, usize)> {
+    let (diff, drawn, _) = compared(SOURCE, "power_on", ticks, frames)?;
+    Some((diff, drawn))
+}
+
+/// [`differences`] for program `source` (over `lead()` and `hat()`) in work
+/// folder `case`, and the interpreter's frame it compared.
+pub(crate) fn compared(
+    source: &str,
+    case: &str,
+    ticks: u32,
+    frames: u64,
+) -> Option<(Vec<Diff>, usize, ldh_interp::Framebuffer)> {
     let bin = gbcli()?;
-    let work = workdir("parts", "power_on");
+    let work = workdir("parts", case);
     std::fs::write(work.join("lead.pixels"), lead()).unwrap();
     std::fs::write(work.join("hat.pixels"), hat()).unwrap();
-    let parses = Box::leak(Box::new(vec![ldh_syntax::check("p.ldh", SOURCE)]));
+    let parses = Box::leak(Box::new(vec![ldh_syntax::check("p.ldh", source)]));
     let checked = ldh_check::check(parses);
     let typed = checked.runnable().expect("checks");
     let plan = ldh_assets::plan(typed, &work);
@@ -150,7 +162,7 @@ fn differences(ticks: u32, frames: u64) -> Option<(Vec<Diff>, usize)> {
         .filter(|(_, (g, i))| g != i)
         .map(|(n, (g, i))| (n as u32 % w, n as u32 / w, *i, *g))
         .collect();
-    Some((diff, drawn))
+    Some((diff, drawn, want))
 }
 
 /// Three Singers, two frames and a flip, under the power-on look (a,

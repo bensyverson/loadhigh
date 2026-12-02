@@ -42,6 +42,7 @@ fn sheets(
         variants: variants.to_vec(),
         base,
         later,
+        shifts: vec![],
     }
 }
 

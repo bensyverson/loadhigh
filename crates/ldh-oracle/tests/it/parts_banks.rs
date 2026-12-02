@@ -165,6 +165,7 @@ fn a_part_past_255_tiles_is_refused_by_name() {
                     .collect(),
             ],
             later: vec![vec![vec![vec![None; 4]]]],
+            shifts: vec![],
         })
         .expect("composes")
     };

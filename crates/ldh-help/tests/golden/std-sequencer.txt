@@ -13,6 +13,15 @@ tempo of 0 is also 120. `size` is the steps in a bar, 1 to 16; 0 means 16. `at` 
 the step this tick played; `step` is the step being played, or the one begun
 next once its last tick has passed.
 
+A part's `timbre` is read by the voice it plays on. Pulse: 0 is a half duty (the
+plain sound), 1 a quarter, 2 an eighth. Wave: 0 is a triangle (no hat), 1 is the
+creature's own shape, `Inst.shape` 0 to 4 (an organ, a reed, a bell, a warm saw, a
+narrow pulse), then 2 a saw, 3 a round wave and 4 a square. Noise: 0 is the long hiss,
+1 the short buzz. A timbre past the last one stays at the last. The wave's samples
+are loaded only when the shape in the voice changes, so a creature whose shape
+changes under a timbre of 1 loads the new one at its next strike. Each shape is a
+copy of a table (`SHAPES`), 32 bytes in ROM, plus 32 bytes of WRAM for the copy the load makes.
+
 Chaining is by hand: the program keeps one part per bar and hands the bar it is
 in to `perform`, switching at the first tick of a bar, as the example does.
 
@@ -61,8 +70,8 @@ Types:
   record Drum { rate: u8 = 32, pace: u8 = 2, length: u8 = 0 }
     `sound.noise`'s rate (32 or more), its fade, its length
   record Inst { env: sound.Env = sound.Env(), length: u8 = 0, wobble: u8 = 0,
-      low: u8 = 36, slide: sound.Sweep = sound.Sweep(), land: u8 = 0, kit:
-      Drum[6] = KIT, }
+      low: u8 = 36, shape: u8 = 0, slide: sound.Sweep = sound.Sweep(), land: u8
+      = 0, kit: Drum[6] = KIT, }
     how a voice sounds: one family's handles, the rest unused
   record Key { root: u8 = 0, scale: Scale = .major }
     root: semitones above C, 0 to 11
@@ -103,6 +112,21 @@ Constants:
   let ROUND: u8[32]
     round(7.5 + 7.5 * sin(2 * pi * (i + 0.5) / 32))
   let SQUARE: u8[32]
+  let ORGAN: u8[32]
+    a thin organ: the first, second and fourth harmonics at 1, 1/2, 1/4
+  let REED: u8[32]
+    a clarinet: the odd harmonics 1, 3, 5, 7 at 1/n, so a squared-off, hollow
+    wave
+  let BELL: u8[32]
+    bell-ish: the second harmonic strongest, with the fourth and sixth over the
+    first (0.6, 1, 0.6, 0.4)
+  let WARM: u8[32]
+    a mellow saw: the first four harmonics at 1/n, alternating, so it has none
+    of the saw's buzz
+  let NARROW: u8[32]
+    a pulse a sixth of a cycle wide, a half step on each edge: thin and nasal
+  let SHAPES: u8[9][32]
+    `wave_shape`'s numbering
   let KIT: Drum[6]
     A kit: kick, snare, closed hat, open hat, tom, crash
   let SLOWEST: u8 = 32
@@ -120,6 +144,9 @@ Fns:
     the step n before step k, round the bar
   fn softened(level: u8, soft: u8) -> u8
     an echo: half the level, then a quarter
+  fn wave_shape(timbre: u8, shape: u8) -> u8
+    the shape a wave strike needs, 0 to 8: the four plain ones, then the five
+    creatures'
   fn wave_level(v: u8) -> sound.Level
     the wave voice has four volumes and no envelope; `settle` steps them
   fn bent(pitch: u16, bend: u16, under: bool) -> u16
@@ -166,7 +193,7 @@ Procs:
   proc settle(inout t: Track, part: Part, v: sound.Voice)
     every tick after a strike: the slide lands, the wave's level steps
   proc load(w: u8)
-    put one of the four shapes in the wave voice
+    put one of the nine shapes in the wave voice: `wave_shape`'s numbering
   proc carry(inout t: Track, key: Key, inst: Inst, part: Part, v: sound.Voice)
     a step's later ticks
   proc vacate(inout pt: Part, k: u8, size: u8)

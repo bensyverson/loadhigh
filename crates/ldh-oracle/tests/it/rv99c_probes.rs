@@ -361,6 +361,7 @@ fn rv99_f9_the_index_is_three_bytes_a_sprite_and_the_descriptors_are_banked() {
             variants: vec![1, 1],
             base: vec![vec![vec![Some(unit)]]],
             later: vec![vec![vec![vec![Some(unit)]]]],
+            shifts: vec![],
         })
         .expect("composes")
     };
@@ -477,6 +478,7 @@ fn rv99_f10_the_index_arithmetic_is_out_of_reach_behind_63_kinds() {
             variants: vec![1, 2],
             base: vec![vec![vec![Some(cell(u8::try_from(i % 4).unwrap()))]]],
             later: vec![vec![vec![vec![Some(cell(1))], vec![Some(cell(2))]]]],
+            shifts: vec![],
         })
         .expect("composes")
     };

@@ -124,6 +124,18 @@ impl Printer<'_> {
             for part in &d.parts {
                 let ty = self.ty(&crate::ast::Type::Enum(part.ty));
                 text.push_str(&format!(" part {}: {ty}", part.name));
+                for sh in &part.shifts {
+                    let frames: Vec<String> = sh
+                        .frames
+                        .iter()
+                        .map(|f| format!("{}: ({}, {})", f.frame, f.dx, f.dy))
+                        .collect();
+                    text.push_str(&format!(" shift {} ({})", sh.when, frames.join(", ")));
+                    if !sh.except.is_empty() {
+                        let except: Vec<String> = sh.except.iter().map(u16::to_string).collect();
+                        text.push_str(&format!(" except ({})", except.join(", ")));
+                    }
+                }
             }
             self.line(out, 0, &text, Some(&d.origin));
             self.asset_data(out, d);

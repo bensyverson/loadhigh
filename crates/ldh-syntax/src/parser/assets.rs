@@ -283,7 +283,7 @@ fn sprite(p: &mut Parser) {
     // first names no sheet, every later one names its own (the
     // first_part and later_part rules).
     let mut first = true;
-    while p.at_word("part") || eat_break_before_part(p) {
+    while p.at_word("part") || eat_break_before(p, "part") {
         node(p, N::SpritePart, |p| {
             p.bump();
             p.name();
@@ -292,6 +292,9 @@ fn sprite(p: &mut Parser) {
                 p.expect(T::String, "a string");
             }
             paren_names(p);
+            while p.at_word("shift") || eat_break_before(p, "shift") {
+                part_shift(p);
+            }
         });
         first = false;
     }
@@ -312,12 +315,50 @@ fn sprite(p: &mut Parser) {
     }
 }
 
+/// `shift who.froggy (sing: (0, -5), change: (0, -3)) except (shades)`,
+/// after a later part's variants (04 §7 ▸ Sprite parts, shifts): the first
+/// part's variant that keys it, a pixel offset per frame, and the variants of
+/// the part it leaves where they are.
+fn part_shift(p: &mut Parser) {
+    node(p, N::PartShift, |p| {
+        p.bump();
+        p.name();
+        p.expect(T::Dot, "`.`");
+        p.name();
+        p.expect(T::LParen, "`(`");
+        p.comma_list(T::RParen, true, false, shift_entry);
+        p.expect(T::RParen, "`)`");
+        if p.eat_word("except") {
+            paren_names(p);
+        }
+    });
+}
+
+/// `sing: (0, -5)`: a frame and its offset.
+fn shift_entry(p: &mut Parser) {
+    node(p, N::ShiftEntry, |p| {
+        p.name();
+        p.expect(T::Colon, "`:`");
+        p.expect(T::LParen, "`(`");
+        signed_int(p);
+        p.expect(T::Comma, "`,`");
+        signed_int(p);
+        p.expect(T::RParen, "`)`");
+    });
+}
+
+fn signed_int(p: &mut Parser) {
+    p.eat(T::Minus);
+    p.expect(T::Int, "an integer");
+}
+
 /// Drops the TERM before the current token when it comes from line breaks
-/// alone (no `;`) and the next line starts with the word `part`: the newline
-/// rule's one look ahead, after a sprite's frame list or a part (02 ▸
-/// Lexical rules).
-fn eat_break_before_part(p: &mut Parser) -> bool {
-    if !p.at_term() || p.nth(0) != Some(T::Ident) || p.nth_text(0) != "part" {
+/// alone (no `;`) and the next line starts with `word`: the newline rule's
+/// one look ahead, after a sprite's frame list or a part, for the next
+/// `part`, and after a part's variants or shift, for a `shift` (02 ▸ Lexical
+/// rules).
+fn eat_break_before(p: &mut Parser, word: &str) -> bool {
+    if !p.at_term() || p.nth(0) != Some(T::Ident) || p.nth_text(0) != word {
         return false;
     }
     let (prev, end) = (p.sig[p.pos - 1], p.sig[p.pos]);

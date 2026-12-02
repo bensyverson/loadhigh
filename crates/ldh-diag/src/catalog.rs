@@ -851,6 +851,10 @@ catalog! {
         [("part", "sing"), ("sprite", "lead"), ("other", "its frame sing")],
         also "{kind} pending of sprite {sprite} has the name of its built-in pending, which a sprite with parts has",
         [("kind", "frame"), ("sprite", "lead")];
+    PartShift = "D-PART-SHIFT", Never,
+        "{shift} is refused: {why}",
+        "{fix}",
+        [("shift", "shift who.froggy of part who"), ("why", "part who is sprite lead's first, whose sheet is the sprite's own"), ("fix", "put the shift on a later part, or delete it")];
     CountRange = "D-COUNT-RANGE", Sometimes,
         "{form} {value} is out of range: it counts ticks from {min} to {max}",
         "write a count from {min} to {max}",
@@ -1074,6 +1078,10 @@ catalog! {
         "goto {scene} seamless at :{line} streams {tiles} tiles over {ticks} ticks in view of the old screen",
         "add fade N: goto {scene} seamless fade 4",
         [("scene", "Options"), ("line", "88"), ("tiles", "150"), ("ticks", "22")];
+    PartClipped = "W-PART-CLIPPED", Never,
+        "part {part} of sprite {sprite}: {pixels} pixels of {variant} are shifted outside the {size} frame in {frame} under {look}, and dropped",
+        "shrink the shift, or redraw {variant} inside the margin the shift leaves",
+        [("part", "hat"), ("sprite", "lead"), ("pixels", "12"), ("variant", "quarter"), ("size", "32x32"), ("frame", "sing"), ("look", "who.froggy")];
     PartsShared = "W-PARTS-SHARED", Never,
         "scene {scene} can hold two actors showing sprite {sprite}, which has parts: both show one look",
         "give each actor its own sprite, or drop the parts",

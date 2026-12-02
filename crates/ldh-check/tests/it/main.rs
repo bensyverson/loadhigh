@@ -161,6 +161,7 @@ mod palette_leading_character;
 mod palette_shape;
 mod paren_shown;
 mod part_remedies;
+mod part_shifts;
 mod pool_param_gaps;
 mod pool_type_place;
 mod proc_at_scene_start;

@@ -17,7 +17,7 @@ mod table;
 mod template;
 
 pub use condition::{Clause, GuardStmt, IfBranch, LetClause, UnwrapClause};
-pub use sprite::{GotoStmt, SpritePart};
+pub use sprite::{GotoStmt, PartShift, ShiftEntry, SpritePart};
 pub use template::{Hole, TemplatePart, TextPart};
 
 pub use decl::{

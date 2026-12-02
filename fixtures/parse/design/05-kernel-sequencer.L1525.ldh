@@ -149,7 +149,7 @@ proc sing(inout t: Track, inst: Inst, part: Part, v: sound.Voice) {   // strike 
   e.level = softened(e.level, t.soft)
   let p = bent(t.pitch, t.bend, t.under)
   if v == .pulse1 || v == .pulse2 {
-    let tone = sound.Tone(duty: min(part.timbre, 2) as sound.Duty, env: e, length: inst.length)
+    let tone = sound.Tone(duty: (2 -| min(part.timbre, 2)) as sound.Duty, env: e, length: inst.length)
     if v == .pulse2 {
       sound.pulse(.two, tone, p)             // pulse two has no sweep, so no slide-in
     } else if inst.slide.pace != 0 && inst.slide.shift != 0 && inst.land != 0 {
@@ -163,7 +163,7 @@ proc sing(inout t: Track, inst: Inst, part: Part, v: sound.Voice) {   // strike 
     }
   }
   if v == .wave {
-    let w = part.timbre & 3
+    let w = wave_shape(part.timbre, inst.shape)
     if t.loaded != w + 1 {                   // the wave's samples are reloaded only when its shape changes
       load(w)
       t.loaded = w + 1
@@ -206,11 +206,15 @@ proc settle(inout t: Track, part: Part, v: sound.Voice) {   // every tick after 
   sound.volume(lv as sound.Level)
 }
 
-proc load(w: u8) {                           // put one of the four shapes in the wave voice
-  if w == 0 { sound.shape(TRIANGLE) }
-  if w == 1 { sound.shape(SAW) }
-  if w == 2 { sound.shape(ROUND) }
-  if w == 3 { sound.shape(SQUARE) }
+fn wave_shape(timbre: u8, shape: u8) -> u8 {   // the shape a wave strike needs, 0 to 8: the four plain ones, then the five creatures'
+  if timbre == 1 { return 4 + min(shape, 4) }
+  if timbre == 0 { return 0 }
+  return min(timbre, 4) - 1                  // 2 saw, 3 round, 4 square
+}
+
+proc load(w: u8) {                           // put one of the nine shapes in the wave voice: `wave_shape`'s numbering
+  let samples: u8[32] = SHAPES[w]            // a copy, so no shape is a constant argument: those share one 256-byte page
+  sound.shape(samples)
 }
 
 fn wave_level(v: u8) -> sound.Level {        // the wave voice has four volumes and no envelope; `settle` steps them

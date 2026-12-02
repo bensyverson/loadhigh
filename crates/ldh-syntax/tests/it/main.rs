@@ -19,6 +19,7 @@ mod if_var;
 mod lexer;
 mod ninety_fourth_round;
 mod node_range;
+mod part_shift;
 mod recovery;
 mod rev92_probes;
 mod review_cli_probes;

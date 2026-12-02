@@ -420,7 +420,10 @@ pub fn build_verb(a: &BuildArgs) -> Result<Output, CliError> {
     };
     // What the checker cannot say of the build (build_warnings.rs): on
     // stderr, or the envelope's `warnings`.
-    let warnings = crate::build_warnings::warnings(&g, &checked);
+    let mut warnings = crate::build_warnings::warnings(&g, &checked);
+    warnings.extend(crate::build_warnings::clip_warnings(
+        &g, &checked, &made.art,
+    ));
     let stderr: String = warnings.iter().map(|w| format!("{w}\n")).collect();
     let text = if a.json {
         envelope::ok_warning(&built, &warnings)

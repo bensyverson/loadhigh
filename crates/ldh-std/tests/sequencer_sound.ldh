@@ -691,3 +691,154 @@ test K3 "every scale sounds an octave over its own places: a seventh place is tw
   expect sequencer.tone(sequencer.Key(scale: .locrian), 36, 7) == 48
   expect sequencer.tone(sequencer.Key(scale: .harmonic_minor), 36, 7) == 48
 }
+
+// ---- a part's timbre: the pulse's duty, the wave's hat (leaf QGYf0R) -----------------------------
+// Pulse: 0 half (the plain default), 1 a quarter, 2 an eighth. Wave: 0 triangle (no hat), 1 the
+// creature's own `Inst.shape`, then saw, round and square. Noise: 0 the long hiss, 1 the short.
+
+fn holds(samples: u8[32]) -> bool {          // the wave voice's cells are these samples, two to a byte
+  for i in 0..16 {
+    if sound.cells[i] != ((samples[i * 2] & 15) << 4) | (samples[i * 2 + 1] & 15) { return false }
+  }
+  return true
+}
+
+proc struck(r: u8, timbre: u8, who: sequencer.Inst) {   // part r, with this timbre and creature, strikes once
+  band(r, who, 0)
+  patterns[0].parts[r & 3].timbre = timbre
+  ticks(1)
+}
+
+fn duty_of(byte: u8) -> u8 { return byte >> 6 }   // the duty bits of a pulse's length-and-duty byte
+
+test D1 "pulse timbre 0 is a half duty, the plain default" {
+  tick 1
+  struck(0, 0, sequencer.Inst())
+  expect duty_of(sound.image[1]) == 2
+}
+
+test D2 "pulse timbre 1 is a quarter duty and 2 an eighth" {
+  tick 1
+  struck(0, 1, sequencer.Inst())
+  expect duty_of(sound.image[1]) == 1
+  struck(0, 2, sequencer.Inst())
+  expect duty_of(sound.image[1]) == 0
+}
+
+test D3 "a pulse timbre past 2 stays an eighth" {
+  tick 1
+  struck(0, 7, sequencer.Inst())
+  expect duty_of(sound.image[1]) == 0
+}
+
+test D4 "pulse two takes the same duties" {
+  tick 1
+  struck(1, 0, sequencer.Inst())
+  expect duty_of(sound.image[5]) == 2
+  struck(1, 1, sequencer.Inst())
+  expect duty_of(sound.image[5]) == 1
+  struck(1, 2, sequencer.Inst())
+  expect duty_of(sound.image[5]) == 0
+}
+
+test W1 "wave timbre 0 is the triangle, with no hat" {
+  tick 1
+  struck(2, 0, sequencer.Inst())
+  expect holds(sequencer.TRIANGLE)
+}
+
+test W2 "wave timbre 1 is the creature's own shape: shape 0 of a plain creature" {
+  tick 1
+  struck(2, 1, sequencer.Inst())
+  expect holds(sequencer.ORGAN)
+}
+
+test W3 "wave timbres 2, 3 and 4 are the saw, the round and the square" {
+  tick 1
+  struck(2, 2, sequencer.Inst())
+  expect holds(sequencer.SAW)
+  struck(2, 3, sequencer.Inst())
+  expect holds(sequencer.ROUND)
+  struck(2, 4, sequencer.Inst())
+  expect holds(sequencer.SQUARE)
+}
+
+test W4 "a wave timbre past 4 stays the square" {
+  tick 1
+  struck(2, 9, sequencer.Inst())
+  expect holds(sequencer.SQUARE)
+}
+
+test W5 "Inst.shape 0 to 4 picks the organ, the reed, the bell, the warm saw and the narrow pulse" {
+  tick 1
+  struck(2, 1, sequencer.Inst(shape: 0))
+  expect holds(sequencer.ORGAN)
+  struck(2, 1, sequencer.Inst(shape: 1))
+  expect holds(sequencer.REED)
+  struck(2, 1, sequencer.Inst(shape: 2))
+  expect holds(sequencer.BELL)
+  struck(2, 1, sequencer.Inst(shape: 3))
+  expect holds(sequencer.WARM)
+  struck(2, 1, sequencer.Inst(shape: 4))
+  expect holds(sequencer.NARROW)
+}
+
+test W6 "an Inst.shape past 4 stays the narrow pulse" {
+  tick 1
+  struck(2, 1, sequencer.Inst(shape: 200))
+  expect holds(sequencer.NARROW)
+}
+
+test W7 "the five special shapes are all different from each other and from the four plain ones" {
+  tick 1
+  expect sequencer.ORGAN != sequencer.REED
+  expect sequencer.ORGAN != sequencer.BELL
+  expect sequencer.ORGAN != sequencer.WARM
+  expect sequencer.ORGAN != sequencer.NARROW
+  expect sequencer.REED != sequencer.BELL
+  expect sequencer.REED != sequencer.WARM
+  expect sequencer.REED != sequencer.NARROW
+  expect sequencer.BELL != sequencer.WARM
+  expect sequencer.BELL != sequencer.NARROW
+  expect sequencer.WARM != sequencer.NARROW
+  expect sequencer.ORGAN != sequencer.SAW && sequencer.REED != sequencer.SQUARE
+  expect sequencer.WARM != sequencer.SAW && sequencer.NARROW != sequencer.SQUARE
+}
+
+test W8 "the wave reloads only when the shape in it changes" {
+  tick 1
+  struck(2, 1, sequencer.Inst(shape: 2))
+  set sound.cells[0] = 0xEE                  // a mark the next strike would overwrite if it reloaded
+  again(2, sequencer.Inst(shape: 2))
+  expect sound.cells[0] == 0xEE              // the same shape: no reload
+  again(2, sequencer.Inst(shape: 3))
+  expect holds(sequencer.WARM)               // another creature's shape under the same timbre: a reload
+  set sound.cells[0] = 0xEE
+  patterns[0].parts[2].timbre = 2
+  again(2, sequencer.Inst(shape: 3))
+  expect holds(sequencer.SAW)                // the saw
+  set sound.cells[0] = 0xEE
+  again(2, sequencer.Inst(shape: 0))
+  expect sound.cells[0] == 0xEE              // a creature's shape does not matter under the saw
+}
+
+test W9 "a special shape comes back after a plain one" {
+  tick 1
+  struck(2, 1, sequencer.Inst(shape: 1))
+  patterns[0].parts[2].timbre = 0
+  again(2, sequencer.Inst(shape: 1))
+  expect holds(sequencer.TRIANGLE)
+  patterns[0].parts[2].timbre = 1
+  again(2, sequencer.Inst(shape: 1))
+  expect holds(sequencer.REED)
+}
+
+test H1 "noise timbre is unchanged: 0 the long hiss, 1 the short" {
+  tick 1
+  struck(3, 0, sequencer.Inst())
+  expect (sound.image[16] >> 3) & 1 == 0
+  struck(3, 1, sequencer.Inst())
+  expect (sound.image[16] >> 3) & 1 == 1
+  struck(3, 5, sequencer.Inst())
+  expect (sound.image[16] >> 3) & 1 == 1
+}

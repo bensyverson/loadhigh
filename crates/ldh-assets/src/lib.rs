@@ -20,6 +20,7 @@ mod convert;
 mod fonts;
 pub mod pad;
 mod palettes;
+mod part_shift;
 pub mod parts;
 mod pictures;
 mod plan;

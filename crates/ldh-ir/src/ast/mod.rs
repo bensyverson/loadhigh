@@ -51,10 +51,10 @@ pub use call::{
 };
 pub use decl::{
     AssetDecl, Band, CallableDecl, CallableKind, Conformance, Edge, EnumDecl, EventDecl, FieldDecl,
-    Game, GlobalDecl, Handler, HitTarget, Hitbox, KindDecl, KindField, Owner, Param, PartDecl,
-    Pass, PoolDecl, Program, ProtocolDecl, RasterDecl, RasterTarget, RecordDecl, RngDecl,
-    RootField, SceneDecl, SceneSetting, Size, TITLE_MAX, TableDecl, TableRow, TestDecl, Trigger,
-    UnionDecl, VariantDecl, Verdict, Voice,
+    FrameShift, Game, GlobalDecl, Handler, HitTarget, Hitbox, KindDecl, KindField, Owner, Param,
+    PartDecl, Pass, PoolDecl, Program, ProtocolDecl, RasterDecl, RasterTarget, RecordDecl, RngDecl,
+    RootField, SceneDecl, SceneSetting, ShiftDecl, Size, TITLE_MAX, TableDecl, TableRow, TestDecl,
+    Trigger, UnionDecl, VariantDecl, Verdict, Voice,
 };
 pub use expr::{
     BinaryOp, BuiltinValue, ButtonSet, Cast, Check, Conversion, Expr, ExprKind, Name, Operands,

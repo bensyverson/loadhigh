@@ -300,6 +300,7 @@ mod spawn_arg_order;
 mod spawns;
 mod sprite_cycle_rom;
 mod sprite_parts_rom;
+mod sprite_parts_shift;
 mod sprite_parts_stream;
 mod stamp_fuzz;
 mod stamp_rom;

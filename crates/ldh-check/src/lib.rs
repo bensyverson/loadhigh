@@ -103,6 +103,7 @@ mod palette_colors;
 mod palette_labels;
 mod palette_names;
 mod palette_shape;
+mod part_shifts;
 mod parts;
 mod parts_shared;
 mod pattern_rules;

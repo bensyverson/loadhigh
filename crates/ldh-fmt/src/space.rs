@@ -104,6 +104,7 @@ pub(crate) fn lists_after_a_space(kind: NodeKind) -> bool {
             | N::Sprite
             | N::SpriteOverride
             | N::SpritePart
+            | N::PartShift
             | N::Anims
             | N::AnimDef
             | N::Actor

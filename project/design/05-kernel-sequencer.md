@@ -1379,7 +1379,7 @@ Records hold the music and the engine's state, procs step and edit; the kernel o
 | what | where it lives | what it is |
 |---|---|---|
 | the instrument | an `Inst` the program passes to `perform` | how a note starts and fades (an envelope and a length), a waver, how low place 0 sits, and its family's own handle: a slide-in on pulse one, a stepped level on the wave, a drum kit on noise (Revision 35). The music app keeps one a row in its song and copies a creature's in from its cast |
-| the timbre | `Part.timbre` | on a pulse voice the duty (0 an eighth, 1 a quarter, 2 a half); on the wave one of four shapes (triangle, saw, round, square); on noise the kind (0 hiss, 1 buzz). The music app calls it a hat |
+| the timbre | `Part.timbre` | on a pulse voice the duty (0 a half, 1 a quarter, 2 an eighth); on the wave 0 a triangle, 1 the creature's own `Inst.shape`, then a saw, a round and a square (2 to 4); on noise the kind (0 hiss, 1 buzz). The music app calls it a hat. *(Changed 2026-12-01, leaf QGYf0R, for Stuffie Shuffle: the pulse order was eighth, quarter, half and the wave's four shapes were 0 to 3.)* |
 | the trick | `Part.trick` | one behavior over the part's notes, below |
 
 **One voice, one track.** `perform` plays a part on the voice it is given, and the voice picks the family: `.pulse1` and `.pulse2` take a duty, pulse one alone a slide-in; `.wave` a shape and a stepped level; `.noise` a kit. A program gives each voice it plays a track of its own (the wave's track remembers which shape is loaded), and declares those voices in each scene that plays them (04 §7a).
@@ -1395,7 +1395,7 @@ enum Trick { plain, arp, echo, swing, bend, sync }
 record Step { note: u8 = 0, len: u8 = 0 }    // note: a place plus 1 (a drum, 1 to 6), 0 empty. len: steps it lasts
 record Part {                                // one voice's notes for a bar of up to sixteen steps
   steps: Step[16],
-  timbre: u8 = 0,                            // a duty on pulse (0 to 2), a shape on the wave (0 to 3), a kind of noise (0, 1)
+  timbre: u8 = 0,                            // pulse: 0 half duty, 1 a quarter, 2 an eighth; wave: 0 triangle, 1 the creature's own `Inst.shape`, 2 saw, 3 round, 4 square; noise: 0 long hiss, 1 short buzz (more stays at the last)
   trick: Trick = .plain,
   resting: bool = false,                     // sitting out: silent, its notes kept
 }
@@ -1405,6 +1405,7 @@ record Inst {                                // how a voice sounds: one family's
   length: u8 = 0,                            // 0 rings for the note's steps; else the note ends itself, in 256ths of a second
   wobble: u8 = 0,                            // 0 steady; 1 to 3, a deeper waver
   low: u8 = 36,                              // the semitone of place 0 in the key of C; 36 is C4
+  shape: u8 = 0,                             // wave only: the creature's own shape, a part's timbre 1: 0 organ, 1 reed, 2 bell, 3 warm, 4 narrow (more stays at narrow)
   slide: sound.Sweep = sound.Sweep(),        // pulse one only: the sweep each note slides in on; pace 0, none
   land: u8 = 0,                              // ticks the slide runs before the note's own pitch takes over, at most 15
   kit: Drum[6] = KIT,                        // noise only: the kick, the snare, the closed hat, the open hat, the tom and the crash
@@ -1428,7 +1429,7 @@ record Track {                               // one voice's engine: the program 
   phase: u8 = 0, turn: u8 = 0,               // the arp's member; the waver's angle
   pitch: u16 = 0, bend: u16 = 0, under: bool = false,   // the note's pitch; how far a bend has to go, and from which side
   rec: u8 = 0, skip: bool = false,           // the step a held key is writing, plus 1; a tapped note its step must not strike twice
-  loaded: u8 = 0,                            // the wave shape in the voice, plus 1
+  loaded: u8 = 0,                            // the wave's shape in the voice (`wave_shape`), plus 1
   since: u8 = 0,                             // ticks since the note was struck
   land: u8 = 0, way: sound.Way = .up,        // the tick its slide lands on, 0 none, and the sweep's way
   heard: bool = false,                       // the voice was struck for this note, so `settle` and `carry` may move it
@@ -1467,6 +1468,30 @@ let SQUARE: u8[32] = [
   15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15,
   0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 ]
+
+// The creatures' own shapes, an `Inst.shape` of 0 to 4, each a sum of sines round(15 * (v - min) / (max - min))
+// over the 32 samples at (i + 0.5) / 32 of a turn, but the narrow pulse, which is hand-made.
+let ORGAN: u8[32] = [                        // a thin organ: the first, second and fourth harmonics at 1, 1/2, 1/4
+  9, 12, 14, 15, 15, 14, 14, 14, 14, 13, 12, 10, 8, 6, 6, 7,
+  8, 9, 9, 7, 5, 3, 2, 1, 1, 1, 1, 0, 0, 1, 3, 6,
+]
+let REED: u8[32] = [                         // a clarinet: the odd harmonics 1, 3, 5, 7 at 1/n, so a squared-off, hollow wave
+  11, 15, 15, 14, 14, 15, 15, 14, 14, 15, 15, 14, 14, 15, 15, 11,
+  4, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 4,
+]
+let BELL: u8[32] = [                         // bell-ish: the second harmonic strongest, with the fourth and sixth over the first (0.6, 1, 0.6, 0.4)
+  11, 15, 15, 13, 11, 11, 12, 11, 9, 8, 8, 8, 5, 2, 2, 5,
+  10, 13, 13, 10, 7, 7, 7, 6, 4, 3, 4, 4, 2, 0, 0, 4,
+]
+let WARM: u8[32] = [                         // a mellow saw: the first four harmonics at 1/n, alternating, so it has none of the saw's buzz
+  8, 8, 8, 9, 10, 11, 11, 11, 11, 11, 13, 14, 15, 15, 13, 9,
+  6, 2, 0, 0, 1, 2, 4, 4, 4, 4, 4, 5, 6, 7, 7, 7,
+]
+let NARROW: u8[32] = [                       // a pulse a sixth of a cycle wide, a half step on each edge: thin and nasal
+  0, 0, 0, 8, 15, 15, 15, 15, 15, 15, 8, 0, 0, 0, 0, 0,
+  0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+]
+let SHAPES: u8[9][32] = [TRIANGLE, SAW, ROUND, SQUARE, ORGAN, REED, BELL, WARM, NARROW]   // `wave_shape`'s numbering
 
 // A kit: kick, snare, closed hat, open hat, tom, crash. The last three are the three the kernel
 // used to hold from the first (Revision 1965): the open hat is the closed hat's rate and pace held
@@ -1648,7 +1673,7 @@ proc sing(inout t: Track, inst: Inst, part: Part, v: sound.Voice) {   // strike 
   e.level = softened(e.level, t.soft)
   let p = bent(t.pitch, t.bend, t.under)
   if v == .pulse1 || v == .pulse2 {
-    let tone = sound.Tone(duty: min(part.timbre, 2) as sound.Duty, env: e, length: inst.length)
+    let tone = sound.Tone(duty: (2 -| min(part.timbre, 2)) as sound.Duty, env: e, length: inst.length)
     if v == .pulse2 {
       sound.pulse(.two, tone, p)             // pulse two has no sweep, so no slide-in
     } else if inst.slide.pace != 0 && inst.slide.shift != 0 && inst.land != 0 {
@@ -1662,7 +1687,7 @@ proc sing(inout t: Track, inst: Inst, part: Part, v: sound.Voice) {   // strike 
     }
   }
   if v == .wave {
-    let w = part.timbre & 3
+    let w = wave_shape(part.timbre, inst.shape)
     if t.loaded != w + 1 {                   // the wave's samples are reloaded only when its shape changes
       load(w)
       t.loaded = w + 1
@@ -1705,11 +1730,15 @@ proc settle(inout t: Track, part: Part, v: sound.Voice) {   // every tick after 
   sound.volume(lv as sound.Level)
 }
 
-proc load(w: u8) {                           // put one of the four shapes in the wave voice
-  if w == 0 { sound.shape(TRIANGLE) }
-  if w == 1 { sound.shape(SAW) }
-  if w == 2 { sound.shape(ROUND) }
-  if w == 3 { sound.shape(SQUARE) }
+fn wave_shape(timbre: u8, shape: u8) -> u8 {   // the shape a wave strike needs, 0 to 8: the four plain ones, then the five creatures'
+  if timbre == 1 { return 4 + min(shape, 4) }
+  if timbre == 0 { return 0 }
+  return min(timbre, 4) - 1                  // 2 saw, 3 round, 4 square
+}
+
+proc load(w: u8) {                           // put one of the nine shapes in the wave voice: `wave_shape`'s numbering
+  let samples: u8[32] = SHAPES[w]            // a copy, so no shape is a constant argument: those share one 256-byte page
+  sound.shape(samples)
 }
 
 fn wave_level(v: u8) -> sound.Level {        // the wave voice has four volumes and no envelope; `settle` steps them

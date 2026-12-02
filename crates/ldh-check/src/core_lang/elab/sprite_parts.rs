@@ -7,7 +7,8 @@
 //! called) is not judged here.
 
 use ldh_ir::ast::{
-    AssetId, EnumDecl, EnumId, Expr as Typed, ExprKind as TKind, Name, Origin, PartDecl, Type,
+    AssetId, EnumDecl, EnumId, Expr as Typed, ExprKind as TKind, FrameShift, Name, Origin,
+    PartDecl, ShiftDecl, Type,
 };
 
 use super::super::resolve::Res;
@@ -73,6 +74,19 @@ impl<'a, 's> Decls<'a, 's> {
                     name: p.name.to_owned(),
                     ty: self.part_enum_id(&p.enum_name)?,
                     path: p.file.map(super::asset_forms::unquote),
+                    shifts: p
+                        .shifts
+                        .iter()
+                        .map(|s| ShiftDecl {
+                            when: s.when,
+                            frames: s
+                                .frames
+                                .iter()
+                                .map(|&(frame, dx, dy)| FrameShift { frame, dx, dy })
+                                .collect(),
+                            except: s.except.clone(),
+                        })
+                        .collect(),
                 })
             })
             .collect()

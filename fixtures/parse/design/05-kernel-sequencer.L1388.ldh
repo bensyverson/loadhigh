@@ -8,7 +8,7 @@ enum Trick { plain, arp, echo, swing, bend, sync }
 record Step { note: u8 = 0, len: u8 = 0 }    // note: a place plus 1 (a drum, 1 to 6), 0 empty. len: steps it lasts
 record Part {                                // one voice's notes for a bar of up to sixteen steps
   steps: Step[16],
-  timbre: u8 = 0,                            // a duty on pulse (0 to 2), a shape on the wave (0 to 3), a kind of noise (0, 1)
+  timbre: u8 = 0,                            // pulse: 0 half duty, 1 a quarter, 2 an eighth; wave: 0 triangle, 1 the creature's own `Inst.shape`, 2 saw, 3 round, 4 square; noise: 0 long hiss, 1 short buzz (more stays at the last)
   trick: Trick = .plain,
   resting: bool = false,                     // sitting out: silent, its notes kept
 }
@@ -18,6 +18,7 @@ record Inst {                                // how a voice sounds: one family's
   length: u8 = 0,                            // 0 rings for the note's steps; else the note ends itself, in 256ths of a second
   wobble: u8 = 0,                            // 0 steady; 1 to 3, a deeper waver
   low: u8 = 36,                              // the semitone of place 0 in the key of C; 36 is C4
+  shape: u8 = 0,                             // wave only: the creature's own shape, a part's timbre 1: 0 organ, 1 reed, 2 bell, 3 warm, 4 narrow (more stays at narrow)
   slide: sound.Sweep = sound.Sweep(),        // pulse one only: the sweep each note slides in on; pace 0, none
   land: u8 = 0,                              // ticks the slide runs before the note's own pitch takes over, at most 15
   kit: Drum[6] = KIT,                        // noise only: the kick, the snare, the closed hat, the open hat, the tom and the crash
@@ -41,7 +42,7 @@ record Track {                               // one voice's engine: the program 
   phase: u8 = 0, turn: u8 = 0,               // the arp's member; the waver's angle
   pitch: u16 = 0, bend: u16 = 0, under: bool = false,   // the note's pitch; how far a bend has to go, and from which side
   rec: u8 = 0, skip: bool = false,           // the step a held key is writing, plus 1; a tapped note its step must not strike twice
-  loaded: u8 = 0,                            // the wave shape in the voice, plus 1
+  loaded: u8 = 0,                            // the wave's shape in the voice (`wave_shape`), plus 1
   since: u8 = 0,                             // ticks since the note was struck
   land: u8 = 0, way: sound.Way = .up,        // the tick its slide lands on, 0 none, and the sweep's way
   heard: bool = false,                       // the voice was struck for this note, so `settle` and `carry` may move it
@@ -80,6 +81,30 @@ let SQUARE: u8[32] = [
   15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15,
   0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 ]
+
+// The creatures' own shapes, an `Inst.shape` of 0 to 4, each a sum of sines round(15 * (v - min) / (max - min))
+// over the 32 samples at (i + 0.5) / 32 of a turn, but the narrow pulse, which is hand-made.
+let ORGAN: u8[32] = [                        // a thin organ: the first, second and fourth harmonics at 1, 1/2, 1/4
+  9, 12, 14, 15, 15, 14, 14, 14, 14, 13, 12, 10, 8, 6, 6, 7,
+  8, 9, 9, 7, 5, 3, 2, 1, 1, 1, 1, 0, 0, 1, 3, 6,
+]
+let REED: u8[32] = [                         // a clarinet: the odd harmonics 1, 3, 5, 7 at 1/n, so a squared-off, hollow wave
+  11, 15, 15, 14, 14, 15, 15, 14, 14, 15, 15, 14, 14, 15, 15, 11,
+  4, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 4,
+]
+let BELL: u8[32] = [                         // bell-ish: the second harmonic strongest, with the fourth and sixth over the first (0.6, 1, 0.6, 0.4)
+  11, 15, 15, 13, 11, 11, 12, 11, 9, 8, 8, 8, 5, 2, 2, 5,
+  10, 13, 13, 10, 7, 7, 7, 6, 4, 3, 4, 4, 2, 0, 0, 4,
+]
+let WARM: u8[32] = [                         // a mellow saw: the first four harmonics at 1/n, alternating, so it has none of the saw's buzz
+  8, 8, 8, 9, 10, 11, 11, 11, 11, 11, 13, 14, 15, 15, 13, 9,
+  6, 2, 0, 0, 1, 2, 4, 4, 4, 4, 4, 5, 6, 7, 7, 7,
+]
+let NARROW: u8[32] = [                       // a pulse a sixth of a cycle wide, a half step on each edge: thin and nasal
+  0, 0, 0, 8, 15, 15, 15, 15, 15, 15, 8, 0, 0, 0, 0, 0,
+  0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+]
+let SHAPES: u8[9][32] = [TRIANGLE, SAW, ROUND, SQUARE, ORGAN, REED, BELL, WARM, NARROW]   // `wave_shape`'s numbering
 
 // A kit: kick, snare, closed hat, open hat, tom, crash. The last three are the three the kernel
 // used to hold from the first (Revision 1965): the open hat is the closed hat's rate and pace held

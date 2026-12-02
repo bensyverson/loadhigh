@@ -272,6 +272,8 @@ fn page(kind: N) -> Option<&'static str> {
         | N::Sprite
         | N::SpriteOverride
         | N::SpritePart
+        | N::PartShift
+        | N::ShiftEntry
         | N::Anims
         | N::AnimDef
         | N::Tiles

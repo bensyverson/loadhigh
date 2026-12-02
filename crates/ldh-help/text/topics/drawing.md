@@ -17,19 +17,16 @@ copy in RAM, edits 64 keeps a log of 64 changes for a big map.
 
   props_at(field, x, y).solid    a cell's tileprops; tile_at reads its kind
   settile(field, x, y, garden.seed)   change one cell (a ram or edits map)
-  repaint(field, x, y)           put one cell's own current tile back on the
-                                 screen (settile of what tile_at reads); it
-                                 needs no tileset in the handle's type
+  repaint(field, x, y)           redraw one cell's current tile (settile of
+                                 what tile_at reads); needs no tileset type
   clear_edits(level)             put back every cell an edits map logged
   blit(title_art, 0, 2)          draw a picture as background tiles
   camera = (x, y)                scroll a map larger than the screen
 
-An edits log lasts across scenes, so a level keeps its coins until
-clear_edits; a ram map reloads from ROM at each scene start. An edits map
-reads dearer than a ram map: measure both with ldh measure before choosing.
+An edits log lasts across scenes (until clear_edits); a ram map reloads at
+each scene start. Edits read dearer than ram: ldh measure both.
 
-The camera may move 8 px (a column) a tick; a stop showing an undrawn
-column means it ran ahead, so move it slower or in steps.
+The camera may move 8 px (a column) a tick; faster shows an undrawn column.
 
 On an actor: frame = stand picks a frame of its sprite (hero.stand from
 elsewhere), frame = k as hero frame k of its list (ldh run stops past the
@@ -38,11 +35,14 @@ sprites' never mix; match f as u8 { 0 => .. } picks by index (no hero.a arm).
 anim walk plays an animation (the one already playing goes on; a new one
 starts over); anim none stops it; flip, visible and pal do what they say. A
 sprite part, part hat (bare, cap), swaps tiles in every frame: hero.hat = .cap.
+A later part may move per pose: under it, shift who.frog (sing: (0, -2)) except
+(bare) lifts it 2 px in frame sing while who wears frog (ldh help D-PART-SHIFT).
 
 Each tick may write about 170 bytes of background (a write of n bytes costs
 n + 5). A scene's first tick, and the body of a cut, are free. For a bigger
 change: cut { }, a double map (map well double: redraws show at once,
-late), or allow tear { } to let it show over several frames.
+late), or allow tear { } to let it show over several frames. A write reaches
+VRAM at the next VBlank: after gbcli run --frames, run one frame more to compare.
 
 Traps: settile and repaint on a map with neither ram nor edits are refused. A redraw
 over the budget in one tick is refused when its size is known, and stops
@@ -78,5 +78,5 @@ scene Play {
 start Play
 ```
 
-Codes: D-MAP-NEEDS-STORAGE, D-WRITES-EXCEED-BUDGET, D-UNKNOWN-FRAME, D-TILE-AT-TILESETS, D-ANIMTILES-FRAME-PLACED, D-ANIMTILES-OVER-BUDGET, D-DOUBLE-WINDOW-ROWS, W-OAM-OVERSUBSCRIBED, D-ASSET-MISSING
+Codes: D-MAP-NEEDS-STORAGE, D-WRITES-EXCEED-BUDGET, D-UNKNOWN-FRAME, D-TILE-AT-TILESETS, D-ANIMTILES-FRAME-PLACED, D-ANIMTILES-OVER-BUDGET, D-DOUBLE-WINDOW-ROWS, W-OAM-OVERSUBSCRIBED, D-ASSET-MISSING, D-PART-SHIFT, W-PART-CLIPPED
 See also: pixels, canvas, text, palettes, raster, actors

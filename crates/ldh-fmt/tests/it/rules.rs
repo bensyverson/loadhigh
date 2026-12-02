@@ -45,6 +45,14 @@ fn a_line_that_goes_on_with_a_statement_indents_one_more_level() {
 }
 
 #[test]
+fn a_parts_shifts_space_their_lists_like_its_variants() {
+    assert_fmt(
+        "sprite s 8x8 (a, b)\npart w (x, y)\npart hat from \"h.png\" (p, q)\nshift   w.x(b:(0,-5))   except(q)\n",
+        "sprite s 8x8 (a, b)\n  part w (x, y)\n  part hat from \"h.png\" (p, q)\n  shift w.x (b: (0, -5)) except (q)\n",
+    );
+}
+
+#[test]
 fn a_block_opened_on_a_continued_line_indents_from_its_statement() {
     assert_fmt(
         "scene S {\n  if a &&\n  b {\n  x = 1\n  }\n}\n",

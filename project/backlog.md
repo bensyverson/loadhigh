@@ -468,3 +468,11 @@ What the ROM step does and needs at release time:
 **Why parked:** one game asking is not enough to grow the std library, and `ldh help std.platformer` now says what a `solid` tile does.
 
 **Un-park when:** a second game needs the contact, or an author again loses time to a silent stop.
+
+## 2026-12-01: a part's shift keyed by a later part, and a per-variant override (leaf `oKMkVI`)
+
+**What:** a `shift` is keyed by a variant of the sprite's **first** part and may leave variants out with `except`; it cannot be keyed by a middle part (a trick that moves with the hat worn) or give one variant of the part its own offset beside the rest (a feather that rises 1 pixel less than the other tricks).
+
+**Why parked:** the art's data (`NAME-shifts.json` of the Stuffie Shuffle creatures) needs neither: its offsets depend on who is worn, the pose and which part, and a trick is either on the head or fixed. A middle-part key would put that part in the mask of every slot the shift touches, which the first part's key does not (04 §7 ▸ Sprite parts ▸ Shifts), so it costs index entries the data does not ask for.
+
+**Un-park when:** art needs an offset that depends on a part other than the first, or a trick whose offset differs from its siblings'. The override is `shift who.froggy (…) only (feather)` beside the general rule; the middle-part key needs the mask rule above first.

@@ -407,6 +407,33 @@ pub struct PartDecl {
     /// sheet (09 ▸ Sprite parts). The asset pipeline reads it (question
     /// 541's rule: the typed AST carries each declaration's file).
     pub path: Option<String>,
+    /// Its `shift` rules, none for the first part (04 §7 ▸ Sprite parts,
+    /// shifts): where the part moves, per frame, under each variant of the
+    /// first part. The build applies them when it composes the part's
+    /// units (ldh-assets parts.rs).
+    pub shifts: Vec<ShiftDecl>,
+}
+
+/// One `shift` of a later part: while variant `when` of the sprite's first
+/// part is worn, the part is drawn `frames`' offsets from where its sheet
+/// has it, in those frames, except its variants `except`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ShiftDecl {
+    /// The first part's variant that keys the rule.
+    pub when: u16,
+    /// A frame's index and its offset, right and down in pixels; a frame
+    /// not listed is not moved.
+    pub frames: Vec<FrameShift>,
+    /// The part's own variants the rule leaves where they are.
+    pub except: Vec<u16>,
+}
+
+/// A frame's offset in a [`ShiftDecl`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FrameShift {
+    pub frame: u16,
+    pub dx: i16,
+    pub dy: i16,
 }
 
 /// A `fn`, `proc` or `task`.

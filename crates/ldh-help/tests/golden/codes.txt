@@ -154,6 +154,7 @@ ldh help <CODE> shows one code's page:
   D-BUILTIN-READONLY               error    {place} is read-only; the runtime sets it
   D-REGISTER-WRITE-ONLY            error    {place} reads back $FF
   D-PART-NAME-TAKEN                error    part {part} of sprite {sprite} has the name of {other}
+  D-PART-SHIFT                     error    {shift} is refused: {why}
   D-COUNT-RANGE                    error    {form} {value} is out of range: it counts ticks from {min} to {max}
   D-MEMBER-TWICE                   error    {member} is named twice in {owner}
   D-VOICE-UNKNOWN                  error    voices {name} in scene {scene} names no voice; {target} has {voices}
@@ -200,6 +201,7 @@ ldh help <CODE> shows one code's page:
   W-SEAMLESS-LAG                   warning  goto {scene} seamless at :{line} costs {cost} M-cycles to change scenes, more than a frame (17,556): the screen holds for {frames} frames
   W-SEAMLESS-MAY-EXCEED            warning  goto {scene} seamless at :{line} fits a frame alone ({alone} M) but may not with the rest of its tick (upper bound {bound} M)
   W-SEAMLESS-STREAMS               warning  goto {scene} seamless at :{line} streams {tiles} tiles over {ticks} ticks in view of the old screen
+  W-PART-CLIPPED                   warning  part {part} of sprite {sprite}: {pixels} pixels of {variant} are shifted outside the {size} frame in {frame} under {look}, and dropped
   W-PARTS-SHARED                   warning  scene {scene} can hold two actors showing sprite {sprite}, which has parts: both show one look
   W-SONG-SETS-MIX                  warning  scene {scene} declares voices and plays song {song}, whose effect {effect} rewrites the {setting} that std.sound sets
   W-TASK-COPIES-ARG                warning  task {task} copies {param}: {ty}, {bytes} bytes, at each call
