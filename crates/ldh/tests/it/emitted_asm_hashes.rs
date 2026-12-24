@@ -71,6 +71,10 @@
 //! eight examples): maps.asm's text gained two `IF DEF(MAP_HIDE)` blocks,
 //! 216 bytes of it, which none of them defines; with HEAD's maps.asm every
 //! hash was the one before.
+//! Banking the sprite tiles re-froze every example game but adventure (12):
+//! sprites.asm's text gained two `IF DEF(SPRITE_TILES_BANKED)` blocks, 212
+//! bytes of it, which none of them defines. racer's one map flags section
+//! is also renamed `map flags zero`, the page maps with no tileprops share.
 
 use crate::asm_corpus::{example_games, fixture_programs, root};
 

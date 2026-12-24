@@ -76,10 +76,10 @@ fn a_lower_period_register_is_a_slower_wave() {
 fn an_upward_sweep_that_overflows_ends_the_note() {
     let mut apu = fresh();
     strike_p1(&mut apu, 0x11, 0x400); // pace 1, up, shift 1: 1024 -> 1536 -> 2304
-    run(&mut apu, 3 * STEP - SWEEP_LEAD - 1);
+    run(&mut apu, 3 * STEP - 1);
     assert!(on(&apu, Channel::Pulse1));
     assert_eq!(state(&apu, Channel::Pulse1).frequency, 0x400);
-    run(&mut apu, 1); // the first sweep clock, SWEEP_LEAD ahead of step 2
+    run(&mut apu, 1); // step 2 is the first sweep clock
     assert!(
         !on(&apu, Channel::Pulse1),
         "the second calculation overflows"
@@ -88,15 +88,29 @@ fn an_upward_sweep_that_overflows_ends_the_note() {
 }
 
 #[test]
-fn a_sweep_that_overflows_keeps_sweeping_on_the_wrapped_period() {
-    // SameBoy applies the new period past 2047 as an 11-bit value and the
-    // DMG duty clock runs on it: 1024 -> 1536 -> (2304 & 0x7FF) 256.
+fn nr14_after_a_sweep_recombines_with_the_last_written_nr13() {
     let mut apu = fresh();
-    strike_p1(&mut apu, 0x11, 0x400);
+    strike_p1(&mut apu, 0x12, 0x60B); // pace 1, up, shift 2: 0x60B -> 0x78D -> overflow
     run(&mut apu, 3 * STEP);
+    assert!(!on(&apu, Channel::Pulse1));
+    assert_eq!(state(&apu, Channel::Pulse1).frequency, 0x78D);
+    // Writing NR14 without NR13 recombines with the last written NR13 (0x0B).
+    apu.write(NR14, 0x80);
+    assert_eq!(state(&apu, Channel::Pulse1).frequency, 0x00B);
+}
+
+#[test]
+fn sweep_stays_disabled_after_overflow_until_retriggered() {
+    let mut apu = fresh();
+    strike_p1(&mut apu, 0x11, 0x400); // 0x400 -> 0x600 -> overflow
+    run(&mut apu, 3 * STEP);
+    assert!(!on(&apu, Channel::Pulse1));
     assert_eq!(state(&apu, Channel::Pulse1).frequency, 0x600);
-    run(&mut apu, 4 * STEP); // the next sweep clock, step 6
-    assert_eq!(state(&apu, Channel::Pulse1).frequency, 0x100);
+    // Switching direction to down without retriggering does not resume sweeping.
+    apu.write(NR10, 0x19);
+    run(&mut apu, 12 * STEP);
+    assert!(!on(&apu, Channel::Pulse1));
+    assert_eq!(state(&apu, Channel::Pulse1).frequency, 0x600);
 }
 
 #[test]

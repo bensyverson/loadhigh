@@ -514,3 +514,7 @@ The Stage scene's 256 background ids less the 9 the tileset starts at allow 247 
 ## 2026-11-29 — bank 0's plan leaves 21 bytes, not the linked figure's 261
 
 `ldh budget --rom` prints the *linked* bank 0 (the music app: 16,123 of 16,384), but the planner refuses at a plan of 16,128: it adds a fixed 256-byte headroom (`ldh-gb banks.rs ▸ ROM0_HEADROOM`) over its estimated content and alignment. The music app's test build had 21 bytes of plan room under the headroom, so ~100 bytes of new ROM0 code (the banked save routines, ~120 here) refuse both `ldh budget` and `ldh test --on both` even though the linked ROM0 would sit at ~16,250 and fit. Before adding ROM0 code, read the *over* figure from a failing build, not the linked bytes from a passing one. (confirmed 2026-11-29, leaf `EMRlIt`)
+
+## 2026-12-04 — woodcase draws a `connection` only at the document root
+
+A connection nested in a frame stores and reads back fine, but the renderer skips it: `woodcase shot` shows no arrow. Add connections as root-level nodes (siblings of the artboard); they still follow the endpoints' nodes and anchors.

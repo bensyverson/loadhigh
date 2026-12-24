@@ -48,7 +48,7 @@ fn live<'a>(checked: &'a ldh_check::Checked<'a>, rate: Option<u32>) -> Live<'a> 
 fn config(rate: u32) -> Config {
     Config {
         sample_rate: rate,
-        sequencer_phase: 5_632,
+        sequencer_phase: 7_416,
         write_offset: 65_664,
     }
 }

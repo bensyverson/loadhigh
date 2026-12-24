@@ -56,16 +56,16 @@ e28620a81eb02eb3    30960 r19-vec.ldh (plain)
 27333e4689314179    31344 r19-vec.ldh (marked)
 f9fd3e102184910f    31953 r19-vec.ldh (measuring)
 33fb7f0143bb8a27   213183 examples/adventure
-703390e9013f18ef   221733 examples/haiku-platformer
-376b9bb31e27f111   304335 examples/haiku-rogue
-dc7eb8dec1b42ccb   182581 examples/haiku-shmup
-7dd9e478f020146f   247843 examples/paint
-864595640532ad46   149328 examples/platformer
-4aec325aae783e1e   102425 examples/pong
-fa257be8f15cf8bf   224392 examples/racer
+db710f783162dc0d   221945 examples/haiku-platformer
+3c37272577f005a3   304547 examples/haiku-rogue
+7dc112a225dec871   182793 examples/haiku-shmup
+8c3b1b4e393d9435   248055 examples/paint
+10da45e604245b14   149540 examples/platformer
+03538165e2be665c   102637 examples/pong
+4561303575972a6d   224607 examples/racer
 92d6d60c70d13b6d   147149 examples/raycaster
-8be5c6b175e1f387   458928 examples/rogue
-9f36153ea129cafe   384654 examples/rpg
-2e88f389bf1ddae6   265957 examples/scroller
-96082ac711178b80   329887 examples/shmup
-d235c256c7516128   191482 examples/sokoban
+e562c96ae8f00a75   459140 examples/rogue
+08b6ed403e733de0   384866 examples/rpg
+ef342cc5cc542950   266169 examples/scroller
+bcbf2fd65ca7cf42   330099 examples/shmup
+349542eec71367aa   191694 examples/sokoban

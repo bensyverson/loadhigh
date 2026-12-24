@@ -1,0 +1,1012 @@
+{
+  "children": [
+    {
+      "children": [
+        {
+          "children": [
+            {
+              "content": "LoadHigh — one game, two executors, one truth",
+              "fill": "#23262B",
+              "fontFamily": "Menlo",
+              "fontSize": 24,
+              "fontWeight": "700",
+              "id": "FfBkL",
+              "name": "Title",
+              "type": "text",
+              "x": 48,
+              "y": 36
+            },
+            {
+              "content": "A game is one .ldh file — typed state, scripts that wait across frames, and tests. ldh checks it, plays it on your computer, and compiles it to a Game Boy ROM.",
+              "fill": "#5B6068",
+              "fontFamily": "Menlo",
+              "fontSize": 13,
+              "id": "Uiobs",
+              "name": "Subtitle",
+              "type": "text",
+              "width": 1296,
+              "x": 48,
+              "y": 78
+            },
+            {
+              "children": [
+                {
+                  "content": "game.ldh",
+                  "fill": "#23262B",
+                  "fontFamily": "Menlo",
+                  "fontSize": 14,
+                  "fontWeight": "700",
+                  "id": "CU8dt",
+                  "name": "Header",
+                  "type": "text"
+                },
+                {
+                  "content": "one file holds the game",
+                  "fill": "#7A7F87",
+                  "fontFamily": "Menlo",
+                  "fontSize": 10.5,
+                  "id": "pytcM",
+                  "name": "Subhead",
+                  "type": "text"
+                },
+                {
+                  "content": "game Hello { target: dmg }\n\nvar score: u8 = 0\n\nscene Play {\n  loop {\n    wait 60\n    score += 1\n  }\n}\n\ntest T1 {\n  press start\n  expect within 2:\n    shown(\"SCORE 0\")\n}",
+                  "fill": "#23262B",
+                  "fontFamily": "Menlo",
+                  "fontSize": 11,
+                  "id": "I8Ve0",
+                  "lineHeight": 1.5,
+                  "name": "Code",
+                  "type": "text",
+                  "width": "fill_container"
+                }
+              ],
+              "cornerRadius": 8,
+              "fill": "#FFFFFF",
+              "gap": 10,
+              "height": 365,
+              "id": "6QZDR",
+              "layout": "vertical",
+              "name": "Source Card",
+              "padding": 16,
+              "type": "frame",
+              "width": 250,
+              "x": 48,
+              "y": 185
+            },
+            {
+              "children": [
+                {
+                  "content": "ldh check",
+                  "fill": "#23262B",
+                  "fontFamily": "Menlo",
+                  "fontSize": 14,
+                  "fontWeight": "700",
+                  "id": "u52gL",
+                  "name": "Header",
+                  "type": "text"
+                },
+                {
+                  "content": "the checker",
+                  "fill": "#7A7F87",
+                  "fontFamily": "Menlo",
+                  "fontSize": 10.5,
+                  "id": "XfI0q",
+                  "name": "Subhead",
+                  "type": "text"
+                },
+                {
+                  "children": [
+                    {
+                      "content": "1 · parse",
+                      "fill": "#23262B",
+                      "fontFamily": "Menlo",
+                      "fontSize": 11.5,
+                      "fontWeight": "700",
+                      "id": "x2E5o",
+                      "name": "Step Name",
+                      "type": "text"
+                    },
+                    {
+                      "content": "ldh-syntax",
+                      "fill": "#306230",
+                      "fontFamily": "Menlo",
+                      "fontSize": 10,
+                      "fontWeight": "700",
+                      "id": "sxIpY",
+                      "name": "Step Crate",
+                      "type": "text"
+                    },
+                    {
+                      "content": "lexer + parser → CST & AST",
+                      "fill": "#5B6068",
+                      "fontFamily": "Menlo",
+                      "fontSize": 10.5,
+                      "id": "ZOkHn",
+                      "name": "Step Body",
+                      "type": "text"
+                    }
+                  ],
+                  "cornerRadius": 6,
+                  "fill": "#E9E6DE",
+                  "gap": 3,
+                  "height": "fit_content",
+                  "id": "FNhAx",
+                  "layout": "vertical",
+                  "name": "Step Parse",
+                  "padding": 10,
+                  "type": "frame",
+                  "width": "fill_container"
+                },
+                {
+                  "content": "↓",
+                  "fill": "#7A7F87",
+                  "fontFamily": "Menlo",
+                  "fontSize": 12,
+                  "id": "QKX2M",
+                  "name": "Arrow 1",
+                  "textAlign": "center",
+                  "type": "text",
+                  "width": "fill_container"
+                },
+                {
+                  "children": [
+                    {
+                      "content": "2 · resolve & type",
+                      "fill": "#23262B",
+                      "fontFamily": "Menlo",
+                      "fontSize": 11.5,
+                      "fontWeight": "700",
+                      "id": "r5wET",
+                      "name": "Step Name",
+                      "type": "text"
+                    },
+                    {
+                      "content": "ldh-check",
+                      "fill": "#306230",
+                      "fontFamily": "Menlo",
+                      "fontSize": 10,
+                      "fontWeight": "700",
+                      "id": "Rx0yg",
+                      "name": "Step Crate",
+                      "type": "text"
+                    },
+                    {
+                      "content": "names, types, effects, loop bounds",
+                      "fill": "#5B6068",
+                      "fontFamily": "Menlo",
+                      "fontSize": 10.5,
+                      "id": "jVAnL",
+                      "name": "Step Body",
+                      "type": "text",
+                      "width": "fill_container"
+                    }
+                  ],
+                  "cornerRadius": 6,
+                  "fill": "#E9E6DE",
+                  "gap": 3,
+                  "height": "fit_content",
+                  "id": "tvveY",
+                  "layout": "vertical",
+                  "name": "Step Type",
+                  "padding": 10,
+                  "type": "frame",
+                  "width": "fill_container"
+                },
+                {
+                  "content": "↓",
+                  "fill": "#7A7F87",
+                  "fontFamily": "Menlo",
+                  "fontSize": 12,
+                  "id": "0LXdh",
+                  "name": "Arrow 2",
+                  "textAlign": "center",
+                  "type": "text",
+                  "width": "fill_container"
+                },
+                {
+                  "children": [
+                    {
+                      "content": "or: diagnostics with remedies",
+                      "fill": "#D9541E",
+                      "fontFamily": "Menlo",
+                      "fontSize": 10.5,
+                      "fontWeight": "700",
+                      "id": "pWX7M",
+                      "name": "Diag Head",
+                      "type": "text"
+                    },
+                    {
+                      "content": "ldh fix applies the machine-applicable ones",
+                      "fill": "#5B6068",
+                      "fontFamily": "Menlo",
+                      "fontSize": 10,
+                      "id": "VYsFR",
+                      "name": "Diag Body",
+                      "type": "text",
+                      "width": "fill_container"
+                    }
+                  ],
+                  "cornerRadius": 6,
+                  "fill": "#FBE9E1",
+                  "gap": 3,
+                  "height": "fit_content",
+                  "id": "wUzss",
+                  "layout": "vertical",
+                  "name": "Diagnostics",
+                  "padding": 10,
+                  "type": "frame",
+                  "width": "fill_container"
+                }
+              ],
+              "cornerRadius": 8,
+              "fill": "#FFFFFF",
+              "gap": 10,
+              "height": 390,
+              "id": "zgdWp",
+              "layout": "vertical",
+              "name": "Checker Card",
+              "padding": 16,
+              "type": "frame",
+              "width": 250,
+              "x": 346,
+              "y": 170
+            },
+            {
+              "children": [
+                {
+                  "content": "Typed AST",
+                  "fill": "#0F380F",
+                  "fontFamily": "Menlo",
+                  "fontSize": 16,
+                  "fontWeight": "700",
+                  "id": "fIN3U",
+                  "name": "Header",
+                  "type": "text"
+                },
+                {
+                  "content": "ldh-ir",
+                  "fill": "#0F380F",
+                  "fontFamily": "Menlo",
+                  "fontSize": 10.5,
+                  "id": "A8XPp",
+                  "name": "Crate",
+                  "type": "text"
+                },
+                {
+                  "content": "the contract both executors start from — every name resolved, every expression typed",
+                  "fill": "#0F380F",
+                  "fontFamily": "Menlo",
+                  "fontSize": 10.5,
+                  "id": "gFab4",
+                  "lineHeight": 1.4,
+                  "name": "Body",
+                  "type": "text",
+                  "width": "fill_container"
+                }
+              ],
+              "cornerRadius": 8,
+              "fill": "#9BBC0F",
+              "gap": 10,
+              "height": 160,
+              "id": "2zAvG",
+              "layout": "vertical",
+              "name": "Typed AST Card",
+              "padding": 16,
+              "type": "frame",
+              "width": 176,
+              "x": 644,
+              "y": 285
+            },
+            {
+              "children": [
+                {
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "content": "Interpreter",
+                      "fill": "#23262B",
+                      "fontFamily": "Menlo",
+                      "fontSize": 15,
+                      "fontWeight": "700",
+                      "id": "E4R5t",
+                      "name": "Header",
+                      "type": "text"
+                    },
+                    {
+                      "children": [
+                        {
+                          "content": "ldh-interp",
+                          "fill": "#0F380F",
+                          "fontFamily": "Menlo",
+                          "fontSize": 9.5,
+                          "fontWeight": "700",
+                          "id": "aMfKo",
+                          "name": "Chip Text",
+                          "type": "text"
+                        }
+                      ],
+                      "cornerRadius": 999,
+                      "fill": "#9BBC0F",
+                      "height": "fit_content",
+                      "id": "KCYPr",
+                      "layout": "vertical",
+                      "name": "Chip",
+                      "padding": 4,
+                      "type": "frame",
+                      "width": "fit_content"
+                    }
+                  ],
+                  "cornerRadius": 8,
+                  "fill": "#FFFFFF",
+                  "gap": 8,
+                  "height": "fit_content",
+                  "id": "3Kheu",
+                  "layout": "horizontal",
+                  "name": "Header Row",
+                  "padding": 16,
+                  "type": "frame",
+                  "width": "fill_container"
+                },
+                {
+                  "content": "Runs the typed AST tick by tick, with debug checks — no hardware needed.",
+                  "fill": "#5B6068",
+                  "fontFamily": "Menlo",
+                  "fontSize": 10.5,
+                  "id": "MwDRe",
+                  "lineHeight": 1.4,
+                  "name": "Body",
+                  "type": "text",
+                  "width": "fill_container"
+                },
+                {
+                  "content": "· ldh run — play it on your computer\n· ldh test · ldh trace\n· 160×144 frames; the web player runs the interpreter in the browser (wasm)",
+                  "fill": "#23262B",
+                  "fontFamily": "Menlo",
+                  "fontSize": 10.5,
+                  "id": "7SwZv",
+                  "lineHeight": 1.5,
+                  "name": "Bullets",
+                  "type": "text",
+                  "width": "fill_container"
+                }
+              ],
+              "cornerRadius": 8,
+              "fill": "#FFFFFF",
+              "gap": 10,
+              "height": 200,
+              "id": "iqkaa",
+              "layout": "vertical",
+              "name": "Interpreter Card",
+              "padding": 16,
+              "type": "frame",
+              "width": 272,
+              "x": 868,
+              "y": 150
+            },
+            {
+              "children": [
+                {
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "content": "Compiler",
+                      "fill": "#23262B",
+                      "fontFamily": "Menlo",
+                      "fontSize": 15,
+                      "fontWeight": "700",
+                      "id": "LQ7UE",
+                      "name": "Header",
+                      "type": "text"
+                    },
+                    {
+                      "children": [
+                        {
+                          "content": "to a Game Boy ROM",
+                          "fill": "#D9541E",
+                          "fontFamily": "Menlo",
+                          "fontSize": 9.5,
+                          "fontWeight": "700",
+                          "id": "69xUS",
+                          "name": "Chip Text",
+                          "type": "text"
+                        }
+                      ],
+                      "cornerRadius": 999,
+                      "fill": "#FBE9E1",
+                      "height": "fit_content",
+                      "id": "xmnV0",
+                      "layout": "vertical",
+                      "name": "Chip",
+                      "padding": 4,
+                      "type": "frame",
+                      "width": "fit_content"
+                    }
+                  ],
+                  "cornerRadius": 8,
+                  "fill": "#FFFFFF",
+                  "gap": 8,
+                  "height": "fit_content",
+                  "id": "sRFuW",
+                  "layout": "horizontal",
+                  "name": "Header Row",
+                  "padding": 16,
+                  "type": "frame",
+                  "width": "fill_container"
+                },
+                {
+                  "children": [
+                    {
+                      "content": "ldh-lower → LIR",
+                      "fill": "#23262B",
+                      "fontFamily": "Menlo",
+                      "fontSize": 10.5,
+                      "id": "uB431",
+                      "name": "Chain Text",
+                      "type": "text"
+                    }
+                  ],
+                  "cornerRadius": 6,
+                  "fill": "#E9E6DE",
+                  "gap": 3,
+                  "height": "fit_content",
+                  "id": "8VBMD",
+                  "layout": "vertical",
+                  "name": "Chain 1",
+                  "padding": 5,
+                  "type": "frame",
+                  "width": "fill_container"
+                },
+                {
+                  "content": "↓",
+                  "fill": "#7A7F87",
+                  "fontFamily": "Menlo",
+                  "fontSize": 10,
+                  "id": "78a1T",
+                  "name": "Arrow 1",
+                  "textAlign": "center",
+                  "type": "text",
+                  "width": "fill_container"
+                },
+                {
+                  "children": [
+                    {
+                      "content": "ldh-opt — optimization passes",
+                      "fill": "#23262B",
+                      "fontFamily": "Menlo",
+                      "fontSize": 10.5,
+                      "id": "XLqvn",
+                      "name": "Chain Text",
+                      "type": "text"
+                    }
+                  ],
+                  "cornerRadius": 6,
+                  "fill": "#E9E6DE",
+                  "gap": 3,
+                  "height": "fit_content",
+                  "id": "DWkGv",
+                  "layout": "vertical",
+                  "name": "Chain 2",
+                  "padding": 5,
+                  "type": "frame",
+                  "width": "fill_container"
+                },
+                {
+                  "content": "↓",
+                  "fill": "#7A7F87",
+                  "fontFamily": "Menlo",
+                  "fontSize": 10,
+                  "id": "S2ivi",
+                  "name": "Arrow 2",
+                  "textAlign": "center",
+                  "type": "text",
+                  "width": "fill_container"
+                },
+                {
+                  "children": [
+                    {
+                      "content": "ldh-gb → RGBDS asm",
+                      "fill": "#23262B",
+                      "fontFamily": "Menlo",
+                      "fontSize": 10.5,
+                      "id": "sA7jD",
+                      "name": "Chain Text",
+                      "type": "text"
+                    }
+                  ],
+                  "cornerRadius": 6,
+                  "fill": "#E9E6DE",
+                  "gap": 3,
+                  "height": "fit_content",
+                  "id": "Aj2wR",
+                  "layout": "vertical",
+                  "name": "Chain 3",
+                  "padding": 5,
+                  "type": "frame",
+                  "width": "fill_container"
+                },
+                {
+                  "content": "↓",
+                  "fill": "#7A7F87",
+                  "fontFamily": "Menlo",
+                  "fontSize": 10,
+                  "id": "mphBv",
+                  "name": "Arrow 3",
+                  "textAlign": "center",
+                  "type": "text",
+                  "width": "fill_container"
+                },
+                {
+                  "children": [
+                    {
+                      "content": "gbcli build → game.gb",
+                      "fill": "#9BBC0F",
+                      "fontFamily": "Menlo",
+                      "fontSize": 10.5,
+                      "fontWeight": "700",
+                      "id": "O6PuI",
+                      "name": "Chain Text",
+                      "type": "text"
+                    }
+                  ],
+                  "cornerRadius": 6,
+                  "fill": "#0F380F",
+                  "gap": 3,
+                  "height": "fit_content",
+                  "id": "KpJ3u",
+                  "layout": "vertical",
+                  "name": "Chain 4",
+                  "padding": 5,
+                  "type": "frame",
+                  "width": "fill_container"
+                }
+              ],
+              "cornerRadius": 8,
+              "fill": "#FFFFFF",
+              "gap": 8,
+              "height": 250,
+              "id": "pECR1",
+              "layout": "vertical",
+              "name": "Compiler Card",
+              "padding": 16,
+              "type": "frame",
+              "width": 272,
+              "x": 868,
+              "y": 370
+            },
+            {
+              "children": [
+                {
+                  "content": "The oracle",
+                  "fill": "#23262B",
+                  "fontFamily": "Menlo",
+                  "fontSize": 15,
+                  "fontWeight": "700",
+                  "id": "4Zhec",
+                  "name": "Header",
+                  "type": "text"
+                },
+                {
+                  "content": "ldh-oracle",
+                  "fill": "#306230",
+                  "fontFamily": "Menlo",
+                  "fontSize": 10,
+                  "fontWeight": "700",
+                  "id": "sHBrg",
+                  "name": "Crate",
+                  "type": "text"
+                },
+                {
+                  "content": "The same game, the same inputs — keys, RNG seed — run on both executors; the traces are compared every tick.",
+                  "fill": "#5B6068",
+                  "fontFamily": "Menlo",
+                  "fontSize": 10.5,
+                  "id": "JbFlt",
+                  "lineHeight": 1.45,
+                  "name": "Body",
+                  "type": "text",
+                  "width": "fill_container"
+                },
+                {
+                  "content": "A divergence is a bug.",
+                  "fill": "#D9541E",
+                  "fontFamily": "Menlo",
+                  "fontSize": 11.5,
+                  "fontWeight": "700",
+                  "id": "5idDV",
+                  "name": "Punch",
+                  "type": "text"
+                },
+                {
+                  "children": [
+                    {
+                      "content": "ldh test --on both",
+                      "fill": "#23262B",
+                      "fontFamily": "Menlo",
+                      "fontSize": 10,
+                      "id": "sXihd",
+                      "name": "Verb Text",
+                      "type": "text"
+                    }
+                  ],
+                  "cornerRadius": 6,
+                  "fill": "#E9E6DE",
+                  "gap": 3,
+                  "height": "fit_content",
+                  "id": "ROOhi",
+                  "layout": "vertical",
+                  "name": "Verb 1",
+                  "padding": 5,
+                  "type": "frame",
+                  "width": "fill_container"
+                },
+                {
+                  "children": [
+                    {
+                      "content": "ldh oracle",
+                      "fill": "#23262B",
+                      "fontFamily": "Menlo",
+                      "fontSize": 10,
+                      "id": "JvGh3",
+                      "name": "Verb Text",
+                      "type": "text"
+                    }
+                  ],
+                  "cornerRadius": 6,
+                  "fill": "#E9E6DE",
+                  "gap": 3,
+                  "height": "fit_content",
+                  "id": "e4A4l",
+                  "layout": "vertical",
+                  "name": "Verb 2",
+                  "padding": 5,
+                  "type": "frame",
+                  "width": "fill_container"
+                },
+                {
+                  "children": [
+                    {
+                      "content": "ldh measure",
+                      "fill": "#23262B",
+                      "fontFamily": "Menlo",
+                      "fontSize": 10,
+                      "id": "ewKc1",
+                      "name": "Verb Text",
+                      "type": "text"
+                    }
+                  ],
+                  "cornerRadius": 6,
+                  "fill": "#E9E6DE",
+                  "gap": 3,
+                  "height": "fit_content",
+                  "id": "YNEvv",
+                  "layout": "vertical",
+                  "name": "Verb 3",
+                  "padding": 5,
+                  "type": "frame",
+                  "width": "fill_container"
+                }
+              ],
+              "cornerRadius": 8,
+              "fill": "#FFFFFF",
+              "gap": 8,
+              "height": 270,
+              "id": "LjCqd",
+              "layout": "vertical",
+              "name": "Oracle Card",
+              "padding": 16,
+              "strokeDash": [
+                5,
+                4
+              ],
+              "type": "frame",
+              "width": 204,
+              "x": 1188,
+              "y": 210
+            },
+            {
+              "children": [
+                {
+                  "content": "Game Boy (DMG)",
+                  "fill": "#9BBC0F",
+                  "fontFamily": "Menlo",
+                  "fontSize": 15,
+                  "fontWeight": "700",
+                  "id": "WHy5F",
+                  "name": "Header",
+                  "type": "text"
+                },
+                {
+                  "content": "game.gb runs here — on real hardware, or through gbcli, the sibling kit that builds and runs the ROM. gbcli is the hardware side of the oracle.",
+                  "fill": "#FFFFFF",
+                  "fontFamily": "Menlo",
+                  "fontSize": 10.5,
+                  "id": "HW0Cm",
+                  "lineHeight": 1.45,
+                  "name": "Body",
+                  "type": "text",
+                  "width": "fill_container"
+                }
+              ],
+              "cornerRadius": 8,
+              "fill": "#0F380F",
+              "gap": 10,
+              "height": 130,
+              "id": "gTYSY",
+              "layout": "vertical",
+              "name": "Game Boy Card",
+              "padding": 16,
+              "type": "frame",
+              "width": 524,
+              "x": 868,
+              "y": 660
+            },
+            {
+              "children": [
+                {
+                  "content": "What the two executors share",
+                  "fill": "#23262B",
+                  "fontFamily": "Menlo",
+                  "fontSize": 13,
+                  "fontWeight": "700",
+                  "id": "PvrF0",
+                  "name": "Header",
+                  "type": "text"
+                },
+                {
+                  "content": "Deliberately little: the arithmetic primitives and math tables (ldh-tables), the trace types, and one semantics both follow. The interpreter runs the typed source; the compiler lowers it to LIR. When they disagree, the oracle finds out which is wrong.",
+                  "fill": "#5B6068",
+                  "fontFamily": "Menlo",
+                  "fontSize": 10.5,
+                  "id": "bZrlX",
+                  "lineHeight": 1.5,
+                  "name": "Body",
+                  "type": "text",
+                  "width": "fill_container"
+                }
+              ],
+              "cornerRadius": 8,
+              "fill": "#E9E6DE",
+              "gap": 10,
+              "height": 130,
+              "id": "uNlHZ",
+              "layout": "vertical",
+              "name": "Shared Note Card",
+              "padding": 16,
+              "stroke": "#D8D4CA",
+              "strokeWidth": 1.5,
+              "type": "frame",
+              "width": 772,
+              "x": 48,
+              "y": 660
+            },
+            {
+              "alignItems": "center",
+              "children": [
+                {
+                  "children": [
+                    {
+                      "content": "the ldh verbs:",
+                      "fill": "#7A7F87",
+                      "fontFamily": "Menlo",
+                      "fontSize": 10.5,
+                      "id": "oWSfx",
+                      "name": "Verbs Label",
+                      "type": "text"
+                    },
+                    {
+                      "content": "check · lint · fmt · fix · run · trace · test · build · measure · budget · oracle · ir · new",
+                      "fill": "#5B6068",
+                      "fontFamily": "Menlo",
+                      "fontSize": 10.5,
+                      "id": "o3WO7",
+                      "name": "Verbs List",
+                      "type": "text"
+                    }
+                  ],
+                  "cornerRadius": 8,
+                  "gap": 6,
+                  "id": "uUwGR",
+                  "layout": "horizontal",
+                  "name": "Verbs",
+                  "padding": 0,
+                  "type": "frame"
+                },
+                {
+                  "content": "project/design/ — the language and toolchain, part by part",
+                  "fill": "#7A7F87",
+                  "fontFamily": "Menlo",
+                  "fontSize": 10,
+                  "id": "NPya9",
+                  "name": "Docs Note",
+                  "type": "text"
+                }
+              ],
+              "cornerRadius": 8,
+              "gap": 10,
+              "id": "hNMOx",
+              "justifyContent": "space_between",
+              "layout": "horizontal",
+              "name": "Footer",
+              "padding": 0,
+              "type": "frame",
+              "width": 1344,
+              "x": 48,
+              "y": 830
+            }
+          ],
+          "cornerRadius": 8,
+          "fill": "#F4F2EC",
+          "gap": 10,
+          "height": 900,
+          "id": "PcyN1",
+          "layout": "none",
+          "name": "LoadHigh Architecture",
+          "padding": 16,
+          "type": "frame",
+          "width": 1440,
+          "x": 0,
+          "y": 0
+        },
+        {
+          "id": "jbpdq",
+          "metadata": {
+            "type": "woodcase",
+            "woodcase": {
+              "endArrowhead": "triangle",
+              "routing": "straight"
+            }
+          },
+          "name": "Source to Checker",
+          "source": {
+            "anchor": "right",
+            "path": "6QZDR"
+          },
+          "stroke": "#23262B",
+          "strokeWidth": 2,
+          "target": {
+            "anchor": "left",
+            "path": "zgdWp"
+          },
+          "type": "connection"
+        },
+        {
+          "id": "7tIO6",
+          "metadata": {
+            "type": "woodcase",
+            "woodcase": {
+              "endArrowhead": "triangle",
+              "routing": "straight"
+            }
+          },
+          "name": "Checker to Typed AST",
+          "source": {
+            "anchor": "right",
+            "path": "zgdWp"
+          },
+          "stroke": "#23262B",
+          "strokeWidth": 2,
+          "target": {
+            "anchor": "left",
+            "path": "2zAvG"
+          },
+          "type": "connection"
+        },
+        {
+          "id": "m07au",
+          "metadata": {
+            "type": "woodcase",
+            "woodcase": {
+              "endArrowhead": "triangle",
+              "routing": "straight"
+            }
+          },
+          "name": "Typed AST to Interpreter",
+          "source": {
+            "anchor": "right",
+            "path": "2zAvG"
+          },
+          "stroke": "#23262B",
+          "strokeWidth": 2,
+          "target": {
+            "anchor": "left",
+            "path": "iqkaa"
+          },
+          "type": "connection"
+        },
+        {
+          "id": "9pXTl",
+          "metadata": {
+            "type": "woodcase",
+            "woodcase": {
+              "endArrowhead": "triangle",
+              "routing": "straight"
+            }
+          },
+          "name": "Typed AST to Compiler",
+          "source": {
+            "anchor": "right",
+            "path": "2zAvG"
+          },
+          "stroke": "#23262B",
+          "strokeWidth": 2,
+          "target": {
+            "anchor": "left",
+            "path": "pECR1"
+          },
+          "type": "connection"
+        },
+        {
+          "id": "n9Wi3",
+          "metadata": {
+            "type": "woodcase",
+            "woodcase": {
+              "endArrowhead": "triangle",
+              "routing": "straight"
+            }
+          },
+          "name": "Interpreter to Oracle",
+          "source": {
+            "anchor": "right",
+            "path": "iqkaa"
+          },
+          "stroke": "#23262B",
+          "strokeWidth": 2,
+          "target": {
+            "anchor": "left",
+            "path": "LjCqd"
+          },
+          "type": "connection"
+        },
+        {
+          "id": "pm6nh",
+          "metadata": {
+            "type": "woodcase",
+            "woodcase": {
+              "endArrowhead": "triangle",
+              "routing": "straight"
+            }
+          },
+          "name": "Game Boy to Oracle",
+          "source": {
+            "anchor": "top",
+            "path": "gTYSY"
+          },
+          "stroke": "#23262B",
+          "strokeWidth": 2,
+          "target": {
+            "anchor": "left",
+            "path": "LjCqd"
+          },
+          "type": "connection"
+        },
+        {
+          "id": "YlktN",
+          "metadata": {
+            "type": "woodcase",
+            "woodcase": {
+              "endArrowhead": "triangle",
+              "routing": "straight"
+            }
+          },
+          "name": "Compiler to Game Boy",
+          "source": {
+            "anchor": "bottom",
+            "path": "pECR1"
+          },
+          "stroke": "#23262B",
+          "strokeWidth": 2,
+          "target": {
+            "anchor": "top",
+            "path": "gTYSY"
+          },
+          "type": "connection"
+        }
+      ],
+      "id": "page",
+      "name": "Page 1",
+      "type": "page"
+    }
+  ],
+  "version": "2.26"
+}

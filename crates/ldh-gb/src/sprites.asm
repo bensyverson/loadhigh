@@ -35,18 +35,31 @@ SpritesInit:
 	inc c
 	dec b
 	jr nz, .dma
+IF DEF(SPRITE_TILES_BANKED)
+	ldh a, [hCurBank]
+	push af
+	ld a, BANK(SpriteTiles)
+	ldh [hCurBank], a
+	ld [rROMB0], a
+ENDC
 	ld hl, SpriteTiles
 	ld de, SPRITE_VRAM
 	ld bc, SpriteTilesEnd - SpriteTiles
 .tiles
 	ld a, b
 	or c
-	jr z, .palette
+	jr z, .tiles_done
 	ld a, [hl+]
 	ld [de], a
 	inc de
 	dec bc
 	jr .tiles
+.tiles_done
+IF DEF(SPRITE_TILES_BANKED)
+	pop af
+	ldh [hCurBank], a
+	ld [rROMB0], a
+ENDC
 .palette
 	ld a, $E4
 	ldh [rOBP0], a

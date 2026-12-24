@@ -38,7 +38,7 @@ fn by_hand(rate: u32) -> Vec<Vec<i16>> {
     let records = trace(&checked, &input).expect("the interpreter runs it");
     let mut apu = Apu::new(Config {
         sample_rate: rate,
-        sequencer_phase: 5_632,
+        sequencer_phase: 7_416,
         write_offset: 65_664,
     });
     records

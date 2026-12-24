@@ -94,6 +94,9 @@ pub fn constants(a: &mut Asm, p: &Program) -> Result<(), EmitError> {
         ("OBJ_VISIBLE", "visible", Scalar::Bool),
     ];
     a.op("DEF SPRITES EQU 1");
+    if a.bank.banked() {
+        a.op("DEF SPRITE_TILES_BANKED EQU 1");
+    }
     for (def, name, ty) in fields {
         let off = root_offset(p, s, name, ty)?;
         a.op(format!("DEF {def} EQU {off}"));
@@ -190,7 +193,15 @@ pub fn data(a: &mut Asm, p: &Program, file: &str) -> Result<(), EmitError> {
     let Some(s) = &p.sprites else {
         return Ok(());
     };
-    a.section(file, 1, "sprite tiles", "ROM0");
+    if a.bank.banked() {
+        a.unit_section(
+            (file, 1, "sprite tiles"),
+            "ROMX",
+            crate::banks::Unit::SpriteTiles,
+        );
+    } else {
+        a.section(file, 1, "sprite tiles", "ROM0");
+    }
     a.label("SpriteTiles");
     bytes(a, &s.tiles);
     a.label("SpriteTilesEnd");

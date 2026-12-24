@@ -68,7 +68,32 @@ pub(crate) fn data(a: &mut Asm, p: &Program, file: &str) -> Result<(), EmitError
             cells(a, h, m);
         }
     }
+    // Maps with no tileprops share one aligned zero page in ROM0 instead of
+    // reserving a 256-byte aligned page per map.
+    let zero_maps: Vec<usize> = p
+        .maps
+        .iter()
+        .enumerate()
+        .filter(|(_, m)| m.props.iter().all(|&b| b == 0))
+        .map(|(h, _)| h)
+        .collect();
+    if !zero_maps.is_empty() {
+        let len = zero_maps
+            .iter()
+            .map(|&h| p.maps[h].props.len())
+            .max()
+            .unwrap_or(0);
+        a.section(file, 1, "map flags zero", "ROM0, ALIGN[8]");
+        for &h in &zero_maps {
+            a.label(format!("MapFlags{h}:"));
+        }
+        let bytes = vec!["$00"; len];
+        a.op(format!("db {}", bytes.join(", ")));
+    }
     for (h, m) in p.maps.iter().enumerate() {
+        if m.props.iter().all(|&b| b == 0) {
+            continue;
+        }
         a.section(file, 1, &format!("map flags {h}"), "ROM0, ALIGN[8]");
         a.label(format!("MapFlags{h}:"));
         let bytes: Vec<String> = m.props.iter().map(|b| format!("${b:02X}")).collect();

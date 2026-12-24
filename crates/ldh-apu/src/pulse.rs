@@ -39,6 +39,10 @@ pub(crate) struct Pulse {
     running: bool,
     timer: u32,
     frequency: u16,
+    /// The 11-bit period last written through NRx3/NRx4. Sweeps update the
+    /// active period without overwriting stored NR13/NR14 bytes, so a later
+    /// NR14-only write recombines with the last written NR13.
+    written_frequency: u16,
     pub(crate) length: Length,
     pub(crate) envelope: Envelope,
     pub(crate) on: bool,
@@ -61,6 +65,7 @@ impl Pulse {
             running: false,
             timer: 0,
             frequency: 0,
+            written_frequency: 0,
             length: Length::new(64),
             envelope: Envelope::default(),
             on: false,
@@ -114,9 +119,13 @@ impl Pulse {
                     self.running = false;
                 }
             }
-            3 => self.frequency = self.frequency & 0x700 | u16::from(value),
+            3 => {
+                self.written_frequency = self.written_frequency & 0x700 | u16::from(value);
+                self.frequency = self.written_frequency;
+            }
             _ => {
-                self.frequency = self.frequency & 0xFF | u16::from(value & 7) << 8;
+                self.written_frequency = self.written_frequency & 0xFF | u16::from(value & 7) << 8;
+                self.frequency = self.written_frequency;
                 if self.length.set_enabled(value & 0x40 != 0, next_step_odd) {
                     self.on = false;
                 }
@@ -154,6 +163,7 @@ impl Pulse {
             sweep.negated = false;
             if shift != 0 && Self::sweep_target(sweep) > 2047 {
                 self.on = false;
+                sweep.enabled = false;
             }
         }
     }
@@ -191,21 +201,16 @@ impl Pulse {
             return;
         }
         let target = Self::sweep_target(sweep);
-        if sweep.register & 7 != 0 {
-            // The new period applies even past 2047, where it wraps to 11
-            // bits, and the sweep goes on over a note the overflow has
-            // already ended: the duty clock keeps running on that period
-            // (DMG), which decides where the next strike finds its step.
-            if target > 2047 {
-                self.on = false;
-            }
-            sweep.shadow = target & 0x7FF;
-            self.frequency = sweep.shadow;
+        if target > 2047 {
+            self.on = false;
+            sweep.enabled = false;
+        } else if sweep.register & 7 != 0 {
+            sweep.shadow = target;
+            self.frequency = target;
             if Self::sweep_target(sweep) > 2047 {
                 self.on = false;
+                sweep.enabled = false;
             }
-        } else if target > 2047 {
-            self.on = false;
         }
     }
 

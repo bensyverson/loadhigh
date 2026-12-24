@@ -12,7 +12,7 @@ use crate::oracle::*;
 /// The sequencer's place in its 65,536-cycle turn at gbcli's boot handoff,
 /// the one value that lines length, sweep and envelope clocks up with
 /// SameBoy's (measured by scanning it against the WAVs).
-const HANDOFF_PHASE: u32 = 5632;
+const HANDOFF_PHASE: u32 = 7416;
 /// The sample before which every fixture's registers are still as the
 /// handoff left them (the first note is struck near sample 6,900).
 const QUIET_SAMPLES: usize = 6_900;
@@ -76,14 +76,11 @@ fn the_wave_channel_follows_sameboy_to_a_third_of_a_percent_rms() {
 }
 
 #[test]
-fn the_pulse_channels_follow_sameboy_to_under_two_percent_rms() {
-    // The swept pulse-one note was 10% off while the sweep clock ran with
-    // the length clock; SameBoy's runs 1,792 cycles ahead of it
-    // (project/2026-12-01-apu-model.md).
+fn the_pulse_channels_follow_sameboy_to_under_half_a_percent_rms() {
     let (model, wav) = exact("pulse");
     let d = distance(&model, &wav);
-    assert!(d.rms < 0.02 * d.reference_rms, "{d:?}");
-    assert!(windows_within(&model, &wav, 0.02) > 0.97);
+    assert!(d.rms < 0.005 * d.reference_rms, "{d:?}");
+    assert!(windows_within(&model, &wav, 0.02) > 0.99);
 }
 
 #[test]

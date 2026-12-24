@@ -14,7 +14,7 @@ pub const DEFAULT_SAMPLE_RATE: u32 = 48_000;
 /// How far into a sequencer step the model starts: the value measured
 /// against SameBoy for the boot handoff a LoadHigh ROM starts from
 /// (project/2026-12-01-apu-model.md ▸ What it follows SameBoy on).
-const SEQUENCER_PHASE: u32 = 5_632;
+const SEQUENCER_PHASE: u32 = 7_416;
 
 /// The T-cycle of a frame at which a tick's writes land: the ROM's sound
 /// step runs in vblank, and 65,664 is the offset with the lowest worst-case

@@ -253,6 +253,7 @@ pub fn plan(p: &Program, banked: &Banked, map: &str) -> Result<BankPlan, RomOver
             Unit::Tiles(i) => format!("tileset {}", p.tile_runs[i].tileset),
             Unit::FontTiles(i) => format!("font tiles {i}"),
             Unit::PictureTiles => "picture tiles".to_owned(),
+            Unit::SpriteTiles => "sprite tiles".to_owned(),
             Unit::Walk(si) => format!("{} walk", p.scenes[si].name),
             Unit::Music => "music".to_owned(),
             Unit::Saves => "save routines".to_owned(),
@@ -718,7 +719,11 @@ pub fn plan(p: &Program, banked: &Banked, map: &str) -> Result<BankPlan, RomOver
         .filter(|u| {
             matches!(
                 u,
-                Unit::PartsStore(_) | Unit::Tiles(_) | Unit::FontTiles(_) | Unit::PictureTiles
+                Unit::PartsStore(_)
+                    | Unit::Tiles(_)
+                    | Unit::FontTiles(_)
+                    | Unit::PictureTiles
+                    | Unit::SpriteTiles
             )
         })
         .collect();

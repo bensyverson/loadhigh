@@ -88,6 +88,10 @@ pub enum Unit {
     /// copies to video memory with the unit's bank mapped (pictures.rs),
     /// so any bank is right.
     PictureTiles,
+    /// The sprite sheets' initial tiles, `SpriteTiles`, which `SpritesInit`
+    /// copies to video memory with the unit's bank mapped (sprites.asm),
+    /// so any bank is right.
+    SpriteTiles,
     /// Scene `si`'s walk, `Tick_<si>` with its phases 3 and 4, which
     /// `TickScene` enters only while the scene is current and its bank
     /// mapped (patterns.md Errata 431).
