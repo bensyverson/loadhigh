@@ -72,19 +72,19 @@ serde_json = "1.0.154"
 # Pinned by rev (rulings ▸ Fortieth round 1), over HTTPS so a build needs no
 # SSH key; bump it deliberately, with the protocol pin in
 # crates/ldh-check/tests/it/protocol_pin.rs.
-gbcli-protocol = { git = "https://github.com/bensyverson/gbcli.git", rev = "9a3a31fc6b182ae320d34cf165d0e4def78392ac" }
+gbcli-protocol = { git = "https://github.com/bensyverson/gbcli.git", rev = "f47386132eade5e246009a5f6e6e40f4dbaab92b" }
 # Pixel text's parser, std only so it builds for wasm32; the same rev as the
 # protocol pin (leaf 808MKM; Ben approved the dependency, 2026-12-01).
-gbcli-pixeltext = { git = "https://github.com/bensyverson/gbcli.git", rev = "9a3a31fc6b182ae320d34cf165d0e4def78392ac" }
+gbcli-pixeltext = { git = "https://github.com/bensyverson/gbcli.git", rev = "f47386132eade5e246009a5f6e6e40f4dbaab92b" }
 # The `.yaff` font reader, wasm-clean since gbcli's image split; the same rev
 # (leaf PpYKf3; Ben approved the dependency, 2026-12-01).
-gbcli-font = { git = "https://github.com/bensyverson/gbcli.git", rev = "9a3a31fc6b182ae320d34cf165d0e4def78392ac" }
+gbcli-font = { git = "https://github.com/bensyverson/gbcli.git", rev = "f47386132eade5e246009a5f6e6e40f4dbaab92b" }
 
 # Song files' reader and blob writer, without its piano roll (`default-features
 # = false`: the roll pulls the emulator's C, which wasm32 cannot build); the
 # same rev. Cargo features are additive, so every crate names it this way
 # (leaf YkNuS3).
-gbcli-music = { git = "https://github.com/bensyverson/gbcli.git", rev = "9a3a31fc6b182ae320d34cf165d0e4def78392ac", default-features = false }
+gbcli-music = { git = "https://github.com/bensyverson/gbcli.git", rev = "f47386132eade5e246009a5f6e6e40f4dbaab92b", default-features = false }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
